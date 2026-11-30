@@ -6,15 +6,15 @@ Meine persönlichen Web-Apps, gehostet auf **GitHub Pages**. Jede App liegt in e
 |---|---|---|---|
 | **Alltag** | Kalender, To-Dos, Einkauf und Tresor in einer App | https://christopherwenger2812.github.io/alltag/ | [alltag/README.md](alltag/README.md) |
 | **Oche Stars** | Darts-Karrierespiel | https://christopherwenger2812.github.io/darts/ | [darts/README.md](darts/README.md) |
+| **Horizont City** | Städtesimulation | https://christopherwenger2812.github.io/city/ | [city/README.md](city/README.md) |
 
-Die Startseite https://christopherwenger2812.github.io/ verlinkt auf beide Apps.
+Die Startseite https://christopherwenger2812.github.io/ verlinkt auf alle Apps.
 
 ## Aufbau
 
 ```
 /
-├── index.html              Startseite mit Links zu beiden Apps
-├── sw.js                   Aufräum-Service-Worker (entfernt die alte Alltag-Registrierung im Hauptordner)
+├── index.html              Startseite mit Links zu allen Apps
 ├── README.md               diese Übersicht
 │
 ├── alltag/                 Alltag
@@ -24,17 +24,21 @@ Die Startseite https://christopherwenger2812.github.io/ verlinkt auf beide Apps.
 │   ├── lib/
 │   └── Icons (.png)
 │
-└── darts/                  Oche Stars
+├── darts/                  Oche Stars
+│   ├── index.html          das komplette Spiel in einer Datei
+│   ├── manifest.webmanifest
+│   ├── sw.js               Offline-Cache, Name wird bei jedem Update hochgezählt
+│   ├── Icons (.png)
+│   └── audio/caller/       optional: Caller-Sprachdateien (MP3 + index.json)
+│
+└── city/                   Horizont City
     ├── index.html          das komplette Spiel in einer Datei
-    ├── manifest.webmanifest
-    ├── sw.js               Offline-Cache, Name wird bei jedem Update hochgezählt
-    ├── Icons (.png)
-    └── audio/caller/       optional: Caller-Sprachdateien (MP3 + index.json)
+    └── README.md
 ```
 
 ## Updates einspielen
 
-1. Den Ordner der App öffnen (`alltag/` oder `darts/`).
+1. Den Ordner der App öffnen (`alltag/`, `darts/` oder `city/`).
 2. **Add file → Upload files** und nur die geänderten Dateien hochladen. Gleichnamige Dateien werden ersetzt.
 3. Mit **Commit changes** speichern. Nach ein bis zwei Minuten ist die neue Version online.
 4. Die App einmal schließen und wieder öffnen. Der Service Worker lädt dann die neue Version.
@@ -47,8 +51,8 @@ Eine installierte Web-App öffnet alle Links in ihrem Bereich (Scope). Als Allta
 
 ## Spielstände und Daten
 
-Beide Apps speichern ihre Daten nur im Browser des jeweiligen Geräts (localStorage bzw. IndexedDB), nicht auf GitHub. Wer die Browserdaten löscht, löscht auch die Daten der Apps. Darum regelmäßig die Export- bzw. Backup-Funktion der jeweiligen App nutzen.
+Alle Apps speichern ihre Daten nur im Browser des jeweiligen Geräts (localStorage bzw. IndexedDB), nicht auf GitHub. Wer die Browserdaten löscht, löscht auch die Daten der Apps. Darum regelmäßig die Export- bzw. Backup-Funktion der jeweiligen App nutzen.
 
 ## Alte Dateien im Hauptordner
 
-Nach dem Umzug können im Hauptordner noch `manifest.webmanifest`, `lib/` und alte `.png`-Dateien liegen. Sie werden nicht mehr benutzt und stören nicht. Du kannst sie bei Gelegenheit löschen (Datei öffnen → ⋯ → **Delete file**).
+Im Hauptordner liegen noch `sw.js`, `manifest.webmanifest` und `icon-192.png` / `icon-512.png` aus der Zeit, als Oche Stars dort lag. Sie werden nicht mehr benutzt. Die Startseite meldet einen früher installierten Service Worker für die ganze Seite automatisch ab, damit nichts Veraltetes aus dem Cache kommt. Die Dateien stören nicht. Du kannst sie bei Gelegenheit löschen (Datei öffnen → ⋯ → **Delete file**).
