@@ -1,6 +1,6 @@
 # christopherwenger2812.github.io
 
-Meine persönlichen Web-Apps, gehostet auf GitHub Pages. Jede App liegt in einem eigenen Ordner mit eigenem README. Alltag und Oche Stars lassen sich auf Handy und PC als eigene App installieren.
+Meine persönlichen Web-Apps, gehostet auf GitHub Pages. Jede App liegt in einem eigenen Ordner mit eigenem README und lässt sich auf Handy und PC als eigene App installieren.
 
 | App | Wofür | Adresse | Doku |
 |---|---|---|---|
@@ -33,6 +33,9 @@ Die Startseite https://christopherwenger2812.github.io/ verlinkt auf alle Apps.
 │
 └── city/                   Horizont City
     ├── index.html          das komplette Spiel in einer Datei
+    ├── manifest.webmanifest
+    ├── sw.js               Offline-Cache, Name wird bei jedem Update hochgezählt
+    ├── icon-192.png, icon-512.png
     └── README.md
 ```
 
