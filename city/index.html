@@ -1,0 +1,2937 @@
+<!DOCTYPE html>
+<!--
+  Horizont City – Städtesimulation (Vorbild: moderne Städtebau-Simulationen)
+  Änderungsprotokoll:
+  v0.4.0 – Brücken über Wasser (teurer, max. Spannweite, keine Kreuzungen darauf); Dienste wirken über die Wegstrecke im Straßennetz statt per Radius, Reichweite wird grün angezeigt
+  v0.3.0 – Etappe 3: Dienste mit Reichweite, Meilensteine & Freischaltungen, Autos mit Routen und Stau, Verkehrsansicht, Hauptmenü, Pause, Einstellungen, Anleitung, Speichern/Laden mit Versionsnummer
+  v0.2.0 – Etappe 2: Zonen entlang der Straßen, wachsende Gebäude, Strom & Wasser übers Straßennetz, Budget, Steuern, Kredite, Info-Fenster
+  v0.1.0 – Etappe 1: Isometrische Zufallskarte, Kamera, Kurven-/Gerade-Straßen, Kreuzungen, Abriss, Autobahnanschluss
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1b2430">
+<title>Horizont City</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:100%;height:100%;overflow:hidden;background:#1b2430;color:#eef2f7;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;touch-action:none}
+  canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .panel{background:rgba(22,30,42,.88);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.08)}
+
+  /* Top-Leiste */
+  #top{position:fixed;left:0;right:0;top:0;height:46px;display:flex;align-items:center;gap:6px;padding:0 8px;
+    padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right));z-index:5}
+  .stat{display:flex;align-items:center;gap:5px;padding:4px 9px;border-radius:10px;background:rgba(255,255,255,.06);font-size:14px;white-space:nowrap}
+  .stat b{font-weight:600}
+  #money.neg b{color:#ff7b7b}
+  .spacer{flex:1}
+  .speed{display:flex;gap:3px}
+  .speed button{width:38px;height:34px;border-radius:9px;background:rgba(255,255,255,.07);font-size:13px;font-weight:700}
+  .speed button.on{background:#3d8bfd;color:#fff}
+  #menuBtn{width:40px;height:34px;border-radius:9px;background:rgba(255,255,255,.07);font-size:18px}
+
+  /* Werkzeugleiste unten */
+  #bar{position:fixed;left:50%;transform:translateX(-50%);bottom:max(8px,env(safe-area-inset-bottom));display:flex;gap:6px;padding:6px;border-radius:16px;z-index:5}
+  .tool{width:60px;height:54px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:22px;background:rgba(255,255,255,.05)}
+  .tool span{font-size:10px;opacity:.85}
+  .tool.on{background:#3d8bfd}
+  .tool.locked{opacity:.35}
+
+  /* Untermenü */
+  #sub{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(8px,env(safe-area-inset-bottom)) + 72px);display:none;gap:6px;padding:6px;border-radius:14px;z-index:5;max-width:96vw;overflow-x:auto}
+  #sub.show{display:flex}
+  .opt{min-width:64px;height:50px;padding:3px 7px;border-radius:11px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:rgba(255,255,255,.05);font-size:18px;flex-shrink:0}
+  .opt span{font-size:10px;line-height:1.1;text-align:center}
+  .opt small{font-size:10px;opacity:.7}
+  .opt.on{background:#3d8bfd}
+  .opt.locked{opacity:.35}
+  .sep{width:1px;background:rgba(255,255,255,.12);margin:4px 2px;flex-shrink:0}
+
+  /* Hinweis */
+  #hint{position:fixed;left:50%;transform:translateX(-50%);top:54px;padding:7px 12px;border-radius:12px;font-size:13px;display:none;align-items:center;gap:10px;z-index:5;max-width:92vw}
+  #hint.show{display:flex}
+  #hint button{width:32px;height:32px;border-radius:9px;background:rgba(255,255,255,.1);font-size:15px;flex-shrink:0}
+
+  /* Toasts */
+  #toasts{position:fixed;right:max(10px,env(safe-area-inset-right));top:56px;display:flex;flex-direction:column;gap:6px;z-index:6;pointer-events:none;align-items:flex-end}
+  .toast{padding:8px 12px;border-radius:10px;font-size:13px;max-width:320px;animation:tin .25s ease-out}
+  .toast.bad{border-color:rgba(255,120,120,.5)}
+  .toast.good{border-color:rgba(120,230,150,.5)}
+  @keyframes tin{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+
+  /* Nachfrage-Balken */
+  #demand{display:flex;gap:3px;align-items:center;height:34px;padding:3px 7px;border-radius:10px;background:rgba(255,255,255,.06)}
+  .dm{width:9px;height:28px;position:relative;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden}
+  .dm i{position:absolute;left:0;right:0;bottom:50%;height:0;border-radius:2px}
+  .dm::after{content:'';position:absolute;left:0;right:0;top:50%;height:1px;background:rgba(255,255,255,.3)}
+  .dml{font-size:9px;opacity:.7;margin-right:2px}
+  .topbtn{height:34px;padding:0 10px;border-radius:9px;background:rgba(255,255,255,.07);font-size:14px;white-space:nowrap}
+  #net{font-size:11px;opacity:.85;margin-left:2px}
+  #net.neg{color:#ff8a8a} #net.pos{color:#8fe3a1}
+
+  /* Info-Fenster */
+  #info{position:fixed;left:max(8px,env(safe-area-inset-left));top:54px;width:240px;max-height:calc(100vh - 140px);overflow:auto;padding:10px 12px;border-radius:14px;z-index:6;display:none;font-size:13px}
+  #info.show{display:block}
+  #info h3{font-size:15px;margin-bottom:6px;padding-right:30px}
+  #info .row{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+  #info .row:last-child{border-bottom:0}
+  #infoX{position:absolute;right:8px;top:8px;width:30px;height:30px;border-radius:8px;background:rgba(255,255,255,.1)}
+  .bar{height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden;margin-top:4px}
+  .bar i{display:block;height:100%}
+
+  /* Modale Fenster */
+  #modal{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;background:rgba(5,10,18,.55)}
+  #modal.show{display:flex}
+  #modal .box{width:min(560px,94vw);max-height:90vh;overflow:auto;border-radius:16px;padding:14px 16px;position:relative}
+  #modal h2{font-size:18px;margin-bottom:10px;padding-right:36px}
+  #modal h4{font-size:13px;margin:12px 0 6px;opacity:.8;text-transform:uppercase;letter-spacing:.04em}
+  #modalX{position:absolute;right:10px;top:10px;width:34px;height:34px;border-radius:9px;background:rgba(255,255,255,.1);font-size:16px}
+  .cols2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .line{display:flex;justify-content:space-between;padding:3px 0;font-size:13px}
+  .line.sum{border-top:1px solid rgba(255,255,255,.15);margin-top:4px;padding-top:6px;font-weight:700}
+  .pos{color:#8fe3a1} .negc{color:#ff8a8a}
+  .slider{display:flex;align-items:center;gap:10px;margin:6px 0;font-size:13px}
+  .slider label{width:86px}
+  .slider input{flex:1;height:28px;accent-color:#3d8bfd}
+  .slider b{width:40px;text-align:right}
+  .btn{padding:9px 12px;border-radius:10px;background:#3d8bfd;color:#fff;font-weight:600;font-size:13px}
+  .btn.sec{background:rgba(255,255,255,.1)}
+  .btn:disabled{opacity:.4}
+  .loanrow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:13px}
+  .loanopts{display:flex;gap:6px;flex-wrap:wrap}
+
+  /* Hauptmenü */
+  #mainmenu{position:fixed;inset:0;z-index:15;display:none;align-items:center;justify-content:center;
+    background:linear-gradient(180deg,rgba(15,22,34,.55),rgba(15,22,34,.85))}
+  #mainmenu.show{display:flex}
+  #mainmenu .mm{display:flex;flex-direction:column;align-items:center;gap:10px;padding:20px 26px;border-radius:20px;min-width:300px}
+  #mainmenu h1{font-size:34px;letter-spacing:.02em;background:linear-gradient(90deg,#ffd27a,#7cc4ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  #mainmenu .sub{font-size:13px;opacity:.75;margin-top:-6px;margin-bottom:6px}
+  #mmBtns{display:flex;flex-direction:column;gap:8px;width:100%}
+  .btn.big{padding:12px 18px;font-size:15px;width:100%}
+  #mainmenu .ver{font-size:11px;opacity:.5;margin-top:4px}
+  #mile{cursor:pointer}
+  #mileBar{width:46px;height:5px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden;margin-left:4px}
+  #mileBar i{display:block;height:100%;background:#ffd27a;width:0}
+  .tool.toggle.on{background:#2e9d5b}
+  @media (max-height:460px){ #mainmenu h1{font-size:26px} .btn.big{padding:9px 14px} #mainmenu .mm{padding:14px 20px} }
+
+  #debug{position:fixed;left:8px;bottom:8px;font:11px monospace;z-index:6;display:none;padding:4px 6px;border-radius:6px}
+
+  /* Hochformat-Hinweis */
+  #rotate{position:fixed;inset:0;z-index:50;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#1b2430;text-align:center;padding:30px}
+  #rotate div{font-size:56px;animation:rot 2s ease-in-out infinite}
+  @keyframes rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(90deg)}}
+  .zdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:3px;vertical-align:0}
+  @media (max-width:860px){ .lbl,#mileBar,.dml{display:none} .stat{padding:4px 7px;font-size:13px} .speed button{width:32px} #top{gap:4px} #net{display:none} }
+  @media (max-width:700px){ #mile{display:none} }
+  @media (max-height:460px){ .tool{width:54px;height:48px;font-size:19px} #sub{bottom:calc(max(6px,env(safe-area-inset-bottom)) + 64px)} #top{height:42px} }
+  @media (orientation:portrait){ #rotate{display:flex} }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="top" class="panel">
+  <div class="stat" id="money">💰 <b id="moneyV">0</b><span id="net"></span></div>
+  <div class="stat">👥 <b id="popV">0</b></div>
+  <div class="stat">📅 <b id="dateV">-</b></div>
+  <div id="demand" title="Nachfrage: Wohnen / Gewerbe / Industrie">
+    <span class="dml">W</span><div class="dm"><i id="dmR" style="background:#58c766"></i></div>
+    <span class="dml">G</span><div class="dm"><i id="dmC" style="background:#4a9dff"></i></div>
+    <span class="dml">I</span><div class="dm"><i id="dmI" style="background:#f0b941"></i></div>
+  </div>
+  <button class="topbtn" id="budgetBtn">📊<span class="lbl"> Budget</span></button>
+  <div class="stat" id="mile" title="Meilenstein">🏆 <b id="mileV">Siedlung</b><div id="mileBar"><i id="mileFill"></i></div></div>
+  <div class="spacer"></div>
+  <div class="speed" id="speed">
+    <button data-s="0">❚❚</button><button data-s="1" class="on">▶</button><button data-s="2">▶▶</button><button data-s="3">▶▶▶</button>
+  </div>
+  <button id="menuBtn" title="Menü">☰</button>
+</div>
+
+<div id="hint" class="panel"><span id="hintT"></span><button id="hintX" title="Abbrechen">✖</button></div>
+<div id="sub" class="panel"></div>
+<div id="bar" class="panel"></div>
+<div id="toasts"></div>
+<div id="info" class="panel"><button id="infoX">✖</button><div id="infoC"></div></div>
+<div id="modal"><div class="box panel"><button id="modalX">✖</button><div id="modalC"></div></div></div>
+<div id="debug" class="panel"></div>
+<div id="mainmenu"><div class="mm panel"><h1>Horizont City</h1><div class="sub">Baue deine eigene Stadt</div><div id="mmBtns"></div><div class="ver" id="mmVer"></div></div></div>
+<div id="rotate"><div>📱</div><p>Bitte das Handy ins <b>Querformat</b> drehen.</p></div>
+
+<script>
+'use strict';
+/* =====================================================================
+   1. CONFIG – alle Balancing-Werte und Konstanten
+   ===================================================================== */
+const CONFIG = {
+  VERSION: '0.4.0',
+  DEBUG: false,
+
+  // Karte
+  MAP_SIZE: 1536,          // Kantenlänge in Metern
+  GRID: 8,                 // Terrain-Raster in Metern
+  RIVER_WIDTH: [38, 64],
+  LAKES: [1, 3],
+  LAKE_RADIUS: [45, 95],
+  FOREST_THRESHOLD: 0.56,
+  TREE_SPACING: 13,
+  START_CLEAR_RADIUS: 170, // um das Kartenzentrum weniger Wald
+
+  // Kamera
+  ZOOM_MIN: 0.28, ZOOM_MAX: 5, ZOOM_START: 1.15,
+  HEIGHT_SCALE: 0.9,       // Bildschirm-Pixel pro Höhenmeter (vor Zoom)
+
+  // Zeit
+  SECONDS_PER_DAY: 1.0,    // bei Geschwindigkeit 1
+  SPEEDS: [0, 1, 2.5, 5],
+
+  // Geld
+  START_MONEY: 80000,
+
+  // Straßen
+  ROAD: {
+    small:   { label:'Kleine Straße', icon:'🛣️', width:10, lanesPerDir:1, oneway:false, costPerM:4,  speed:11 },
+    avenue:  { label:'Allee',         icon:'🌳', width:17, lanesPerDir:2, oneway:false, costPerM:11, speed:15 },
+    oneway:  { label:'Einbahnstraße', icon:'⬆️', width:9,  lanesPerDir:2, oneway:true,  costPerM:5,  speed:13 },
+    highway: { label:'Autobahn',      icon:'🛤️', width:22, lanesPerDir:2, oneway:false, costPerM:0,  speed:25, fixed:true },
+  },
+  ROAD_MIN_LEN: 14,
+  ROAD_SAMPLE: 4,          // Abtastabstand der Kurven in Metern
+  ROAD_SNAP_PX: 24,        // Einrast-Radius in Bildschirm-Pixeln
+  ROAD_MAX_TURN_DEG: 120,  // max. Krümmung einer Kurve
+  ROAD_REFUND: 0.5,        // Rückerstattung beim Abriss
+  NODE_MERGE_DIST: 7,
+  BRIDGE_COST_MULT: 5,     // Brückenmeter kosten das 5-Fache
+  BRIDGE_UPKEEP_MULT: 3,   // und das 3-Fache an Unterhalt
+  BRIDGE_MAX_SPAN: 320,    // längste zusammenhängende Strecke über Wasser (m)
+  HIGHWAY_LEN: 170,
+
+  // Zonen & Gebäude
+  CELL: 8, CELL_DEPTH: 4,
+  ZONE_BRUSH: 11,          // Pinselradius in Metern
+  ZONES: {
+    R: { label:'Wohnen',    icon:'🏠', color:'#58c766', perCell:3.0, lvlMult:[1,2.4,4.6], heights:[[5,7],[11,17],[22,36]], lots:[[1,2],[2,2],[1,3]] },
+    C: { label:'Gewerbe',   icon:'🏬', color:'#4a9dff', perCell:2.0, lvlMult:[1,2.0,3.4], heights:[[5,8],[10,15],[18,30]], lots:[[1,2],[2,2],[2,3],[1,3]] },
+    I: { label:'Industrie', icon:'🏭', color:'#f0b941', perCell:2.4, lvlMult:[1,1.7,2.5], heights:[[6,9],[8,12],[11,16]], lots:[[2,3],[2,4],[1,3],[2,2]] },
+  },
+  USE: { R:{power:0.008, water:0.5}, C:{power:0.02, water:0.4}, I:{power:0.035, water:0.8} }, // je Einwohner/Arbeitsplatz
+  BASE_USE_SHARE: 0.25,    // leere Gebäude verbrauchen schon 25 % ihrer Kapazität
+  BUILD_DAYS: 5,
+  MAX_SPAWN_PER_DAY: 3,
+  MOVE_IN_RATE: 0.12,
+  LEVEL_UP_DAYS: 25,
+  ABANDON_HAPPY: 25, ABANDON_DAYS: 30, ABANDON_CLEAR_DAYS: 45,
+  WORKER_RATIO: 0.55,
+  SHOP_JOBS_PER_RES: 0.16,
+  INDUSTRY_SHARE: 0.55,
+  POLLUTION_GRID: 32,
+  HAPPY_BASE: 47,         // ohne Dienste reicht es nicht für Stufe 2
+
+  // Wirtschaft (₵ pro Monat; 1 Monat = 30 Tage)
+  TAX_DEFAULT: 10, TAX_MIN: 0, TAX_MAX: 25,
+  TAX_INCOME: { R:0.35, C:0.7, I:0.6 },   // je Einwohner/besetztem Arbeitsplatz und Steuerprozent
+  TAX_DEMAND_EFFECT: 4,                 // Nachfrageabzug je Prozentpunkt über 10 %
+  ROAD_UPKEEP: { small:0.25, avenue:0.7, oneway:0.3, highway:0 }, // je Meter
+  LOANS: [ {amount:25000, rate:0.05, months:60}, {amount:60000, rate:0.06, months:84}, {amount:120000, rate:0.07, months:120} ],
+  MAX_LOANS: 3,
+  SVC_REFUND: 0.5,
+  PUMP_REACH: 30,         // max. Abstand der Wasserpumpe zum Wasser (Meter)
+
+  // Versorgungs- und Dienstgebäude
+  SERVICES: {
+    coal: { cat:'util', label:'Kraftwerk',   icon:'⚡', cost:16000, upkeep:1400, w:30, d:24, h:14, power:32, pollution:3, pollRadius:150 },
+    wind: { cat:'util', label:'Windrad',     icon:'🌬️', cost:3500,  upkeep:220,  w:10, d:10, h:3,  power:3.2 },
+    pump: { cat:'util', label:'Wasserpumpe', icon:'💧', cost:6000,  upkeep:550,  w:16, d:14, h:6,  water:1400, needsWater:true },
+    police: { cat:'svc', label:'Polizei',   icon:'👮', cost:9000,  upkeep:700, w:18, d:16, h:7,  range:520, bonus:6, bit:1,  wall:'#d3dbe8', roof:'#3f5f9e' },
+    fire:   { cat:'svc', label:'Feuerwehr', icon:'🚒', cost:9000,  upkeep:700, w:20, d:16, h:8,  range:520, bonus:6, bit:2,  wall:'#ead8d0', roof:'#b8402f' },
+    clinic: { cat:'svc', label:'Klinik',    icon:'🏥', cost:12000, upkeep:900, w:20, d:18, h:11, range:560, bonus:7, bit:4,  wall:'#f2f4f6', roof:'#d9dde2' },
+    school: { cat:'svc', label:'Schule',    icon:'🎓', cost:11000, upkeep:800, w:22, d:18, h:8,  range:520, bonus:7, bit:8,  wall:'#efe0c4', roof:'#8a6b4a' },
+    park:   { cat:'svc', label:'Park',      icon:'🌳', cost:2500,  upkeep:120, w:16, d:16, h:0,  range:260, bonus:6, bit:16 },
+  },
+  LEVEL_UP_NEED: [0, 68, 80],   // Zufriedenheit für Stufe 2 bzw. Stufe 3
+
+  // Meilensteine (Einwohner)
+  MILESTONES: [
+    { name:'Siedlung',   pop:0,     bonus:0,      unlock:['road_small','coal','wind','pump','park'] },
+    { name:'Dorf',       pop:300,   bonus:15000,  unlock:['road_avenue','police','fire'] },
+    { name:'Kleinstadt', pop:800,   bonus:25000,  unlock:['road_oneway','clinic','school'] },
+    { name:'Stadt',      pop:2000,  bonus:40000,  unlock:['level3'] },
+    { name:'Großstadt',  pop:5000,  bonus:75000,  unlock:[] },
+    { name:'Metropole',  pop:10000, bonus:120000, unlock:[] },
+  ],
+
+  // Verkehr
+  TRAFFIC: { MAX_CARS:220, CARS_PER_POP:0.06, CARS_PER_JOB:0.03, SPAWN_PER_SEC:8, SPEED_SCALE:1.5,
+             GAP:7, ACCEL:6, JAM_START:1.35, JAM_PENALTY:18, CONG_COST:2.5, WAIT_FORCE:4 },
+
+  // Speichern
+  SAVE_KEY: 'horizontcity.save', SETTINGS_KEY: 'horizontcity.settings', SAVE_VERSION: 1, AUTOSAVE_DAYS: 30,
+};
+
+/* =====================================================================
+   2. SPIELZUSTAND
+   ===================================================================== */
+const state = {
+  seed: 0,
+  money: 0,
+  day: 0,              // vergangene Spieltage (Gleitkomma)
+  speed: 1,
+  paused: false,
+  nodes: new Map(),    // id -> {id,x,y,segs:[], outside}
+  segs: new Map(),     // id -> Segment
+  nextId: 1,
+  trees: [],           // {x,y,s,alive}
+  pop: 0,
+  cells: [],           // Zonenzellen entlang der Straßen
+  buildings: new Map(),// id -> Gebäude (kind 'zone' | 'svc')
+  tax: { R:CONFIG.TAX_DEFAULT, C:CONFIG.TAX_DEFAULT, I:CONFIG.TAX_DEFAULT },
+  loans: [],           // {amount, remaining, payment, monthsLeft}
+  demand: { R:50, C:0, I:30 },
+  stats: { pop:0, workers:0, jobsC:0, jobsI:0, employed:0, occC:0, occI:0 },
+  budget: { incR:0, incC:0, incI:0, roads:0, svc:0, loans:0 },
+  lastDay: 0,
+  milestone: 0,
+  cars: [],
+  overlay: null,       // null | 'traffic'
+};
+let menuOpen=true, netVersion=0;
+let cellHash = null, cellByKey = new Map();
+let roadHash = new Map();
+let netComp = new Map(), outsideRoots = new Set(), netDirty = true;
+let utilByComp = new Map();
+let pollution = null;
+let zonePaths = null, zonePathsDirty = true;
+let terrain = null;    // {n, water:Uint8Array, forest:Uint8Array}
+let groundCanvas = null;
+
+const cam = { x: 0, y: 0, zoom: CONFIG.ZOOM_START, ix: 0, iy: 0 };
+let W = 0, H = 0, DPR = 1;
+
+/* Werkzeug-Zustand */
+const tool = {
+  kind: 'none',        // 'none' | 'road' | 'bulldoze'
+  roadType: 'small',
+  roadMode: 'straight',// 'straight' | 'curve'
+  pts: [],             // gesetzte Punkte (Snap-Objekte)
+  hover: null,         // aktueller Snap unter dem Finger/Maus
+  check: null,         // Ergebnis der Validierung der Vorschau
+  zone: 'R',           // 'R' | 'C' | 'I' | 0 (entfernen)
+  zoneMode: 'brush',   // 'brush' | 'fill'
+  zoneHover: null,     // Weltpunkt des Pinsels
+  svc: 'coal',         // gewähltes Gebäude beim Platzieren
+  place: null,         // Platzierungsvorschau
+};
+
+/* =====================================================================
+   3. LOGIK
+   ===================================================================== */
+
+/* ---------- Hilfsfunktionen ---------- */
+function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+const clamp = (v,a,b)=> v<a?a:v>b?b:v;
+const lerp = (a,b,t)=> a+(b-a)*t;
+const dist = (ax,ay,bx,by)=> Math.hypot(bx-ax, by-ay);
+function fmtMoney(v){ return (v<0?'-':'') + Math.abs(Math.round(v)).toLocaleString('de-DE') + ' ₵'; }
+
+function makeNoise(rng, size){
+  const g = new Float32Array(size*size);
+  for (let i=0;i<g.length;i++) g[i]=rng();
+  const at=(x,y)=> g[((y%size+size)%size)*size + ((x%size+size)%size)];
+  const sm=t=>t*t*(3-2*t);
+  return (x,y)=>{
+    const xi=Math.floor(x), yi=Math.floor(y), xf=sm(x-xi), yf=sm(y-yi);
+    const a=at(xi,yi), b=at(xi+1,yi), c=at(xi,yi+1), d=at(xi+1,yi+1);
+    return lerp(lerp(a,b,xf), lerp(c,d,xf), yf);
+  };
+}
+function fbm(noise, x, y){ return noise(x,y)*0.55 + noise(x*2.1+17,y*2.1+9)*0.3 + noise(x*4.3+3,y*4.3+31)*0.15; }
+
+/* ---------- Kartengenerator ---------- */
+function generateMap(seed){
+  const rng = mulberry32(seed);
+  const S = CONFIG.MAP_SIZE, G = CONFIG.GRID, n = S/G;
+  const water = new Uint8Array(n*n), forest = new Uint8Array(n*n);
+  const noise = makeNoise(rng, 64);
+
+  // Fluss: verläuft entlang einer Achse, seitlich versetzt vom Zentrum
+  const horizontal = rng() < 0.5;
+  const sideLow = rng() < 0.5;
+  const base = (sideLow ? lerp(0.12,0.27,rng()) : lerp(0.73,0.88,rng())) * S;
+  const rw = lerp(CONFIG.RIVER_WIDTH[0], CONFIG.RIVER_WIDTH[1], rng());
+  const river = [];
+  let lat = base, drift = 0;
+  for (let a=-40; a<=S+40; a+=24){
+    drift += (rng()-0.5)*14; drift *= 0.92;
+    lat += drift;
+    lat = clamp(lat, base-110, base+110);
+    river.push(horizontal ? [a, lat] : [lat, a]);
+  }
+  const markDisc = (cx,cy,r)=>{
+    const x0=Math.max(0,Math.floor((cx-r)/G)), x1=Math.min(n-1,Math.ceil((cx+r)/G));
+    const y0=Math.max(0,Math.floor((cy-r)/G)), y1=Math.min(n-1,Math.ceil((cy+r)/G));
+    for (let gy=y0;gy<=y1;gy++) for (let gx=x0;gx<=x1;gx++){
+      const px=gx*G+G/2, py=gy*G+G/2;
+      if ((px-cx)*(px-cx)+(py-cy)*(py-cy) <= r*r) water[gy*n+gx]=1;
+    }
+  };
+  for (let i=0;i<river.length-1;i++){
+    const [ax,ay]=river[i], [bx,by]=river[i+1];
+    const steps=Math.ceil(dist(ax,ay,bx,by)/4);
+    for (let k=0;k<=steps;k++){
+      const t=k/steps, w=rw*(0.85+0.3*noise(i*0.7+k*0.03, 5));
+      markDisc(lerp(ax,bx,t), lerp(ay,by,t), w/2);
+    }
+  }
+
+  // Seen (nicht zu nah am Zentrum)
+  const lakeCount = CONFIG.LAKES[0] + Math.floor(rng()*(CONFIG.LAKES[1]-CONFIG.LAKES[0]+1));
+  for (let l=0; l<lakeCount; l++){
+    let cx, cy, tries=0;
+    do { cx = lerp(120,S-120,rng()); cy = lerp(120,S-120,rng()); tries++; }
+    while (dist(cx,cy,S/2,S/2) < 330 && tries<40);
+    const R = lerp(CONFIG.LAKE_RADIUS[0], CONFIG.LAKE_RADIUS[1], rng());
+    const ph = rng()*10;
+    for (let gy=0;gy<n;gy++) for (let gx=0;gx<n;gx++){
+      const px=gx*G+G/2-cx, py=gy*G+G/2-cy, d=Math.hypot(px,py);
+      if (d > R*1.5) continue;
+      const ang=Math.atan2(py,px);
+      const rr = R*(0.75 + 0.35*noise(Math.cos(ang)*2+ph, Math.sin(ang)*2+ph));
+      if (d<rr) water[gy*n+gx]=1;
+    }
+  }
+
+  // Wald
+  for (let gy=0;gy<n;gy++) for (let gx=0;gx<n;gx++){
+    const i=gy*n+gx; if (water[i]) continue;
+    const px=gx*G, py=gy*G;
+    let v = fbm(noise, px/190, py/190);
+    const dc = dist(px,py,S/2,S/2);
+    if (dc < CONFIG.START_CLEAR_RADIUS*1.6) v -= 0.18*(1 - dc/(CONFIG.START_CLEAR_RADIUS*1.6));
+    if (v > CONFIG.FOREST_THRESHOLD) forest[i]=1;
+  }
+
+  terrain = { n, water, forest, river, horizontal, sideLow };
+
+  // Bäume
+  const trees=[];
+  const sp=CONFIG.TREE_SPACING;
+  for (let y=sp/2;y<S;y+=sp) for (let x=sp/2;x<S;x+=sp){
+    const tx=x+(rng()-0.5)*sp*0.8, ty=y+(rng()-0.5)*sp*0.8;
+    if (tx<4||ty<4||tx>S-4||ty>S-4) continue;
+    const gi=terrainIndex(tx,ty);
+    if (water[gi]) continue;
+    if (forest[gi] ? rng()<0.85 : rng()<0.012){
+      if (nearWater(tx,ty,6)) continue;
+      trees.push({x:tx,y:ty,s:0.75+rng()*0.6,alive:true,v:rng()});
+    }
+  }
+  return trees;
+}
+function terrainIndex(x,y){
+  const n=terrain.n, G=CONFIG.GRID;
+  const gx=clamp(Math.floor(x/G),0,n-1), gy=clamp(Math.floor(y/G),0,n-1);
+  return gy*n+gx;
+}
+function isWater(x,y){
+  if (x<0||y<0||x>=CONFIG.MAP_SIZE||y>=CONFIG.MAP_SIZE) return false;
+  return terrain.water[terrainIndex(x,y)]===1;
+}
+function nearWater(x,y,r){
+  return isWater(x,y)||isWater(x+r,y)||isWater(x-r,y)||isWater(x,y+r)||isWater(x,y-r);
+}
+
+/* ---------- Autobahnanschluss ---------- */
+function placeHighway(){
+  const S=CONFIG.MAP_SIZE, L=CONFIG.HIGHWAY_LEN;
+  const t=terrain;
+  // Auf der dem Fluss gegenüberliegenden Seite einfahren
+  let ex, ey, ix, iy;
+  for (let attempt=0; attempt<30; attempt++){
+    const off = S/2 + (attempt===0?0:(Math.random()-0.5)*S*0.5);
+    if (t.horizontal){ // Fluss läuft entlang x, Ufer bei y=base
+      ex=off; ey = t.sideLow ? S : 0; ix=off; iy = t.sideLow ? S-L : L;
+    } else {
+      ey=off; ex = t.sideLow ? S : 0; iy=off; ix = t.sideLow ? S-L : L;
+    }
+    let ok=true;
+    for (let k=0;k<=20;k++) if (nearWater(lerp(ex,ix,k/20), lerp(ey,iy,k/20), 14)) { ok=false; break; }
+    if (ok) break;
+  }
+  const a = addNode(ex,ey); a.outside=true;
+  const b = addNode(ix,iy);
+  addSeg(a, b, (ex+ix)/2, (ey+iy)/2, 'highway');
+  state.highwayInner = b.id;
+  return b;
+}
+
+/* ---------- Straßennetz: Knoten & Segmente ---------- */
+function addNode(x,y){
+  const nd={id:state.nextId++, x, y, segs:[], outside:false};
+  state.nodes.set(nd.id, nd);
+  return nd;
+}
+function addSeg(a, b, cx, cy, type){
+  const s={ id:state.nextId++, a:a.id, b:b.id, cx, cy, type };
+  buildSegGeom(s);
+  state.segs.set(s.id, s);
+  a.segs.push(s.id); b.segs.push(s.id);
+  return s;
+}
+function removeSeg(s){
+  state.segs.delete(s.id);
+  for (const nid of [s.a, s.b]){
+    const nd=state.nodes.get(nid); if (!nd) continue;
+    nd.segs = nd.segs.filter(id=>id!==s.id);
+  }
+}
+function cleanupNode(nd){
+  if (nd && nd.segs.length===0 && !nd.outside) state.nodes.delete(nd.id);
+}
+
+/* Quadratische Bézierkurve */
+function bezPt(ax,ay,cx,cy,bx,by,t,out){
+  const u=1-t; out.x=u*u*ax+2*u*t*cx+t*t*bx; out.y=u*u*ay+2*u*t*cy+t*t*by; return out;
+}
+const _p = {x:0,y:0};
+
+function buildSegGeom(s){
+  const A=state.nodes.get(s.a), B=state.nodes.get(s.b);
+  const approx = dist(A.x,A.y,s.cx,s.cy)+dist(s.cx,s.cy,B.x,B.y);
+  const n = Math.max(2, Math.ceil(approx/CONFIG.ROAD_SAMPLE));
+  const pts=new Float32Array((n+1)*2), cum=new Float32Array(n+1);
+  let minx=1e9,miny=1e9,maxx=-1e9,maxy=-1e9, len=0;
+  for (let i=0;i<=n;i++){
+    bezPt(A.x,A.y,s.cx,s.cy,B.x,B.y,i/n,_p);
+    pts[i*2]=_p.x; pts[i*2+1]=_p.y;
+    if (i>0) len += dist(pts[i*2-2],pts[i*2-1],_p.x,_p.y);
+    cum[i]=len;
+    if (_p.x<minx)minx=_p.x; if(_p.y<miny)miny=_p.y; if(_p.x>maxx)maxx=_p.x; if(_p.y>maxy)maxy=_p.y;
+  }
+  const w=CONFIG.ROAD[s.type].width;
+  s.pts=pts; s.cum=cum; s.n=n; s.len=len;
+  s.minx=minx-w; s.miny=miny-w; s.maxx=maxx+w; s.maxy=maxy+w;
+  // Pfade für die Darstellung
+  const path=new Path2D(); path.moveTo(pts[0],pts[1]);
+  for (let i=1;i<=n;i++) path.lineTo(pts[i*2],pts[i*2+1]);
+  s.path=path;
+  s.marks = buildMarkings(s);
+  buildBridgeGeom(s);
+}
+/* Brückenabschnitte (über Wasser) eines Segments */
+function buildBridgeGeom(s){
+  const n=s.n, p=s.pts, wet=new Uint8Array(n+1);
+  let any=false;
+  for (let i=0;i<=n;i++) if (isWater(p[i*2],p[i*2+1])){ wet[i]=1; any=true; }
+  s.waterLen=0; s.bridge=null;
+  if (!any) return;
+  for (let i=0;i<n;i++) if (wet[i]||wet[i+1]) s.waterLen+=s.cum[i+1]-s.cum[i];
+  const w=CONFIG.ROAD[s.type].width;
+  const deck=new Path2D(), rails=new Path2D();
+  let i=0;
+  while (i<=n){
+    if (!wet[i]){ i++; continue; }
+    let a=Math.max(0,i-1), b=i; while (b<n && wet[b+1]) b++; b=Math.min(n,b+1);
+    deck.moveTo(p[a*2],p[a*2+1]); for (let k=a+1;k<=b;k++) deck.lineTo(p[k*2],p[k*2+1]);
+    for (const side of [-1,1]){
+      for (let k=a;k<=b;k++){
+        const k0=Math.max(0,k-1), k1=Math.min(n,k+1);
+        let tx=p[k1*2]-p[k0*2], ty=p[k1*2+1]-p[k0*2+1]; const l=Math.hypot(tx,ty)||1; tx/=l; ty/=l;
+        const x=p[k*2]-ty*side*(w/2-0.4), y=p[k*2+1]+tx*side*(w/2-0.4);
+        if (k===a) rails.moveTo(x,y); else rails.lineTo(x,y);
+      }
+    }
+    i=b+1;
+  }
+  s.bridge={deck, rails};
+}
+function segBuildCost(s){ return (s.len+(s.waterLen||0)*(CONFIG.BRIDGE_COST_MULT-1))*CONFIG.ROAD[s.type].costPerM; }
+
+/* Punkt und Tangente in Bogenlänge s */
+function segAt(seg, sArc, out){
+  const cum=seg.cum, n=seg.n;
+  sArc = clamp(sArc, 0, seg.len);
+  let lo=0, hi=n;
+  while (hi-lo>1){ const m=(lo+hi)>>1; if (cum[m]<sArc) lo=m; else hi=m; }
+  const l0=cum[lo], l1=cum[hi], f = l1>l0 ? (sArc-l0)/(l1-l0) : 0;
+  const x0=seg.pts[lo*2], y0=seg.pts[lo*2+1], x1=seg.pts[hi*2], y1=seg.pts[hi*2+1];
+  out.x=lerp(x0,x1,f); out.y=lerp(y0,y1,f);
+  const dl=Math.hypot(x1-x0,y1-y0)||1;
+  out.tx=(x1-x0)/dl; out.ty=(y1-y0)/dl;
+  return out;
+}
+
+function offsetPath(seg, off, s0, s1, dashOnly){
+  const p=new Path2D(); const q={x:0,y:0,tx:0,ty:0};
+  let first=true;
+  const step=CONFIG.ROAD_SAMPLE;
+  for (let s=s0; s<=s1+0.001; s+=step){
+    segAt(seg, Math.min(s,s1), q);
+    const x=q.x - q.ty*off, y=q.y + q.tx*off;
+    if (first){ p.moveTo(x,y); first=false; } else p.lineTo(x,y);
+  }
+  return p;
+}
+
+function buildMarkings(s){
+  const R=CONFIG.ROAD[s.type], trim=Math.min(R.width*0.7, s.len*0.3);
+  const s0=trim, s1=s.len-trim;
+  const m={ dashed:[], solid:[], median:null, arrows:null };
+  if (s1<=s0) return m;
+  if (s.type==='small'){
+    m.dashed.push(offsetPath(s,0,s0,s1));
+  } else if (s.type==='avenue'){
+    m.median = offsetPath(s,0,s0,s1);
+    m.dashed.push(offsetPath(s, R.width*0.27, s0, s1));
+    m.dashed.push(offsetPath(s,-R.width*0.27, s0, s1));
+  } else if (s.type==='oneway'){
+    m.dashed.push(offsetPath(s,0,s0,s1));
+    // Pfeile
+    const ar=new Path2D(); const q={x:0,y:0,tx:0,ty:0};
+    for (let a=s0+10; a<s1-6; a+=34){
+      segAt(s,a,q);
+      const nx=-q.ty, ny=q.tx, L=4.2, Wd=2.2;
+      const off=R.width*0.22;
+      for (const side of [-1,1]){
+        const bx=q.x+nx*off*side, by=q.y+ny*off*side;
+        ar.moveTo(bx+q.tx*L, by+q.ty*L);
+        ar.lineTo(bx-q.tx*L*0.4+nx*Wd, by-q.ty*L*0.4+ny*Wd);
+        ar.lineTo(bx-q.tx*L*0.4-nx*Wd, by-q.ty*L*0.4-ny*Wd);
+        ar.closePath();
+      }
+    }
+    m.arrows=ar;
+  } else if (s.type==='highway'){
+    m.median = offsetPath(s,0,0,s.len);
+    m.dashed.push(offsetPath(s, R.width*0.25, 0, s.len));
+    m.dashed.push(offsetPath(s,-R.width*0.25, 0, s.len));
+    m.solid.push(offsetPath(s, R.width*0.43, 0, s.len));
+    m.solid.push(offsetPath(s,-R.width*0.43, 0, s.len));
+  }
+  return m;
+}
+
+/* Nächstes Segment zu einem Punkt (mit Kurvenparameter t) */
+function nearestSeg(x,y,maxD,filter){
+  let best=null, bd=maxD;
+  for (const s of state.segs.values()){
+    if (filter && !filter(s)) continue;
+    if (x<s.minx-maxD||x>s.maxx+maxD||y<s.miny-maxD||y>s.maxy+maxD) continue;
+    const p=s.pts;
+    for (let i=0;i<s.n;i++){
+      const ax=p[i*2],ay=p[i*2+1],bx=p[i*2+2],by=p[i*2+3];
+      const dx=bx-ax, dy=by-ay, l2=dx*dx+dy*dy||1;
+      let u=((x-ax)*dx+(y-ay)*dy)/l2; u=clamp(u,0,1);
+      const px=ax+dx*u, py=ay+dy*u, d=Math.hypot(x-px,y-py);
+      if (d<bd){ bd=d; best={seg:s, d, t:(i+u)/s.n, x:px, y:py, sArc:s.cum[i]+(s.cum[i+1]-s.cum[i])*u}; }
+    }
+  }
+  return best;
+}
+function nearestNode(x,y,maxD){
+  let best=null, bd=maxD;
+  for (const nd of state.nodes.values()){
+    const d=dist(x,y,nd.x,nd.y);
+    if (d<bd){ bd=d; best=nd; }
+  }
+  return best;
+}
+
+/* Segment an Kurvenparameter t teilen → Knoten */
+function splitSegAt(seg, t){
+  const A=state.nodes.get(seg.a), B=state.nodes.get(seg.b);
+  bezPt(A.x,A.y,seg.cx,seg.cy,B.x,B.y,t,_p);
+  if (dist(_p.x,_p.y,A.x,A.y) < CONFIG.NODE_MERGE_DIST) return A;
+  if (dist(_p.x,_p.y,B.x,B.y) < CONFIG.NODE_MERGE_DIST) return B;
+  const M = addNode(_p.x,_p.y);
+  const c1x=lerp(A.x,seg.cx,t), c1y=lerp(A.y,seg.cy,t);
+  const c2x=lerp(seg.cx,B.x,t), c2y=lerp(seg.cy,B.y,t);
+  const type=seg.type;
+  removeSeg(seg);
+  addSeg(A, M, c1x, c1y, type);
+  addSeg(M, B, c2x, c2y, type);
+  onSegSplit(seg);
+  return M;
+}
+function onSegSplit(oldSeg){ /* Erweiterungspunkt (Zonen/Gebäude) */ }
+
+/* Schnittpunkt zweier Strecken */
+function segInter(ax,ay,bx,by,cx,cy,dx,dy){
+  const rX=bx-ax, rY=by-ay, sX=dx-cx, sY=dy-cy;
+  const den=rX*sY-rY*sX; if (Math.abs(den)<1e-9) return null;
+  const u=((cx-ax)*sY-(cy-ay)*sX)/den, v=((cx-ax)*rY-(cy-ay)*rX)/den;
+  if (u<0||u>1||v<0||v>1) return null;
+  return {u,v};
+}
+
+/* Erste Kreuzung einer geplanten Kurve mit bestehenden Straßen */
+function firstCrossing(ax,ay,cx,cy,bx,by, waterOnly){
+  const approx=dist(ax,ay,cx,cy)+dist(cx,cy,bx,by);
+  const n=Math.max(2,Math.ceil(approx/CONFIG.ROAD_SAMPLE));
+  const P=new Float32Array((n+1)*2);
+  let minx=1e9,miny=1e9,maxx=-1e9,maxy=-1e9;
+  for (let i=0;i<=n;i++){ bezPt(ax,ay,cx,cy,bx,by,i/n,_p); P[i*2]=_p.x; P[i*2+1]=_p.y;
+    minx=Math.min(minx,_p.x);miny=Math.min(miny,_p.y);maxx=Math.max(maxx,_p.x);maxy=Math.max(maxy,_p.y); }
+  let best=null;
+  const endGuard=CONFIG.NODE_MERGE_DIST+2;
+  for (const s of state.segs.values()){
+    if (s.maxx<minx||s.minx>maxx||s.maxy<miny||s.miny>maxy) continue;
+    const q=s.pts;
+    for (let i=0;i<n;i++){
+      const x1=P[i*2],y1=P[i*2+1],x2=P[i*2+2],y2=P[i*2+3];
+      for (let j=0;j<s.n;j++){
+        const r=segInter(x1,y1,x2,y2,q[j*2],q[j*2+1],q[j*2+2],q[j*2+3]);
+        if (!r) continue;
+        const tNew=(i+r.u)/n;
+        const hx=lerp(x1,x2,r.u), hy=lerp(y1,y2,r.u);
+        if (dist(hx,hy,ax,ay)<endGuard || dist(hx,hy,bx,by)<endGuard) continue;
+        if (waterOnly && !nearWater(hx,hy,3)) continue;
+        // Schnitt an einem Knoten, den wir ohnehin benutzen → ignorieren
+        const tOld=(j+r.v)/s.n;
+        if (!best || tNew<best.tNew) best={seg:s,tNew,tOld,x:hx,y:hy};
+      }
+    }
+  }
+  return best;
+}
+
+/* ---------- Einrasten ---------- */
+function snapAt(wx,wy, allowSnap=true){
+  const r = CONFIG.ROAD_SNAP_PX / cam.zoom;
+  if (allowSnap){
+    const nd = nearestNode(wx,wy,r*0.9);
+    if (nd && !(nd.outside)) return {x:nd.x, y:nd.y, node:nd.id};
+    const ns = nearestSeg(wx,wy,r);
+    if (ns){
+      // nahe Segmentenden → Knoten
+      const A=state.nodes.get(ns.seg.a), B=state.nodes.get(ns.seg.b);
+      if (dist(ns.x,ns.y,A.x,A.y)<CONFIG.NODE_MERGE_DIST*1.6 && !A.outside) return {x:A.x,y:A.y,node:A.id};
+      if (dist(ns.x,ns.y,B.x,B.y)<CONFIG.NODE_MERGE_DIST*1.6 && !B.outside) return {x:B.x,y:B.y,node:B.id};
+      return {x:ns.x, y:ns.y, seg:ns.seg.id, t:ns.t};
+    }
+  }
+  return {x:clamp(wx,4,CONFIG.MAP_SIZE-4), y:clamp(wy,4,CONFIG.MAP_SIZE-4)};
+}
+
+/* ---------- Straßen prüfen und bauen ---------- */
+function roadGeometry(pts, hover){
+  // liefert {A, C, B} für Vorschau/Bau, sonst null
+  const all = pts.concat(hover?[hover]:[]);
+  if (tool.roadMode==='straight'){
+    if (all.length<2) return null;
+    const A=all[0], B=all[1];
+    return {A, B, cx:(A.x+B.x)/2, cy:(A.y+B.y)/2};
+  } else {
+    if (all.length<2) return null;
+    if (all.length===2){ const A=all[0], B=all[1]; return {A,B,cx:(A.x+B.x)/2,cy:(A.y+B.y)/2, partial:true}; }
+    const A=all[0], C=all[1], B=all[2];
+    return {A, B, cx:C.x, cy:C.y};
+  }
+}
+
+function validateRoad(g, type){
+  const R=CONFIG.ROAD[type];
+  const {A,B,cx,cy}=g;
+  const approx=dist(A.x,A.y,cx,cy)+dist(cx,cy,B.x,B.y);
+  const n=Math.max(2,Math.ceil(approx/2));
+  let len=0, px=A.x, py=A.y, waterLen=0, run=0, maxRun=0;
+  const S=CONFIG.MAP_SIZE;
+  if (isWater(A.x,A.y) || isWater(B.x,B.y)) return {ok:false, len:0, cost:0, reason:'Anfang und Ende müssen an Land liegen'};
+  for (let i=1;i<=n;i++){
+    bezPt(A.x,A.y,cx,cy,B.x,B.y,i/n,_p);
+    const d=dist(px,py,_p.x,_p.y);
+    len+=d; px=_p.x; py=_p.y;
+    if (_p.x<2||_p.y<2||_p.x>S-2||_p.y>S-2) return {ok:false, len, cost:0, reason:'Außerhalb der Karte'};
+    if (isWater(_p.x,_p.y)){ waterLen+=d; run+=d; if (run>maxRun) maxRun=run; } else run=0;
+  }
+  const cost=Math.round((len+waterLen*(CONFIG.BRIDGE_COST_MULT-1))*R.costPerM);
+  if (maxRun>CONFIG.BRIDGE_MAX_SPAN) return {ok:false,len,cost,waterLen,reason:`Brücke zu lang (max. ${CONFIG.BRIDGE_MAX_SPAN} m)`};
+  if (waterLen>0 && firstCrossing(A.x,A.y,cx,cy,B.x,B.y,true)) return {ok:false,len,cost,waterLen,reason:'Keine Kreuzungen auf Brücken'};
+  if (len < CONFIG.ROAD_MIN_LEN) return {ok:false,len,cost,reason:'Zu kurz'};
+  if (A.node && B.node && A.node===B.node) return {ok:false,len,cost,reason:'Start und Ende gleich'};
+  // Krümmung
+  if (!g.partial){
+    const v1x=cx-A.x, v1y=cy-A.y, v2x=B.x-cx, v2y=B.y-cy;
+    const l1=Math.hypot(v1x,v1y), l2=Math.hypot(v2x,v2y);
+    if (l1>1&&l2>1){
+      const ang=Math.acos(clamp((v1x*v2x+v1y*v2y)/(l1*l2),-1,1))*180/Math.PI;
+      if (ang>CONFIG.ROAD_MAX_TURN_DEG) return {ok:false,len,cost,reason:'Kurve zu eng'};
+    }
+  }
+  // Doppelte Verbindung
+  if (A.node && B.node){
+    const na=state.nodes.get(A.node);
+    for (const sid of na.segs){ const s=state.segs.get(sid); if ((s.a===A.node&&s.b===B.node)||(s.b===A.node&&s.a===B.node)) return {ok:false,len,cost,reason:'Straße existiert bereits'}; }
+  }
+  // Überlappung mit parallel verlaufenden Straßen
+  if (overlapsExisting(A,B,cx,cy,R.width)) return {ok:false,len,cost,reason:'Zu nah an einer anderen Straße'};
+  if (cost > state.money) return {ok:false,len,cost,waterLen,reason:'Nicht genug Geld'};
+  return {ok:true,len,cost,waterLen};
+}
+
+function overlapsExisting(A,B,cx,cy,w){
+  const approx=dist(A.x,A.y,cx,cy)+dist(cx,cy,B.x,B.y);
+  const n=Math.max(2,Math.ceil(approx/3));
+  let run=0;
+  for (let i=0;i<=n;i++){
+    bezPt(A.x,A.y,cx,cy,B.x,B.y,i/n,_p);
+    if (dist(_p.x,_p.y,A.x,A.y)<w*1.2 || dist(_p.x,_p.y,B.x,B.y)<w*1.2){ run=0; continue; }
+    const ns=nearestSeg(_p.x,_p.y,(w+CONFIG.ROAD.small.width)*0.5);
+    if (ns){
+      const other=CONFIG.ROAD[ns.seg.type].width;
+      if (ns.d < (w+other)*0.5 - 1){ run++; if (run*3 > (w+other)*1.3+6) return true; continue; }
+    }
+    run=0;
+  }
+  return false;
+}
+
+function resolveSnap(sn){
+  if (sn.node && state.nodes.has(sn.node)) return state.nodes.get(sn.node);
+  if (sn.seg){
+    const ns=nearestSeg(sn.x,sn.y,3);
+    if (ns) return splitSegAt(ns.seg, ns.t);
+  }
+  const nd=nearestNode(sn.x,sn.y,1.5);
+  if (nd) return nd;
+  return addNode(sn.x,sn.y);
+}
+
+function buildRoad(g, type){
+  const chk=validateRoad(g,type);
+  if (!chk.ok){ toast(chk.reason,'bad'); sfx('err'); return null; }
+  state.money -= chk.cost;
+  let A = resolveSnap(g.A);
+  let B = resolveSnap(g.B);
+  let ax=A.x, ay=A.y, cx=g.cx, cy=g.cy;
+  const bx=B.x, by=B.y;
+  let guard=0;
+  while (guard++<60){
+    const hit = firstCrossing(ax,ay,cx,cy,bx,by);
+    if (!hit){ addSeg(A,B,cx,cy,type); break; }
+    const N = splitSegAt(hit.seg, hit.tOld);
+    const t=hit.tNew;
+    const c1x=lerp(ax,cx,t), c1y=lerp(ay,cy,t);
+    const c2x=lerp(cx,bx,t), c2y=lerp(cy,by,t);
+    if (N!==A && N!==B) addSeg(A,N,c1x,c1y,type);
+    if (N===B) break;
+    A=N; ax=N.x; ay=N.y; cx=c2x; cy=c2y;
+  }
+  onNetworkChanged();
+  sfx('build');
+  return B;
+}
+
+function bulldozeAt(wx,wy,sx,sy){
+  const b = pickBuilding(sx,sy);
+  if (b){
+    if (b.kind==='svc'){
+      const S=CONFIG.SERVICES[b.type];
+      state.money += Math.round(S.cost*CONFIG.SVC_REFUND);
+    }
+    demolishBuilding(b);
+    reattachBuildings();
+    sfx('demolish');
+    return;
+  }
+  const ns=nearestSeg(wx,wy,14/cam.zoom+4);
+  if (!ns){ toast('Hier ist nichts zum Abreißen','bad'); return; }
+  const s=ns.seg;
+  if (CONFIG.ROAD[s.type].fixed){ toast('Der Autobahnanschluss kann nicht abgerissen werden','bad'); sfx('err'); return; }
+  const refund=Math.round(segBuildCost(s)*CONFIG.ROAD_REFUND);
+  removeSeg(s);
+  cleanupNode(state.nodes.get(s.a)); cleanupNode(state.nodes.get(s.b));
+  state.money += refund;
+  onNetworkChanged();
+  sfx('demolish');
+}
+
+function onNetworkChanged(){
+  netVersion++;
+  rebuildRoadHash();
+  removeTreesOnRoads();
+  computeNetwork();
+  regenCells();
+}
+
+function removeTreesOnRoads(){
+  for (const t of state.trees){
+    if (!t.alive) continue;
+    const ns=nearestSeg(t.x,t.y,14);
+    if (ns && ns.d < CONFIG.ROAD[ns.seg.type].width*0.5+2.5) t.alive=false;
+  }
+}
+
+/* ---------- Räumliche Hashes ---------- */
+class SpatialHash{
+  constructor(size){ this.s=size; this.m=new Map(); }
+  add(o){ const k=Math.floor(o.x/this.s)*8192+Math.floor(o.y/this.s); let a=this.m.get(k); if(!a){a=[];this.m.set(k,a);} a.push(o); }
+  query(x,y,r,cb){
+    const s=this.s, x0=Math.floor((x-r)/s), x1=Math.floor((x+r)/s), y0=Math.floor((y-r)/s), y1=Math.floor((y+r)/s);
+    for (let gx=x0;gx<=x1;gx++) for (let gy=y0;gy<=y1;gy++){ const a=this.m.get(gx*8192+gy); if (a) for (let i=0;i<a.length;i++) cb(a[i]); }
+  }
+}
+const RH=16;
+function rebuildRoadHash(){
+  roadHash=new Map();
+  for (const s of state.segs.values()){
+    const p=s.pts;
+    for (let i=0;i<s.n;i++){
+      const x0=Math.floor(Math.min(p[i*2],p[i*2+2])/RH), x1=Math.floor(Math.max(p[i*2],p[i*2+2])/RH);
+      const y0=Math.floor(Math.min(p[i*2+1],p[i*2+3])/RH), y1=Math.floor(Math.max(p[i*2+1],p[i*2+3])/RH);
+      const e={s,i};
+      for (let gx=x0;gx<=x1;gx++) for (let gy=y0;gy<=y1;gy++){
+        const k=gx*8192+gy; let a=roadHash.get(k); if(!a){a=[];roadHash.set(k,a);} a.push(e);
+      }
+    }
+  }
+}
+/* Kleinster Abstand zum Fahrbahnrand (negativ = auf der Straße) */
+const _rc={c:0,seg:null};
+function roadClearance(x,y,r){
+  let best=1e9, bs=null;
+  const x0=Math.floor((x-r)/RH), x1=Math.floor((x+r)/RH), y0=Math.floor((y-r)/RH), y1=Math.floor((y+r)/RH);
+  for (let gx=x0;gx<=x1;gx++) for (let gy=y0;gy<=y1;gy++){
+    const a=roadHash.get(gx*8192+gy); if (!a) continue;
+    for (let k=0;k<a.length;k++){
+      const s=a[k].s, i=a[k].i, p=s.pts;
+      const ax=p[i*2],ay=p[i*2+1],bx=p[i*2+2],by=p[i*2+3];
+      const dx=bx-ax, dy=by-ay, l2=dx*dx+dy*dy||1;
+      const u=clamp(((x-ax)*dx+(y-ay)*dy)/l2,0,1);
+      const c=Math.hypot(x-ax-dx*u, y-ay-dy*u) - CONFIG.ROAD[s.type].width/2;
+      if (c<best){ best=c; bs=s; }
+    }
+  }
+  if (!bs) return null;
+  _rc.c=best; _rc.seg=bs; return _rc;
+}
+
+/* ---------- Zonenzellen ---------- */
+function cellKey(seg,side,i,d){ return ((seg*2+(side>0?1:0))*1024+i)*4+d; }
+function regenCells(){
+  const C=CONFIG.CELL, D=CONFIG.CELL_DEPTH;
+  const oldHash=cellHash;
+  const cells=[], hash=new SpatialHash(16), byKey=new Map();
+  const segs=[...state.segs.values()].sort((a,b)=>a.id-b.id);
+  const q={x:0,y:0,tx:0,ty:0};
+  for (const s of segs){
+    if (s.type==='highway') continue;
+    const hw=CONFIG.ROAD[s.type].width/2;
+    const n=Math.floor((s.len+0.05)/C); if (n<1) continue; // Toleranz gegen Rundungsfehler
+    const off=(s.len-n*C)/2;
+    for (const side of [-1,1]){
+      for (let i=0;i<n;i++){
+        segAt(s, off+(i+0.5)*C, q);
+        const nx=-q.ty*side, ny=q.tx*side;
+        for (let d=0; d<D; d++){
+          const r=hw+(d+0.5)*C+0.4;
+          const x=q.x+nx*r, y=q.y+ny*r;
+          if (!cellValid(x,y,hash)) break;
+          const c={x,y,tx:q.tx,ty:q.ty,nx,ny,seg:s.id,side,i,d,zone:0,bld:0};
+          cells.push(c); hash.add(c); byKey.set(cellKey(s.id,side,i,d),c);
+        }
+      }
+    }
+  }
+  // Zonen von alten Zellen an gleicher Stelle übernehmen
+  if (oldHash){
+    for (const c of cells){
+      let best=null, bd=3.6;
+      oldHash.query(c.x,c.y,3.6,o=>{ if (!o.zone) return; const dd=dist(c.x,c.y,o.x,o.y); if (dd<bd){ bd=dd; best=o; } });
+      if (best) c.zone=best.zone;
+    }
+  }
+  state.cells=cells; cellHash=hash; cellByKey=byKey;
+  reattachBuildings();
+}
+function cellValid(x,y,hash){
+  const C=CONFIG.CELL, S=CONFIG.MAP_SIZE;
+  if (x<C/2||y<C/2||x>S-C/2||y>S-C/2) return false;
+  if (nearWater(x,y,C*0.45)) return false;
+  const rc=roadClearance(x,y,C+14);
+  if (rc && rc.c < C*0.5-0.6) return false;
+  let clash=false;
+  hash.query(x,y,C,o=>{ if (!clash && dist(x,y,o.x,o.y)<C*0.86) clash=true; });
+  return !clash;
+}
+
+/* ---------- Gebäude: Geometrie ---------- */
+function inOBB(b,x,y,m){
+  const dx=x-b.x, dy=y-b.y;
+  return Math.abs(dx*b.tx+dy*b.ty)<=b.hw+m && Math.abs(dx*b.nx+dy*b.ny)<=b.hd+m;
+}
+function obbOverlap(a,b){
+  const axes=[[a.tx,a.ty],[a.nx,a.ny],[b.tx,b.ty],[b.nx,b.ny]];
+  const dx=b.x-a.x, dy=b.y-a.y;
+  for (const [lx,ly] of axes){
+    const ra=a.hw*Math.abs(a.tx*lx+a.ty*ly)+a.hd*Math.abs(a.nx*lx+a.ny*ly);
+    const rb=b.hw*Math.abs(b.tx*lx+b.ty*ly)+b.hd*Math.abs(b.nx*lx+b.ny*ly);
+    if (Math.abs(dx*lx+dy*ly) > ra+rb) return false;
+  }
+  return true;
+}
+function footprintHitsRoad(b){
+  for (let a=-1;a<=1.001;a+=0.5) for (let c=-1;c<=1.001;c+=0.5){
+    const px=b.x+b.tx*(b.hw-0.4)*a+b.nx*(b.hd-0.4)*c, py=b.y+b.ty*(b.hw-0.4)*a+b.ny*(b.hd-0.4)*c;
+    const rc=roadClearance(px,py,26);
+    if (rc && rc.c<0.2) return true;
+  }
+  return false;
+}
+function clearTreesIn(b){
+  for (const t of state.trees) if (t.alive && inOBB(b,t.x,t.y,2)) t.alive=false;
+}
+function reattachBuildings(loading){
+  for (const c of state.cells) c.bld=0;
+  const kill=[];
+  for (const b of state.buildings.values()){
+    if (!loading && footprintHitsRoad(b)){ kill.push(b); continue; }
+    const fx=b.x-b.nx*(b.hd+1), fy=b.y-b.ny*(b.hd+1);
+    const ns=nearestSeg(fx,fy,loading?20:14,s=>s.type!=='highway');
+    if (!ns){ if (b.kind==='zone'){ kill.push(b); continue; } b.seg=0; }
+    else { b.seg=ns.seg.id; b.segS=ns.sArc; }
+    if (cellHash) cellHash.query(b.x,b.y,Math.max(b.hw,b.hd)+CONFIG.CELL,c=>{ if (inOBB(b,c.x,c.y,1)) c.bld=b.id; });
+  }
+  for (const b of kill) state.buildings.delete(b.id);
+  if (kill.length) for (const c of state.cells) if (c.bld && !state.buildings.has(c.bld)) c.bld=0;
+  zonePathsDirty=true;
+}
+function demolishBuilding(b){
+  state.buildings.delete(b.id);
+  if (cellHash) cellHash.query(b.x,b.y,Math.max(b.hw,b.hd)+CONFIG.CELL,c=>{ if (c.bld===b.id) c.bld=0; });
+  zonePathsDirty=true;
+  if (infoTarget===b) hideInfo();
+}
+
+/* ---------- Gebäude: Farben ---------- */
+const PALETTE={
+  R1:{wall:['#f1e3c8','#e8d2b0','#f4efe6','#e6c9a8','#dfe6ea','#f0d9c9'], roof:['#b5523b','#8e3b2e','#6d5446','#4f5d6b','#a0603f']},
+  R2:{wall:['#ece6dc','#dcd5c9','#cfd8e0','#efe2cf','#e3d3c3'], roof:['#8f959c','#9a9184']},
+  C: {wall:['#cfe3f3','#bcd6ea','#e2ebf3','#f3e3d3','#d7e7df'], roof:['#8e959e','#7d848c']},
+  C3:{wall:['#86b7dc','#7aa6c9','#9cc3df'], roof:['#6f7a86']},
+  I: {wall:['#cdc5b2','#bdb6a2','#d3c9aa','#c2c7c9'], roof:['#8d8a80','#7b7f84','#9a8f7a']},
+  AB:{wall:['#8a8580'], roof:['#5d5955']},
+};
+function hexRgb(h){ const n=parseInt(h.slice(1),16); return [n>>16,(n>>8)&255,n&255]; }
+function shade(h,k){ const [r,g,b]=hexRgb(h); return `rgb(${Math.min(255,r*k)|0},${Math.min(255,g*k)|0},${Math.min(255,b*k)|0})`; }
+function faceShade(nx,ny){ return 0.7 + 0.3*clamp(((ny-nx)/1.4142)*0.5+0.5,0,1); }
+function faceColors(b,base){
+  const N=[[-b.nx,-b.ny],[b.tx,b.ty],[b.nx,b.ny],[-b.tx,-b.ty]];
+  return N.map(([x,y])=>shade(base,faceShade(x,y)));
+}
+function buildingColors(b){
+  let pal;
+  if (b.kind==='svc') pal={wall:[CONFIG.SERVICES[b.type].wall||'#c9ced4'], roof:[CONFIG.SERVICES[b.type].roof||'#8a9099']};
+  else if (b.abandoned) pal=PALETTE.AB;
+  else if (b.zone==='R') pal = b.lvl===1?PALETTE.R1:PALETTE.R2;
+  else if (b.zone==='C') pal = b.lvl===3?PALETTE.C3:PALETTE.C;
+  else pal=PALETTE.I;
+  const wall=pal.wall[Math.floor(b.v*pal.wall.length)], roof=pal.roof[Math.floor(b.v2*pal.roof.length)];
+  return { faces:faceColors(b,wall), roofFaces:faceColors(b,roof), top:shade(roof,1.0), topL:shade(roof,1.12),
+           grey:faceColors(b,'#9aa0a6'), greyTop:'#b4b9be', win:'rgba(40,60,85,.55)' };
+}
+
+/* ---------- Zonengebäude ---------- */
+function makeZoneBuilding(zone, list, w, d){
+  let x=0,y=0,tx=0,ty=0,nx=0,ny=0;
+  for (const c of list){ x+=c.x; y+=c.y; tx+=c.tx; ty+=c.ty; nx+=c.nx; ny+=c.ny; }
+  const k=list.length; x/=k; y/=k;
+  const tl=Math.hypot(tx,ty)||1; tx/=tl; ty/=tl;
+  let px=-ty, py=tx; if (px*nx+py*ny<0){ px=-px; py=-py; }
+  const C=CONFIG.CELL;
+  const b={ id:state.nextId++, kind:'zone', zone, x, y, tx, ty, nx:px, ny:py,
+    hw:w*C/2-0.8, hd:d*C/2-0.8, cellsN:k, lvl:1, h:0, hTarget:0, built:0,
+    occ:0, cap:0, happy:60, hiDays:0, loDays:0, abandoned:false, abDays:0,
+    power:true, water:true, seg:list[0].seg, v:Math.random(), v2:Math.random(), roof:Math.random()<0.5?0:1, commute:1, segS:0 };
+  setLevel(b,1);
+  for (const c of list) c.bld=b.id;
+  state.buildings.set(b.id,b);
+  clearTreesIn(b);
+  zonePathsDirty=true;
+  return b;
+}
+function setLevel(b,l){
+  const Z=CONFIG.ZONES[b.zone];
+  b.lvl=l;
+  const [h0,h1]=Z.heights[l-1];
+  b.hTarget=lerp(h0,h1,b.v2);
+  b.cap=Math.round(b.cellsN*Z.perCell*Z.lvlMult[l-1]);
+  b.cols=buildingColors(b);
+}
+function maxLevel(b){ return isUnlocked('level3')?3:2; }
+/* Dienste wirken über die Wegstrecke im Straßennetz (in beide Richtungen) */
+function netDistFrom(segId, sPos, maxD){
+  const distM=new Map(), s=state.segs.get(segId);
+  if (!s) return distM;
+  const h=[];
+  const relax=(n,c)=>{ if (c<=maxD && c<(distM.get(n)??Infinity)){ distM.set(n,c); heapPush(h,c,n); } };
+  relax(s.a,sPos); relax(s.b,s.len-sPos);
+  while (h.length){
+    const [c,n]=heapPop(h);
+    if (c>(distM.get(n)??Infinity)) continue;
+    const nd=state.nodes.get(n); if (!nd) continue;
+    for (const sid of nd.segs){ const e=state.segs.get(sid); if (!e) continue; relax(e.a===n?e.b:e.a, c+e.len); }
+  }
+  return distM;
+}
+function pointNetDist(distM, segId, sPos, srcSeg, srcS){
+  const s=state.segs.get(segId); if (!s) return Infinity;
+  let d=Math.min((distM.get(s.a)??Infinity)+sPos, (distM.get(s.b)??Infinity)+s.len-sPos);
+  if (segId===srcSeg) d=Math.min(d, Math.abs(sPos-srcS));
+  return d;
+}
+function computeCoverage(){
+  const zones=[];
+  for (const b of state.buildings.values()) if (b.kind==='zone'){ b.cov=0; if (b.seg) zones.push(b); }
+  for (const b of state.buildings.values()){
+    if (b.kind!=='svc') continue;
+    const S=CONFIG.SERVICES[b.type]; if (!S.bit || !b.seg) continue;
+    const dm=netDistFrom(b.seg, b.segS, S.range);
+    for (const z of zones) if (pointNetDist(dm, z.seg, z.segS, b.seg, b.segS)<=S.range) z.cov|=S.bit;
+  }
+}
+/* Erreichte Straßenabschnitte als Pfad (für Vorschau/Info) */
+function reachPath(segId, sPos, range){
+  const dm=netDistFrom(segId, sPos, range), p=new Path2D(), q={x:0,y:0,tx:0,ty:0};
+  const addPart=(s,a,b)=>{ if (b-a<0.5) return; let first=true; for (let t=a; t<=b+0.01; t+=4){ segAt(s,Math.min(t,b),q); if (first){ p.moveTo(q.x,q.y); first=false; } else p.lineTo(q.x,q.y); } segAt(s,b,q); p.lineTo(q.x,q.y); };
+  for (const s of state.segs.values()){
+    if (s.type==='highway') continue;
+    const la=clamp(range-(dm.get(s.a)??Infinity),0,s.len), lb=clamp(range-(dm.get(s.b)??Infinity),0,s.len);
+    if (s.id===segId) addPart(s, Math.max(0,sPos-range), Math.min(s.len,sPos+range));
+    if (la+lb>=s.len) addPart(s,0,s.len);
+    else { addPart(s,0,la); addPart(s,s.len-lb,s.len); }
+  }
+  return p;
+}
+function drawReach(path){
+  ctx.strokeStyle='rgba(120,230,160,.55)'; ctx.lineWidth=14; ctx.lineCap='round'; ctx.lineJoin='round';
+  ctx.stroke(path);
+}
+function serviceBonus(b){
+  const m=b.cov||0; let t=0;
+  for (const S of Object.values(CONFIG.SERVICES)) if (S.bit && (m&S.bit)) t+=S.bonus;
+  return t;
+}
+
+function lotCells(c,w,d,zone){
+  const out=[];
+  for (let j=0;j<w;j++) for (let k=0;k<d;k++){
+    const cc=cellByKey.get(cellKey(c.seg,c.side,c.i+j,k));
+    if (!cc || cc.bld || cc.zone!==zone) return null;
+    out.push(cc);
+  }
+  return out;
+}
+function trySpawn(zone, cand){
+  const lots=CONFIG.ZONES[zone].lots;
+  for (let attempt=0; attempt<6; attempt++){
+    const c=cand[Math.floor(Math.random()*cand.length)];
+    if (c.bld || c.zone!==zone) continue;
+    if (!outsideRoots.has(compOfSeg(c.seg))) continue;
+    const start=Math.floor(Math.random()*lots.length);
+    for (let k=0;k<lots.length;k++){
+      const [w,d]=lots[(start+k)%lots.length];
+      const list=lotCells(c,w,d,zone);
+      if (list){ makeZoneBuilding(zone,list,w,d); return true; }
+    }
+  }
+  return false;
+}
+
+/* ---------- Straßennetz-Verbindungen ---------- */
+function computeNetwork(){
+  const parent=new Map();
+  const find=x=>{ while (parent.get(x)!==x){ parent.set(x,parent.get(parent.get(x))); x=parent.get(x); } return x; };
+  for (const id of state.nodes.keys()) parent.set(id,id);
+  for (const s of state.segs.values()){ const a=find(s.a), b=find(s.b); if (a!==b) parent.set(a,b); }
+  netComp=new Map(); outsideRoots=new Set();
+  for (const id of state.nodes.keys()) netComp.set(id,find(id));
+  for (const nd of state.nodes.values()) if (nd.outside) outsideRoots.add(netComp.get(nd.id));
+  rebuildAdj();
+  netDirty=false;
+}
+function compOfSeg(id){ const s=state.segs.get(id); return s ? netComp.get(s.a) : -1; }
+
+/* ---------- Umweltbelastung ---------- */
+function computePollution(){
+  const G=CONFIG.POLLUTION_GRID, n=Math.ceil(CONFIG.MAP_SIZE/G);
+  if (!pollution) pollution=new Float32Array(n*n); else pollution.fill(0);
+  for (const b of state.buildings.values()){
+    if (b.kind==='zone'){ if (b.zone==='I' && !b.abandoned && b.built>=1) addPoll(b.x,b.y,70,0.55*b.lvl); }
+    else { const S=CONFIG.SERVICES[b.type]; if (S.pollution) addPoll(b.x,b.y,S.pollRadius,S.pollution); }
+  }
+}
+function addPoll(x,y,r,v){
+  const G=CONFIG.POLLUTION_GRID, n=Math.ceil(CONFIG.MAP_SIZE/G);
+  const x0=Math.max(0,Math.floor((x-r)/G)), x1=Math.min(n-1,Math.floor((x+r)/G));
+  const y0=Math.max(0,Math.floor((y-r)/G)), y1=Math.min(n-1,Math.floor((y+r)/G));
+  for (let gy=y0;gy<=y1;gy++) for (let gx=x0;gx<=x1;gx++){
+    const d=dist(x,y,gx*G+G/2,gy*G+G/2); if (d<r) pollution[gy*n+gx]+=v*(1-d/r);
+  }
+}
+function pollutionAt(x,y){
+  if (!pollution) return 0;
+  const G=CONFIG.POLLUTION_GRID, n=Math.ceil(CONFIG.MAP_SIZE/G);
+  return pollution[clamp(Math.floor(y/G),0,n-1)*n+clamp(Math.floor(x/G),0,n-1)];
+}
+
+/* ---------- Strom & Wasser über das Straßennetz ---------- */
+const hash01=id=>((Math.imul(id,2654435761)>>>0)/4294967296);
+function computeUtilities(){
+  utilByComp=new Map();
+  const get=c=>{ let u=utilByComp.get(c); if (!u){ u={pp:0,pu:0,wp:0,wu:0}; utilByComp.set(c,u);} return u; };
+  for (const b of state.buildings.values()){
+    if (!b.seg) continue;
+    const u=get(compOfSeg(b.seg));
+    if (b.kind==='svc'){ const S=CONFIG.SERVICES[b.type]; if (S.power) u.pp+=S.power; if (S.water) u.wp+=S.water; }
+    else if (!b.abandoned && b.built>=1){
+      const use=CONFIG.USE[b.zone], amt=b.occ+b.cap*CONFIG.BASE_USE_SHARE;
+      u.pu+=amt*use.power; u.wu+=amt*use.water;
+    }
+  }
+  for (const b of state.buildings.values()){
+    if (b.kind!=='zone') continue;
+    const u=b.seg ? utilByComp.get(compOfSeg(b.seg)) : null;
+    if (!u){ b.power=false; b.water=false; continue; }
+    const pr=u.pu>0?u.pp/u.pu:(u.pp>0?1:0), wr=u.wu>0?u.wp/u.wu:(u.wp>0?1:0);
+    const h=hash01(b.id);
+    b.power = pr>=1 || h<pr;
+    b.water = wr>=1 || ((h*7.31)%1)<wr;
+  }
+}
+
+/* ---------- Tagessimulation ---------- */
+function dayTick(){
+  if (netDirty) computeNetwork();
+  computePollution();
+  computeUtilities();
+  computeCoverage();
+  const st=state.stats;
+  let pop=0, jobsC=0, jobsI=0;
+  for (const b of state.buildings.values()){
+    if (b.kind!=='zone'||b.abandoned||b.built<1) continue;
+    if (b.zone==='R') pop+=b.occ; else if (b.zone==='C') jobsC+=b.cap; else jobsI+=b.cap;
+  }
+  const workers=pop*CONFIG.WORKER_RATIO, jobs=jobsC+jobsI, employed=Math.min(workers,jobs);
+  const fill=jobs>0?employed/jobs:0;
+  st.pop=pop; st.workers=workers; st.jobsC=jobsC; st.jobsI=jobsI; st.employed=employed;
+  state.pop=Math.round(pop);
+  updateDemand();
+  let occC=0, occI=0;
+  for (const b of [...state.buildings.values()]){
+    if (b.kind!=='zone') continue;
+    updateBuilding(b,fill);
+    if (state.buildings.has(b.id) && !b.abandoned && b.built>=1){ if (b.zone==='C') occC+=b.occ; else if (b.zone==='I') occI+=b.occ; }
+  }
+  st.occC=occC; st.occI=occI;
+  growth();
+  economyDay();
+  onDayExtra();
+}
+
+function updateDemand(){
+  const st=state.stats, p=st.pop, wk=st.workers, T=state.tax, E=CONFIG.TAX_DEMAND_EFFECT;
+  const early=Math.max(0,1-p/300);
+  const SH=CONFIG.SHOP_JOBS_PER_RES, IS=CONFIG.INDUSTRY_SHARE;
+  const tgt={
+    R: 20+30*early + 90*((st.jobsC+st.jobsI)-wk)/(wk+60) - (T.R-10)*E,
+    C: 100*(p*SH-st.jobsC)/(p*SH+30) - (T.C-10)*E,
+    I: 15+20*early + 90*(wk*IS-st.jobsI)/(wk*IS+50) - (T.I-10)*E,
+  };
+  for (const z of ['R','C','I']) state.demand[z] += (clamp(tgt[z],-100,100)-state.demand[z])*0.25;
+}
+
+function updateBuilding(b, fill){
+  if (b.built<1){ b.built=Math.min(1,b.built+1/CONFIG.BUILD_DAYS); return; }
+  if (b.abandoned){
+    b.occ=0;
+    if (++b.abDays>CONFIG.ABANDON_CLEAR_DAYS) demolishBuilding(b);
+    return;
+  }
+  const Z=b.zone, st=state.stats;
+  let t=CONFIG.HAPPY_BASE;
+  t += b.power?8:-36;
+  t += b.water?8:-36;
+  const poll=pollutionAt(b.x,b.y);
+  if (Z==='R') t-=Math.min(35,poll*9); else if (Z==='C') t-=Math.min(12,poll*3);
+  t -= (state.tax[Z]-10)*2.2;
+  if (Z==='R' && st.workers>0) t -= (1-st.employed/st.workers)*25;
+  t += serviceBonus(b);
+  b.commute += (1-b.commute)*0.03;
+  if (b.commute>CONFIG.TRAFFIC.JAM_START) t -= Math.min(CONFIG.TRAFFIC.JAM_PENALTY,(b.commute-CONFIG.TRAFFIC.JAM_START)*30);
+  if (!b.seg || !outsideRoots.has(compOfSeg(b.seg))) t-=30;
+  t=clamp(t,0,100);
+  b.happy += (t-b.happy)*0.12;
+  b.target=t;
+  if (Z==='R'){
+    if (b.happy>45 && state.demand.R>-60) b.occ=Math.min(b.cap, b.occ+Math.max(1,b.cap*CONFIG.MOVE_IN_RATE*(b.happy/100)));
+    else if (b.happy<35) b.occ=Math.max(0,b.occ-b.cap*0.06);
+  } else {
+    b.occ=b.cap*fill*((b.power&&b.water)?1:0.4);
+  }
+  if (b.lvl<maxLevel(b) && b.happy>=CONFIG.LEVEL_UP_NEED[b.lvl]){
+    if (++b.hiDays>=CONFIG.LEVEL_UP_DAYS){ b.hiDays=0; setLevel(b,b.lvl+1); }
+  } else b.hiDays=Math.max(0,b.hiDays-1);
+  if (b.happy<CONFIG.ABANDON_HAPPY){
+    if (++b.loDays>=CONFIG.ABANDON_DAYS){ b.abandoned=true; b.occ=0; b.loDays=0; b.abDays=0; b.cols=buildingColors(b); }
+  } else b.loDays=Math.max(0,b.loDays-2);
+}
+
+function growth(){
+  const cand={R:[],C:[],I:[]};
+  for (const c of state.cells) if (c.zone && !c.bld && c.d===0) cand[c.zone].push(c);
+  for (const z of ['R','C','I']){
+    const dm=state.demand[z];
+    if (dm<5 || !cand[z].length) continue;
+    const n=Math.min(CONFIG.MAX_SPAWN_PER_DAY, Math.floor(dm/30)+(Math.random()<(dm%30)/30?1:0));
+    for (let k=0;k<n;k++) trySpawn(z,cand[z]);
+  }
+}
+
+/* ---------- Finanzen ---------- */
+function economyDay(){
+  const st=state.stats, T=state.tax, TI=CONFIG.TAX_INCOME, B=state.budget;
+  B.incR=st.pop*T.R*TI.R; B.incC=st.occC*T.C*TI.C; B.incI=st.occI*T.I*TI.I;
+  let roads=0; for (const s of state.segs.values()) roads+=segUpkeep(s);
+  let svc=0; for (const b of state.buildings.values()) if (b.kind==='svc') svc+=CONFIG.SERVICES[b.type].upkeep;
+  let loans=0; for (const l of state.loans) loans+=l.payment;
+  B.roads=roads; B.svc=svc; B.loans=loans;
+  state.money += (B.incR+B.incC+B.incI-roads-svc-loans)/30;
+  for (const l of state.loans) l.remaining-=l.payment/30;
+  state.loans=state.loans.filter(l=>l.remaining>0.5);
+}
+function segUpkeep(s){ return (s.len+(s.waterLen||0)*(CONFIG.BRIDGE_UPKEEP_MULT-1))*CONFIG.ROAD_UPKEEP[s.type]; }
+function monthlyNet(){ const B=state.budget; return B.incR+B.incC+B.incI-B.roads-B.svc-B.loans; }
+function takeLoan(i){
+  if (state.loans.length>=CONFIG.MAX_LOANS){ toast('Maximal '+CONFIG.MAX_LOANS+' Kredite gleichzeitig','bad'); return; }
+  const L=CONFIG.LOANS[i], total=L.amount*(1+L.rate*L.months/12);
+  state.loans.push({amount:L.amount, remaining:total, payment:total/L.months, rate:L.rate});
+  state.money+=L.amount; sfx('build'); toast(`Kredit über ${fmtMoney(L.amount)} aufgenommen`,'good');
+}
+function repayLoan(idx){
+  const l=state.loans[idx]; if (!l) return;
+  if (state.money<l.remaining){ toast('Nicht genug Geld zum Tilgen','bad'); return; }
+  state.money-=l.remaining; state.loans.splice(idx,1); toast('Kredit getilgt','good');
+}
+
+/* ---------- Gebäude platzieren (Versorgung/Dienste) ---------- */
+function computePlacement(wx,wy,type){
+  const S=CONFIG.SERVICES[type];
+  const res={x:wx,y:wy,tx:1,ty:0,nx:0,ny:1,hw:S.w/2,hd:S.d/2,ok:false,reason:'',seg:0,cost:S.cost,type};
+  const ns=nearestSeg(wx,wy,70,s=>s.type!=='highway');
+  if (!ns){ res.reason='Muss an einer Straße stehen'; return res; }
+  const q=segAt(ns.seg,ns.sArc,{x:0,y:0,tx:0,ty:0});
+  let nx=-q.ty, ny=q.tx;
+  if ((wx-q.x)*nx+(wy-q.y)*ny<0){ nx=-nx; ny=-ny; }
+  const rw=CONFIG.ROAD[ns.seg.type].width/2;
+  res.tx=q.tx; res.ty=q.ty; res.nx=nx; res.ny=ny;
+  res.x=q.x+nx*(rw+res.hd+1.2); res.y=q.y+ny*(rw+res.hd+1.2);
+  res.seg=ns.seg.id; res.segS=ns.sArc;
+  const Sz=CONFIG.MAP_SIZE;
+  let waterHit=false, roadHit=false, out=false;
+  for (let a=-1;a<=1.001;a+=0.25) for (let b=-1;b<=1.001;b+=0.25){
+    const px=res.x+res.tx*res.hw*a+nx*res.hd*b, py=res.y+res.ty*res.hw*a+ny*res.hd*b;
+    if (px<2||py<2||px>Sz-2||py>Sz-2) out=true;
+    if (isWater(px,py)) waterHit=true;
+    const rc=roadClearance(px,py,30); if (rc && rc.c<0.2) roadHit=true;
+  }
+  if (out) res.reason='Außerhalb der Karte';
+  else if (waterHit) res.reason='Nicht auf Wasser';
+  else if (roadHit) res.reason='Überlappt eine Straße';
+  else if (S.needsWater && !waterBehind(res)) res.reason='Muss nah am Wasser stehen';
+  else if (overlapsSvc(res)) res.reason='Überlappt ein anderes Gebäude';
+  else if (state.money<S.cost) res.reason='Nicht genug Geld';
+  else res.ok=true;
+  return res;
+}
+/* Wasser hinter oder neben dem Gebäude (nicht auf der Straßenseite) in Reichweite */
+function waterBehind(r){
+  const R=CONFIG.PUMP_REACH;
+  for (const dd of [3,R*0.5,R]){
+    for (let a=-1;a<=1.001;a+=0.5){
+      if (isWater(r.x+r.nx*(r.hd+dd)+r.tx*r.hw*a, r.y+r.ny*(r.hd+dd)+r.ty*r.hw*a)) return true;
+      for (const sd of [-1,1]) if (isWater(r.x+r.tx*sd*(r.hw+dd)+r.nx*r.hd*a, r.y+r.ty*sd*(r.hw+dd)+r.ny*r.hd*a)) return true;
+    }
+  }
+  return false;
+}
+function overlapsSvc(r){
+  for (const b of state.buildings.values()) if (b.kind==='svc' && obbOverlap(r,b)) return true;
+  return false;
+}
+function placeService(r){
+  const S=CONFIG.SERVICES[r.type];
+  state.money-=S.cost;
+  const b={ id:state.nextId++, kind:'svc', type:r.type, x:r.x, y:r.y, tx:r.tx, ty:r.ty, nx:r.nx, ny:r.ny,
+    hw:r.hw, hd:r.hd, h:S.h, seg:r.seg, v:Math.random(), v2:Math.random() };
+  b.cols=buildingColors(b);
+  let killed=0;
+  for (const o of [...state.buildings.values()]) if (o.kind==='zone' && obbOverlap(b,o)){ demolishBuilding(o); killed++; }
+  state.buildings.set(b.id,b);
+  clearTreesIn(b);
+  reattachBuildings();
+  sfx('build');
+  toast(`${S.label} gebaut${killed?` (${killed} Gebäude abgerissen)`:''}`,'good');
+  return b;
+}
+
+/* Gebäude unter einem Bildschirmpunkt */
+function pickBuilding(sx,sy){
+  let best=null, bd=-1e9;
+  for (const b of state.buildings.values()){
+    const h = b.kind==='svc' ? (b.type==='wind'?40:b.h+14) : b.h;
+    proj(b.x,b.y,0);
+    const r=(b.hw+b.hd)*cam.zoom*1.05;
+    if (sx<PX-r||sx>PX+r) continue;
+    const top=PY-h*CONFIG.HEIGHT_SCALE*cam.zoom-r*0.5, bot=PY+r*0.5;
+    if (sy<top||sy>bot) continue;
+    const d=b.x+b.y;
+    if (d>bd){ bd=d; best=b; }
+  }
+  return best;
+}
+
+/* ---------- Zonen malen ---------- */
+function setCellZone(c,z){
+  if (c.zone===z) return false;
+  if (c.bld){
+    const b=state.buildings.get(c.bld);
+    if (b && b.kind==='svc') return false;
+    if (b && b.kind==='zone' && b.zone!==z) demolishBuilding(b);
+  }
+  c.zone=z; return true;
+}
+let lastPaintSfx=0;
+function paintZoneAt(wx,wy){
+  if (!cellHash) return;
+  const r=CONFIG.ZONE_BRUSH; let changed=false;
+  cellHash.query(wx,wy,r+CONFIG.CELL,c=>{ if (dist(c.x,c.y,wx,wy)<=r && setCellZone(c,tool.zone)) changed=true; });
+  if (changed) afterZoneChange();
+}
+function fillZoneAt(wx,wy){
+  if (!cellHash) return;
+  let best=null, bd=CONFIG.CELL*1.6;
+  cellHash.query(wx,wy,bd,c=>{ const d=dist(c.x,c.y,wx,wy); if (d<bd){ bd=d; best=c; } });
+  if (!best){ toast('Hier gibt es keine Zonenfläche – Zonen entstehen entlang von Straßen','bad'); return; }
+  for (const c of state.cells) if (c.seg===best.seg && c.side===best.side) setCellZone(c,tool.zone);
+  afterZoneChange();
+}
+function afterZoneChange(){
+  zonePathsDirty=true;
+  const now=performance.now(); if (now-lastPaintSfx>90){ lastPaintSfx=now; sfx('click'); }
+}
+
+/* ---------- Verkehr ---------- */
+let adj=new Map();
+function rebuildAdj(){
+  adj=new Map();
+  for (const id of state.nodes.keys()) adj.set(id,[]);
+  for (const s of state.segs.values()){
+    adj.get(s.a).push({seg:s, to:s.b, dir:1});
+    if (!CONFIG.ROAD[s.type].oneway) adj.get(s.b).push({seg:s, to:s.a, dir:-1});
+  }
+}
+function edgeCost(s, len){ const R=CONFIG.ROAD[s.type]; return len*(1+CONFIG.TRAFFIC.CONG_COST*(s.cong||0))/R.speed; }
+function heapPush(h,c,n){ h.push([c,n]); let i=h.length-1; while(i>0){ const p=(i-1)>>1; if (h[p][0]<=h[i][0]) break; [h[p],h[i]]=[h[i],h[p]]; i=p; } }
+function heapPop(h){ const top=h[0], last=h.pop(); if (h.length){ h[0]=last; let i=0; for(;;){ const l=i*2+1, r=l+1; let m=i; if (l<h.length&&h[l][0]<h[m][0]) m=l; if (r<h.length&&h[r][0]<h[m][0]) m=r; if (m===i) break; [h[m],h[i]]=[h[i],h[m]]; i=m; } } return top; }
+/* Route von (Segment, Position) nach (Segment, Position) – liefert Abschnitte {seg,dir,s0,s1} */
+function findPath(fs, fS, ts, tS){
+  const oneF=CONFIG.ROAD[fs.type].oneway, oneT=CONFIG.ROAD[ts.type].oneway;
+  if (fs===ts && (tS>=fS || !oneF)) return [{seg:fs, dir:tS>=fS?1:-1, s0:fS, s1:tS}];
+  const distM=new Map(), prev=new Map(), h=[];
+  const relax=(node,c,p)=>{ if (c<(distM.get(node)??Infinity)){ distM.set(node,c); prev.set(node,p); heapPush(h,c,node); } };
+  relax(fs.b, edgeCost(fs,fs.len-fS), {start:true, dir:1});
+  if (!oneF) relax(fs.a, edgeCost(fs,fS), {start:true, dir:-1});
+  const goals=new Map(); // Knoten -> Restkosten bis Ziel
+  goals.set(ts.a, {c:edgeCost(ts,tS), dir:1});
+  if (!oneT){ const c=edgeCost(ts,ts.len-tS); const g=goals.get(ts.b); if (!g||c<g.c) goals.set(ts.b,{c,dir:-1}); }
+  let best=Infinity, bestNode=null, visited=0;
+  while (h.length){
+    const [c,n]=heapPop(h);
+    if (c>(distM.get(n)??Infinity)) continue;
+    if (c>=best) break;
+    if (++visited>4000) break;
+    const g=goals.get(n);
+    if (g && c+g.c<best){ best=c+g.c; bestNode=n; }
+    const ed=adj.get(n); if (!ed) continue;
+    for (const e of ed){ relax(e.to, c+edgeCost(e.seg,e.seg.len), {from:n, seg:e.seg, dir:e.dir}); }
+  }
+  if (bestNode===null) return null;
+  const legs=[];
+  const g=goals.get(bestNode);
+  legs.push({seg:ts, dir:g.dir, s0:g.dir>0?0:ts.len, s1:tS});
+  let n=bestNode, guard=0;
+  while (guard++<500){
+    const p=prev.get(n);
+    if (p.start){ legs.push({seg:fs, dir:p.dir, s0:fS, s1:p.dir>0?fs.len:0}); break; }
+    legs.push({seg:p.seg, dir:p.dir, s0:p.dir>0?0:p.seg.len, s1:p.dir>0?p.seg.len:0});
+    n=p.from;
+  }
+  legs.reverse();
+  return legs;
+}
+function legFreeTime(legs){ let t=0; for (const l of legs) t+=Math.abs(l.s1-l.s0)/CONFIG.ROAD[l.seg.type].speed; return Math.max(1,t); }
+
+const CAR_COLORS=['#d94b3d','#3b7dd8','#f2f2f2','#2b2f36','#9aa3ad','#e3b23c','#4caf6d','#7b4fc4','#c6c9cc','#1f5aa6'];
+let tripLists={R:[],C:[],I:[]}, spawnAcc=0, carId=1;
+function rebuildTripLists(){
+  tripLists={R:[],C:[],I:[]};
+  for (const b of state.buildings.values()){
+    if (b.kind!=='zone'||b.abandoned||b.built<1||!b.seg||b.occ<1) continue;
+    if (!outsideRoots.has(compOfSeg(b.seg))) continue;
+    tripLists[b.zone].push(b);
+  }
+}
+function pickWeighted(list){
+  if (!list.length) return null;
+  for (let k=0;k<6;k++){ const b=list[Math.floor(Math.random()*list.length)]; if (Math.random()<Math.min(1,b.occ/30+0.15)) return b; }
+  return list[Math.floor(Math.random()*list.length)];
+}
+function outsideEnd(){
+  for (const nd of state.nodes.values()){
+    if (!nd.outside) continue;
+    const s=state.segs.get(nd.segs[0]); if (!s) continue;
+    return {seg:s, s: s.a===nd.id ? 3 : s.len-3};
+  }
+  return null;
+}
+function bldEnd(b){ const s=state.segs.get(b.seg); if (!s) return null; return {seg:s, s:clamp(b.segS,1,s.len-1)}; }
+function spawnTrip(){
+  const L=tripLists, r=Math.random();
+  let o=null, d=null, truck=false, ob=null;
+  const out=outsideEnd(); if (!out) return;
+  if (r<0.45){ ob=pickWeighted(L.R); const w=Math.random()<0.4?pickWeighted(L.C):pickWeighted(L.I); if (ob&&w){ o=bldEnd(ob); d=bldEnd(w);} }
+  else if (r<0.65){ ob=pickWeighted(L.R); const c=pickWeighted(L.C); if (ob&&c){ o=bldEnd(ob); d=bldEnd(c);} }
+  else if (r<0.82){ ob=pickWeighted(L.I); if (ob){ truck=true; if (Math.random()<0.5){ o=bldEnd(ob); d=out; } else { o=out; d=bldEnd(ob); } } }
+  else { const c=pickWeighted(L.C)||pickWeighted(L.R); if (c){ ob=c; truck=Math.random()<0.3; if (Math.random()<0.5){ o=out; d=bldEnd(c);} else { o=bldEnd(c); d=out; } } }
+  if (!o||!d||o.seg===d.seg&&Math.abs(o.s-d.s)<20) return;
+  if (netComp.get(o.seg.a)!==netComp.get(d.seg.a)) return;
+  const legs=findPath(o.seg,o.s,d.seg,d.s);
+  if (!legs||!legs.length||legs.length>120) return;
+  const col=truck?(Math.random()<0.5?'#e8e3d6':'#c9a227'):CAR_COLORS[Math.floor(Math.random()*CAR_COLORS.length)];
+  const c={ kind:'car', id:carId++, legs, li:0, p:0, v:0, truck, wait:0, t:0, free:legFreeTime(legs), ob:ob?ob.id:0,
+    lane:0, x:0, y:0, tx:1, ty:0, d:0,
+    faces:[shade(col,0.78),shade(col,0.95),shade(col,0.78),shade(col,0.95)], top:shade(col,1.12) };
+  setLegStart(c);
+  state.cars.push(c);
+}
+function legStartP(l){ return l.dir>0?l.s0:l.seg.len-l.s0; }
+function legEndP(l){ return l.dir>0?l.s1:l.seg.len-l.s1; }
+function setLegStart(c){
+  const l=c.legs[c.li];
+  c.p=legStartP(l);
+  c.lane=CONFIG.ROAD[l.seg.type].lanesPerDir>1 ? (c.id+c.li)%CONFIG.ROAD[l.seg.type].lanesPerDir : 0;
+}
+const laneMap=new Map();
+const _cq={x:0,y:0,tx:0,ty:0};
+function laneKey(seg,dir,lane){ return seg.id*8+(dir>0?4:0)+lane; }
+function updateTraffic(dt){
+  const T=CONFIG.TRAFFIC;
+  const sp=CONFIG.SPEEDS[state.speed];
+  if (sp===0) return;
+  const sdt=dt*Math.min(sp,2.5)*T.SPEED_SCALE;
+  // Neue Fahrten
+  const st=state.stats;
+  const target=Math.min(T.MAX_CARS, Math.round(st.pop*T.CARS_PER_POP+(st.jobsC+st.jobsI)*T.CARS_PER_JOB));
+  spawnAcc+=dt*T.SPAWN_PER_SEC*Math.min(sp,2.5);
+  let spawned=0;
+  while (spawnAcc>=1 && state.cars.length<target && spawned<4){ spawnAcc-=1; spawnTrip(); spawned++; }
+  if (spawnAcc>3) spawnAcc=3;
+  // Fahrspuren füllen
+  for (const a of laneMap.values()) a.length=0;
+  const cars=state.cars;
+  for (let i=cars.length-1;i>=0;i--){
+    const c=cars[i], l=c.legs[c.li];
+    if (state.segs.get(l.seg.id)!==l.seg){ cars.splice(i,1); continue; }
+    const k=laneKey(l.seg,l.dir,c.lane);
+    let a=laneMap.get(k); if (!a){ a=[]; laneMap.set(k,a); } a.push(c);
+  }
+  for (const s of state.segs.values()) s.cnt=0;
+  // Bewegung mit Folgeabstand
+  for (const [k,a] of laneMap){
+    if (!a.length) continue;
+    a.sort((u,v)=>v.p-u.p);
+    const seg=a[0].legs[a[0].li].seg;
+    seg.cnt+=a.length;
+    const vmax=CONFIG.ROAD[seg.type].speed;
+    for (let i=0;i<a.length;i++){
+      const c=a[i], l=c.legs[c.li];
+      let limit=Infinity;
+      if (i>0) limit=a[i-1].p-T.GAP-c.p;
+      const endP=legEndP(l);
+      let want=vmax;
+      if (limit<T.GAP*2) want=Math.max(0,Math.min(want,limit*1.2));
+      c.v += clamp(want-c.v,-T.ACCEL*3*sdt,T.ACCEL*sdt);
+      if (c.v<0) c.v=0;
+      let np=c.p+c.v*sdt;
+      if (i>0 && np>a[i-1].p-T.GAP*0.6) np=Math.max(c.p,a[i-1].p-T.GAP*0.6);
+      c.t+=sdt;
+      if (np>=endP){
+        if (c.li===c.legs.length-1){ arriveCar(c); continue; }
+        // Einfahrt in den nächsten Abschnitt prüfen
+        const nl=c.legs[c.li+1];
+        if (state.segs.get(nl.seg.id)!==nl.seg){ c.dead=true; continue; }
+        const nk=laneKey(nl.seg,nl.dir,0), na=laneMap.get(nk);
+        const sp0=legStartP(nl);
+        let blocked=false;
+        if (na) for (const o of na) if (o.p-sp0<T.GAP && o.p>=sp0-1) { blocked=true; break; }
+        if (blocked && c.wait<T.WAIT_FORCE){ c.p=endP; c.v=0; c.wait+=sdt; continue; }
+        c.wait=0; c.li++; setLegStart(c);
+      } else c.p=np;
+    }
+  }
+  // Ankünfte entfernen
+  for (let i=cars.length-1;i>=0;i--) if (cars[i].dead) cars.splice(i,1);
+  // Stau je Straße (geglättet)
+  const kk=Math.min(1,dt*0.6);
+  for (const s of state.segs.values()){
+    const R=CONFIG.ROAD[s.type];
+    const capCars=Math.max(1,(s.len/T.GAP)*R.lanesPerDir*(R.oneway?1:2));
+    const now=clamp(s.cnt/capCars*1.6,0,1.2);
+    s.cong=(s.cong||0)+(now-(s.cong||0))*kk;
+  }
+}
+function arriveCar(c){
+  c.dead=true;
+  const b=state.buildings.get(c.ob);
+  if (b && b.kind==='zone') b.commute=b.commute*0.8+(c.t/c.free)*0.2;
+}
+function carPositions(){
+  for (const c of state.cars){
+    if (c.dead) continue;
+    const l=c.legs[c.li], seg=l.seg;
+    const s=l.dir>0?c.p:seg.len-c.p;
+    segAt(seg,s,_cq);
+    let tx=_cq.tx, ty=_cq.ty; if (l.dir<0){ tx=-tx; ty=-ty; }
+    const R=CONFIG.ROAD[seg.type];
+    const half=(R.width-3.2)/2;
+    let off;
+    if (R.oneway) off=(c.lane-(R.lanesPerDir-1)/2)*Math.min(3.2,half*2/R.lanesPerDir);
+    else off=(c.lane+0.5)*Math.min(3.2,half/R.lanesPerDir)+(seg.type==='avenue'?1.2:0);
+    c.x=_cq.x-ty*off; c.y=_cq.y+tx*off; c.tx=tx; c.ty=ty;
+  }
+}
+
+/* ---------- Meilensteine & Freischaltungen ---------- */
+function isUnlocked(key){
+  for (let i=0;i<=state.milestone;i++) if (CONFIG.MILESTONES[i].unlock.includes(key)) return true;
+  return false;
+}
+function unlockText(key){
+  const M=CONFIG.MILESTONES;
+  for (let i=0;i<M.length;i++) if (M[i].unlock.includes(key)) return `${M[i].name} (${M[i].pop.toLocaleString('de-DE')} 👥)`;
+  return '';
+}
+const UNLOCK_NAMES={road_avenue:'Allee', road_oneway:'Einbahnstraße', level3:'Gebäude-Stufe 3'};
+function unlockName(k){ return UNLOCK_NAMES[k] || (CONFIG.SERVICES[k]?CONFIG.SERVICES[k].label:k); }
+function checkMilestones(){
+  const M=CONFIG.MILESTONES;
+  while (state.milestone<M.length-1 && state.pop>=M[state.milestone+1].pop){
+    state.milestone++;
+    const m=M[state.milestone];
+    state.money+=m.bonus;
+    sfx('milestone');
+    buildToolbar();
+    openModal(`<h2>🏆 Meilenstein erreicht: ${m.name}</h2>
+      <p style="font-size:14px;margin-bottom:10px">Deine Stadt hat ${m.pop.toLocaleString('de-DE')} Einwohner erreicht.</p>
+      <div class="line"><span>Bonus</span><b class="pos">+${fmtMoney(m.bonus)}</b></div>
+      ${m.unlock.length?`<h4>Freigeschaltet</h4>${m.unlock.map(k=>`<div class="line"><span>✨ ${unlockName(k)}</span></div>`).join('')}`:''}
+      <div style="margin-top:14px;text-align:right"><button class="btn" onclick="closeModal()">Weiter</button></div>`);
+    saveGame(true);
+  }
+}
+function onDayExtra(){
+  if (netDirty) computeNetwork();
+  rebuildTripLists();
+  checkMilestones();
+  if (state.lastDay % CONFIG.AUTOSAVE_DAYS===0) saveGame(true);
+}
+
+/* ---------- Zeit ---------- */
+const MONTHS=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
+function dateString(){
+  const d=Math.floor(state.day), m=Math.floor(d/30)%12, y=Math.floor(d/360)+1;
+  return `${MONTHS[m]} J${y}`;
+}
+function update(dt){
+  if (menuOpen) return;
+  const sp=CONFIG.SPEEDS[state.speed];
+  if (sp>0 && !state.paused){
+    state.day += dt*sp/CONFIG.SECONDS_PER_DAY;
+    let n=0;
+    while (state.lastDay < Math.floor(state.day) && n<10){ state.lastDay++; dayTick(); n++; }
+    if (n>=10) state.lastDay=Math.floor(state.day);
+  }
+  if (!state.paused) updateTraffic(dt);
+  // Bauanimation: Höhe gleitet zum Ziel
+  const k=Math.min(1,dt*2.5);
+  for (const b of state.buildings.values()){
+    if (b.kind!=='zone') continue;
+    const tgt=b.hTarget*(b.built<1?Math.max(0.15,b.built):1);
+    b.h += (tgt-b.h)*k;
+  }
+}
+
+/* =====================================================================
+   4. DARSTELLUNG
+   ===================================================================== */
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+
+function resize(){
+  DPR=Math.min(window.devicePixelRatio||1, 2);
+  W=window.innerWidth; H=window.innerHeight;
+  canvas.width=Math.round(W*DPR); canvas.height=Math.round(H*DPR);
+}
+function updateCam(){
+  const S=CONFIG.MAP_SIZE;
+  cam.x=clamp(cam.x,0,S); cam.y=clamp(cam.y,0,S);
+  cam.zoom=clamp(cam.zoom,CONFIG.ZOOM_MIN,CONFIG.ZOOM_MAX);
+  cam.ix=cam.x-cam.y; cam.iy=(cam.x+cam.y)*0.5;
+}
+function setWorldTransform(){
+  const z=cam.zoom*DPR;
+  ctx.setTransform(z, z*0.5, -z, z*0.5, DPR*(W/2-cam.zoom*cam.ix), DPR*(H/2-cam.zoom*cam.iy));
+}
+function setScreenTransform(){ ctx.setTransform(DPR,0,0,DPR,0,0); }
+// Welt → Bildschirm (CSS-Pixel), Höhe h in Metern
+let PX=0, PY=0;
+function proj(x,y,h){
+  const z=cam.zoom;
+  PX = z*(x-y) + W/2 - z*cam.ix;
+  PY = z*0.5*(x+y) - z*h*CONFIG.HEIGHT_SCALE + H/2 - z*cam.iy;
+}
+function screenToWorld(sx,sy){
+  const ix=(sx-W/2)/cam.zoom+cam.ix, iy=(sy-H/2)/cam.zoom+cam.iy;
+  return {x: iy+ix/2, y: iy-ix/2};
+}
+
+function bakeGround(){
+  const S=CONFIG.MAP_SIZE, G=CONFIG.GRID, n=terrain.n, scale=1;
+  const cv=document.createElement('canvas'); cv.width=S*scale; cv.height=S*scale;
+  const g=cv.getContext('2d');
+  g.scale(scale,scale);
+  // Gras mit leichter Variation
+  g.fillStyle='#7fae5a'; g.fillRect(0,0,S,S);
+  const rng=mulberry32(state.seed^0x9e37);
+  for (let gy=0;gy<n;gy++) for (let gx=0;gx<n;gx++){
+    const i=gy*n+gx;
+    const v=rng();
+    if (terrain.forest[i]) g.fillStyle = v<0.5?'#74a351':'#72a14f';
+    else g.fillStyle = v<0.33?'#80ae5b':(v<0.66?'#7eac59':'#82b05d');
+    g.fillRect(gx*G,gy*G,G+0.5,G+0.5);
+  }
+  // Ufer, Wasser, Tiefwasser
+  const passes=[['#d9cc94',G*1.25],['#5a9fd0',G*0.82],['#4f93c7',G*0.78]];
+  for (const [col,r] of passes){
+    g.fillStyle=col; g.beginPath();
+    for (let gy=0;gy<n;gy++) for (let gx=0;gx<n;gx++){
+      const i=gy*n+gx; if (!terrain.water[i]) continue;
+      if (col==='#4f93c7'){ // tief: nur wenn Nachbarn auch Wasser
+        if (!(terrain.water[i-1]&&terrain.water[i+1]&&terrain.water[i-n]&&terrain.water[i+n])) continue;
+      }
+      const cx=gx*G+G/2, cy=gy*G+G/2;
+      g.moveTo(cx+r,cy); g.arc(cx,cy,r,0,Math.PI*2);
+    }
+    g.fill();
+  }
+  // Kartenrand
+  g.strokeStyle='rgba(0,0,0,.25)'; g.lineWidth=6; g.strokeRect(0,0,S,S);
+  groundCanvas=cv;
+}
+
+const ROAD_STYLE = {
+  small:   { side:'#b9bcc3', asph:'#50535b', mark:'rgba(255,255,255,.75)' },
+  avenue:  { side:'#b9bcc3', asph:'#4a4d55', mark:'rgba(255,255,255,.7)', median:'#6aa04a' },
+  oneway:  { side:'#b9bcc3', asph:'#50535b', mark:'rgba(255,255,255,.7)' },
+  highway: { side:'#8d9097', asph:'#3e4148', mark:'rgba(255,255,255,.8)', median:'#9a9da3' },
+};
+
+function drawRoads(){
+  const segs=state.segs;
+  ctx.lineCap='round'; ctx.lineJoin='round';
+  // Brückenschatten auf dem Wasser
+  ctx.save(); ctx.translate(3,3); ctx.strokeStyle='rgba(10,40,70,.35)';
+  for (const s of segs.values()) if (s.bridge){ ctx.lineWidth=CONFIG.ROAD[s.type].width+1; ctx.stroke(s.bridge.deck); }
+  ctx.restore();
+  // Gehwege/Ränder
+  for (const s of segs.values()){
+    ctx.strokeStyle=ROAD_STYLE[s.type].side; ctx.lineWidth=CONFIG.ROAD[s.type].width; ctx.stroke(s.path);
+  }
+  // Brückendeck (Beton, etwas breiter)
+  ctx.strokeStyle='#a3a8b0'; ctx.lineCap='butt';
+  for (const s of segs.values()) if (s.bridge){ ctx.lineWidth=CONFIG.ROAD[s.type].width+1.4; ctx.stroke(s.bridge.deck); }
+  ctx.lineCap='round';
+  // Asphalt (bei Verkehrsansicht nach Stau eingefärbt)
+  const ov=state.overlay==='traffic';
+  for (const s of segs.values()){
+    ctx.strokeStyle= ov ? congColor(s.cong||0) : ROAD_STYLE[s.type].asph;
+    ctx.lineWidth=CONFIG.ROAD[s.type].width-3.2; ctx.stroke(s.path);
+  }
+  if (ov) return;
+  if (cam.zoom < 0.45) return;
+  // Markierungen
+  for (const s of segs.values()){
+    const st=ROAD_STYLE[s.type], m=s.marks;
+    if (m.median){ ctx.setLineDash([]); ctx.strokeStyle=st.median; ctx.lineWidth=s.type==='avenue'?3.2:1.2; ctx.lineCap='butt'; ctx.stroke(m.median); }
+    ctx.strokeStyle=st.mark; ctx.lineWidth=0.45; ctx.lineCap='butt';
+    if (m.solid.length){ ctx.setLineDash([]); for (const p of m.solid) ctx.stroke(p); }
+    ctx.setLineDash([3,4]);
+    for (const p of m.dashed) ctx.stroke(p);
+    ctx.setLineDash([]);
+    if (m.arrows){ ctx.fillStyle='rgba(255,255,255,.75)'; ctx.fill(m.arrows); }
+  }
+  // Geländer
+  ctx.strokeStyle='#eef1f4'; ctx.lineWidth=0.6;
+  for (const s of segs.values()) if (s.bridge) ctx.stroke(s.bridge.rails);
+  ctx.lineCap='round';
+}
+
+function congColor(c){
+  if (c<0.35) return '#3fae5a';
+  if (c<0.65) return '#e3c13b';
+  if (c<0.9) return '#e8812f';
+  return '#d6403a';
+}
+function drawRoadPreview(){
+  if (tool.kind!=='road') return;
+  const g=roadGeometry(tool.pts, tool.hover);
+  const R=CONFIG.ROAD[tool.roadType];
+  ctx.lineCap='round'; ctx.lineJoin='round';
+  if (g){
+    const ok = tool.check && tool.check.ok;
+    const p=new Path2D(); const n=40;
+    for (let i=0;i<=n;i++){ bezPt(g.A.x,g.A.y,g.cx,g.cy,g.B.x,g.B.y,i/n,_p); if(i===0)p.moveTo(_p.x,_p.y); else p.lineTo(_p.x,_p.y); }
+    ctx.strokeStyle = ok ? 'rgba(90,200,255,.55)' : 'rgba(255,90,90,.55)';
+    ctx.lineWidth=R.width; ctx.stroke(p);
+    ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth=0.6; ctx.setLineDash([2,2]); ctx.stroke(p); ctx.setLineDash([]);
+    if (tool.roadMode==='curve' && !g.partial){
+      ctx.strokeStyle='rgba(255,255,255,.45)'; ctx.lineWidth=0.5;
+      ctx.beginPath(); ctx.moveTo(g.A.x,g.A.y); ctx.lineTo(g.cx,g.cy); ctx.lineTo(g.B.x,g.B.y); ctx.stroke();
+    }
+  }
+  // Punkte
+  const all=tool.pts.concat(tool.hover?[tool.hover]:[]);
+  for (let i=0;i<all.length;i++){
+    const p=all[i]; const snapped=p.node||p.seg;
+    ctx.fillStyle = snapped ? '#ffd34d' : '#ffffff';
+    ctx.beginPath(); ctx.arc(p.x,p.y,(snapped?3.2:2.4)/Math.max(0.5,cam.zoom)*1.4,0,Math.PI*2); ctx.fill();
+  }
+}
+
+function drawPreviewLabel(){
+  if (tool.kind!=='road' || !tool.hover) return;
+  const g=roadGeometry(tool.pts, tool.hover);
+  if (!g || !tool.check) return;
+  proj(tool.hover.x, tool.hover.y, 0);
+  const txt = tool.check.ok ? `${Math.round(tool.check.len)} m${tool.check.waterLen>0?` (Brücke ${Math.round(tool.check.waterLen)} m)`:''} · ${fmtMoney(tool.check.cost)}` : tool.check.reason;
+  ctx.font='600 12px system-ui,sans-serif';
+  const w=ctx.measureText(txt).width+14;
+  const x=PX+14, y=PY-34;
+  ctx.fillStyle = tool.check.ok ? 'rgba(20,30,45,.88)' : 'rgba(120,25,25,.9)';
+  roundRect(x,y,w,22,7); ctx.fill();
+  ctx.fillStyle='#fff'; ctx.fillText(txt, x+7, y+15);
+}
+function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+
+/* ---------- Zonen ---------- */
+function addCellQuad(p,c,h){
+  const ax=c.tx*h, ay=c.ty*h, bx=c.nx*h, by=c.ny*h;
+  p.moveTo(c.x-ax-bx,c.y-ay-by); p.lineTo(c.x+ax-bx,c.y+ay-by); p.lineTo(c.x+ax+bx,c.y+ay+by); p.lineTo(c.x-ax+bx,c.y-ay+by); p.closePath();
+}
+function rebuildZonePaths(){
+  const P={R:new Path2D(),C:new Path2D(),I:new Path2D(),grid:new Path2D()};
+  const h=CONFIG.CELL/2-0.35;
+  for (const c of state.cells){
+    if (c.bld) continue;
+    addCellQuad(P.grid,c,h);
+    if (c.zone) addCellQuad(P[c.zone],c,h);
+  }
+  zonePaths=P; zonePathsDirty=false;
+}
+function drawZones(){
+  if (zonePathsDirty || !zonePaths) rebuildZonePaths();
+  const active=tool.kind==='zone';
+  ctx.globalAlpha=active?0.6:0.33;
+  for (const z of ['R','C','I']){ ctx.fillStyle=CONFIG.ZONES[z].color; ctx.fill(zonePaths[z]); }
+  ctx.globalAlpha=1;
+  if (active && cam.zoom>0.45){ ctx.strokeStyle='rgba(255,255,255,.4)'; ctx.lineWidth=0.35; ctx.stroke(zonePaths.grid); }
+  if (active && tool.zoneHover && tool.zoneMode==='brush'){
+    ctx.strokeStyle='rgba(255,255,255,.9)'; ctx.lineWidth=0.8;
+    ctx.beginPath(); ctx.arc(tool.zoneHover.x,tool.zoneHover.y,CONFIG.ZONE_BRUSH,0,Math.PI*2); ctx.stroke();
+  }
+}
+
+/* ---------- Gebäude zeichnen ---------- */
+const QX=new Float64Array(4), QY=new Float64Array(4);
+function faceVisible(nx,ny){ return nx+ny>0; }
+// Quader mit beliebiger Ausrichtung; faces: 4 Farben (vorne, +t, hinten, -t)
+function drawBoxAt(cx,cy,tx,ty,nx,ny,hw,hd,h0,h1,faces,top){
+  const ax=tx*hw, ay=ty*hw, bx=nx*hd, by=ny*hd;
+  QX[0]=cx-ax-bx; QY[0]=cy-ay-by; QX[1]=cx+ax-bx; QY[1]=cy+ay-by;
+  QX[2]=cx+ax+bx; QY[2]=cy+ay+by; QX[3]=cx-ax+bx; QY[3]=cy-ay+by;
+  const NN=[-nx,-ny, tx,ty, nx,ny, -tx,-ty];
+  for (let k=0;k<4;k++){
+    if (!faceVisible(NN[k*2],NN[k*2+1])) continue;
+    const k2=(k+1)&3;
+    ctx.fillStyle=faces[k];
+    ctx.beginPath();
+    proj(QX[k],QY[k],h0); ctx.moveTo(PX,PY);
+    proj(QX[k2],QY[k2],h0); ctx.lineTo(PX,PY);
+    proj(QX[k2],QY[k2],h1); ctx.lineTo(PX,PY);
+    proj(QX[k],QY[k],h1); ctx.lineTo(PX,PY);
+    ctx.closePath(); ctx.fill();
+  }
+  if (top){
+    ctx.fillStyle=top; ctx.beginPath();
+    for (let k=0;k<4;k++){ proj(QX[k],QY[k],h1); if (k) ctx.lineTo(PX,PY); else ctx.moveTo(PX,PY); }
+    ctx.closePath(); ctx.fill();
+  }
+}
+function drawWindowBands(b,h,col){
+  const floors=Math.floor((h-1)/3.3); if (floors<1) return;
+  const ax=b.tx*b.hw, ay=b.ty*b.hw, bx=b.nx*b.hd, by=b.ny*b.hd;
+  QX[0]=b.x-ax-bx; QY[0]=b.y-ay-by; QX[1]=b.x+ax-bx; QY[1]=b.y+ay-by;
+  QX[2]=b.x+ax+bx; QY[2]=b.y+ay+by; QX[3]=b.x-ax+bx; QY[3]=b.y-ay+by;
+  const NN=[-b.nx,-b.ny, b.tx,b.ty, b.nx,b.ny, -b.tx,-b.ty];
+  ctx.fillStyle=col;
+  for (let k=0;k<4;k++){
+    if (!faceVisible(NN[k*2],NN[k*2+1])) continue;
+    const k2=(k+1)&3, inset=0.12;
+    const x0=lerp(QX[k],QX[k2],inset), y0=lerp(QY[k],QY[k2],inset), x1=lerp(QX[k],QX[k2],1-inset), y1=lerp(QY[k],QY[k2],1-inset);
+    ctx.beginPath();
+    for (let f=0;f<floors;f++){
+      const z0=f*3.3+1.3, z1=z0+1.4;
+      proj(x0,y0,z0); ctx.moveTo(PX,PY); proj(x1,y1,z0); ctx.lineTo(PX,PY);
+      proj(x1,y1,z1); ctx.lineTo(PX,PY); proj(x0,y0,z1); ctx.lineTo(PX,PY); ctx.closePath();
+    }
+    ctx.fill();
+  }
+}
+function drawGableRoof(b,h,rh,cols){
+  // First entlang der Tangente
+  const ax=b.tx*b.hw, ay=b.ty*b.hw, bx=b.nx*b.hd, by=b.ny*b.hd;
+  const c0x=b.x-ax-bx,c0y=b.y-ay-by, c1x=b.x+ax-bx,c1y=b.y+ay-by, c2x=b.x+ax+bx,c2y=b.y+ay+by, c3x=b.x-ax+bx,c3y=b.y-ay+by;
+  const r0x=b.x-ax, r0y=b.y-ay, r1x=b.x+ax, r1y=b.y+ay;
+  const quad=(x1,y1,z1,x2,y2,z2,x3,y3,z3,x4,y4,z4,col)=>{ ctx.fillStyle=col; ctx.beginPath(); proj(x1,y1,z1); ctx.moveTo(PX,PY); proj(x2,y2,z2); ctx.lineTo(PX,PY); proj(x3,y3,z3); ctx.lineTo(PX,PY); if (x4!==undefined){ proj(x4,y4,z4); ctx.lineTo(PX,PY); } ctx.closePath(); ctx.fill(); };
+  const frontVisible = faceVisible(-b.nx,-b.ny);
+  // hintere Dachfläche zuerst
+  if (frontVisible) quad(c3x,c3y,h,c2x,c2y,h,r1x,r1y,h+rh,r0x,r0y,h+rh,cols.roofFaces[2]);
+  else quad(c0x,c0y,h,c1x,c1y,h,r1x,r1y,h+rh,r0x,r0y,h+rh,cols.roofFaces[0]);
+  // Giebel
+  if (faceVisible(b.tx,b.ty)) quad(c1x,c1y,h,c2x,c2y,h,r1x,r1y,h+rh,undefined,undefined,undefined,cols.faces[1]);
+  if (faceVisible(-b.tx,-b.ty)) quad(c3x,c3y,h,c0x,c0y,h,r0x,r0y,h+rh,undefined,undefined,undefined,cols.faces[3]);
+  if (frontVisible) quad(c0x,c0y,h,c1x,c1y,h,r1x,r1y,h+rh,r0x,r0y,h+rh,cols.roofFaces[0]);
+  else quad(c3x,c3y,h,c2x,c2y,h,r1x,r1y,h+rh,r0x,r0y,h+rh,cols.roofFaces[2]);
+}
+let animT=0;
+function drawZoneBuilding(b){
+  const c=b.cols, h=Math.max(0.5,b.h);
+  if (b.built<1){
+    // Baustelle
+    ctx.globalAlpha=0.75;
+    drawBoxAt(b.x,b.y,b.tx,b.ty,b.nx,b.ny,b.hw,b.hd,0,h,c.grey,c.greyTop);
+    ctx.globalAlpha=1;
+    if (cam.zoom>0.6){
+      ctx.strokeStyle='rgba(230,170,40,.9)'; ctx.lineWidth=Math.max(1,cam.zoom*0.6);
+      proj(b.x+b.tx*b.hw+b.nx*b.hd, b.y+b.ty*b.hw+b.ny*b.hd, 0); const x0=PX,y0=PY;
+      proj(b.x+b.tx*b.hw+b.nx*b.hd, b.y+b.ty*b.hw+b.ny*b.hd, h+5);
+      ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(PX,PY); ctx.lineTo(PX-6*cam.zoom,PY); ctx.stroke();
+    }
+    return;
+  }
+  const lowDetail=cam.zoom<0.55;
+  if (b.zone==='R' && b.lvl===1 && !lowDetail){
+    drawBoxAt(b.x,b.y,b.tx,b.ty,b.nx,b.ny,b.hw,b.hd,0,h,c.faces,null);
+    drawGableRoof(b,h,Math.min(4,b.hd*0.55),c);
+    return;
+  }
+  drawBoxAt(b.x,b.y,b.tx,b.ty,b.nx,b.ny,b.hw,b.hd,0,h,c.faces,c.top);
+  if (lowDetail) return;
+  if ((b.zone==='R'||b.zone==='C') && b.lvl>=2 || b.zone==='C') drawWindowBands(b,h,c.win);
+  if (b.zone==='C' && b.lvl===1){
+    // Schaufenster-Markise
+    drawBoxAt(b.x-b.nx*(b.hd-0.2),b.y-b.ny*(b.hd-0.2),b.tx,b.ty,b.nx,b.ny,b.hw*0.85,0.8,2.6,3.0,c.roofFaces,b.v<0.5?'#d9534f':'#3b82c4');
+  }
+  if ((b.zone==='R'&&b.lvl>=2)||(b.zone==='C'&&b.lvl>=2)){
+    // Dachaufbau
+    drawBoxAt(b.x+b.tx*b.hw*0.3,b.y+b.ty*b.hw*0.3,b.tx,b.ty,b.nx,b.ny,Math.min(2.5,b.hw*0.3),Math.min(2,b.hd*0.3),h,h+2.4,c.grey,c.greyTop);
+  }
+  if (b.zone==='I'){
+    // Schornstein + Rauch
+    const cx=b.x+b.tx*b.hw*0.6+b.nx*b.hd*0.5, cy=b.y+b.ty*b.hw*0.6+b.ny*b.hd*0.5;
+    drawBoxAt(cx,cy,b.tx,b.ty,b.nx,b.ny,1.1,1.1,h,h+7+b.lvl*2,c.grey,'#555');
+    if (!b.abandoned && b.occ>0 && b.power) drawSmoke(cx,cy,h+7+b.lvl*2,b.id,0.7);
+  }
+}
+function drawSmoke(x,y,h,seed,size){
+  const z=cam.zoom;
+  for (let i=0;i<3;i++){
+    const t=((animT*0.35+i/3+seed*0.137)%1);
+    proj(x+t*5,y-t*3,h+t*14);
+    ctx.fillStyle=`rgba(225,225,225,${0.55*(1-t)})`;
+    ctx.beginPath(); ctx.arc(PX,PY,(1.5+t*3.5)*z*size*1.6,0,Math.PI*2); ctx.fill();
+  }
+}
+function drawSvcBuilding(b){
+  const c=b.cols, z=cam.zoom;
+  if (b.type==='coal'){
+    drawBoxAt(b.x-b.nx*b.hd*0.25,b.y-b.ny*b.hd*0.25,b.tx,b.ty,b.nx,b.ny,b.hw*0.95,b.hd*0.7,0,12,c.faces,c.top);
+    for (const s of [-0.55,0.15]){
+      const cx=b.x+b.tx*b.hw*s+b.nx*b.hd*0.62, cy=b.y+b.ty*b.hw*s+b.ny*b.hd*0.62;
+      drawBoxAt(cx,cy,b.tx,b.ty,b.nx,b.ny,2.2,2.2,0,40,c.grey,'#4a4a4a');
+      drawSmoke(cx,cy,40,b.id+s*10,1.6);
+    }
+  } else if (b.type==='wind'){
+    drawBoxAt(b.x,b.y,b.tx,b.ty,b.nx,b.ny,3,3,0,1.2,c.grey,c.greyTop);
+    proj(b.x,b.y,1); const bx=PX, by=PY;
+    proj(b.x,b.y,34); const hx=PX, hy=PY;
+    ctx.strokeStyle='#f2f4f6'; ctx.lineWidth=Math.max(1.2,1.6*z); ctx.lineCap='round';
+    ctx.beginPath(); ctx.moveTo(bx,by); ctx.lineTo(hx,hy); ctx.stroke();
+    const rot=animT*2.2+b.v*6, L=15*z*CONFIG.HEIGHT_SCALE;
+    ctx.lineWidth=Math.max(1,1.3*z);
+    ctx.beginPath();
+    for (let k=0;k<3;k++){ const a=rot+k*2.094; ctx.moveTo(hx,hy); ctx.lineTo(hx+Math.cos(a)*L*0.75, hy+Math.sin(a)*L); }
+    ctx.stroke();
+    ctx.fillStyle='#d9dde1'; ctx.beginPath(); ctx.arc(hx,hy,Math.max(1.5,1.4*z),0,Math.PI*2); ctx.fill();
+  } else if (b.type==='pump'){
+    drawBoxAt(b.x-b.nx*b.hd*0.3,b.y-b.ny*b.hd*0.3,b.tx,b.ty,b.nx,b.ny,b.hw*0.9,b.hd*0.55,0,5,c.faces,c.top);
+    // Tank
+    const cx=b.x+b.nx*b.hd*0.45, cy=b.y+b.ny*b.hd*0.45, r=Math.min(b.hw,b.hd)*0.42;
+    proj(cx,cy,0); const x0=PX, y0=PY; proj(cx,cy,9); const y1=PY;
+    const rx=r*z*1.42, ry=r*z*0.71;
+    ctx.fillStyle='#7fa9c6'; ctx.fillRect(x0-rx,y1,rx*2,y0-y1);
+    ctx.beginPath(); ctx.ellipse(x0,y0,rx,ry,0,0,Math.PI); ctx.fill();
+    ctx.fillStyle='#a9cbe2'; ctx.beginPath(); ctx.ellipse(x0,y1,rx,ry,0,0,Math.PI*2); ctx.fill();
+  } else {
+    drawSvcGeneric(b);
+  }
+}
+function drawSvcGeneric(b){
+  const c=b.cols, S=CONFIG.SERVICES[b.type];
+  if (b.type==='park'){
+    if (!b.ptrees){ b.ptrees=[]; for (const [u,v] of [[-0.6,-0.5],[0.6,-0.55],[-0.55,0.6],[0.6,0.55],[0.05,0.75]]) b.ptrees.push({x:b.x+b.tx*b.hw*u+b.nx*b.hd*v, y:b.y+b.ty*b.hw*u+b.ny*b.hd*v, s:0.9+Math.random()*0.4, v:0.4+Math.random()*0.6}); }
+    for (const t of b.ptrees) drawTree(t);
+    return;
+  }
+  drawBoxAt(b.x-b.nx*b.hd*0.1,b.y-b.ny*b.hd*0.1,b.tx,b.ty,b.nx,b.ny,b.hw*0.88,b.hd*0.72,0,b.h,c.faces,c.top);
+  if (b.type==='school') drawBoxAt(b.x+b.tx*b.hw*0.55+b.nx*b.hd*0.45,b.y+b.ty*b.hw*0.55+b.ny*b.hd*0.45,b.tx,b.ty,b.nx,b.ny,b.hw*0.33,b.hd*0.3,0,b.h-2,c.faces,c.top);
+  if (b.type==='clinic'){
+    // rotes Kreuz auf dem Dach
+    const r=Math.min(b.hw,b.hd)*0.35;
+    drawBoxAt(b.x-b.nx*b.hd*0.1,b.y-b.ny*b.hd*0.1,b.tx,b.ty,b.nx,b.ny,r,r*0.3,b.h,b.h+0.2,c.faces,'#d23b3b');
+    drawBoxAt(b.x-b.nx*b.hd*0.1,b.y-b.ny*b.hd*0.1,b.tx,b.ty,b.nx,b.ny,r*0.3,r,b.h,b.h+0.2,c.faces,'#d23b3b');
+  }
+  if (cam.zoom>0.5){
+    const sz=Math.max(12,Math.min(24,16*cam.zoom));
+    proj(b.x,b.y,b.h+5);
+    ctx.drawImage(emblemSprite(S.icon),PX-sz/2,PY-sz/2,sz,sz);
+  }
+}
+function emblemSprite(ch){
+  const k='e'+ch; if (iconCache[k]) return iconCache[k];
+  const cv=document.createElement('canvas'); cv.width=cv.height=48;
+  const g=cv.getContext('2d');
+  g.fillStyle='rgba(20,30,45,.75)'; g.beginPath(); g.arc(24,24,21,0,Math.PI*2); g.fill();
+  g.font='26px system-ui,"Segoe UI Emoji","Noto Color Emoji",sans-serif'; g.textAlign='center'; g.textBaseline='middle';
+  g.fillText(ch,24,26);
+  return iconCache[k]=cv;
+}
+function drawParksGround(){
+  for (const b of state.buildings.values()){
+    if (b.kind!=='svc'||b.type!=='park') continue;
+    const ax=b.tx*b.hw, ay=b.ty*b.hw, bx=b.nx*b.hd, by=b.ny*b.hd;
+    ctx.fillStyle='#5f9a45';
+    ctx.beginPath(); ctx.moveTo(b.x-ax-bx,b.y-ay-by); ctx.lineTo(b.x+ax-bx,b.y+ay-by); ctx.lineTo(b.x+ax+bx,b.y+ay+by); ctx.lineTo(b.x-ax+bx,b.y-ay+by); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle='#d8cfae'; ctx.lineWidth=1.6; ctx.lineCap='round';
+    ctx.beginPath(); ctx.moveTo(b.x-bx,b.y-by); ctx.lineTo(b.x+bx*0.2,b.y+by*0.2); ctx.moveTo(b.x-ax*0.8,b.y-ay*0.8); ctx.lineTo(b.x+ax*0.8,b.y+ay*0.8); ctx.stroke();
+    ctx.fillStyle='#6fb3d9'; ctx.beginPath(); ctx.arc(b.x+bx*0.2,b.y+by*0.2,2.2,0,Math.PI*2); ctx.fill();
+  }
+}
+
+/* Hinweis-Symbole über Gebäuden */
+const iconCache={};
+function iconSprite(ch){
+  if (iconCache[ch]) return iconCache[ch];
+  const cv=document.createElement('canvas'); cv.width=cv.height=48;
+  const g=cv.getContext('2d');
+  g.fillStyle='rgba(255,255,255,.95)'; g.beginPath(); g.arc(24,24,21,0,Math.PI*2); g.fill();
+  g.strokeStyle='rgba(200,40,40,.9)'; g.lineWidth=3; g.stroke();
+  g.font='26px system-ui,"Segoe UI Emoji","Noto Color Emoji",sans-serif'; g.textAlign='center'; g.textBaseline='middle';
+  g.fillText(ch,24,26);
+  return iconCache[ch]=cv;
+}
+function buildingIcon(b){
+  if (b.kind!=='zone' || b.built<1) return null;
+  if (b.abandoned) return '🏚️';
+  if (!b.seg || !outsideRoots.has(compOfSeg(b.seg))) return '🚧';
+  if (!b.power) return '⚡';
+  if (!b.water) return '💧';
+  return null;
+}
+function drawIcons(list){
+  if (cam.zoom<0.4) return;
+  const s=Math.max(9,Math.min(24,17*cam.zoom));
+  const blink=(animT%1.6)<1.2;
+  if (!blink) return;
+  for (const o of list){
+    if (!o.kind) continue;
+    const ic=buildingIcon(o); if (!ic) continue;
+    proj(o.x,o.y,o.h+5);
+    ctx.drawImage(iconSprite(ic),PX-s/2,PY-s,s,s);
+  }
+}
+
+/* Aufrechte Objekte (Bäume, Gebäude, später Autos), nach Tiefe sortiert */
+const drawList=[];
+function drawUpright(){
+  drawList.length=0;
+  const m=60;
+  for (const t of state.trees){
+    if (!t.alive) continue;
+    proj(t.x,t.y,0);
+    if (PX<-m||PX>W+m||PY<-m||PY>H+m*2) continue;
+    t.d=t.x+t.y; drawList.push(t);
+  }
+  for (const b of state.buildings.values()){
+    proj(b.x,b.y,0);
+    const r=(b.hw+b.hd)*cam.zoom*1.5+20, hh=(b.kind==='svc'?60:b.h)*cam.zoom;
+    if (PX<-r||PX>W+r||PY<-r||PY>H+r+hh) continue;
+    b.d=b.x+b.y; drawList.push(b);
+  }
+  addExtraDrawables(drawList);
+  drawList.sort((a,b)=>a.d-b.d);
+  for (const o of drawList){
+    if (o.kind==='zone') drawZoneBuilding(o);
+    else if (o.kind==='svc') drawSvcBuilding(o);
+    else if (o.kind==='car') drawCar(o);
+    else drawTree(o);
+  }
+  drawIcons(drawList);
+}
+function addExtraDrawables(list){
+  if (!state.cars.length) return;
+  carPositions();
+  const m=20;
+  for (const c of state.cars){
+    if (c.dead) continue;
+    proj(c.x,c.y,0);
+    if (PX<-m||PX>W+m||PY<-m||PY>H+m) continue;
+    c.d=c.x+c.y; list.push(c);
+  }
+}
+function drawCar(c){
+  const z=cam.zoom;
+  if (z<0.5){ proj(c.x,c.y,0); ctx.fillStyle=c.top; ctx.fillRect(PX-1.2,PY-1.2,2.4,2.4); return; }
+  const L=c.truck?3.6:2.2, Wd=c.truck?1.2:0.95, h=c.truck?2.9:1.45;
+  drawBoxAt(c.x,c.y,c.tx,c.ty,-c.ty,c.tx,L,Wd,0.25,h,c.faces,c.top);
+}
+
+/* Platzierungsvorschau */
+function drawPlacementGround(){
+  if (tool.kind!=='place' || !tool.place) return;
+  const r=tool.place;
+  ctx.fillStyle = r.ok ? 'rgba(90,220,120,.35)' : 'rgba(255,80,80,.38)';
+  const ax=r.tx*r.hw, ay=r.ty*r.hw, bx=r.nx*r.hd, by=r.ny*r.hd;
+  ctx.beginPath(); ctx.moveTo(r.x-ax-bx,r.y-ay-by); ctx.lineTo(r.x+ax-bx,r.y+ay-by); ctx.lineTo(r.x+ax+bx,r.y+ay+by); ctx.lineTo(r.x-ax+bx,r.y-ay+by); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = r.ok ? 'rgba(120,255,150,.9)' : 'rgba(255,120,120,.9)'; ctx.lineWidth=0.8; ctx.stroke();
+  const S=CONFIG.SERVICES[r.type];
+  if (S.range && r.seg){
+    const key=r.seg+':'+Math.round(r.segS/8)+':'+netVersion;
+    if (r._key!==key){ r._key=key; r._reach=reachPath(r.seg,r.segS,S.range); }
+    drawReach(r._reach);
+  }
+}
+/* Reichweite des angetippten Dienstgebäudes */
+function drawInfoReach(){
+  const b=infoTarget;
+  if (!b || b.kind!=='svc' || !b.seg) return;
+  const S=CONFIG.SERVICES[b.type]; if (!S.range) return;
+  const key=b.seg+':'+Math.round(b.segS)+':'+netVersion;
+  if (b._key!==key){ b._key=key; b._reach=reachPath(b.seg,b.segS,S.range); }
+  drawReach(b._reach);
+}
+function drawPlacementLabel(){
+  if (tool.kind!=='place' || !tool.place) return;
+  const r=tool.place;
+  proj(r.x,r.y,CONFIG.SERVICES[r.type].h+8);
+  const txt = r.ok ? `${CONFIG.SERVICES[r.type].label} · ${fmtMoney(r.cost)}` : r.reason;
+  ctx.font='600 12px system-ui,sans-serif';
+  const w=ctx.measureText(txt).width+14;
+  ctx.fillStyle = r.ok ? 'rgba(20,30,45,.88)' : 'rgba(120,25,25,.9)';
+  roundRect(PX-w/2,PY-26,w,22,7); ctx.fill();
+  ctx.fillStyle='#fff'; ctx.fillText(txt,PX-w/2+7,PY-11);
+}
+/* Bäume als vorgerenderte Sprites (pro Zoomstufe), deutlich schneller als Pfade */
+const treeSprites={bucket:-999, list:[]};
+function treeVariant(v){ return v<0.35?0:(v<0.7?1:2); }
+function ensureTreeSprites(){
+  const bucket=Math.round(Math.log(cam.zoom*DPR)/Math.log(1.18));
+  if (treeSprites.bucket===bucket) return;
+  treeSprites.bucket=bucket;
+  const z=Math.pow(1.18,bucket); // Pixel pro Meter (inkl. DPR)
+  const s=1.45; // größte Baumskalierung
+  const w=Math.ceil(12*s*z)+4, h=Math.ceil(18*s*z)+4;
+  treeSprites.list=[0,1,2].map(kind=>{
+    const cv=document.createElement('canvas'); cv.width=w; cv.height=h;
+    const g=cv.getContext('2d');
+    const bx=w/2, by=h-2-1*z*s, k=s*z;
+    g.fillStyle='rgba(0,0,0,.16)'; g.beginPath(); g.ellipse(bx+2*z, by+0.5*z, 3.6*k, 1.8*k, 0, 0, Math.PI*2); g.fill();
+    g.fillStyle='#6b4a2f'; g.fillRect(bx-0.5*z, by-4*k, 1*z, 4*k);
+    if (kind===0){
+      g.fillStyle='#2f6b38'; g.beginPath(); g.moveTo(bx,by-15*k); g.lineTo(bx+3.8*k,by-3*k); g.lineTo(bx-3.8*k,by-3*k); g.closePath(); g.fill();
+      g.fillStyle='rgba(255,255,255,.08)'; g.beginPath(); g.moveTo(bx,by-15*k); g.lineTo(bx-3.8*k,by-3*k); g.lineTo(bx,by-4*k); g.closePath(); g.fill();
+    } else {
+      g.fillStyle=kind===1?'#3f8a3a':'#4d9a3e'; g.beginPath(); g.arc(bx,by-8*k,4.4*k,0,Math.PI*2); g.fill();
+      g.fillStyle='rgba(255,255,255,.12)'; g.beginPath(); g.arc(bx-1.4*k,by-9.4*k,2.2*k,0,Math.PI*2); g.fill();
+    }
+    return {cv, w, h, ax:bx, ay:by, s};
+  });
+}
+function drawTree(t){
+  const z=cam.zoom;
+  proj(t.x,t.y,0);
+  if (z>=0.55){
+    ensureTreeSprites();
+    const sp=treeSprites.list[treeVariant(t.v)];
+    const f=t.s/sp.s/DPR;
+    ctx.drawImage(sp.cv, PX-sp.ax*f, PY-sp.ay*f, sp.w*f, sp.h*f);
+    return;
+  }
+  drawTreeShapes(t);
+}
+function drawTreeShapes(t){
+  const z=cam.zoom, s=t.s;
+  proj(t.x,t.y,0); const bx=PX, by=PY;
+  if (z<0.55){
+    ctx.fillStyle = t.v<0.5?'#3f7a34':'#4a8a3a';
+    ctx.fillRect(bx-2.2*s*z*2, by-5*s*z*2, 4.4*s*z*2, 4.4*s*z*2);
+    return;
+  }
+  // Schatten
+  ctx.fillStyle='rgba(0,0,0,.16)';
+  ctx.beginPath(); ctx.ellipse(bx+2*z, by+0.5*z, 3.6*s*z, 1.8*s*z, 0, 0, Math.PI*2); ctx.fill();
+  // Stamm
+  ctx.fillStyle='#6b4a2f';
+  ctx.fillRect(bx-0.5*z, by-4*s*z, 1*z, 4*s*z);
+  // Krone
+  if (t.v<0.35){ // Nadelbaum
+    ctx.fillStyle='#2f6b38';
+    ctx.beginPath(); ctx.moveTo(bx, by-15*s*z); ctx.lineTo(bx+3.8*s*z, by-3*s*z); ctx.lineTo(bx-3.8*s*z, by-3*s*z); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,.08)';
+    ctx.beginPath(); ctx.moveTo(bx, by-15*s*z); ctx.lineTo(bx-3.8*s*z, by-3*s*z); ctx.lineTo(bx, by-4*s*z); ctx.closePath(); ctx.fill();
+  } else {
+    ctx.fillStyle= t.v<0.7 ? '#3f8a3a' : '#4d9a3e';
+    ctx.beginPath(); ctx.arc(bx, by-8*s*z, 4.4*s*z, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,.12)';
+    ctx.beginPath(); ctx.arc(bx-1.4*s*z, by-9.4*s*z, 2.2*s*z, 0, Math.PI*2); ctx.fill();
+  }
+}
+
+function render(){
+  setScreenTransform();
+  ctx.fillStyle='#1b2430'; ctx.fillRect(0,0,W,H);
+  setWorldTransform();
+  ctx.imageSmoothingEnabled=true;
+  ctx.drawImage(groundCanvas,0,0,CONFIG.MAP_SIZE,CONFIG.MAP_SIZE);
+  drawRoads();
+  drawParksGround();
+  drawZones();
+  drawPlacementGround();
+  drawInfoReach();
+  drawRoadPreview();
+  setScreenTransform();
+  drawUpright();
+  drawPreviewLabel();
+  drawPlacementLabel();
+}
+
+/* ---------- HUD ---------- */
+const $=id=>document.getElementById(id);
+let hudTimer=0;
+function updateHUD(){
+  $('moneyV').textContent=fmtMoney(state.money);
+  $('money').classList.toggle('neg', state.money<0);
+  const net=monthlyNet();
+  const ne=$('net'); ne.textContent=(net>=0?' +':' ')+Math.round(net).toLocaleString('de-DE')+'/M';
+  ne.className = net<0?'neg':'pos';
+  $('popV').textContent=state.pop.toLocaleString('de-DE');
+  $('dateV').textContent=dateString();
+  for (const z of ['R','C','I']){
+    const v=clamp(state.demand[z],-100,100), el=$('dm'+z);
+    if (v>=0){ el.style.bottom='50%'; el.style.top=''; el.style.height=(v/2)+'%'; el.style.opacity=1; }
+    else { el.style.bottom=''; el.style.top='50%'; el.style.height=(-v/2)+'%'; el.style.opacity=0.45; }
+  }
+  const M=CONFIG.MILESTONES, mi=state.milestone;
+  $('mileV').textContent=M[mi].name;
+  const nx=M[mi+1];
+  $('mileFill').style.width = nx ? clamp((state.pop-M[mi].pop)/(nx.pop-M[mi].pop)*100,0,100)+'%' : '100%';
+  $('mile').title = nx ? `Nächster Meilenstein: ${nx.name} bei ${nx.pop.toLocaleString('de-DE')} Einwohnern` : 'Alle Meilensteine erreicht';
+  if (infoTarget) renderInfo();
+}
+function openMilestones(){
+  const M=CONFIG.MILESTONES;
+  let h='<h2>🏆 Meilensteine</h2>';
+  M.forEach((m,i)=>{
+    const done=i<=state.milestone;
+    h+=`<div class="loanrow"><span>${done?'✅':'🔒'} <b>${m.name}</b> · ${m.pop.toLocaleString('de-DE')} 👥${m.unlock.length?' · '+m.unlock.map(unlockName).join(', '):''}</span><span class="pos">${m.bonus?'+'+fmtMoney(m.bonus):''}</span></div>`;
+  });
+  openModal(h);
+}
+function toast(msg, kind){
+  const el=document.createElement('div');
+  el.className='toast panel '+(kind||'');
+  el.textContent=msg;
+  $('toasts').appendChild(el);
+  setTimeout(()=>{ el.style.transition='opacity .4s'; el.style.opacity='0'; setTimeout(()=>el.remove(),400); }, 2600);
+  while ($('toasts').children.length>4) $('toasts').firstChild.remove();
+}
+
+const TOOLS=[
+  {id:'road', icon:'🛣️', label:'Straßen'},
+  {id:'zone', icon:'🏘️', label:'Zonen'},
+  {id:'util', icon:'⚡', label:'Versorgung'},
+  {id:'svc', icon:'🏛️', label:'Dienste'},
+  {id:'bulldoze', icon:'🚜', label:'Abriss'},
+  {id:'traffic', icon:'🚦', label:'Verkehr', toggle:true},
+];
+function toolActiveId(){ return tool.kind==='place' ? CONFIG.SERVICES[tool.svc].cat : tool.kind; }
+function buildToolbar(){
+  const bar=$('bar'); bar.innerHTML='';
+  for (const t of TOOLS){
+    const b=document.createElement('button');
+    const on = t.toggle ? state.overlay===t.id : (toolActiveId()===t.id || tool.kind==='menu:'+t.id);
+    b.className='tool'+(t.toggle?' toggle':'')+(on?' on':'');
+    b.innerHTML=`${t.icon}<span>${t.label}</span>`;
+    b.onclick=()=>{ sfx('click'); onToolButton(t.id, on); };
+    bar.appendChild(b);
+  }
+  buildSubmenu();
+  updateHint();
+}
+function onToolButton(id, on){
+  if (id==='traffic'){ state.overlay = on?null:'traffic'; buildToolbar(); if (!on) toast('Verkehrsansicht: grün = frei, rot = Stau'); return; }
+  if (on){ selectTool('none'); return; }
+  if (id==='road'||id==='zone'||id==='bulldoze') selectTool(id);
+  else selectTool('menu:'+id); // Kategorie mit Gebäudeauswahl
+}
+function optButton(html, on, onclick, locked){
+  const b=document.createElement('button');
+  b.className='opt'+(on?' on':'')+(locked?' locked':'');
+  b.innerHTML=html; b.onclick=()=>{ sfx('click'); onclick(); };
+  return b;
+}
+function svcButtons(sub, cat){
+  for (const [key,S] of Object.entries(CONFIG.SERVICES)){
+    if (S.cat!==cat) continue;
+    const locked=!isUnlocked(key);
+    sub.appendChild(optButton(`${S.icon}<span>${S.label}</span><small>${locked?'🔒 '+unlockText(key):fmtMoney(S.cost)}</small>`,
+      tool.kind==='place'&&tool.svc===key, ()=>{
+        if (locked){ toast(`${S.label}: freigeschaltet ab ${unlockText(key)}`,'bad'); return; }
+        tool.kind='place'; tool.svc=key; tool.place=null; buildToolbar();
+      }, locked));
+  }
+}
+function buildSubmenu(){
+  const sub=$('sub'); sub.innerHTML='';
+  const sep=()=>sub.appendChild(Object.assign(document.createElement('div'),{className:'sep'}));
+  if (tool.kind==='road'){
+    for (const key of ['small','avenue','oneway']){
+      const R=CONFIG.ROAD[key], locked=!isUnlocked('road_'+key);
+      sub.appendChild(optButton(`${R.icon}<span>${R.label}</span><small>${locked?'🔒 '+unlockText('road_'+key):R.costPerM+' ₵/m'}</small>`, tool.roadType===key, ()=>{
+        if (locked){ toast(`${R.label}: freigeschaltet ab ${unlockText('road_'+key)}`,'bad'); return; }
+        tool.roadType=key; tool.check=null; buildSubmenu(); refreshPreview();
+      }, locked));
+    }
+    sep();
+    for (const [mode,ic,lb] of [['straight','📏','Gerade'],['curve','↪️','Kurve']]){
+      sub.appendChild(optButton(`${ic}<span>${lb}</span>`, tool.roadMode===mode, ()=>{ tool.roadMode=mode; tool.pts=[]; buildSubmenu(); updateHint(); refreshPreview(); }));
+    }
+  } else if (tool.kind==='zone'){
+    for (const z of ['R','C','I']){
+      const Z=CONFIG.ZONES[z];
+      sub.appendChild(optButton(`${Z.icon}<span><i class="zdot" style="background:${Z.color}"></i>${Z.label}</span>`, tool.zone===z, ()=>{ tool.zone=z; buildSubmenu(); updateHint(); }));
+    }
+    sub.appendChild(optButton(`🧽<span>Entfernen</span>`, tool.zone===0, ()=>{ tool.zone=0; buildSubmenu(); updateHint(); }));
+    sep();
+    sub.appendChild(optButton(`🖌️<span>Pinsel</span>`, tool.zoneMode==='brush', ()=>{ tool.zoneMode='brush'; buildSubmenu(); updateHint(); }));
+    sub.appendChild(optButton(`🪣<span>Seite füllen</span>`, tool.zoneMode==='fill', ()=>{ tool.zoneMode='fill'; buildSubmenu(); updateHint(); }));
+  } else if (tool.kind==='menu:util' || (tool.kind==='place' && CONFIG.SERVICES[tool.svc].cat==='util')){
+    svcButtons(sub,'util');
+  } else if (tool.kind.startsWith('menu:') || tool.kind==='place'){
+    const cat = tool.kind==='place' ? CONFIG.SERVICES[tool.svc].cat : tool.kind.slice(5);
+    svcButtons(sub,cat);
+  }
+  sub.classList.toggle('show', sub.children.length>0);
+}
+function updateHint(){
+  let t='';
+  if (tool.kind==='road'){
+    const k=tool.pts.length;
+    if (tool.roadMode==='straight') t = k===0 ? 'Startpunkt tippen' : 'Endpunkt tippen';
+    else t = k===0 ? 'Startpunkt tippen' : (k===1 ? 'Kurvenpunkt tippen' : 'Endpunkt tippen');
+    t += ' · Zwei Finger: Karte bewegen';
+  } else if (tool.kind==='zone'){
+    const name = tool.zone ? CONFIG.ZONES[tool.zone].label : 'Zone entfernen';
+    t = tool.zoneMode==='brush' ? `${name}: über die Zellen neben Straßen wischen` : `${name}: Straßenseite antippen`;
+  } else if (tool.kind==='place'){
+    const S=CONFIG.SERVICES[tool.svc];
+    t = `${S.label}: Platz neben einer Straße antippen${S.needsWater?' (nah am Wasser)':''}`;
+  } else if (tool.kind.startsWith('menu:')) t='Gebäude auswählen';
+  else if (tool.kind==='bulldoze') t='Straße oder Gebäude antippen, um es abzureißen';
+  $('hintT').textContent=t;
+  $('hint').classList.toggle('show', !!t);
+}
+function selectTool(k){
+  tool.kind=k; tool.pts=[]; tool.hover=null; tool.check=null; tool.place=null; tool.zoneHover=null;
+  buildToolbar();
+}
+
+/* ---------- Info-Fenster ---------- */
+let infoTarget=null;
+function showInfo(t){ infoTarget=t; renderInfo(); $('info').classList.add('show'); }
+function hideInfo(){ infoTarget=null; $('info').classList.remove('show'); }
+function row(k,v){ return `<div class="row"><span>${k}</span><b>${v}</b></div>`; }
+function yesNo(v){ return v?'<span class="pos">✔</span>':'<span class="negc">✖</span>'; }
+function renderInfo(){
+  const t=infoTarget; if (!t) return;
+  let h='';
+  if (t.kind==='zone'){
+    if (!state.buildings.has(t.id)){ hideInfo(); return; }
+    const Z=CONFIG.ZONES[t.zone];
+    const names={R:['Einfamilienhaus','Mehrfamilienhaus','Wohnturm'],C:['Laden','Geschäftshaus','Einkaufszentrum'],I:['Werkstatt','Fabrik','Industrieanlage']};
+    h+=`<h3>${Z.icon} ${names[t.zone][t.lvl-1]}</h3>`;
+    h+=row('Stufe', '★'.repeat(t.lvl)+'☆'.repeat(3-t.lvl));
+    if (t.built<1) h+=row('Status','Im Bau ('+Math.round(t.built*100)+' %)');
+    else if (t.abandoned) h+=row('Status','<span class="negc">Verlassen</span>');
+    h+=row(t.zone==='R'?'Einwohner':'Arbeitsplätze', `${Math.round(t.occ)} / ${t.cap}`);
+    const hp=Math.round(t.happy), col=hp>=65?'#58c766':hp>=40?'#f0b941':'#ff6b6b';
+    h+=`<div class="row"><span>Zufriedenheit</span><b>${hp} %</b></div><div class="bar"><i style="width:${hp}%;background:${col}"></i></div>`;
+    h+=row('Strom', yesNo(t.power));
+    h+=row('Wasser', yesNo(t.water));
+    h+=row('Straße zur Autobahn', yesNo(t.seg && outsideRoots.has(compOfSeg(t.seg))));
+    const p=pollutionAt(t.x,t.y);
+    h+=row('Umweltbelastung', p<0.5?'gering':p<2?'mittel':'<span class="negc">hoch</span>');
+    h+=infoExtra(t);
+  } else if (t.kind==='svc'){
+    if (!state.buildings.has(t.id)){ hideInfo(); return; }
+    const S=CONFIG.SERVICES[t.type];
+    h+=`<h3>${S.icon} ${S.label}</h3>`;
+    h+=row('Unterhalt', fmtMoney(S.upkeep)+'/M');
+    const u=t.seg?utilByComp.get(compOfSeg(t.seg)):null;
+    if (!t.seg) h+=row('Status','<span class="negc">Keine Straße</span>');
+    if (S.power){ h+=row('Leistung', S.power+' MW'); if (u) h+=row('Netz: Erzeugung / Bedarf', `${u.pp.toFixed(1)} / ${u.pu.toFixed(1)} MW`); }
+    if (S.water){ h+=row('Förderung', S.water+' m³'); if (u) h+=row('Netz: Förderung / Bedarf', `${Math.round(u.wp)} / ${Math.round(u.wu)} m³`); }
+    h+=infoExtra(t);
+  } else if (t.kind==='seg'){
+    const s=state.segs.get(t.id); if (!s){ hideInfo(); return; }
+    const R=CONFIG.ROAD[s.type];
+    h+=`<h3>${R.icon} ${R.label}</h3>`;
+    h+=row('Länge', Math.round(s.len)+' m');
+    if (s.waterLen>0) h+=row('Davon Brücke', Math.round(s.waterLen)+' m');
+    h+=row('Unterhalt', fmtMoney(segUpkeep(s))+'/M');
+    h+=row('Mit Autobahn verbunden', yesNo(outsideRoots.has(compOfSeg(s.id))));
+    h+=infoExtra(t);
+  }
+  $('infoC').innerHTML=h;
+}
+function infoExtra(t){
+  let h='';
+  if (t.kind==='zone' && t.built>=1 && !t.abandoned){
+    const m=t.cov||0;
+    const ic=Object.values(CONFIG.SERVICES).filter(S=>S.bit).map(S=>`<span style="opacity:${m&S.bit?1:0.25}" title="${S.label}">${S.icon}</span>`).join(' ');
+    h+=row('Dienste', ic);
+    const cm=t.commute;
+    h+=row('Wege / Verkehr', cm<1.25?'<span class="pos">flüssig</span>':cm<1.6?'zäh':'<span class="negc">Stau</span>');
+    if (t.lvl<maxLevel(t)) h+=row('Für nächste Stufe', `${CONFIG.LEVEL_UP_NEED[t.lvl]} % Zufriedenheit`);
+    else if (t.lvl<3) h+=row('Stufe 3', 'ab Meilenstein '+CONFIG.MILESTONES[3].name);
+  }
+  if (t.kind==='svc'){ const S=CONFIG.SERVICES[t.type]; if (S.range) h+=row('Reichweite (Wegstrecke)', S.range+' m'); if (S.bonus) h+=row('Zufriedenheit', '+'+S.bonus); }
+  if (t.kind==='seg'){ const s=state.segs.get(t.id); if (s){ const c=s.cong||0; h+=row('Auslastung', `<span style="color:${congColor(c)}">${Math.round(Math.min(1,c)*100)} %</span>`); } }
+  return h;
+}
+$('infoX').onclick=hideInfo;
+
+/* ---------- Budget-Fenster ---------- */
+function openModal(html){ $('modalC').innerHTML=html; $('modal').classList.add('show'); }
+function closeModal(){ $('modal').classList.remove('show'); modalKind=null; }
+let modalKind=null;
+$('modalX').onclick=closeModal;
+$('modal').addEventListener('pointerdown',e=>{ if (e.target.id==='modal') closeModal(); });
+function openBudget(){
+  modalKind='budget';
+  const B=state.budget, f=v=>fmtMoney(v);
+  const inc=B.incR+B.incC+B.incI, exp=B.roads+B.svc+B.loans, net=inc-exp;
+  let h=`<h2>📊 Budget</h2><div class="cols2"><div><h4>Einnahmen / Monat</h4>
+    <div class="line"><span>Wohnen</span><span class="pos">${f(B.incR)}</span></div>
+    <div class="line"><span>Gewerbe</span><span class="pos">${f(B.incC)}</span></div>
+    <div class="line"><span>Industrie</span><span class="pos">${f(B.incI)}</span></div>
+    <div class="line sum"><span>Summe</span><span class="pos">${f(inc)}</span></div></div>
+    <div><h4>Ausgaben / Monat</h4>
+    <div class="line"><span>Straßen</span><span class="negc">${f(B.roads)}</span></div>
+    <div class="line"><span>Gebäude & Dienste</span><span class="negc">${f(B.svc)}</span></div>
+    <div class="line"><span>Kredite</span><span class="negc">${f(B.loans)}</span></div>
+    <div class="line sum"><span>Summe</span><span class="negc">${f(exp)}</span></div></div></div>
+    <div class="line sum" style="font-size:15px"><span>Bilanz pro Monat</span><span class="${net>=0?'pos':'negc'}">${net>=0?'+':''}${f(net)}</span></div>
+    <h4>Steuersätze</h4>`;
+  for (const z of ['R','C','I']){
+    h+=`<div class="slider"><label>${CONFIG.ZONES[z].label}</label><input type="range" min="${CONFIG.TAX_MIN}" max="${CONFIG.TAX_MAX}" value="${state.tax[z]}" data-z="${z}"><b id="tx${z}">${state.tax[z]} %</b></div>`;
+  }
+  h+=`<p style="font-size:11px;opacity:.65">Höhere Steuern bringen mehr Geld, senken aber Nachfrage und Zufriedenheit.</p><h4>Kredite</h4>`;
+  if (!state.loans.length) h+=`<p style="font-size:13px;opacity:.7">Keine laufenden Kredite.</p>`;
+  state.loans.forEach((l,i)=>{
+    h+=`<div class="loanrow"><span>${fmtMoney(l.amount)} · Rest ${fmtMoney(l.remaining)} · ${fmtMoney(l.payment)}/M (noch ${Math.ceil(l.remaining/l.payment)} M)</span><button class="btn sec" data-repay="${i}">Tilgen</button></div>`;
+  });
+  h+=`<div class="loanopts" style="margin-top:8px">`;
+  CONFIG.LOANS.forEach((L,i)=>{
+    const total=L.amount*(1+L.rate*L.months/12);
+    h+=`<button class="btn" data-loan="${i}" ${state.loans.length>=CONFIG.MAX_LOANS?'disabled':''}>+${fmtMoney(L.amount)}<br><small style="font-weight:400">${Math.round(L.rate*100)} % · ${L.months/12} J · ${fmtMoney(total/L.months)}/M</small></button>`;
+  });
+  h+=`</div>`;
+  openModal(h);
+  $('modalC').querySelectorAll('input[type=range]').forEach(inp=>{
+    inp.oninput=()=>{ const z=inp.dataset.z; state.tax[z]=+inp.value; $('tx'+z).textContent=inp.value+' %'; economyPreview(); };
+  });
+  $('modalC').querySelectorAll('[data-loan]').forEach(b=>b.onclick=()=>{ takeLoan(+b.dataset.loan); openBudget(); });
+  $('modalC').querySelectorAll('[data-repay]').forEach(b=>b.onclick=()=>{ repayLoan(+b.dataset.repay); openBudget(); });
+}
+function economyPreview(){
+  const st=state.stats, T=state.tax, TI=CONFIG.TAX_INCOME, B=state.budget;
+  B.incR=st.pop*T.R*TI.R; B.incC=st.occC*T.C*TI.C; B.incI=st.occI*T.I*TI.I;
+}
+$('budgetBtn').onclick=()=>{ sfx('click'); openBudget(); };
+$('mile').onclick=()=>{ sfx('click'); openMilestones(); };
+$('menuBtn').onclick=openPause;
+
+function refreshPreview(){
+  if (tool.kind!=='road'){ tool.check=null; return; }
+  const g=roadGeometry(tool.pts, tool.hover);
+  tool.check = g ? validateRoad(g, tool.roadType) : null;
+}
+
+/* =====================================================================
+   5. EINGABE (Touch / Maus / Tastatur)
+   ===================================================================== */
+const pointers=new Map();
+let gesture=null; // {type:'pan'|'pinch'|'tool', ...}
+
+canvas.addEventListener('pointerdown', e=>{
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});
+  unlockAudio();
+  if (pointers.size===2){
+    const [p1,p2]=[...pointers.values()];
+    gesture={type:'pinch', d0:Math.hypot(p2.x-p1.x,p2.y-p1.y), z0:cam.zoom,
+      mx:(p1.x+p2.x)/2, my:(p1.y+p2.y)/2};
+    gesture.w0=screenToWorld(gesture.mx,gesture.my);
+    if (tool.kind==='road') { tool.hover=null; }
+    return;
+  }
+  if (pointers.size>2) return;
+  const isMouse=e.pointerType==='mouse';
+  const tapTool = tool.kind==='road'||tool.kind==='zone'||tool.kind==='place'||tool.kind==='bulldoze';
+  if ((isMouse && e.button!==0) || !tapTool){
+    gesture={type:'pan', lx:e.clientX, ly:e.clientY, moved:0, button:e.button};
+  } else {
+    gesture={type:'tool', moved:0};
+    onToolMove(e.clientX,e.clientY,true);
+  }
+});
+canvas.addEventListener('pointermove', e=>{
+  const p=pointers.get(e.pointerId);
+  if (!p){ // Maus ohne Taste: Vorschau
+    if (e.pointerType==='mouse' && (tool.kind==='road'||tool.kind==='zone'||tool.kind==='place')) onToolMove(e.clientX,e.clientY,false);
+    return;
+  }
+  p.x=e.clientX; p.y=e.clientY;
+  if (!gesture) return;
+  if (gesture.type==='pinch' && pointers.size>=2){
+    const [p1,p2]=[...pointers.values()];
+    const d=Math.hypot(p2.x-p1.x,p2.y-p1.y);
+    cam.zoom=clamp(gesture.z0*d/gesture.d0, CONFIG.ZOOM_MIN, CONFIG.ZOOM_MAX);
+    const mx=(p1.x+p2.x)/2, my=(p1.y+p2.y)/2;
+    // Weltpunkt unter der Fingermitte festhalten
+    updateCam();
+    const w=screenToWorld(mx,my);
+    cam.x += gesture.w0.x-w.x; cam.y += gesture.w0.y-w.y;
+    updateCam();
+  } else if (gesture.type==='pan'){
+    const dx=e.clientX-gesture.lx, dy=e.clientY-gesture.ly;
+    gesture.lx=e.clientX; gesture.ly=e.clientY; gesture.moved+=Math.abs(dx)+Math.abs(dy);
+    panBy(dx,dy);
+  } else if (gesture.type==='tool'){
+    gesture.moved += 1;
+    onToolMove(e.clientX,e.clientY,true);
+  }
+});
+function endPointer(e){
+  const p=pointers.get(e.pointerId);
+  pointers.delete(e.pointerId);
+  if (!gesture) return;
+  if (gesture.type==='pinch'){
+    if (pointers.size===0) gesture=null;
+    else gesture={type:'none'};
+    return;
+  }
+  if (gesture.type==='tool' && e.type==='pointerup'){
+    onToolTap(e.clientX,e.clientY);
+  } else if (gesture.type==='pan' && gesture.moved<8 && e.type==='pointerup'){
+    if (gesture.button===2 && tool.kind==='road'){ cancelRoadChain(); }
+    else if (tool.kind==='none' || tool.kind.startsWith('menu:')) onInspect(e.clientX,e.clientY);
+  }
+  if (pointers.size===0) gesture=null;
+}
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('contextmenu', e=>e.preventDefault());
+canvas.addEventListener('wheel', e=>{
+  e.preventDefault();
+  const before=screenToWorld(e.clientX,e.clientY);
+  cam.zoom=clamp(cam.zoom*Math.exp(-e.deltaY*0.0015),CONFIG.ZOOM_MIN,CONFIG.ZOOM_MAX);
+  updateCam();
+  const after=screenToWorld(e.clientX,e.clientY);
+  cam.x+=before.x-after.x; cam.y+=before.y-after.y; updateCam();
+},{passive:false});
+
+function panBy(dx,dy){
+  // Bildschirmverschiebung → Weltverschiebung
+  const ix=-dx/cam.zoom, iy=-dy/cam.zoom;
+  cam.x += iy + ix/2; cam.y += iy - ix/2;
+  updateCam();
+}
+
+function onToolMove(sx,sy,down){
+  const w=screenToWorld(sx,sy);
+  if (tool.kind==='road'){
+    const isControl = tool.roadMode==='curve' && tool.pts.length===1;
+    tool.hover = snapAt(w.x,w.y,!isControl);
+    refreshPreview();
+  } else if (tool.kind==='zone'){
+    tool.zoneHover=w;
+    if (down && tool.zoneMode==='brush') paintZoneAt(w.x,w.y);
+  } else if (tool.kind==='place'){
+    const old=tool.place;
+    tool.place=computePlacement(w.x,w.y,tool.svc);
+    if (old && old._key){ tool.place._key=old._key; tool.place._reach=old._reach; }
+  }
+}
+function onToolTap(sx,sy){
+  const w=screenToWorld(sx,sy);
+  if (tool.kind==='road'){
+    const isControl = tool.roadMode==='curve' && tool.pts.length===1;
+    const sn = snapAt(w.x,w.y,!isControl);
+    const need = tool.roadMode==='straight' ? 2 : 3;
+    if (tool.pts.length===0){
+      tool.pts.push(sn);
+    } else if (tool.pts.length < need-1){
+      tool.pts.push(sn);
+    } else {
+      const g=roadGeometry(tool.pts, sn);
+      const endNode=buildRoad(g, tool.roadType);
+      if (endNode){
+        tool.pts=[{x:endNode.x,y:endNode.y,node:endNode.id}]; // Straße fortsetzen
+      }
+    }
+    tool.hover = (pointers.size===0 && lastPointerType!=='mouse') ? null : sn;
+    refreshPreview(); updateHint();
+  } else if (tool.kind==='zone'){
+    if (tool.zoneMode==='fill') fillZoneAt(w.x,w.y); else paintZoneAt(w.x,w.y);
+    if (lastPointerType!=='mouse') tool.zoneHover=null;
+  } else if (tool.kind==='place'){
+    const r=computePlacement(w.x,w.y,tool.svc);
+    if (r.ok){ placeService(r); tool.place=null; }
+    else { toast(r.reason,'bad'); sfx('err'); tool.place=r; }
+    if (lastPointerType!=='mouse') tool.place=null;
+  } else if (tool.kind==='bulldoze'){
+    bulldozeAt(w.x,w.y,sx,sy);
+  }
+}
+let lastPointerType='mouse';
+canvas.addEventListener('pointerdown', e=>{ lastPointerType=e.pointerType; }, true);
+
+function cancelRoadChain(){
+  if (tool.pts.length){ tool.pts=[]; tool.check=null; updateHint(); }
+  else selectTool('none');
+}
+function onInspect(sx,sy){
+  const b=pickBuilding(sx,sy);
+  if (b){ showInfo(b); sfx('click'); return; }
+  const w=screenToWorld(sx,sy);
+  const ns=nearestSeg(w.x,w.y,10/cam.zoom+3);
+  if (ns){ showInfo({kind:'seg', id:ns.seg.id}); sfx('click'); return; }
+  hideInfo();
+}
+
+$('hintX').onclick=()=>{ if (tool.kind==='road' && tool.pts.length) cancelRoadChain(); else selectTool('none'); };
+$('speed').addEventListener('click', e=>{
+  const b=e.target.closest('button'); if (!b) return;
+  setSpeed(+b.dataset.s);
+});
+function setSpeed(s){
+  state.speed=s;
+  for (const b of $('speed').children) b.classList.toggle('on', +b.dataset.s===s);
+}
+
+const keys=new Set();
+window.addEventListener('keydown', e=>{
+  keys.add(e.key.toLowerCase());
+  if (menuOpen) return;
+  if (e.key==='Escape') { if ($('modal').classList.contains('show')) closeModal(); else if (tool.kind==='road' && tool.pts.length) cancelRoadChain(); else if (tool.kind!=='none') selectTool('none'); else openPause(); }
+  if (e.key===' ') { setSpeed(state.speed===0?1:0); e.preventDefault(); }
+  if (e.key==='1'||e.key==='2'||e.key==='3') setSpeed(+e.key);
+});
+window.addEventListener('keyup', e=>keys.delete(e.key.toLowerCase()));
+function keyboardPan(dt){
+  let dx=0,dy=0; const sp=600*dt;
+  if (keys.has('w')||keys.has('arrowup')) dy+=sp;
+  if (keys.has('s')||keys.has('arrowdown')) dy-=sp;
+  if (keys.has('a')||keys.has('arrowleft')) dx+=sp;
+  if (keys.has('d')||keys.has('arrowright')) dx-=sp;
+  if (dx||dy) panBy(dx,dy);
+}
+
+/* ---------- Ton (Web Audio) ---------- */
+let audio=null, soundOn=true;
+function unlockAudio(){
+  if (audio||!soundOn) return;
+  try { audio=new (window.AudioContext||window.webkitAudioContext)(); } catch(e){ audio=null; }
+}
+function sfx(kind){
+  if (!audio||!soundOn) return;
+  const t=audio.currentTime, o=audio.createOscillator(), g=audio.createGain();
+  o.connect(g); g.connect(audio.destination);
+  if (kind==='milestone'){ [523,659,784,1047].forEach((f,i)=>{ const o=audio.createOscillator(), g=audio.createGain(); o.connect(g); g.connect(audio.destination); o.type='triangle'; const t0=audio.currentTime+i*0.11; o.frequency.setValueAtTime(f,t0); g.gain.setValueAtTime(0.09,t0); g.gain.exponentialRampToValueAtTime(0.0001,t0+0.35); o.start(t0); o.stop(t0+0.4); }); return; }
+  const P={build:[520,780,.12,'triangle'], demolish:[220,110,.18,'sawtooth'], err:[180,140,.15,'square'], click:[700,700,.05,'sine']}[kind]||[600,600,.08,'sine'];
+  o.type=P[3]; o.frequency.setValueAtTime(P[0],t); o.frequency.exponentialRampToValueAtTime(P[1],t+P[2]);
+  g.gain.setValueAtTime(0.08,t); g.gain.exponentialRampToValueAtTime(0.0001,t+P[2]);
+  o.start(t); o.stop(t+P[2]+0.02);
+}
+
+/* =====================================================================
+   6. SPEICHERN / LADEN
+   ===================================================================== */
+function serialize(){
+  const r1=v=>Math.round(v*100)/100;
+  return {
+    v: CONFIG.SAVE_VERSION, gameVersion: CONFIG.VERSION, savedAt: Date.now(),
+    seed: state.seed, money: Math.round(state.money), day: state.day, lastDay: state.lastDay, nextId: state.nextId,
+    tax: state.tax, loans: state.loans, demand: state.demand, milestone: state.milestone, highwayInner: state.highwayInner,
+    cam: {x:r1(cam.x), y:r1(cam.y), zoom:r1(cam.zoom)},
+    nodes: [...state.nodes.values()].map(n=>[n.id, r1(n.x), r1(n.y), n.outside?1:0]),
+    segs: [...state.segs.values()].map(s=>[s.id, s.a, s.b, r1(s.cx), r1(s.cy), s.type]),
+    zones: state.cells.filter(c=>c.zone).map(c=>[r1(c.x), r1(c.y), c.zone]),
+    buildings: [...state.buildings.values()].map(b=> b.kind==='svc'
+      ? {k:'s', id:b.id, type:b.type, x:r1(b.x), y:r1(b.y), tx:b.tx, ty:b.ty, nx:b.nx, ny:b.ny, hw:b.hw, hd:b.hd, v:b.v, v2:b.v2}
+      : {k:'z', id:b.id, zone:b.zone, x:r1(b.x), y:r1(b.y), tx:b.tx, ty:b.ty, nx:b.nx, ny:b.ny, hw:b.hw, hd:b.hd, n:b.cellsN,
+         lvl:b.lvl, built:b.built, occ:r1(b.occ), happy:r1(b.happy), ab:b.abandoned?1:0, abD:b.abDays, hi:b.hiDays, lo:b.loDays,
+         v:b.v, v2:b.v2, roof:b.roof, com:r1(b.commute)}),
+  };
+}
+let lastSaveOk=0;
+function saveGame(silent){
+  try {
+    localStorage.setItem(CONFIG.SAVE_KEY, JSON.stringify(serialize()));
+    lastSaveOk=Date.now();
+    if (!silent) toast('Spiel gespeichert','good');
+    return true;
+  } catch(e){
+    if (!silent) toast('Speichern fehlgeschlagen (Speicher voll oder gesperrt)','bad');
+    return false;
+  }
+}
+function readSave(){
+  try { const raw=localStorage.getItem(CONFIG.SAVE_KEY); return raw ? migrateSave(JSON.parse(raw)) : null; }
+  catch(e){ return null; }
+}
+/* Ältere Spielstände an das aktuelle Format anpassen (nie stillschweigend löschen) */
+function migrateSave(d){
+  if (!d || typeof d!=='object') return null;
+  if (!d.v) d.v=1;
+  // Künftige Formatänderungen: if (d.v===1){ ...; d.v=2; }
+  if (d.v>CONFIG.SAVE_VERSION) return null; // aus einer neueren Spielversion
+  return d;
+}
+function loadGame(d){
+  state.seed=d.seed>>>0;
+  state.money=d.money; state.day=d.day; state.lastDay=d.lastDay; state.nextId=d.nextId;
+  state.tax=Object.assign({R:10,C:10,I:10}, d.tax); state.loans=d.loans||[]; state.demand=Object.assign({R:0,C:0,I:0}, d.demand);
+  state.milestone=d.milestone||0; state.highwayInner=d.highwayInner; state.cars=[]; state.overlay=null;
+  state.nodes.clear(); state.segs.clear(); state.buildings.clear(); state.cells=[]; cellHash=null; pollution=null;
+  state.trees=generateMap(state.seed);
+  for (const [id,x,y,o] of d.nodes){ const n={id,x,y,segs:[],outside:!!o}; state.nodes.set(id,n); }
+  for (const [id,a,b,cx,cy,type] of d.segs){
+    const s={id,a,b,cx,cy,type}; buildSegGeom(s); state.segs.set(id,s);
+    state.nodes.get(a).segs.push(id); state.nodes.get(b).segs.push(id);
+  }
+  rebuildRoadHash(); removeTreesOnRoads(); computeNetwork();
+  regenCells();
+  // Zonen an gleicher Stelle wiederherstellen
+  for (const [x,y,z] of d.zones||[]){
+    let best=null, bd=3.6;
+    cellHash.query(x,y,3.6,c=>{ const dd=dist(c.x,c.y,x,y); if (dd<bd){ bd=dd; best=c; } });
+    if (best) best.zone=z;
+  }
+  for (const o of d.buildings||[]){
+    let b;
+    if (o.k==='s'){
+      const S=CONFIG.SERVICES[o.type]; if (!S) continue;
+      b={id:o.id, kind:'svc', type:o.type, x:o.x, y:o.y, tx:o.tx, ty:o.ty, nx:o.nx, ny:o.ny, hw:o.hw, hd:o.hd, h:S.h, seg:0, v:o.v, v2:o.v2};
+    } else {
+      b={id:o.id, kind:'zone', zone:o.zone, x:o.x, y:o.y, tx:o.tx, ty:o.ty, nx:o.nx, ny:o.ny, hw:o.hw, hd:o.hd, cellsN:o.n,
+        lvl:1, h:0, hTarget:0, built:o.built, occ:o.occ, cap:0, happy:o.happy, hiDays:o.hi||0, loDays:o.lo||0,
+        abandoned:!!o.ab, abDays:o.abD||0, power:true, water:true, seg:0, segS:0, v:o.v, v2:o.v2, roof:o.roof||0, commute:o.com||1};
+      setLevel(b,o.lvl||1);
+      b.h=b.hTarget*(b.built<1?Math.max(0.15,b.built):1);
+    }
+    b.cols=buildingColors(b);
+    state.buildings.set(b.id,b);
+    clearTreesIn(b);
+  }
+  reattachBuildings(true);
+  bakeGround();
+  if (d.cam){ cam.x=d.cam.x; cam.y=d.cam.y; cam.zoom=d.cam.zoom; }
+  updateCam();
+  // Kennzahlen sofort berechnen (ohne Zeit voranzuschreiben)
+  computePollution(); computeUtilities(); computeCoverage();
+  let pop=0,jC=0,jI=0,oC=0,oI=0;
+  for (const b of state.buildings.values()){ if (b.kind!=='zone'||b.abandoned||b.built<1) continue;
+    if (b.zone==='R') pop+=b.occ; else if (b.zone==='C'){ jC+=b.cap; oC+=b.occ; } else { jI+=b.cap; oI+=b.occ; } }
+  Object.assign(state.stats,{pop, workers:pop*CONFIG.WORKER_RATIO, jobsC:jC, jobsI:jI, employed:Math.min(pop*CONFIG.WORKER_RATIO,jC+jI), occC:oC, occI:oI});
+  state.pop=Math.round(pop);
+  economyPreview();
+  let roads=0; for (const s of state.segs.values()) roads+=segUpkeep(s);
+  let svc=0; for (const b of state.buildings.values()) if (b.kind==='svc') svc+=CONFIG.SERVICES[b.type].upkeep;
+  let loans=0; for (const l of state.loans) loans+=l.payment;
+  Object.assign(state.budget,{roads,svc,loans});
+  rebuildTripLists();
+}
+function deleteSave(){ try { localStorage.removeItem(CONFIG.SAVE_KEY); } catch(e){} }
+function loadSettings(){
+  try { const s=JSON.parse(localStorage.getItem(CONFIG.SETTINGS_KEY)||'{}'); if (typeof s.sound==='boolean') soundOn=s.sound; } catch(e){}
+}
+function saveSettings(){ try { localStorage.setItem(CONFIG.SETTINGS_KEY, JSON.stringify({sound:soundOn})); } catch(e){} }
+
+/* ---------- Menüs ---------- */
+const HELP_HTML=`<h2>📖 Anleitung</h2>
+<p style="font-size:13px;line-height:1.5">
+<b>Ziel:</b> Baue eine wachsende, zufriedene Stadt und erreiche alle Meilensteine.<br><br>
+<b>1. Straßen</b> – Verbinde den Autobahnanschluss mit neuen Straßen. Über Wasser entstehen automatisch Brücken (teurer, ohne Kreuzungen). <i>Gerade</i>: Start und Ende tippen. <i>Kurve</i>: Start, Kurvenpunkt, Ende tippen. ✖ beendet eine Straße.<br>
+<b>2. Zonen</b> – Male Wohnen, Gewerbe und Industrie auf die Zellen neben den Straßen. Gebäude wachsen von selbst, wenn Nachfrage besteht (Balken W/G/I oben).<br>
+<b>3. Versorgung</b> – Kraftwerk oder Windräder und eine Wasserpumpe am Ufer bauen. Strom und Wasser fließen über das Straßennetz.<br>
+<b>4. Dienste</b> – Polizei, Feuerwehr, Klinik, Schule und Parks machen Bewohner zufrieden. Sie wirken entlang der Straßen bis zu einer bestimmten Wegstrecke (grün markiert beim Bauen oder Antippen). Nur zufriedene Gebäude steigen auf.<br>
+<b>5. Verkehr</b> – Autos fahren echte Routen. Volle Straßen erzeugen Stau und senken die Zufriedenheit. Die Ansicht 🚦 zeigt Engpässe. Alleen und Einbahnstraßen helfen.<br>
+<b>6. Budget</b> – Steuern anpassen und bei Bedarf Kredite aufnehmen.<br><br>
+<b>Steuerung:</b> Zwei Finger verschieben und zoomen die Karte. Ohne Werkzeug Gebäude oder Straßen antippen für Infos. Am PC: Maus (rechts ziehen = verschieben), Mausrad, WASD, Leertaste = Pause.
+</p>`;
+function showMainMenu(){
+  menuOpen=true;
+  const has=!!readSave();
+  $('mmBtns').innerHTML=`
+    ${has?'<button class="btn big" id="mmCont">▶ Weiterspielen</button>':''}
+    <button class="btn big ${has?'sec':''}" id="mmNew">🏙️ Neues Spiel</button>
+    <button class="btn big sec" id="mmHelp">📖 Anleitung</button>
+    <button class="btn big sec" id="mmSet">⚙️ Einstellungen</button>`;
+  $('mainmenu').classList.add('show');
+  if (has) $('mmCont').onclick=()=>{ const d=readSave(); if (!d){ toast('Spielstand konnte nicht gelesen werden','bad'); return; } loadGame(d); startPlaying(); };
+  $('mmNew').onclick=()=>{
+    if (has && !confirmTwice($('mmNew'),'⚠️ Spielstand überschreiben?')) return;
+    newGame((Math.random()*2**32)>>>0); startPlaying(); saveGame(true);
+    toast('Verbinde zuerst den Autobahnanschluss mit einer Straße','good');
+  };
+  $('mmHelp').onclick=()=>openModal(HELP_HTML);
+  $('mmSet').onclick=openSettings;
+}
+function confirmTwice(btn,text){
+  if (btn.dataset.armed==='1') return true;
+  btn.dataset.armed='1'; btn.dataset.orig=btn.innerHTML; btn.innerHTML=text;
+  setTimeout(()=>{ if (btn.isConnected){ btn.dataset.armed='0'; btn.innerHTML=btn.dataset.orig; } },3000);
+  return false;
+}
+function startPlaying(){
+  menuOpen=false; $('mainmenu').classList.remove('show');
+  selectTool('none'); hideInfo(); closeModal(); setSpeed(1);
+}
+function openPause(){
+  sfx('click');
+  const prevSpeed=state.speed; setSpeed(0);
+  openModal(`<h2>☰ Pause</h2>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <button class="btn big" id="pmCont">▶ Weiterspielen</button>
+      <button class="btn big sec" id="pmSave">💾 Speichern</button>
+      <button class="btn big sec" id="pmHelp">📖 Anleitung</button>
+      <button class="btn big sec" id="pmSet">⚙️ Einstellungen</button>
+      <button class="btn big sec" id="pmMenu">🏠 Hauptmenü (speichert)</button>
+    </div>`);
+  $('pmCont').onclick=()=>{ closeModal(); setSpeed(prevSpeed||1); };
+  $('pmSave').onclick=()=>{ saveGame(false); };
+  $('pmHelp').onclick=()=>openModal(HELP_HTML);
+  $('pmSet').onclick=openSettings;
+  $('pmMenu').onclick=()=>{ saveGame(true); closeModal(); showMainMenu(); };
+}
+function openSettings(){
+  openModal(`<h2>⚙️ Einstellungen</h2>
+    <div class="line" style="align-items:center"><span>Ton</span><button class="btn ${soundOn?'':'sec'}" id="stSound">${soundOn?'🔊 An':'🔇 Aus'}</button></div>
+    <div class="line" style="align-items:center;margin-top:8px"><span>Spielstand zurücksetzen</span><button class="btn sec" id="stReset">🗑️ Löschen</button></div>
+    <p style="font-size:11px;opacity:.6;margin-top:12px">Horizont City v${CONFIG.VERSION} · Spielstand-Format ${CONFIG.SAVE_VERSION}</p>`);
+  $('stSound').onclick=()=>{ soundOn=!soundOn; saveSettings(); if (soundOn) unlockAudio(); openSettings(); };
+  $('stReset').onclick=()=>{
+    const b=$('stReset');
+    if (!confirmTwice(b,'⚠️ Wirklich löschen?')) return;
+    deleteSave(); toast('Spielstand gelöscht','good'); closeModal(); showMainMenu();
+  };
+}
+
+
+/* =====================================================================
+   7. START
+   ===================================================================== */
+let lastT=performance.now(), fpsAcc=0, fpsN=0, fps=0;
+function frame(now){
+  const dt=Math.min(0.1,(now-lastT)/1000); lastT=now;
+  keyboardPan(dt);
+  animT+=dt;
+  update(dt);
+  render();
+  hudTimer+=dt; if (hudTimer>0.25){ hudTimer=0; updateHUD(); }
+  if (CONFIG.DEBUG){ fpsAcc+=dt; fpsN++; if (fpsAcc>0.5){ fps=Math.round(fpsN/fpsAcc); fpsAcc=0; fpsN=0;
+    $('debug').textContent=`FPS ${fps} · Segmente ${state.segs.size} · Knoten ${state.nodes.size} · Zoom ${cam.zoom.toFixed(2)}`; } }
+  requestAnimationFrame(frame);
+}
+document.addEventListener('visibilitychange', ()=>{ state.paused=document.hidden; lastT=performance.now(); if (document.hidden && !menuOpen) saveGame(true); });
+window.addEventListener('resize', ()=>{ resize(); updateCam(); });
+
+function newGame(seed){
+  state.seed = seed>>>0;
+  state.money=CONFIG.START_MONEY; state.day=0;
+  state.nodes.clear(); state.segs.clear(); state.nextId=1;
+  state.buildings.clear(); state.cells=[]; cellHash=null; state.loans=[]; state.lastDay=0;
+  state.tax={R:CONFIG.TAX_DEFAULT,C:CONFIG.TAX_DEFAULT,I:CONFIG.TAX_DEFAULT};
+  state.demand={R:50,C:0,I:30};
+  state.milestone=0; state.cars=[]; state.overlay=null; pollution=null;
+  state.budget={incR:0,incC:0,incI:0,roads:0,svc:0,loans:0};
+  state.trees = generateMap(state.seed);
+  const hw = placeHighway();
+  onNetworkChanged();
+  bakeGround();
+  cam.x=hw.x; cam.y=hw.y; cam.zoom=CONFIG.ZOOM_START;
+  // Kamera etwas Richtung Kartenmitte
+  cam.x=lerp(hw.x,CONFIG.MAP_SIZE/2,0.35); cam.y=lerp(hw.y,CONFIG.MAP_SIZE/2,0.35);
+  updateCam();
+}
+
+resize();
+loadSettings();
+if (CONFIG.DEBUG) $('debug').style.display='block';
+$('mmVer').textContent='Version '+CONFIG.VERSION;
+newGame((Math.random()*2**32)>>>0);   // Hintergrundkarte fürs Menü
+buildToolbar();
+showMainMenu();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
