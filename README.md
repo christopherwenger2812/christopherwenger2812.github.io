@@ -7,6 +7,7 @@ Meine persönlichen Web-Apps, gehostet auf GitHub Pages. Jede App liegt in einem
 | **Alltag** | Kalender, To-Dos, Einkauf und Tresor in einer App | https://christopherwenger2812.github.io/alltag/ | [alltag/README.md](alltag/README.md) |
 | **Oche Stars** | Darts-Karrierespiel | https://christopherwenger2812.github.io/darts/ | [darts/README.md](darts/README.md) |
 | **Horizont City** | Städtesimulation | https://christopherwenger2812.github.io/city/ | [city/README.md](city/README.md) |
+| **Kickoff Club Manager** | Fußball-Manager im Stil von Top Eleven | https://christopherwenger2812.github.io/kickoff/ | [kickoff/README.md](kickoff/README.md) |
 
 Die Startseite https://christopherwenger2812.github.io/ verlinkt auf alle Apps.
 
@@ -31,9 +32,16 @@ Die Startseite https://christopherwenger2812.github.io/ verlinkt auf alle Apps.
 │   ├── Icons (.png)
 │   └── audio/caller/       optional: Caller-Sprachdateien (MP3 + index.json)
 │
-└── city/                   Horizont City
+├── city/                   Horizont City
+│   ├── index.html          das komplette Spiel in einer Datei
+│   ├── manifest.webmanifest
+│   ├── sw.js               Offline-Cache, Name wird bei jedem Update hochgezählt
+│   ├── icon-192.png, icon-512.png
+│   └── README.md
+│
+└── kickoff/                Kickoff Club Manager
     ├── index.html          das komplette Spiel in einer Datei
-    ├── manifest.webmanifest
+    ├── manifest.json
     ├── sw.js               Offline-Cache, Name wird bei jedem Update hochgezählt
     ├── icon-192.png, icon-512.png
     └── README.md
@@ -41,7 +49,7 @@ Die Startseite https://christopherwenger2812.github.io/ verlinkt auf alle Apps.
 
 ## Updates einspielen
 
-1. Den Ordner der App öffnen (`alltag/`, `darts/` oder `city/`).
+1. Den Ordner der App öffnen (`alltag/`, `darts/`, `city/` oder `kickoff/`).
 2. **Add file → Upload files** und nur die geänderten Dateien hochladen. Gleichnamige Dateien werden ersetzt.
 3. Mit **Commit changes** speichern. Nach ein bis zwei Minuten ist die neue Version online.
 4. Die App einmal schließen und wieder öffnen. Der Service Worker lädt dann die neue Version.

@@ -7,7 +7,7 @@ Ein Fußball-Manager im Stil von Top Eleven als einzelne HTML-Datei. Du gründes
 ## Spielen
 
 - **Im Browser:** `index.html` öffnen, am besten in Chrome auf dem Handy oder am PC.
-- **Über GitHub Pages:** Die Dateien ins Repository legen und unter *Settings → Pages* den Branch freigeben. Danach läuft das Spiel unter `https://<benutzer>.github.io/<repo>/`.
+- **Online:** https://christopherwenger2812.github.io/kickoff/ – in Chrome über ⋮ → „App installieren“ als eigene App aufs Handy legen. Nach dem ersten Öffnen läuft das Spiel auch offline.
 - **Als Android-App:** Die Datei lässt sich mit Capacitor als App verpacken (siehe unten).
 
 ## Features
@@ -68,5 +68,6 @@ Die Plugins für Haptik, Benachrichtigungen, Statusleiste, App und Preferences s
 |---|---|
 | `index.html` | Das komplette Spiel |
 | `manifest.json` | Web-App-Manifest (Name, Farben, Icons) |
+| `sw.js` | Offline-Cache; bei jedem Update den Cache-Namen hochzählen |
 | `icon-192.png`, `icon-512.png` | App-Icons |
 | `README.md` | Diese Anleitung |
