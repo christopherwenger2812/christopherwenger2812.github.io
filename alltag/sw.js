@@ -8,8 +8,11 @@
  *
  * v3: Umzug in den Ordner alltag/. Der Service Worker gilt damit nur noch für
  * /alltag/ und nicht mehr für andere Seiten im Repo (z. B. /darts/).
+ *
+ * v4: lib/tailwind.css neu erzeugt. Bibliotheken kommen zuerst aus dem Speicher,
+ * ohne neuen Cache-Namen sähe man die neue Datei erst beim übernächsten Start.
  */
-const CACHE = 'space-cache-v3';
+const CACHE = 'space-cache-v4';
 const APP_URLS = [
     './', './index.html',
     './manifest.webmanifest', './icon-192.png', './icon-512.png',

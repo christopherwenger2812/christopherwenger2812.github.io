@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="app-version" content="2026.11.27-1">
+    <meta name="app-version" content="2026.11.30-1">
     <meta name="theme-color" content="#f4f6fb">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -3633,16 +3633,26 @@
                 </label>
                 <label class="label" for="imJson">… oder JSON einfügen</label>
                 <textarea id="imJson" x-model="importJson" rows="5" class="field !text-xs" placeholder='[{"title":"Linsensuppe","servings":4,"ings":["250 g Linsen","2 Karotten"],"steps":["Gemüse schneiden","30 Minuten köcheln"]}]'></textarea>
-                <p class="muted text-[11px] leading-relaxed">Erkannt werden: ein einzelnes Rezept, eine Liste, ein Objekt mit <code>recipes</code>, die Auszeichnung von Rezeptseiten (schema.org) und die Sicherungsdatei dieser App. Zutaten dürfen als Text („250 g Linsen“) oder zerlegt stehen.</p>
+                <p class="muted text-[11px] leading-relaxed">Erkannt werden: ein einzelnes Rezept, eine Liste, ein Objekt mit <code>recipes</code>, die Auszeichnung von Rezeptseiten (schema.org) und die Sicherungsdatei dieser App. Zutaten dürfen als Text („250 g Linsen“) oder zerlegt stehen. Für den Wochenplan: <code>tag</code> (Wochentag) zusammen mit der Woche, die du beim Einlesen auswählst, oder <code>datum</code> (JJJJ-MM-TT) für einen festen Tag. Mit <code>woche</code> ganz oben (Datum aus der Woche oder 0 = diese, 1 = nächste …) ist die Woche schon vorausgewählt.</p>
             </div>
 
             <!-- Mehrere gefunden: erst zeigen, dann übernehmen -->
             <div x-show="importMehrere.length" class="space-y-2">
-                <div x-show="importMehrere.some(r => r.tag) || importZettel().length" class="inner p-3 space-y-1.5">
-                    <label x-show="importMehrere.some(r => r.tag)" class="flex items-start gap-2 text-[12px] cursor-pointer">
+                <div x-show="importMehrere.some(r => r.tag || r.datum) || importZettel().length" class="inner p-3 space-y-1.5">
+                    <label x-show="importMehrere.some(r => r.tag || r.datum)" class="flex items-start gap-2 text-[12px] cursor-pointer">
                         <input type="checkbox" class="mt-0.5" x-model="importPlan">
-                        <span>In den <b>Wochenplan</b> dieser Woche eintragen <span class="muted" x-text="'(' + importMehrere.filter(r => r.tag).map(r => r.tag.slice(0, 2)).join(', ') + ')'"></span></span>
+                        <span>In den <b>Wochenplan</b> eintragen <span class="muted" x-text="'(' + importPlanTage() + ')'"></span></span>
                     </label>
+                    <!-- Nur nötig, wenn Gerichte über den Wochentag kommen; ein festes
+                         Datum in der Datei braucht keine Woche. -->
+                    <div x-show="importPlan && importMehrere.some(r => r.tag && !r.datum)" class="pl-6">
+                        <label class="label !text-[10px]" for="imWoche">Für welche Woche?</label>
+                        <select id="imWoche" x-model="importWoche" class="field !py-2 !text-[12px]">
+                            <template x-for="w in importWochen" :key="w.mo">
+                                <option :value="w.mo" x-text="w.text" :selected="w.mo === importWoche"></option>
+                            </template>
+                        </select>
+                    </div>
                     <label x-show="importZettel().length" class="flex items-start gap-2 text-[12px] cursor-pointer">
                         <input type="checkbox" class="mt-0.5" x-model="importEinkauf">
                         <span>Mitgelieferte <b>Einkaufsliste</b> übernehmen <span class="muted" x-text="'(' + importZettel().length + ' Artikel)'"></span></span>
@@ -6070,7 +6080,10 @@ function listBackups_(room) {
                     .filter(Boolean).join('\n\n').slice(0, 2000),
                 source: String(r.source || r.url || '').slice(0, 300),
                 /* Ein Wochentag im Rezept heisst: Das gehört in den Wochenplan */
-                tag: String(r.tag || r.wochentag || r.day || '').trim()
+                tag: String(r.tag || r.wochentag || r.day || '').trim(),
+                /* Ein festes Datum schlägt den Wochentag – damit kann eine Datei
+                   auch Gerichte über mehrere Wochen verteilen. */
+                datum: /^\d{4}-\d{2}-\d{2}$/.test(String(r.datum || r.date || '').trim()) ? String(r.datum || r.date).trim() : ''
             });
 
             const sammeln = v => {
@@ -6872,7 +6885,7 @@ function reply_(p) {
                 cookId: '', cookStep: 0, cookChecked: [], cookWake: null,
                 recipeEmojis: RECIPE_EMOJI, showEmoji: false,
                 showRecipeImport: false, importWay: 'url', importUrl: '', importText: '', importBusy: '', importErr: '',
-                importJson: '', importMehrere: [], importAus: [], importRoh: null, importPlan: true, importEinkauf: true,
+                importJson: '', importMehrere: [], importAus: [], importRoh: null, importPlan: true, importEinkauf: true, importWoche: '',
                 showShare: false, shareText: '', shareUrl: '', shareTitle: '',
                 shoppingItems: [], shopLists: [], shopListId: '', showShopList: false, shopListDraft: { id: null, name: '', emoji: '🛒' }, shopQuery: '', shopCat: 'all', shopCartOpen: true, catalogOpen: true, shopFold: {}, catFold: {},
                 showShopModal: false, currentShop: {},
@@ -10337,7 +10350,8 @@ function reply_(p) {
                         liste = recipesFromJson(this.importRoh);
                     }
                     catch (e) { this.importErr = 'Das ist keine gültige JSON-Datei (' + e.message + ').'; return; }
-                    this.importPlan = liste.some(r => r.tag);
+                    this.importPlan = liste.some(r => r.tag || r.datum);
+                    this.importWoche = this.importWocheVorschlag();
                     this.importEinkauf = this.importZettel().length > 0;
                     if (!liste.length) { this.importErr = 'Darin war kein Rezept zu finden. Nötig sind mindestens ein Titel und dazu Zutaten oder Schritte.'; return; }
                     if (liste.length === 1) { this.useParsedRecipe(liste[0], liste[0].source || quelle || ''); return; }
@@ -10363,19 +10377,58 @@ function reply_(p) {
                         : { name: String(x.name || x.titel || '').trim(), menge: String(x.menge || x.amount || x.qty || '').trim() })
                         .filter(x => x.name).slice(0, 80);
                 },
-                /* „Montag“ auf das Datum dieser Woche bringen */
+                /* Montag der Woche, in der ein Datum liegt */
+                montagVon(ds) { return this.addDaysStr(ds, -((parseDate(ds).getDay() + 6) % 7)); },
+                /* Welche Woche beim Einlesen vorausgewählt ist:
+                   1. „woche“ in der Datei – ein Datum aus der Woche (JJJJ-MM-TT)
+                      oder eine Zahl (0 = diese, 1 = nächste Woche …),
+                   2. sonst die Woche, die im Wochenplan gerade angezeigt wird,
+                      solange sie nicht in der Vergangenheit liegt – wer erst zur
+                      Woche blättert und dann einliest, meint genau diese,
+                   3. sonst diese Woche. */
+                importWocheVorschlag() {
+                    const diese = this.montagVon(this.today);
+                    const q = this.importRoh && !Array.isArray(this.importRoh) ? this.importRoh : null;
+                    const w = q ? (q.woche ?? q.week ?? q.startdatum) : undefined;
+                    if (typeof w === 'number' && Number.isFinite(w)) return this.addDaysStr(diese, Math.round(w) * 7);
+                    if (/^\d+$/.test(String(w ?? '').trim())) return this.addDaysStr(diese, Number(w) * 7);
+                    if (/^\d{4}-\d{2}-\d{2}$/.test(String(w ?? '').trim())) return this.montagVon(String(w).trim());
+                    const angezeigt = this.montagVon(this.planAnchor || this.today);
+                    return angezeigt > diese ? angezeigt : diese;
+                },
+                /* Auswahl im Dialog: diese und die nächsten zwölf Wochen; eine
+                   weiter entfernte Woche aus der Datei kommt zusätzlich dazu. */
+                get importWochen() {
+                    const diese = this.montagVon(this.today);
+                    const liste = Array.from({ length: 13 }, (_, i) => this.addDaysStr(diese, i * 7));
+                    if (this.importWoche && !liste.includes(this.importWoche)) liste.push(this.importWoche);
+                    return liste.sort().map(mo => {
+                        const a = parseDate(mo), b = parseDate(this.addDaysStr(mo, 6));
+                        const diff = Math.round((a - parseDate(diese)) / (7 * 864e5));
+                        const name = diff === 0 ? 'Diese Woche' : diff === 1 ? 'Nächste Woche' : diff < 0 ? 'Vergangene Woche' : 'In ' + diff + ' Wochen';
+                        const kurz = d => d.getDate() + '.' + (d.getMonth() + 1) + '.';
+                        return { mo, text: name + ' · KW ' + isoWeek(a) + ' · ' + kurz(a) + '–' + kurz(b) };
+                    });
+                },
+                /* Kurzliste für den Dialog: „Mo, Di“ bzw. „8.12.“ bei festem Datum */
+                importPlanTage() {
+                    return this.importMehrere.filter(r => r.tag || r.datum).map(r => {
+                        if (!r.datum) return r.tag.slice(0, 2);
+                        const d = parseDate(r.datum);
+                        return d.getDate() + '.' + (d.getMonth() + 1) + '.';
+                    }).join(', ');
+                },
+                /* „Montag“ auf das Datum der gewählten Woche bringen */
                 importTagDatum(tag) {
                     const t = String(tag || '').toLowerCase().slice(0, 2);
                     const i = ['mo', 'di', 'mi', 'do', 'fr', 'sa', 'so'].indexOf(t);
                     if (i < 0) return '';
-                    const heute = parseDate(this.today);
-                    const montag = this.addDaysStr(this.today, -((heute.getDay() + 6) % 7));
-                    return this.addDaysStr(montag, i);
+                    return this.addDaysStr(this.importWoche || this.montagVon(this.today), i);
                 },
                 importAlleUebernehmen() {
                     const nehmen = this.importMehrere.filter((_, ix) => !this.importAus.includes(ix));
                     if (!nehmen.length) return this.toast('Nichts ausgewählt');
-                    let neu = 0, ersetzt = 0, geplant = 0, artikel = 0;
+                    let neu = 0, ersetzt = 0, geplant = 0, artikel = 0, ersteDatum = '';
                     for (const r of nehmen) {
                         const fertig = normRecipe({
                             id: uid(), title: r.title, servings: r.servings || 2, minutes: r.minutes || 0,
@@ -10391,9 +10444,10 @@ function reply_(p) {
 
                         /* Wochenplan: Ein vorhandener Eintrag am selben Tag wird ersetzt,
                            sonst steht das Gericht zweimal da. */
-                        if (this.importPlan && r.tag) {
-                            const datum = this.importTagDatum(r.tag);
+                        if (this.importPlan && (r.tag || r.datum)) {
+                            const datum = r.datum || this.importTagDatum(r.tag);
                             if (datum) {
+                                if (!ersteDatum || datum < ersteDatum) ersteDatum = datum;
                                 this.mealPlan = this.mealPlan.filter(m => !(m.date === datum && (m.recipe === id || m.title === fertig.title)));
                                 this.mealPlan.push(this.normIncoming('mp', { id: uid(), date: datum, recipe: id, servings: fertig.servings }));
                                 geplant++;
@@ -10414,6 +10468,9 @@ function reply_(p) {
                     this.importMehrere = []; this.importAus = []; this.importJson = ''; this.importRoh = null;
                     this.showRecipeImport = false;
                     this.switchTab('recipes');
+                    /* Gleich die Woche zeigen, in die geplant wurde – sonst sucht man
+                       eine Woche in der Zukunft erst per Blättern. */
+                    if (ersteDatum) this.planAnchor = ersteDatum;
                     this.toast([neu + ' neu', ersetzt ? ersetzt + ' aktualisiert' : '', geplant ? geplant + ' im Wochenplan' : '', artikel ? artikel + ' auf dem Zettel' : ''].filter(Boolean).join(', '));
                 },
                 importFromText() {
@@ -11944,7 +12001,10 @@ function reply_(p) {
                     this.touchSync();
                 },
                 exportData() {
-                    const data = { version: 3, events: this.events.filter(e => !e.isGoogle), todos: this.todos, todoLists: this.todoLists, shoppingItems: this.shoppingItems, shopLists: this.shopLists, cfg: this.cfg, notes: this.notes, recipes: this.recipes, meters: this.meters, readings: this.readings, mealPlan: this.mealPlan, vault: readJSON(VAULT_KEY, null),
+                    const data = { version: 3, events: this.events.filter(e => !e.isGoogle), todos: this.todos, todoLists: this.todoLists, shoppingItems: this.shoppingItems, shopLists: this.shopLists, cfg: this.cfg, notes: this.notes, recipes: this.recipes, meters: this.meters, readings: this.readings, mealPlan: this.mealPlan,
+                        /* Routinen, Vorrat und Papierkorb wandern auch im Abgleich mit –
+                           ohne sie wäre eine Sicherung kein vollständiger Stand. */
+                        routinen: this.routinen, vorrat: this.vorrat, papierkorb: this.papierkorb, vault: readJSON(VAULT_KEY, null),
                         vaults: this.vaults, vaultRecords: Object.fromEntries(this.vaults.filter(v => v.id !== 'main').map(v => [v.id, readJSON(vaultStoreKey(v.id), null)]).filter(([, r]) => validVaultRecord(r))) };
                     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
                     const a = Object.assign(document.createElement('a'), { href: url, download: `backup-${fmt(new Date())}.json` });
@@ -11966,7 +12026,13 @@ function reply_(p) {
                             if (Array.isArray(data.recipes)) this.recipes = data.recipes.filter(r => r && r.title).map(normRecipe);
                             if (Array.isArray(data.meters)) this.meters = data.meters.filter(m => m && m.id).map(normMeter);
                             if (Array.isArray(data.readings)) this.readings = data.readings.filter(r => r && r.meter).map(normReading);
-                            if (Array.isArray(data.mealPlan)) this.mealPlan = data.mealPlan.filter(m => m && m.date && m.recipe).map(normPlan);
+                            /* Wie beim Laden: auch Einträge nur mit Text („Reste“) behalten */
+                            if (Array.isArray(data.mealPlan)) this.mealPlan = data.mealPlan.filter(m => m && m.date && (m.recipe || m.title)).map(normPlan);
+                            /* Ältere Sicherungen haben diese Felder nicht – dann bleibt der
+                               Stand am Gerät, wie er ist. */
+                            if (Array.isArray(data.routinen)) this.routinen = data.routinen.filter(r => r && typeof r === 'object').map(normRoutine);
+                            if (Array.isArray(data.vorrat)) this.vorrat = data.vorrat.filter(x => x && x.name).map(normVorrat);
+                            if (Array.isArray(data.papierkorb)) { this.papierkorb = data.papierkorb.filter(x => x && x.id).map(normPk); this.pkAufraeumen(); }
                             if (data.cfg && typeof data.cfg === 'object') { this.cfg = { ...DEFAULT_CFG, ...data.cfg, views: { ...DEFAULT_CFG.views, ...(data.cfg.views || {}) } }; this.saveCfg(); this.applyCfg(); this.calendarView = this.cfg.calView; }
                             this.saveAllData();
 
