@@ -2,6 +2,7 @@
 <!--
   Horizont City – Städtesimulation (Vorbild: moderne Städtebau-Simulationen)
   Änderungsprotokoll:
+  v0.5.1 – Testszene für Leistungsmessung unter ?bench=1 (misst drei Ansichten automatisch, speichert nichts)
   v0.5.0 – Eigenes SVG-Icon-Set statt Emojis, Fokusrahmen, bessere Kontraste, Menütitel ohne Verlaufstext; Leistungsanzeige (FPS) in den Einstellungen; als App installierbar (Manifest, Icons, Offline-Speicher)
   v0.4.0 – Brücken über Wasser (teurer, max. Spannweite, keine Kreuzungen darauf); Dienste wirken über die Wegstrecke im Straßennetz statt per Radius, Reichweite wird grün angezeigt
   v0.3.0 – Etappe 3: Dienste mit Reichweite, Meilensteine & Freischaltungen, Autos mit Routen und Stau, Verkehrsansicht, Hauptmenü, Pause, Einstellungen, Anleitung, Speichern/Laden mit Versionsnummer
@@ -188,7 +189,7 @@
    1. CONFIG – alle Balancing-Werte und Konstanten
    ===================================================================== */
 const CONFIG = {
-  VERSION: '0.5.0',
+  VERSION: '0.5.1',
   DEBUG: false,
 
   // Karte
@@ -289,6 +290,7 @@ const CONFIG = {
              GAP:7, ACCEL:6, JAM_START:1.35, JAM_PENALTY:18, CONG_COST:2.5, WAIT_FORCE:4 },
 
   // Speichern
+  BENCH: { SEED: 8, SIM_DAYS: 420, WARMUP: 3, MEASURE: 10 }, // Testszene ?bench=1
   SAVE_KEY: 'horizontcity.save', SETTINGS_KEY: 'horizontcity.settings', SAVE_VERSION: 1, AUTOSAVE_DAYS: 30,
 };
 
@@ -2811,6 +2813,7 @@ function serialize(){
 }
 let lastSaveOk=0;
 function saveGame(silent){
+  if (bench.on) return false; // Testszene speichert nie
   try {
     localStorage.setItem(CONFIG.SAVE_KEY, JSON.stringify(serialize()));
     lastSaveOk=Date.now();
@@ -2990,6 +2993,7 @@ function frame(now){
       perf.acc=0; perf.n=0; perf.worst=0; perf.work=0;
     }
   }
+  benchFrame(rawDt, performance.now()-t0);
   requestAnimationFrame(frame);
 }
 let lastT=performance.now();
@@ -3015,6 +3019,100 @@ function newGame(seed){
   updateCam();
 }
 
+/* ---------- Testszene für Leistungsmessung: …/city/?bench=1 ----------
+   Baut immer dieselbe Stadt (fester Zufall), misst drei Ansichten automatisch
+   und zeigt die Ergebnisse zum Kopieren. Speichert nichts. */
+const bench={ on:false, views:[], phase:-1, t:0, acc:0, n:0, worst:0, work:0, frames:[], results:[] };
+function benchBuildCity(){
+  newGame(CONFIG.BENCH.SEED);
+  state.money=1e7; state.milestone=3;
+  const hw=state.nodes.get(state.highwayInner);
+  const dx=CONFIG.MAP_SIZE/2-hw.x, dy=CONFIG.MAP_SIZE/2-hw.y, L=Math.hypot(dx,dy), ux=dx/L, uy=dy/L, px=-uy, py=ux;
+  const P=(a,b)=>({x:hw.x+ux*a+px*b, y:hw.y+uy*a+py*b});
+  const road=(A,B,type,C)=>{ const g={A:snapAt(A.x,A.y),B:snapAt(B.x,B.y)}; const c=C||{x:(g.A.x+g.B.x)/2,y:(g.A.y+g.B.y)/2}; g.cx=c.x; g.cy=c.y; if (validateRoad(g,type).ok) buildRoad(g,type); };
+  road(P(0,0),P(420,0),'avenue');
+  for (const a of [90,170,250,330,410]) road(P(a,-210),P(a,210),'small');
+  road(P(90,-210),P(410,-210),'small'); road(P(90,210),P(410,210),'small',P(250,260));
+  road(P(170,-120),P(330,-120),'oneway'); road(P(330,120),P(170,120),'oneway');
+  // Brücke zum nächsten Wasser, wenn möglich
+  let best=null, bd=1e9; const G=CONFIG.GRID, N=terrain.n, c0=P(250,0);
+  for (let i=0;i<N*N;i++) if (terrain.water[i]){ const x=(i%N)*G+4, y=Math.floor(i/N)*G+4, d=Math.hypot(x-c0.x,y-c0.y); if (d<bd){ bd=d; best={x,y}; } }
+  if (best){
+    const bx=(best.x-c0.x)/bd, by=(best.y-c0.y)/bd;
+    let far=null; for (let t=bd+8; t<bd+CONFIG.BRIDGE_MAX_SPAN; t+=4) if (!isWater(c0.x+bx*t,c0.y+by*t) && !nearWater(c0.x+bx*t,c0.y+by*t,10)){ far=t; break; }
+    if (far) road(c0,{x:c0.x+bx*(far+40), y:c0.y+by*(far+40)},'small');
+  }
+  for (const c of state.cells){
+    const a=(c.x-hw.x)*ux+(c.y-hw.y)*uy, b=(c.x-hw.x)*px+(c.y-hw.y)*py;
+    c.zone = b<-15 ? 'R' : b>130 ? 'I' : (a>260 ? 'R' : 'C');
+  }
+  const nw=CONFIG.SERVICES.pump.needsWater; CONFIG.SERVICES.pump.needsWater=false;
+  const place=(type,filter)=>{ for (let a=40;a<=420;a+=20) for (const b of [-225,225,-130,130,-60,60]){ if (filter && !filter(b)) continue; const q=P(a,b); const r=computePlacement(q.x,q.y,type); if (r.ok){ placeService(r); return; } } };
+  place('coal',b=>b>100); place('coal',b=>b>100); place('pump'); place('pump'); place('wind'); place('wind');
+  for (const t of ['police','fire','clinic','school','park','park','park']) place(t);
+  CONFIG.SERVICES.pump.needsWater=nw;
+  for (let d=0; d<CONFIG.BENCH.SIM_DAYS; d++){ state.lastDay++; dayTick(); for (let k=0;k<3;k++) updateTraffic(0.1); }
+  state.day=state.lastDay;
+  for (let k=0;k<60;k++) updateTraffic(0.1);
+  // Ansichten
+  const mid=P(250,0), cross=P(170,0);
+  bench.views=[ {name:'weit', x:mid.x, y:mid.y, zoom:0.45}, {name:'mittel', x:mid.x, y:mid.y, zoom:1.0}, {name:'nah', x:cross.x, y:cross.y, zoom:2.6} ];
+}
+function benchStart(){
+  bench.on=true; menuOpen=false;
+  $('mainmenu').classList.remove('show');
+  $('debug').classList.add('show');
+  toast('Testszene wird aufgebaut …');
+  setTimeout(()=>{
+    Math.random=mulberry32(CONFIG.BENCH.SEED);   // gleicher Zufall bei jeder Messung
+    benchBuildCity();
+    closeModal(); selectTool('none'); setSpeed(3);
+    benchNextView();
+  },60);
+}
+function benchNextView(){
+  bench.phase++;
+  if (bench.phase>=bench.views.length){ benchShowResults(); return; }
+  const v=bench.views[bench.phase];
+  cam.x=v.x; cam.y=v.y; cam.zoom=v.zoom; updateCam();
+  bench.t=0; bench.acc=0; bench.n=0; bench.worst=0; bench.work=0; bench.frames=[];
+  $('hintT').textContent=`Messung ${bench.phase+1}/3: Ansicht „${v.name}“ …`;
+  $('hint').classList.add('show');
+}
+function benchFrame(rawDt, workMs){
+  if (!bench.on || bench.phase<0 || bench.phase>=bench.views.length) return;
+  const B=CONFIG.BENCH;
+  bench.t+=rawDt;
+  if (bench.t<B.WARMUP) return;
+  bench.acc+=rawDt; bench.n++; bench.work+=workMs; bench.worst=Math.max(bench.worst,rawDt); bench.frames.push(rawDt);
+  const left=Math.ceil(B.WARMUP+B.MEASURE-bench.t);
+  $('hintT').textContent=`Messung ${bench.phase+1}/3: Ansicht „${bench.views[bench.phase].name}“ · noch ${left} s`;
+  if (bench.acc>=B.MEASURE){
+    const f=bench.frames.slice().sort((a,b)=>b-a);
+    const low=f.slice(0,Math.max(1,Math.floor(f.length*0.05)));
+    bench.results.push({ view:bench.views[bench.phase].name, fps:bench.n/bench.acc,
+      low5:low.length/low.reduce((s,x)=>s+x,0), worst:bench.worst*1000, work:bench.work/bench.n });
+    benchNextView();
+  }
+}
+function benchShowResults(){
+  setSpeed(0); $('hint').classList.remove('show');
+  const lines=[`Horizont City ${CONFIG.VERSION} · Testszene (Seed ${CONFIG.BENCH.SEED})`,
+    `Einwohner ${state.pop} · Gebäude ${state.buildings.size} · Autos ${state.cars.length} · Bäume ${state.trees.filter(t=>t.alive).length}`,
+    `Auflösung ${canvas.width}×${canvas.height} · DPR ${DPR.toFixed(2)} · Bildschirm ${screen.width}×${screen.height}`,
+    `Browser ${navigator.userAgent}`, ''];
+  for (const r of bench.results) lines.push(`${r.view.padEnd(7)} FPS ${r.fps.toFixed(1)} · 5%-Tief ${r.low5.toFixed(1)} · langsamster Frame ${Math.round(r.worst)} ms · Rechenzeit ${r.work.toFixed(1)} ms`);
+  const txt=lines.join('\n');
+  openModal(`<h2>${ico('gauge')}Messergebnis</h2>
+    <pre id="benchTxt" style="font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;background:rgba(0,0,0,.25);padding:10px;border-radius:10px;user-select:text;-webkit-user-select:text">${txt.replace(/</g,'&lt;')}</pre>
+    <p style="font-size:12px;opacity:.75;margin:8px 0">Bitte kopieren und zusammen mit Handymodell und Chrome-Version schicken.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="benchCopy">${ico('check')}Kopieren</button><button class="btn sec" id="benchAgain">Nochmal messen</button><button class="btn sec" id="benchExit">${ico('home')}Zum Spiel</button></div>`);
+  $('benchCopy').onclick=async()=>{ try { await navigator.clipboard.writeText(txt); toast('Kopiert','good'); } catch(e){ toast('Kopieren nicht möglich, bitte Text markieren','bad'); } };
+  $('benchAgain').onclick=()=>location.reload();
+  $('benchExit').onclick=()=>{ location.href=location.pathname; };
+  window.benchResultText=txt;
+}
+
 resize();
 loadSettings();
 $('debug').classList.toggle('show', showFps||CONFIG.DEBUG);
@@ -3022,7 +3120,7 @@ hydrateIcons();
 $('mmVer').textContent='Version '+CONFIG.VERSION;
 newGame((Math.random()*2**32)>>>0);   // Hintergrundkarte fürs Menü
 buildToolbar();
-showMainMenu();
+if (new URLSearchParams(location.search).get('bench')==='1') benchStart(); else showMainMenu();
 requestAnimationFrame(frame);
 /* Offline-Speicher und Installierbarkeit (nur über https, z. B. GitHub Pages) */
 try { if ('serviceWorker' in navigator && location.protocol==='https:') navigator.serviceWorker.register('sw.js',{scope:'./'}); } catch(e){}

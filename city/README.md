@@ -113,6 +113,8 @@ Gebäude steigen nur auf, wenn sie zufrieden sind. Für Stufe 2 und 3 braucht es
 ## Leistungsanzeige
 
 Unter „Einstellungen“ lässt sich eine Leistungsanzeige einschalten. Sie zeigt unten links die Bildrate (FPS), den langsamsten Frame der letzten Sekunde, die Rechenzeit pro Frame, die Zahl der Autos, Gebäude und Bäume sowie Zoom und Auflösung. Die Einstellung bleibt gespeichert.
+
+Für vergleichbare Messungen gibt es eine Testszene: https://christopherwenger2812.github.io/city/?bench=1. Sie baut immer dieselbe Stadt mit rund 5.000 Einwohnern, 220 Autos, allen Diensten und einer Brücke. Danach misst sie drei Ansichten (weit, mittel, nah) je 10 Sekunden lang und zeigt das Ergebnis zum Kopieren an. Die Testszene speichert nichts, ein vorhandener Spielstand bleibt erhalten.
 - Wer die Browserdaten löscht, löscht den Spielstand.
 
 ## Dateien
@@ -142,6 +144,7 @@ city/
 
 | Version | Neu |
 |---|---|
+| 0.5.1 | Testszene für Leistungsmessung unter `?bench=1` |
 | 0.5.0 | Eigene Icons statt Emojis, bessere Kontraste und Fokusrahmen; Leistungsanzeige in den Einstellungen; als App installierbar mit Offline-Speicher |
 | 0.4.0 | Brücken über Wasser; Dienste wirken über die Wegstrecke im Straßennetz, Reichweite wird grün angezeigt |
 | 0.3.0 | Dienste, Meilensteine, Autos mit Routen und Stau, Verkehrsansicht, Hauptmenü, Pause, Einstellungen, Anleitung, Speichern/Laden |
