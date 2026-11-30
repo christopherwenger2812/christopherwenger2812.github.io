@@ -4,22 +4,22 @@ Städtebauspiel fürs Handy, angelehnt an moderne Städtebau-Simulationen: Stra�
 
 **Spielen:** https://christopherwenger2812.github.io/city/
 
-Gespielt wird im **Querformat**. Im Hochformat erscheint ein Hinweis zum Drehen.
+Gespielt wird im Querformat. Im Hochformat erscheint ein Hinweis zum Drehen.
 
----
+In Chrome auf Android lässt sich das Spiel über ⋮ und „App installieren“ auf den Startbildschirm legen. Es startet dann im Vollbild und läuft nach dem ersten Öffnen auch ohne Internet.
 
 ## Karte
 
-- Bei jedem neuen Spiel entsteht eine **Zufallskarte** mit Fluss, 1–3 Seen und Wäldern.
-- Am Kartenrand liegt ein fester **Autobahnanschluss**. Über ihn kommen Einwohner, Kunden und Lieferungen in die Stadt.
-- Isometrische Ansicht. Zwei Finger verschieben und zoomen die Karte.
+- Jedes neue Spiel bekommt eine Zufallskarte mit Fluss, ein bis drei Seen und Wald.
+- Am Kartenrand liegt ein fester Autobahnanschluss. Über ihn kommen Einwohner, Kunden und Lieferungen in die Stadt.
+- Die Karte ist isometrisch. Mit zwei Fingern verschiebst und zoomst du sie.
 
 ## Straßen
 
-- **Gerade:** Start und Ende antippen. **Kurve:** Start, Kurvenpunkt und Ende antippen.
+- Für eine gerade Straße tippst du Start und Ende an, für eine Kurve Start, Kurvenpunkt und Ende.
 - Die Straße wird automatisch fortgesetzt. Mit ✖ beendest du sie.
 - Neue Straßen rasten an Knoten und Straßen ein. Kreuzungen werden automatisch erkannt.
-- Die Vorschau zeigt Länge und Kosten, oder warum es nicht geht.
+- Die Vorschau zeigt Länge und Kosten. Geht der Bau nicht, steht dort der Grund.
 
 | Typ | Kosten | Besonderheit |
 |---|---|---|
@@ -27,22 +27,23 @@ Gespielt wird im **Querformat**. Im Hochformat erscheint ein Hinweis zum Drehen.
 | Allee | 11 ₵/m | 2 Spuren pro Richtung, Grünstreifen, freigeschaltet ab „Dorf“ |
 | Einbahnstraße | 5 ₵/m | 2 Spuren in Bauzeichen-Richtung, freigeschaltet ab „Kleinstadt“ |
 
-**Brücken:** Wenn eine Straße über Wasser führt, entsteht automatisch eine Brücke.
+Führt eine Straße über Wasser, wird dieser Teil automatisch zur Brücke.
+
 - Jeder Meter über Wasser kostet das 5-Fache und hat den 3-fachen Unterhalt.
 - Eine Brücke ist höchstens 320 m lang. Anfang und Ende müssen an Land liegen.
 - Auf Brücken gibt es keine Kreuzungen.
 
 ## Zonen und Wachstum
 
-- **Wohnen, Gewerbe, Industrie** werden auf Zonenzellen gemalt. Die Zellen entstehen beidseits jeder Straße, auch an Kurven.
-- Gemalt wird mit dem **Pinsel** (über die Zellen wischen) oder mit **Seite füllen** (eine Straßenseite antippen).
-- Gebäude wachsen von selbst, wenn **Nachfrage** besteht. Die Balken W/G/I in der oberen Leiste zeigen sie an.
-- Es gibt drei Stufen: Einfamilienhaus → Mehrfamilienhaus → Wohnturm (entsprechend für Gewerbe und Industrie).
+- Wohnen, Gewerbe und Industrie malst du auf Zonenzellen. Die Zellen liegen beidseits jeder Straße, auch an Kurven.
+- Mit dem Pinsel wischst du über die Zellen. Mit „Seite füllen“ tippst du eine Straßenseite an und färbst sie ganz.
+- Gebäude wachsen von selbst, solange Nachfrage besteht. Die Balken W/G/I oben zeigen sie an.
+- Gebäude haben drei Stufen. Beim Wohnen sind das Einfamilienhaus, Mehrfamilienhaus und Wohnturm, bei Gewerbe und Industrie entsprechend.
 - Industrie verschmutzt die Umgebung und macht Wohngebiete in der Nähe unzufriedener.
 
 ## Versorgung
 
-Strom und Wasser fließen **über das Straßennetz**. Jedes Gebäude, das an dasselbe Netz angeschlossen ist, wird versorgt.
+Strom und Wasser fließen über das Straßennetz. Versorgt ist jedes Gebäude, das am selben Netz hängt wie Kraftwerk und Pumpe.
 
 | Gebäude | Kosten | Leistung |
 |---|---|---|
@@ -54,7 +55,7 @@ Fehlt etwas, erscheint ⚡ oder 💧 über dem Gebäude. Ohne Versorgung zieht n
 
 ## Dienste
 
-Dienste wirken **entlang der Straßen** bis zu einer bestimmten Wegstrecke. Ein Haus gleich hinter dem Fluss ist ohne Brücke also nicht versorgt. Beim Bauen und beim Antippen eines Dienstgebäudes werden die erreichten Straßen grün markiert.
+Dienste wirken entlang der Straßen bis zu einer festen Wegstrecke, nicht in Luftlinie. Ein Haus gleich hinter dem Fluss bleibt ohne Brücke unversorgt. Beim Bauen und beim Antippen eines Dienstgebäudes werden die erreichten Straßen grün markiert.
 
 | Dienst | Reichweite | Freigeschaltet ab |
 |---|---|---|
@@ -68,27 +69,27 @@ Gebäude steigen nur auf, wenn sie zufrieden sind. Für Stufe 2 und 3 braucht es
 
 ## Verkehr
 
-- Autos und Lkw fahren **echte Routen** zu Arbeit, Läden und Autobahn. Einbahnstraßen werden beachtet.
+- Autos und Lkw fahren berechnete Routen zu Arbeit, Läden und Autobahn und halten sich an Einbahnstraßen.
 - Volle Straßen bremsen den Verkehr. Autos weichen Staus aus.
 - Lange Wege senken die Zufriedenheit.
-- Die Ansicht **🚦 Verkehr** färbt die Straßen von grün (frei) bis rot (Stau). Alleen und Einbahnstraßen helfen.
+- Die Ansicht „Verkehr“ färbt die Straßen von grün (frei) bis rot (Stau). Gegen Stau helfen Alleen und Einbahnstraßen.
 
 ## Meilensteine
 
 | Meilenstein | Einwohner | Bonus | Freigeschaltet |
 |---|---|---|---|
-| Siedlung | 0 | – | Kleine Straße, Kraftwerk, Windrad, Wasserpumpe, Park |
+| Siedlung | 0 | kein | Kleine Straße, Kraftwerk, Windrad, Wasserpumpe, Park |
 | Dorf | 300 | 15.000 ₵ | Allee, Polizei, Feuerwehr |
 | Kleinstadt | 800 | 25.000 ₵ | Einbahnstraße, Klinik, Schule |
 | Stadt | 2.000 | 40.000 ₵ | Gebäude-Stufe 3 |
-| Großstadt | 5.000 | 75.000 ₵ | – |
-| Metropole | 10.000 | 120.000 ₵ | – |
+| Großstadt | 5.000 | 75.000 ₵ | nichts |
+| Metropole | 10.000 | 120.000 ₵ | nichts |
 
 ## Budget
 
-- **📊 Budget** zeigt Einnahmen und Ausgaben pro Monat.
+- Das Budgetfenster zeigt Einnahmen und Ausgaben pro Monat.
 - Steuern lassen sich pro Zone zwischen 0 und 25 % einstellen. Höhere Steuern bringen mehr Geld, senken aber Nachfrage und Zufriedenheit.
-- Drei Kreditangebote (25.000 / 60.000 / 120.000 ₵), höchstens drei gleichzeitig, jederzeit tilgbar.
+- Es gibt Kredite über 25.000, 60.000 und 120.000 ₵. Höchstens drei laufen gleichzeitig, und jeder lässt sich jederzeit tilgen.
 
 ## Steuerung
 
@@ -105,36 +106,43 @@ Gebäude steigen nur auf, wenn sie zufrieden sind. Für Stufe 2 und 3 braucht es
 ## Spielstand
 
 - Der Spielstand liegt im Browser des Geräts (localStorage), nicht auf GitHub.
-- Automatisches Speichern alle 30 Spieltage, bei jedem Meilenstein und wenn die App in den Hintergrund geht. Manuell über ☰ → Speichern.
-- Der Spielstand hat eine Formatnummer. Updates übernehmen alte Spielstände.
-- Zurücksetzen unter ⚙️ Einstellungen, mit Sicherheitsabfrage.
+- Das Spiel speichert alle 30 Spieltage, bei jedem Meilenstein und wenn die App in den Hintergrund geht. Von Hand speicherst du über ☰ und „Speichern“.
+- Der Spielstand trägt eine Formatnummer, damit neue Versionen alte Spielstände übernehmen können.
+- Zurücksetzen geht unter „Einstellungen“, mit Sicherheitsabfrage.
+
+## Leistungsanzeige
+
+Unter „Einstellungen“ lässt sich eine Leistungsanzeige einschalten. Sie zeigt unten links die Bildrate (FPS), den langsamsten Frame der letzten Sekunde, die Rechenzeit pro Frame, die Zahl der Autos, Gebäude und Bäume sowie Zoom und Auflösung. Die Einstellung bleibt gespeichert.
 - Wer die Browserdaten löscht, löscht den Spielstand.
 
 ## Dateien
 
 ```
 city/
-├── index.html   das Spiel
+├── index.html             das Spiel
+├── manifest.webmanifest   App-Angaben für die Installation
+├── sw.js                  Offline-Speicher
+├── icon-192.png
+├── icon-512.png
 └── README.md
 ```
 
 ## Update einspielen
 
 1. Auf GitHub den Ordner `city/` öffnen.
-2. **Add file → Upload files**, die neue `index.html` hochladen, dann **Commit changes**.
-3. Nach ein bis zwei Minuten ist die Version online. Die Versionsnummer steht im Hauptmenü.
+2. **Add file → Upload files**, die geänderten Dateien hochladen, dann **Commit changes**. Bei einem Update von `index.html` in `sw.js` den Cache-Namen hochzählen (zum Beispiel `horizont-city-v2`) und `sw.js` mit hochladen.
+3. Nach ein bis zwei Minuten ist die Version online. Die installierte App einmal schließen und wieder öffnen. Die Versionsnummer steht im Hauptmenü.
 
 ## Hinweise
 
-- Alle Namen und Marken im Spiel sind **erfunden**.
-- Grafik und Töne werden im Browser erzeugt. Das Spiel lädt nichts von fremden Servern.
-
----
+- Alle Namen und Marken im Spiel sind erfunden.
+- Grafik und Töne entstehen im Browser. Das Spiel lädt nichts von fremden Servern.
 
 ## Versionsverlauf
 
 | Version | Neu |
 |---|---|
+| 0.5.0 | Eigene Icons statt Emojis, bessere Kontraste und Fokusrahmen; Leistungsanzeige in den Einstellungen; als App installierbar mit Offline-Speicher |
 | 0.4.0 | Brücken über Wasser; Dienste wirken über die Wegstrecke im Straßennetz, Reichweite wird grün angezeigt |
 | 0.3.0 | Dienste, Meilensteine, Autos mit Routen und Stau, Verkehrsansicht, Hauptmenü, Pause, Einstellungen, Anleitung, Speichern/Laden |
 | 0.2.0 | Zonen entlang der Straßen, wachsende Gebäude, Strom und Wasser übers Straßennetz, Budget, Steuern, Kredite |
