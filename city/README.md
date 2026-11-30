@@ -72,7 +72,24 @@ Gebäude steigen nur auf, wenn sie zufrieden sind. Für Stufe 2 und 3 braucht es
 - Autos und Lkw fahren berechnete Routen zu Arbeit, Läden und Autobahn und halten sich an Einbahnstraßen.
 - Volle Straßen bremsen den Verkehr. Autos weichen Staus aus.
 - Lange Wege senken die Zufriedenheit.
-- Die Ansicht „Verkehr“ färbt die Straßen von grün (frei) bis rot (Stau). Gegen Stau helfen Alleen und Einbahnstraßen.
+- Die Ansicht „Verkehr“ färbt die Straßen von grün (frei) bis rot (Stau). Gegen Stau helfen Alleen, Einbahnstraßen und Buslinien.
+- Mit „Aufwerten“ im Straßenmenü wird eine bestehende Straße zur Allee oder Einbahnstraße. Ragt die breitere Straße in Grundstücke, warnt das erste Antippen, wie viele Gebäude weichen müssen; erst das zweite Antippen baut um. Eine Einbahnstraße erneut antippen dreht ihre Richtung.
+
+## Buslinien
+
+- Ab „Kleinstadt“. Im Werkzeug „Busse“ setzt du Haltestellen der Reihe nach entlang der Straßen und schließt die Linie ab. Busse fahren die Linie im Kreis.
+- Haltestelle 600 ₵, jeder Bus 450 ₵ im Monat. Fahrgäste bringen Fahrkarten-Einnahmen.
+- Gebäude in der Nähe einer Haltestelle sind zufriedener, und je mehr Gebäude angebunden sind, desto weniger Autos fahren.
+- Höchstens 8 Linien mit je 12 Haltestellen.
+
+## Brände
+
+- Ab „Dorf“ können Gebäude in Brand geraten. Ein brennendes Gebäude verliert Bewohner und Zufriedenheit und kann auf Nachbarn übergreifen.
+- Mit Feuerwehr in Reichweite brennt es viel seltener, und der Brand ist nach zwei Tagen gelöscht. Ohne Feuerwehr bleibt nach sechs Tagen eine Ruine.
+
+## Info-Ansichten
+
+Das Werkzeug „Ansichten“ färbt die Karte nach Verkehr, Zufriedenheit, Strom, Wasser, Verschmutzung oder Abdeckung einzelner Dienste. Eine Legende erklärt die Farben.
 
 ## Meilensteine
 
@@ -80,7 +97,7 @@ Gebäude steigen nur auf, wenn sie zufrieden sind. Für Stufe 2 und 3 braucht es
 |---|---|---|---|
 | Siedlung | 0 | kein | Kleine Straße, Kraftwerk, Windrad, Wasserpumpe, Park |
 | Dorf | 300 | 15.000 ₵ | Allee, Polizei, Feuerwehr |
-| Kleinstadt | 800 | 25.000 ₵ | Einbahnstraße, Klinik, Schule |
+| Kleinstadt | 800 | 25.000 ₵ | Einbahnstraße, Klinik, Schule, Buslinien |
 | Stadt | 2.000 | 40.000 ₵ | Gebäude-Stufe 3 |
 | Großstadt | 5.000 | 75.000 ₵ | nichts |
 | Metropole | 10.000 | 120.000 ₵ | nichts |
@@ -109,13 +126,15 @@ Gebäude steigen nur auf, wenn sie zufrieden sind. Für Stufe 2 und 3 braucht es
 - Das Spiel speichert alle 30 Spieltage, bei jedem Meilenstein und wenn die App in den Hintergrund geht. Von Hand speicherst du über ☰ und „Speichern“.
 - Der Spielstand trägt eine Formatnummer, damit neue Versionen alte Spielstände übernehmen können.
 - Zurücksetzen geht unter „Einstellungen“, mit Sicherheitsabfrage.
+- Im Pausemenü sicherst du den Spielstand mit „Als Datei sichern“. Unter „Einstellungen“ und „Importieren“ holst du ihn zurück, auch auf einem anderen Gerät. Das Spiel prüft die Datei vorher und lehnt beschädigte oder zu große Dateien ab.
+- Kann ein Spielstand nicht gelesen werden, löscht das Spiel ihn nicht. Das Hauptmenü bietet dann an, ihn als Datei zu sichern.
+- Wer die Browserdaten löscht, löscht den Spielstand.
 
 ## Leistungsanzeige
 
 Unter „Einstellungen“ lässt sich eine Leistungsanzeige einschalten. Sie zeigt unten links die Bildrate (FPS), den langsamsten Frame der letzten Sekunde, die Rechenzeit pro Frame, die Zahl der Autos, Gebäude und Bäume sowie Zoom und Auflösung. Die Einstellung bleibt gespeichert.
 
 Für vergleichbare Messungen gibt es eine Testszene: https://christopherwenger2812.github.io/city/?bench=1. Sie baut immer dieselbe Stadt mit rund 5.000 Einwohnern, 220 Autos, allen Diensten und einer Brücke. Danach misst sie drei Ansichten (weit, mittel, nah) je 10 Sekunden lang und zeigt das Ergebnis zum Kopieren an. Die Testszene speichert nichts, ein vorhandener Spielstand bleibt erhalten.
-- Wer die Browserdaten löscht, löscht den Spielstand.
 
 ## Dateien
 
@@ -132,7 +151,7 @@ city/
 ## Update einspielen
 
 1. Auf GitHub den Ordner `city/` öffnen.
-2. **Add file → Upload files**, die geänderten Dateien hochladen, dann **Commit changes**. Bei einem Update von `index.html` in `sw.js` den Cache-Namen hochzählen (zum Beispiel `horizont-city-v2`) und `sw.js` mit hochladen.
+2. **Add file → Upload files**, die geänderten Dateien hochladen, dann **Commit changes**. Bei einem Update von `index.html` in `sw.js` den Cache-Namen hochzählen (zum Beispiel `horizont-city-v5`) und `sw.js` mit hochladen.
 3. Nach ein bis zwei Minuten ist die Version online. Die installierte App einmal schließen und wieder öffnen. Die Versionsnummer steht im Hauptmenü.
 
 ## Hinweise
@@ -144,6 +163,8 @@ city/
 
 | Version | Neu |
 |---|---|
+| 0.6.0 | Buslinien, Brände, Info-Ansichten, Straßen aufwerten, Spielstand als Datei sichern und importieren; Strombedarf sinkt mit der Gebäudestufe, Steuereinnahmen gesenkt; neue Grafik mit weichem Boden, Strand, Schatten und Zebrastreifen |
+| 0.5.2 | Ruckler beim Wachsen der Stadt behoben |
 | 0.5.1 | Testszene für Leistungsmessung unter `?bench=1` |
 | 0.5.0 | Eigene Icons statt Emojis, bessere Kontraste und Fokusrahmen; Leistungsanzeige in den Einstellungen; als App installierbar mit Offline-Speicher |
 | 0.4.0 | Brücken über Wasser; Dienste wirken über die Wegstrecke im Straßennetz, Reichweite wird grün angezeigt |

@@ -2,6 +2,8 @@
 <!--
   Horizont City – Städtesimulation (Vorbild: moderne Städtebau-Simulationen)
   Änderungsprotokoll:
+  v0.6.0 – Balancing (Strom nach Gebäudestufe, Einnahmen), Info-Ansichten, Straßen aufwerten, Spielstand-Export/Import mit Prüfung, CSP, Brände, Buslinien (Spielstand-Format 2 mit Migration); Grafik: weicher Boden, Wassertiefe mit Strand, Gebäudeschatten, Zebrastreifen, Erdkante am Kartenrand, Himmel per CSS, Bäume in der Fernansicht als Punkte
+  v0.5.2 – Ruckler beim Wachsen behoben: Zonen-Layer wird nicht mehr bei jedem neuen Gebäude neu aufgebaut (kostete 12–24 ms), nur noch beim Malen und bei Straßen-/Dienstbau
   v0.5.1 – Testszene für Leistungsmessung unter ?bench=1 (misst drei Ansichten automatisch, speichert nichts)
   v0.5.0 – Eigenes SVG-Icon-Set statt Emojis, Fokusrahmen, bessere Kontraste, Menütitel ohne Verlaufstext; Leistungsanzeige (FPS) in den Einstellungen; als App installierbar (Manifest, Icons, Offline-Speicher)
   v0.4.0 – Brücken über Wasser (teurer, max. Spannweite, keine Kreuzungen darauf); Dienste wirken über die Wegstrecke im Straßennetz statt per Radius, Reichweite wird grün angezeigt
@@ -14,6 +16,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#1b2430">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+<meta name="referrer" content="no-referrer">
 <title>Horizont City</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -23,7 +27,7 @@
   html,body{width:100%;height:100%;overflow:hidden;background:#1b2430;color:#eef2f7;
     font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
     -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;touch-action:none}
-  canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;background:linear-gradient(180deg,#24324a 0%,#2f4058 55%,#46536a 100%)}
   button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
   button:focus-visible,input:focus-visible{outline:2px solid #9cc4ff;outline-offset:2px}
   .ic{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0;display:inline-block;vertical-align:-0.15em}
@@ -189,7 +193,7 @@
    1. CONFIG – alle Balancing-Werte und Konstanten
    ===================================================================== */
 const CONFIG = {
-  VERSION: '0.5.1',
+  VERSION: '0.6.0',
   DEBUG: false,
 
   // Karte
@@ -205,6 +209,9 @@ const CONFIG = {
   // Kamera
   ZOOM_MIN: 0.28, ZOOM_MAX: 5, ZOOM_START: 1.15,
   HEIGHT_SCALE: 0.9,       // Bildschirm-Pixel pro Höhenmeter (vor Zoom)
+  SUN_DIR: [0.78,-0.42],    // Richtung der Schlagschatten (Welt), Sonne von links oben
+  SHADOW_LEN: 0.55,         // Schattenlänge je Höhenmeter
+  SKIRT_DEPTH: 26,          // Tiefe der Erdschicht unter dem Kartenrand
 
   // Zeit
   SECONDS_PER_DAY: 1.0,    // bei Geschwindigkeit 1
@@ -240,6 +247,7 @@ const CONFIG = {
     I: { label:'Industrie', icon:'factory', color:'#f0b941', perCell:2.4, lvlMult:[1,1.7,2.5], heights:[[6,9],[8,12],[11,16]], lots:[[2,3],[2,4],[1,3],[2,2]] },
   },
   USE: { R:{power:0.008, water:0.5}, C:{power:0.02, water:0.4}, I:{power:0.035, water:0.8} }, // je Einwohner/Arbeitsplatz
+  USE_LEVEL: [1, 0.85, 0.65], // größere Gebäude nutzen Strom und Wasser effizienter (je Einwohner/Arbeitsplatz)
   BASE_USE_SHARE: 0.25,    // leere Gebäude verbrauchen schon 25 % ihrer Kapazität
   BUILD_DAYS: 5,
   MAX_SPAWN_PER_DAY: 3,
@@ -254,7 +262,7 @@ const CONFIG = {
 
   // Wirtschaft (₵ pro Monat; 1 Monat = 30 Tage)
   TAX_DEFAULT: 10, TAX_MIN: 0, TAX_MAX: 25,
-  TAX_INCOME: { R:0.35, C:0.7, I:0.6 },   // je Einwohner/besetztem Arbeitsplatz und Steuerprozent
+  TAX_INCOME: { R:0.29, C:0.58, I:0.5 },   // je Einwohner/besetztem Arbeitsplatz und Steuerprozent
   TAX_DEMAND_EFFECT: 4,                 // Nachfrageabzug je Prozentpunkt über 10 %
   ROAD_UPKEEP: { small:0.25, avenue:0.7, oneway:0.3, highway:0 }, // je Meter
   LOANS: [ {amount:25000, rate:0.05, months:60}, {amount:60000, rate:0.06, months:84}, {amount:120000, rate:0.07, months:120} ],
@@ -273,13 +281,19 @@ const CONFIG = {
     school: { cat:'svc', label:'Schule',    icon:'cap', cost:11000, upkeep:800, w:22, d:18, h:8,  range:520, bonus:7, bit:8,  wall:'#efe0c4', roof:'#8a6b4a' },
     park:   { cat:'svc', label:'Park',      icon:'tree', cost:2500,  upkeep:120, w:16, d:16, h:0,  range:260, bonus:6, bit:16 },
   },
-  LEVEL_UP_NEED: [0, 68, 80],   // Zufriedenheit für Stufe 2 bzw. Stufe 3
+  LEVEL_UP_NEED: [0, 68, 80],
+  // Buslinien
+  BUS: { STOP_COST:600, BUS_UPKEEP:450, FARE:0.5, STOP_RANGE:320, BONUS:4, CAR_SAVE:0.5, MAX_LINES:8, MAX_STOPS:12,
+         BUS_SPACING:700, MAX_BUSES_PER_LINE:4, DWELL:1.6,
+         COLORS:['#e2552b','#2b6cd4','#2e9d5b','#a43fc4','#d4a017','#1fa6a6','#d43f7a','#6b7b8c'] },
+  // Brände (Werte mit prototype-braende.html über 200 Spieljahre geprüft: ohne Feuerwehr ~3 % Ruinen/Jahr, mit voller Abdeckung keine)
+  FIRE: { FROM_MILESTONE:1, P_UNCOVERED:0.00006, P_COVERED:0.000012, P_SPREAD:0.016, COVERED_SPREAD:0.2, SPREAD_DIST:14, BURN_DAYS:6, EXT_DAYS:2 },   // Zufriedenheit für Stufe 2 bzw. Stufe 3
 
   // Meilensteine (Einwohner)
   MILESTONES: [
     { name:'Siedlung',   pop:0,     bonus:0,      unlock:['road_small','coal','wind','pump','park'] },
     { name:'Dorf',       pop:300,   bonus:15000,  unlock:['road_avenue','police','fire'] },
-    { name:'Kleinstadt', pop:800,   bonus:25000,  unlock:['road_oneway','clinic','school'] },
+    { name:'Kleinstadt', pop:800,   bonus:25000,  unlock:['road_oneway','clinic','school','bus'] },
     { name:'Stadt',      pop:2000,  bonus:40000,  unlock:['level3'] },
     { name:'Großstadt',  pop:5000,  bonus:75000,  unlock:[] },
     { name:'Metropole',  pop:10000, bonus:120000, unlock:[] },
@@ -291,7 +305,8 @@ const CONFIG = {
 
   // Speichern
   BENCH: { SEED: 8, SIM_DAYS: 420, WARMUP: 3, MEASURE: 10 }, // Testszene ?bench=1
-  SAVE_KEY: 'horizontcity.save', SETTINGS_KEY: 'horizontcity.settings', SAVE_VERSION: 1, AUTOSAVE_DAYS: 30,
+  IMPORT_MAX_BYTES: 15*1024*1024,
+  SAVE_KEY: 'horizontcity.save', SETTINGS_KEY: 'horizontcity.settings', SAVE_VERSION: 2, AUTOSAVE_DAYS: 30,
 };
 
 /* =====================================================================
@@ -318,7 +333,8 @@ const state = {
   lastDay: 0,
   milestone: 0,
   cars: [],
-  overlay: null,       // null | 'traffic'
+  overlay: null,       // null | 'traffic' | 'happy' | 'pollution' | 'services'
+  busLines: [],        // {id, color, stops:[{seg,s,x,y}]} – Fahrwege werden berechnet, nicht gespeichert
 };
 let menuOpen=true, netVersion=0;
 let cellHash = null, cellByKey = new Map();
@@ -346,6 +362,8 @@ const tool = {
   zoneHover: null,     // Weltpunkt des Pinsels
   svc: 'coal',         // gewähltes Gebäude beim Platzieren
   place: null,         // Platzierungsvorschau
+  busMode: 'new',      // 'new' | 'delete'
+  busStops: [],        // Haltestellen der Linie im Bau
 };
 
 /* =====================================================================
@@ -847,6 +865,56 @@ function buildRoad(g, type){
   return B;
 }
 
+/* ---------- Straße aufwerten / Einbahnrichtung drehen ---------- */
+function upgradeCheck(s,type){
+  if (CONFIG.ROAD[s.type].fixed) return {ok:false, reason:'Die Autobahn lässt sich nicht ändern'};
+  if (!isUnlocked('road_'+type)) return {ok:false, reason:`${CONFIG.ROAD[type].label}: freigeschaltet ab ${unlockText('road_'+type)}`};
+  if (s.type===type && !CONFIG.ROAD[type].oneway) return {ok:false, reason:`Ist bereits eine ${CONFIG.ROAD[type].label}`};
+  const flip = s.type===type;
+  const oldCost=segBuildCost(s), newCost=segBuildCost({len:s.len, waterLen:s.waterLen, type});
+  const pay = flip ? 0 : Math.round(Math.max(0,newCost-oldCost));
+  const refund = flip ? 0 : Math.round(Math.max(0,oldCost-newCost)*CONFIG.ROAD_REFUND);
+  if (pay>state.money) return {ok:false, reason:'Nicht genug Geld', pay};
+  return {ok:true, flip, pay, refund};
+}
+/* Gebäude, die eine breitere Straße verdrängen würde */
+function upgradeVictims(s,type){
+  const half=CONFIG.ROAD[type].width/2, out=[];
+  if (half<=CONFIG.ROAD[s.type].width/2) return out;
+  const p=s.pts;
+  const segDist=(x,y)=>{ let best=1e9; for (let i=0;i<s.n;i++){ const ax=p[i*2],ay=p[i*2+1],dx=p[i*2+2]-ax,dy=p[i*2+3]-ay,l2=dx*dx+dy*dy||1; const u=clamp(((x-ax)*dx+(y-ay)*dy)/l2,0,1); best=Math.min(best,Math.hypot(x-ax-dx*u,y-ay-dy*u)); } return best; };
+  for (const b of state.buildings.values()){
+    const r=Math.max(b.hw,b.hd)+half+2;
+    if (b.x<s.minx-r||b.x>s.maxx+r||b.y<s.miny-r||b.y>s.maxy+r) continue;
+    let hit=false;
+    for (let a=-1;a<=1.001&&!hit;a+=0.5) for (let c=-1;c<=1.001&&!hit;c+=0.5){
+      const px=b.x+b.tx*(b.hw-0.4)*a+b.nx*(b.hd-0.4)*c, py=b.y+b.ty*(b.hw-0.4)*a+b.ny*(b.hd-0.4)*c;
+      if (segDist(px,py)-half<0.2) hit=true;
+    }
+    if (hit) out.push(b);
+  }
+  return out;
+}
+function upgradeRoad(s,type,confirmed){
+  const chk=upgradeCheck(s,type);
+  if (!chk.ok){ toast(chk.reason,'bad'); sfx('err'); return false; }
+  if (!confirmed && !chk.flip){
+    const v=upgradeVictims(s,type).length;
+    if (v>0 && tool.upConfirm!==s.id){ tool.upConfirm=s.id; toast(`Achtung: ${v} Gebäude müssten für die breitere Straße weichen. Zum Bestätigen nochmal antippen.`,'bad'); sfx('err'); return false; }
+  }
+  tool.upConfirm=null;
+  const before=state.buildings.size;
+  if (chk.flip){ const a=s.a; s.a=s.b; s.b=a; }   // Einbahnstraße: Richtung umdrehen (Kurvenpunkt bleibt gleich)
+  else s.type=type;
+  buildSegGeom(s);
+  state.money+=chk.refund-chk.pay;
+  onNetworkChanged();
+  const lost=before-state.buildings.size;
+  toast(chk.flip ? 'Fahrtrichtung gedreht' : `Umgewandelt in ${CONFIG.ROAD[type].label}${chk.pay?' · '+fmtMoney(chk.pay):''}${chk.refund?' · '+fmtMoney(chk.refund)+' zurück':''}${lost>0?` · ${lost} Gebäude mussten weichen`:''}`,'good');
+  sfx('build');
+  return true;
+}
+
 function bulldozeAt(wx,wy,sx,sy){
   const b = pickBuilding(sx,sy);
   if (b){
@@ -873,10 +941,12 @@ function bulldozeAt(wx,wy,sx,sy){
 
 function onNetworkChanged(){
   netVersion++;
+  setTimeout(rebuildCrosswalks,0);
   rebuildRoadHash();
   removeTreesOnRoads();
   computeNetwork();
   regenCells();
+  refreshBusLines();
 }
 
 function removeTreesOnRoads(){
@@ -1024,7 +1094,6 @@ function reattachBuildings(loading){
 function demolishBuilding(b){
   state.buildings.delete(b.id);
   if (cellHash) cellHash.query(b.x,b.y,Math.max(b.hw,b.hd)+CONFIG.CELL,c=>{ if (c.bld===b.id) c.bld=0; });
-  zonePathsDirty=true;
   if (infoTarget===b) hideInfo();
 }
 
@@ -1072,8 +1141,7 @@ function makeZoneBuilding(zone, list, w, d){
   for (const c of list) c.bld=b.id;
   state.buildings.set(b.id,b);
   clearTreesIn(b);
-  zonePathsDirty=true;
-  return b;
+  return b; // Zonen-Layer bleibt: das Gebäude verdeckt seine Zellen ohnehin
 }
 function setLevel(b,l){
   const Z=CONFIG.ZONES[b.zone];
@@ -1114,6 +1182,7 @@ function computeCoverage(){
     const dm=netDistFrom(b.seg, b.segS, S.range);
     for (const z of zones) if (pointNetDist(dm, z.seg, z.segS, b.seg, b.segS)<=S.range) z.cov|=S.bit;
   }
+  busStopCoverage(zones);
 }
 /* Erreichte Straßenabschnitte als Pfad (für Vorschau/Info) */
 function reachPath(segId, sPos, range){
@@ -1135,6 +1204,7 @@ function drawReach(path){
 function serviceBonus(b){
   const m=b.cov||0; let t=0;
   for (const S of Object.values(CONFIG.SERVICES)) if (S.bit && (m&S.bit)) t+=S.bonus;
+  if (b.bus) t+=CONFIG.BUS.BONUS;
   return t;
 }
 
@@ -1210,7 +1280,7 @@ function computeUtilities(){
     const u=get(compOfSeg(b.seg));
     if (b.kind==='svc'){ const S=CONFIG.SERVICES[b.type]; if (S.power) u.pp+=S.power; if (S.water) u.wp+=S.water; }
     else if (!b.abandoned && b.built>=1){
-      const use=CONFIG.USE[b.zone], amt=b.occ+b.cap*CONFIG.BASE_USE_SHARE;
+      const use=CONFIG.USE[b.zone], amt=(b.occ+b.cap*CONFIG.BASE_USE_SHARE)*CONFIG.USE_LEVEL[b.lvl-1];
       u.pu+=amt*use.power; u.wu+=amt*use.water;
     }
   }
@@ -1232,15 +1302,7 @@ function dayTick(){
   computeUtilities();
   computeCoverage();
   const st=state.stats;
-  let pop=0, jobsC=0, jobsI=0;
-  for (const b of state.buildings.values()){
-    if (b.kind!=='zone'||b.abandoned||b.built<1) continue;
-    if (b.zone==='R') pop+=b.occ; else if (b.zone==='C') jobsC+=b.cap; else jobsI+=b.cap;
-  }
-  const workers=pop*CONFIG.WORKER_RATIO, jobs=jobsC+jobsI, employed=Math.min(workers,jobs);
-  const fill=jobs>0?employed/jobs:0;
-  st.pop=pop; st.workers=workers; st.jobsC=jobsC; st.jobsI=jobsI; st.employed=employed;
-  state.pop=Math.round(pop);
+  const fill=computeStats();
   updateDemand();
   let occC=0, occI=0;
   for (const b of [...state.buildings.values()]){
@@ -1249,6 +1311,7 @@ function dayTick(){
     if (state.buildings.has(b.id) && !b.abandoned && b.built>=1){ if (b.zone==='C') occC+=b.occ; else if (b.zone==='I') occI+=b.occ; }
   }
   st.occC=occC; st.occI=occI;
+  fireTick();
   growth();
   economyDay();
   onDayExtra();
@@ -1268,6 +1331,7 @@ function updateDemand(){
 
 function updateBuilding(b, fill){
   if (b.built<1){ b.built=Math.min(1,b.built+1/CONFIG.BUILD_DAYS); return; }
+  if (b.fire){ b.occ*=0.5; b.happy=Math.max(0,b.happy-6); return; }
   if (b.abandoned){
     b.occ=0;
     if (++b.abDays>CONFIG.ABANDON_CLEAR_DAYS) demolishBuilding(b);
@@ -1316,17 +1380,29 @@ function growth(){
 /* ---------- Finanzen ---------- */
 function economyDay(){
   const st=state.stats, T=state.tax, TI=CONFIG.TAX_INCOME, B=state.budget;
-  B.incR=st.pop*T.R*TI.R; B.incC=st.occC*T.C*TI.C; B.incI=st.occI*T.I*TI.I;
-  let roads=0; for (const s of state.segs.values()) roads+=segUpkeep(s);
-  let svc=0; for (const b of state.buildings.values()) if (b.kind==='svc') svc+=CONFIG.SERVICES[b.type].upkeep;
-  let loans=0; for (const l of state.loans) loans+=l.payment;
-  B.roads=roads; B.svc=svc; B.loans=loans;
-  state.money += (B.incR+B.incC+B.incI-roads-svc-loans)/30;
+  B.incR=st.pop*T.R*TI.R; B.incC=st.occC*T.C*TI.C; B.incI=st.occI*T.I*TI.I; B.fares=busFares();
+  const expenses=computeExpenses();
+  state.money += (B.incR+B.incC+B.incI+B.fares-expenses)/30;
   for (const l of state.loans) l.remaining-=l.payment/30;
   state.loans=state.loans.filter(l=>l.remaining>0.5);
 }
+/* Monatliche Ausgaben (Straßen, Gebäude, Kredite) ins Budget schreiben; liefert die Summe */
+function computeExpenses(){
+  const B=state.budget;
+  B.roads=0; for (const s of state.segs.values()) B.roads+=segUpkeep(s);
+  B.svc=0; for (const b of state.buildings.values()) if (b.kind==='svc') B.svc+=CONFIG.SERVICES[b.type].upkeep;
+  B.loans=0; for (const l of state.loans) B.loans+=l.payment;
+  B.bus=busCount*CONFIG.BUS.BUS_UPKEEP;
+  return B.roads+B.svc+B.loans+B.bus;
+}
+/* Fahrkarten: Einwohner mit Haltestelle in Reichweite */
+function busFares(){
+  if (!busCount) return 0;
+  let p=0; for (const b of state.buildings.values()) if (b.kind==='zone' && b.zone==='R' && b.bus) p+=b.occ;
+  return p*CONFIG.BUS.FARE;
+}
 function segUpkeep(s){ return (s.len+(s.waterLen||0)*(CONFIG.BRIDGE_UPKEEP_MULT-1))*CONFIG.ROAD_UPKEEP[s.type]; }
-function monthlyNet(){ const B=state.budget; return B.incR+B.incC+B.incI-B.roads-B.svc-B.loans; }
+function monthlyNet(){ const B=state.budget; return B.incR+B.incC+B.incI+(B.fares||0)-B.roads-B.svc-B.loans-(B.bus||0); }
 function takeLoan(i){
   if (state.loans.length>=CONFIG.MAX_LOANS){ toast('Maximal '+CONFIG.MAX_LOANS+' Kredite gleichzeitig','bad'); return; }
   const L=CONFIG.LOANS[i], total=L.amount*(1+L.rate*L.months/12);
@@ -1525,8 +1601,9 @@ function spawnTrip(){
   const L=tripLists, r=Math.random();
   let o=null, d=null, truck=false, ob=null;
   const out=outsideEnd(); if (!out) return;
-  if (r<0.45){ ob=pickWeighted(L.R); const w=Math.random()<0.4?pickWeighted(L.C):pickWeighted(L.I); if (ob&&w){ o=bldEnd(ob); d=bldEnd(w);} }
-  else if (r<0.65){ ob=pickWeighted(L.R); const c=pickWeighted(L.C); if (ob&&c){ o=bldEnd(ob); d=bldEnd(c);} }
+  let db=null;
+  if (r<0.45){ ob=pickWeighted(L.R); db=Math.random()<0.4?pickWeighted(L.C):pickWeighted(L.I); if (ob&&db){ o=bldEnd(ob); d=bldEnd(db);} }
+  else if (r<0.65){ ob=pickWeighted(L.R); db=pickWeighted(L.C); if (ob&&db){ o=bldEnd(ob); d=bldEnd(db);} }
   else if (r<0.82){ ob=pickWeighted(L.I); if (ob){ truck=true; if (Math.random()<0.5){ o=bldEnd(ob); d=out; } else { o=out; d=bldEnd(ob); } } }
   else { const c=pickWeighted(L.C)||pickWeighted(L.R); if (c){ ob=c; truck=Math.random()<0.3; if (Math.random()<0.5){ o=out; d=bldEnd(c);} else { o=bldEnd(c); d=out; } } }
   if (!o||!d||o.seg===d.seg&&Math.abs(o.s-d.s)<20) return;
@@ -1557,10 +1634,12 @@ function updateTraffic(dt){
   const sdt=dt*Math.min(sp,2.5)*T.SPEED_SCALE;
   // Neue Fahrten
   const st=state.stats;
-  const target=Math.min(T.MAX_CARS, Math.round(st.pop*T.CARS_PER_POP+(st.jobsC+st.jobsI)*T.CARS_PER_JOB));
+  // Busse: Liegen Start und Ziel an einer Haltestelle (Anteil busShare je Seite), fährt ein Teil mit dem Bus statt mit dem Auto
+  const busFactor=1-CONFIG.BUS.CAR_SAVE*busShare*busShare;
+  const target=Math.round(Math.min(T.MAX_CARS, st.pop*T.CARS_PER_POP+(st.jobsC+st.jobsI)*T.CARS_PER_JOB)*busFactor);
   spawnAcc+=dt*T.SPAWN_PER_SEC*Math.min(sp,2.5);
   let spawned=0;
-  while (spawnAcc>=1 && state.cars.length<target && spawned<4){ spawnAcc-=1; spawnTrip(); spawned++; }
+  while (spawnAcc>=1 && state.cars.length-busCount<target && spawned<4){ spawnAcc-=1; spawnTrip(); spawned++; }
   if (spawnAcc>3) spawnAcc=3;
   // Fahrspuren füllen
   for (const a of laneMap.values()) a.length=0;
@@ -1592,6 +1671,11 @@ function updateTraffic(dt){
       if (i>0 && np>a[i-1].p-T.GAP*0.6) np=Math.max(c.p,a[i-1].p-T.GAP*0.6);
       c.t+=sdt;
       if (np>=endP){
+        if (c.bus){
+          if (c.stopEnds.has(c.li) && !c.dw){ c.dw=true; c.dwell=CONFIG.BUS.DWELL; }   // an der Haltestelle halten
+          if (c.dwell>0){ c.dwell-=sdt; c.p=endP; c.v=0; continue; }
+          if (c.li===c.legs.length-1){ c.li=0; c.dw=false; setLegStart(c); continue; } // Ringlinie: von vorn
+        }
         if (c.li===c.legs.length-1){ arriveCar(c); continue; }
         // Einfahrt in den nächsten Abschnitt prüfen
         const nl=c.legs[c.li+1];
@@ -1601,7 +1685,7 @@ function updateTraffic(dt){
         let blocked=false;
         if (na) for (const o of na) if (o.p-sp0<T.GAP && o.p>=sp0-1) { blocked=true; break; }
         if (blocked && c.wait<T.WAIT_FORCE){ c.p=endP; c.v=0; c.wait+=sdt; continue; }
-        c.wait=0; c.li++; setLegStart(c);
+        c.wait=0; c.li++; c.dw=false; setLegStart(c);
       } else c.p=np;
     }
   }
@@ -1616,6 +1700,110 @@ function updateTraffic(dt){
     s.cong=(s.cong||0)+(now-(s.cong||0))*kk;
   }
 }
+/* ---------- Buslinien ----------
+   Eine Linie ist eine Ringfahrt über ihre Haltestellen. Busse fahren im normalen Verkehr mit.
+   Haltestellen erhöhen die Zufriedenheit im Umkreis und ersetzen einen Teil der Autofahrten. */
+let busCount=0, busShare=0;  // busShare: Anteil der Einwohner mit Haltestelle in Reichweite
+function busSnap(wx,wy){
+  const ns=nearestSeg(wx,wy,18/cam.zoom+4,s=>s.type!=='highway');
+  return ns ? {seg:ns.seg.id, s:ns.sArc, x:ns.x, y:ns.y} : null;
+}
+function routeBetween(a,b){
+  const sa=state.segs.get(a.seg), sb=state.segs.get(b.seg);
+  if (!sa||!sb) return null;
+  return findPath(sa,a.s,sb,b.s);
+}
+/* Fahrweg einer Linie berechnen (Ring über alle Haltestellen); false, wenn ein Abschnitt nicht erreichbar ist */
+function buildLineRoute(line){
+  const n=line.stops.length, legs=[], ends=new Set();
+  line.legs=null; line.len=0;
+  if (n<2) return false;
+  for (let i=0;i<n;i++){
+    const path=routeBetween(line.stops[i], line.stops[(i+1)%n]);
+    if (!path || !path.length) return false;
+    for (const l of path){ legs.push(l); line.len+=Math.abs(l.s1-l.s0); }
+    ends.add(legs.length-1);
+  }
+  line.legs=legs; line.stopEnds=ends; line.path=null;
+  return true;
+}
+/* Nach Straßenänderungen: Haltestellen neu einrasten, Wege und Busse neu aufbauen */
+function refreshBusLines(){
+  const lost=[];
+  for (const line of state.busLines){
+    for (const st of line.stops){
+      const s=state.segs.get(st.seg);
+      if (!s || dist(segAt(s,st.s,_cq).x,_cq.y,st.x,st.y)>2){
+        const ns=nearestSeg(st.x,st.y,14,g=>g.type!=='highway');
+        if (ns){ st.seg=ns.seg.id; st.s=ns.sArc; st.x=ns.x; st.y=ns.y; } else st.dead=true;
+      }
+    }
+    line.stops=line.stops.filter(st=>!st.dead);
+    if (!buildLineRoute(line)) lost.push(line);
+  }
+  if (lost.length){
+    state.busLines=state.busLines.filter(l=>!lost.includes(l));
+    if (!bench.on) toast(`${lost.length} Buslinie(n) aufgelöst: Strecke nicht mehr befahrbar`,'bad');
+  }
+  respawnBuses();
+}
+function respawnBuses(){
+  state.cars=state.cars.filter(c=>!c.bus);
+  busCount=0;
+  const B=CONFIG.BUS;
+  for (const line of state.busLines){
+    if (!line.legs) continue;
+    const n=clamp(Math.ceil(line.len/B.BUS_SPACING),1,B.MAX_BUSES_PER_LINE);
+    for (let k=0;k<n;k++){
+      const c={ kind:'car', bus:true, line:line.id, id:carId++, legs:line.legs, stopEnds:line.stopEnds, li:Math.floor(k*line.legs.length/n),
+        p:0, v:0, wait:0, t:0, free:1, ob:0, dwell:0, dw:false, lane:0, x:0, y:0, tx:1, ty:0, d:0,
+        faces:[shade(line.color,0.8),shade(line.color,0.96),shade(line.color,0.8),shade(line.color,0.96)], top:shade('#ffffff',0.95) };
+      setLegStart(c);
+      state.cars.push(c); busCount++;
+    }
+  }
+}
+function busStopCoverage(zones){
+  for (const z of zones) z.bus=false;
+  busShare=0;
+  const R=CONFIG.BUS.STOP_RANGE;
+  for (const line of state.busLines){
+    if (!line.legs) continue;
+    for (const st of line.stops){
+      const dm=netDistFrom(st.seg, st.s, R);
+      for (const z of zones) if (!z.bus && pointNetDist(dm, z.seg, z.segS, st.seg, st.s)<=R) z.bus=true;
+    }
+  }
+  let all=0, cov=0; for (const z of zones) if (z.zone==='R'){ all+=z.occ; if (z.bus) cov+=z.occ; }
+  busShare = all>0 ? cov/all : 0;
+}
+function busesOnLine(id){ let n=0; for (const c of state.cars) if (c.bus && c.line===id) n++; return n; }
+function createBusLine(stops){
+  const B=CONFIG.BUS;
+  if (state.busLines.length>=B.MAX_LINES){ toast(`Höchstens ${B.MAX_LINES} Buslinien`,'bad'); return false; }
+  const cost=stops.length*B.STOP_COST;
+  if (cost>state.money){ toast('Nicht genug Geld','bad'); return false; }
+  const used=new Set(state.busLines.map(l=>l.color));
+  const color=B.COLORS.find(c=>!used.has(c))||B.COLORS[0];
+  const line={ id:state.nextId++, color, stops:stops.map(s=>({...s})) };
+  if (!buildLineRoute(line)){ toast('Die Linie kann nicht im Kreis fahren. Prüfe Einbahnstraßen.','bad'); return false; }
+  state.money-=cost;
+  state.busLines.push(line);
+  respawnBuses();
+  toast(`Buslinie mit ${stops.length} Haltestellen eingerichtet · ${fmtMoney(cost)}`,'good');
+  sfx('build');
+  return true;
+}
+function deleteBusLineAt(wx,wy){
+  let best=null, bd=22/cam.zoom+6;
+  for (const line of state.busLines) for (const st of line.stops){ const d=dist(st.x,st.y,wx,wy); if (d<bd){ bd=d; best=line; } }
+  if (!best){ toast('Hier ist keine Haltestelle','bad'); return; }
+  state.busLines=state.busLines.filter(l=>l!==best);
+  state.money+=Math.round(best.stops.length*CONFIG.BUS.STOP_COST*CONFIG.SVC_REFUND);
+  respawnBuses();
+  toast('Buslinie entfernt','good'); sfx('demolish');
+}
+
 function arriveCar(c){
   c.dead=true;
   const b=state.buildings.get(c.ob);
@@ -1647,7 +1835,7 @@ function unlockText(key){
   for (let i=0;i<M.length;i++) if (M[i].unlock.includes(key)) return `${M[i].name} (${M[i].pop.toLocaleString('de-DE')} Einw.)`;
   return '';
 }
-const UNLOCK_NAMES={road_avenue:'Allee', road_oneway:'Einbahnstraße', level3:'Gebäude-Stufe 3'};
+const UNLOCK_NAMES={road_avenue:'Allee', road_oneway:'Einbahnstraße', level3:'Gebäude-Stufe 3', bus:'Buslinien'};
 function unlockName(k){ return UNLOCK_NAMES[k] || (CONFIG.SERVICES[k]?CONFIG.SERVICES[k].label:k); }
 function checkMilestones(){
   const M=CONFIG.MILESTONES;
@@ -1664,6 +1852,53 @@ function checkMilestones(){
       <div style="margin-top:14px;text-align:right"><button class="btn" onclick="closeModal()">Weiter</button></div>`);
     saveGame(true);
   }
+}
+/* ---------- Brände ---------- */
+let lastFireToast=0;
+function fireCovered(b){ return ((b.cov||0)&CONFIG.SERVICES.fire.bit)!==0; }
+function fireTick(){
+  const F=CONFIG.FIRE;
+  if (state.milestone<F.FROM_MILESTONE) return;   // vor „Dorf“ gibt es keine Feuerwehr, also auch keine Brände
+  const burning=[], ignite=[];
+  for (const b of state.buildings.values()){
+    if (b.kind!=='zone' || b.built<1 || b.abandoned) continue;
+    if (b.fire){ burning.push(b); continue; }
+    if (Math.random() < (fireCovered(b)?F.P_COVERED:F.P_UNCOVERED)) ignite.push(b);
+  }
+  // Übergreifen auf Nachbargebäude
+  for (const f of burning){
+    for (const o of state.buildings.values()){
+      if (o===f || o.kind!=='zone' || o.fire || o.built<1 || o.abandoned) continue;
+      if (Math.abs(o.x-f.x)>F.SPREAD_DIST+f.hw+o.hw || Math.abs(o.y-f.y)>F.SPREAD_DIST+f.hw+o.hw) continue;
+      if (dist(o.x,o.y,f.x,f.y)-Math.max(f.hw,f.hd)-Math.max(o.hw,o.hd) > F.SPREAD_DIST) continue;
+      if (Math.random() < F.P_SPREAD*(fireCovered(o)?F.COVERED_SPREAD:1)) ignite.push(o);
+    }
+  }
+  // Brennende Gebäude: gelöscht (mit Feuerwehr) oder abgebrannt
+  for (const b of burning){
+    if (--b.fire>0) continue;
+    if (fireCovered(b)){ b.fire=0; }
+    else { demolishBuilding(b); }
+  }
+  for (const b of ignite){
+    if (b.fire || !state.buildings.has(b.id)) continue;
+    b.fire = fireCovered(b) ? F.EXT_DAYS : F.BURN_DAYS;
+    const now=performance.now();
+    if (now-lastFireToast>8000 && !bench.on){ lastFireToast=now; toast(fireCovered(b)?'Brand! Die Feuerwehr ist unterwegs.':'Brand! Hier fehlt eine Feuerwache in Reichweite.','bad'); }
+  }
+}
+
+/* Einwohner, Arbeitsplätze und Belegung aus den fertigen Gebäuden; liefert die Besetzungsquote der Arbeitsplätze */
+function computeStats(){
+  let pop=0, jobsC=0, jobsI=0, occC=0, occI=0;
+  for (const b of state.buildings.values()){
+    if (b.kind!=='zone'||b.abandoned||b.built<1) continue;
+    if (b.zone==='R') pop+=b.occ; else if (b.zone==='C'){ jobsC+=b.cap; occC+=b.occ; } else { jobsI+=b.cap; occI+=b.occ; }
+  }
+  const workers=pop*CONFIG.WORKER_RATIO, jobs=jobsC+jobsI, employed=Math.min(workers,jobs);
+  Object.assign(state.stats,{pop, workers, jobsC, jobsI, employed, occC, occI});
+  state.pop=Math.round(pop);
+  return jobs>0?employed/jobs:0;
 }
 function onDayExtra(){
   if (netDirty) computeNetwork();
@@ -1732,37 +1967,107 @@ function screenToWorld(sx,sy){
 }
 
 function bakeGround(){
-  const S=CONFIG.MAP_SIZE, G=CONFIG.GRID, n=terrain.n, scale=1;
-  const cv=document.createElement('canvas'); cv.width=S*scale; cv.height=S*scale;
-  const g=cv.getContext('2d');
-  g.scale(scale,scale);
-  // Gras mit leichter Variation
-  g.fillStyle='#7fae5a'; g.fillRect(0,0,S,S);
-  const rng=mulberry32(state.seed^0x9e37);
+  const S=CONFIG.MAP_SIZE, G=CONFIG.GRID, n=terrain.n;
+  const rng=mulberry32(state.seed^0x9e37), noise=makeNoise(rng,64);
+  // 1) Farbraster in niedriger Auflösung (1 Pixel = 8 m); beim Hochskalieren entstehen weiche Verläufe
+  const lo=document.createElement('canvas'); lo.width=lo.height=n;
+  const lg=lo.getContext('2d'), img=lg.createImageData(n,n), px=img.data;
+  // Abstand jeder Wasserzelle zum Ufer (für die Wassertiefe)
+  const depth=new Uint8Array(n*n), q=[];
+  for (let i=0;i<n*n;i++){ if (!terrain.water[i]) continue; const x=i%n, y=(i/n)|0;
+    if (terrain.water[i-1]===0||terrain.water[i+1]===0||terrain.water[i-n]===0||terrain.water[i+n]===0||x===0||y===0||x===n-1||y===n-1){ depth[i]=1; q.push(i); } }
+  for (let h=0; h<q.length; h++){ const i=q[h], x=i%n, y=(i/n)|0;
+    for (const j of [x>0?i-1:-1, x<n-1?i+1:-1, y>0?i-n:-1, y<n-1?i+n:-1]) if (j>=0 && terrain.water[j] && !depth[j]){ depth[j]=Math.min(250,depth[i]+1); q.push(j); } }
+  const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t];
+  const GR1=[110,160,72], GR2=[148,190,98], MEAD=[170,196,104], FOR=[88,134,62], SH=[120,196,228], DEEP=[40,104,160];
   for (let gy=0;gy<n;gy++) for (let gx=0;gx<n;gx++){
-    const i=gy*n+gx;
-    const v=rng();
-    if (terrain.forest[i]) g.fillStyle = v<0.5?'#74a351':'#72a14f';
-    else g.fillStyle = v<0.33?'#80ae5b':(v<0.66?'#7eac59':'#82b05d');
-    g.fillRect(gx*G,gy*G,G+0.5,G+0.5);
-  }
-  // Ufer, Wasser, Tiefwasser
-  const passes=[['#d9cc94',G*1.25],['#5a9fd0',G*0.82],['#4f93c7',G*0.78]];
-  for (const [col,r] of passes){
-    g.fillStyle=col; g.beginPath();
-    for (let gy=0;gy<n;gy++) for (let gx=0;gx<n;gx++){
-      const i=gy*n+gx; if (!terrain.water[i]) continue;
-      if (col==='#4f93c7'){ // tief: nur wenn Nachbarn auch Wasser
-        if (!(terrain.water[i-1]&&terrain.water[i+1]&&terrain.water[i-n]&&terrain.water[i+n])) continue;
-      }
-      const cx=gx*G+G/2, cy=gy*G+G/2;
-      g.moveTo(cx+r,cy); g.arc(cx,cy,r,0,Math.PI*2);
+    const i=gy*n+gx; let c;
+    if (terrain.water[i]) c=mix(SH,DEEP,Math.min(1,(depth[i]-1)/9));
+    else {
+      const v=fbm(noise,gx/26,gy/26), m=noise(gx/9+40,gy/9+40);
+      c=mix(GR1,GR2,clamp(v*1.3-0.15,0,1));
+      if (m>0.72) c=mix(c,MEAD,(m-0.72)*2.2);
+      if (terrain.forest[i]) c=mix(c,FOR,0.7);
     }
-    g.fill();
+    px[i*4]=c[0]; px[i*4+1]=c[1]; px[i*4+2]=c[2]; px[i*4+3]=255;
   }
-  // Kartenrand
-  g.strokeStyle='rgba(0,0,0,.25)'; g.lineWidth=6; g.strokeRect(0,0,S,S);
+  lg.putImageData(img,0,0);
+  // 2) Auf volle Größe: weiches Gelände, dann Strand, dann Wasser mit scharfer Uferlinie
+  const cv=document.createElement('canvas'); cv.width=cv.height=S;
+  const g=cv.getContext('2d');
+  g.imageSmoothingEnabled=true; g.imageSmoothingQuality='high';
+  g.drawImage(lo,0,0,S,S);
+  const shape=(r)=>{ const p=new Path2D(); for (let i=0;i<n*n;i++){ if (!terrain.water[i]) continue; const cx=(i%n)*G+G/2, cy=((i/n)|0)*G+G/2; p.moveTo(cx+r,cy); p.arc(cx,cy,r,0,Math.PI*2); } return p; };
+  g.fillStyle='#e3d39a'; g.fill(shape(G*1.22));
+  g.fillStyle='#cdbd84'; g.fill(shape(G*1.02));
+  g.save(); g.clip(shape(G*0.86)); g.drawImage(lo,0,0,S,S); g.restore();
+  // heller Saum nur am Ufer (Wasserzellen mit Land daneben)
+  const rim=new Path2D(), r=G*0.86;
+  for (let i=0;i<n*n;i++){ if (depth[i]!==1) continue; const cx=(i%n)*G+G/2, cy=((i/n)|0)*G+G/2; rim.moveTo(cx+r,cy); rim.arc(cx,cy,r,0,Math.PI*2); }
+  g.save(); g.clip(shape(G*0.86)); g.strokeStyle='rgba(255,255,255,.28)'; g.lineWidth=1.6; g.stroke(rim); g.restore();
   groundCanvas=cv;
+}
+
+/* Hintergrund (Himmelsverlauf) und Erdschicht unter dem Kartenrand */
+function drawBackdrop(){
+  ctx.clearRect(0,0,W,H); // Himmel kommt als CSS-Verlauf hinter der Leinwand (spart einen Vollbild-Verlauf pro Frame)
+  const S=CONFIG.MAP_SIZE, D=CONFIG.SKIRT_DEPTH;
+  const face=(x0,y0,x1,y1,col,lip)=>{
+    ctx.fillStyle=col; ctx.beginPath();
+    proj(x0,y0,0); ctx.moveTo(PX,PY); proj(x1,y1,0); ctx.lineTo(PX,PY); proj(x1,y1,-D); ctx.lineTo(PX,PY); proj(x0,y0,-D); ctx.lineTo(PX,PY); ctx.closePath(); ctx.fill();
+    ctx.fillStyle=lip; ctx.beginPath();
+    proj(x0,y0,0); ctx.moveTo(PX,PY); proj(x1,y1,0); ctx.lineTo(PX,PY); proj(x1,y1,-3); ctx.lineTo(PX,PY); proj(x0,y0,-3); ctx.lineTo(PX,PY); ctx.closePath(); ctx.fill();
+  };
+  face(S,0,S,S,'#5f4630','#557f3d');   // Seite zur +x-Richtung (rechts unten)
+  face(S,S,0,S,'#76583c','#649047');   // Seite zur +y-Richtung (links unten)
+}
+
+/* Schlagschatten der Gebäude (eine Füllung für alle, damit sich Schatten nicht doppelt abdunkeln) */
+function shadowHull(b,h){
+  const L=h*CONFIG.SHADOW_LEN, sx=CONFIG.SUN_DIR[0]*L, sy=CONFIG.SUN_DIR[1]*L;
+  const ax=b.tx*b.hw, ay=b.ty*b.hw, bx=b.nx*b.hd, by=b.ny*b.hd;
+  const P=[[b.x-ax-bx,b.y-ay-by],[b.x+ax-bx,b.y+ay-by],[b.x+ax+bx,b.y+ay+by],[b.x-ax+bx,b.y-ay+by]];
+  for (let k=0;k<4;k++) P.push([P[k][0]+sx,P[k][1]+sy]);
+  P.sort((u,v)=>u[0]-v[0]||u[1]-v[1]);
+  const cr=(o,a,c)=>(a[0]-o[0])*(c[1]-o[1])-(a[1]-o[1])*(c[0]-o[0]);
+  const lo=[], hi=[];
+  for (const p of P){ while (lo.length>=2 && cr(lo[lo.length-2],lo[lo.length-1],p)<=0) lo.pop(); lo.push(p); }
+  for (let i=P.length-1;i>=0;i--){ const p=P[i]; while (hi.length>=2 && cr(hi[hi.length-2],hi[hi.length-1],p)<=0) hi.pop(); hi.push(p); }
+  return lo.slice(0,-1).concat(hi.slice(0,-1));
+}
+function drawShadows(){
+  if (cam.zoom<0.35) return;
+  const path=new Path2D(); let any=false;
+  for (const b of state.buildings.values()){
+    const h = b.kind==='svc' ? (b.type==='wind'?3:(b.type==='park'?0:Math.max(b.h,8))) : b.h;
+    if (h<1) continue;
+    proj(b.x,b.y,0); const r=(b.hw+b.hd+h)*cam.zoom*1.6+20;
+    if (PX<-r||PX>W+r||PY<-r||PY>H+r) continue;
+    if (!b._sh || Math.abs(b._shH-h)>0.4){ b._sh=shadowHull(b,h); b._shH=h; }
+    const pts=b._sh; path.moveTo(pts[0][0],pts[0][1]); for (let i=1;i<pts.length;i++) path.lineTo(pts[i][0],pts[i][1]); path.closePath(); any=true;
+  }
+  if (any){ ctx.fillStyle='rgba(22,32,48,0.2)'; ctx.fill(path,'nonzero'); }
+}
+
+/* Zebrastreifen an Kreuzungen (ab 3 Straßen) */
+let crosswalks=null;
+function rebuildCrosswalks(){
+  const p=new Path2D(), q={x:0,y:0,tx:0,ty:0};
+  for (const nd of state.nodes.values()){
+    if (nd.segs.length<3) continue;
+    let clear=0; for (const id of nd.segs){ const s=state.segs.get(id); if (s) clear=Math.max(clear,CONFIG.ROAD[s.type].width/2); }
+    for (const id of nd.segs){
+      const s=state.segs.get(id); if (!s || s.type==='highway' || s.len<clear*3) continue;
+      const at = s.a===nd.id ? clear+2 : s.len-clear-2;
+      segAt(s,at,q);
+      const half=CONFIG.ROAD[s.type].width/2-1.8;
+      for (let o=-half+0.6; o<=half-0.4; o+=1.3){
+        const cx=q.x-q.ty*o, cy=q.y+q.tx*o;
+        p.moveTo(cx-q.tx*1.3,cy-q.ty*1.3); p.lineTo(cx+q.tx*1.3,cy+q.ty*1.3);
+      }
+    }
+  }
+  crosswalks=p;
 }
 
 const ROAD_STYLE = {
@@ -1790,6 +2095,7 @@ function drawRoads(){
   // Asphalt (bei Verkehrsansicht nach Stau eingefärbt)
   const ov=state.overlay==='traffic';
   for (const s of segs.values()){
+    if (tool.kind==='road' && tool.roadMode==='upgrade' && tool.upHover===s){ ctx.strokeStyle=tool.upOk?'#5ac8ff':'#ff6b6b'; ctx.lineWidth=CONFIG.ROAD[s.type].width-1; ctx.stroke(s.path); continue; }
     ctx.strokeStyle= ov ? congColor(s.cong||0) : ROAD_STYLE[s.type].asph;
     ctx.lineWidth=CONFIG.ROAD[s.type].width-3.2; ctx.stroke(s.path);
   }
@@ -1806,6 +2112,8 @@ function drawRoads(){
     ctx.setLineDash([]);
     if (m.arrows){ ctx.fillStyle='rgba(255,255,255,.75)'; ctx.fill(m.arrows); }
   }
+  // Zebrastreifen
+  if (crosswalks && cam.zoom>0.7){ ctx.strokeStyle='rgba(255,255,255,.78)'; ctx.lineWidth=0.75; ctx.lineCap='butt'; ctx.stroke(crosswalks); }
   // Geländer
   ctx.strokeStyle='#eef1f4'; ctx.lineWidth=0.6;
   for (const s of segs.values()) if (s.bridge) ctx.stroke(s.bridge.rails);
@@ -1911,6 +2219,12 @@ const ICONS={
   ruin:'M4 11l8-7 8 7M6 9.5V20h12V9.5M12 8l-2 4 3 2-1 4',
   noroad:'M8 3 5 21M16 3l3 18M9 9l6 6M15 9l-6 6',
   gauge:'M4 17a8 8 0 1 1 16 0M12 17l4-5M3 20h18',
+  layers:'M12 3 2 8l10 5 10-5zM2 13l10 5 10-5M2 18l10 5 10-5',
+  happy:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M8.5 14.5c1 1.3 2.2 2 3.5 2s2.5-.7 3.5-2M9 9.5v.01M15 9.5v.01',
+  upgrade:'M12 19V7M6 12l6-6 6 6M5 21h14',
+  bus:'M6 3h12a2 2 0 0 1 2 2v12H4V5a2 2 0 0 1 2-2zM4 11h16M7 21v-4M17 21v-4M7.5 14h.01M16.5 14h.01',
+  download:'M12 4v11M7 10l5 5 5-5M5 20h14',
+  upload:'M12 15V4M7 9l5-5 5 5M5 20h14',
 };
 function ico(name){ return `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name]||''}"/></svg>`; }
 function hydrateIcons(root){ (root||document).querySelectorAll('i[data-ic]').forEach(el=>{ el.outerHTML=ico(el.dataset.ic); }); }
@@ -1924,7 +2238,9 @@ function rebuildZonePaths(){
   const P={R:new Path2D(),C:new Path2D(),I:new Path2D(),grid:new Path2D()};
   const h=CONFIG.CELL/2-0.35;
   for (const c of state.cells){
-    if (c.bld) continue;
+    // Zellen unter Zonengebäuden bleiben im Layer (das Gebäude verdeckt sie), so muss beim Wachsen nichts neu gebaut werden.
+    // Nur Dienst- und Versorgungsgebäude (z. B. Parks am Boden) sparen ihre Zellen aus.
+    if (c.bld){ const b=state.buildings.get(c.bld); if (!b || b.kind==='svc') continue; }
     addCellQuad(P.grid,c,h);
     if (c.zone) addCellQuad(P[c.zone],c,h);
   }
@@ -2006,8 +2322,30 @@ function drawGableRoof(b,h,rh,cols){
   else quad(c3x,c3y,h,c2x,c2y,h,r1x,r1y,h+rh,r0x,r0y,h+rh,cols.roofFaces[2]);
 }
 let animT=0;
+/* Info-Ansichten: Gebäude nach Wert einfärben (Farben je Gebäude zwischengespeichert) */
+const OV_HAPPY=['#c8423a','#d9683a','#e3a03b','#d7c23f','#9fc04a','#5cae55','#3a9a52'];
+const OV_SVC=['#8a9099','#c8423a','#e3893b','#d7c23f','#8fc04a','#3a9a52'];
+function overlayHex(b){
+  if (state.overlay==='happy') return b.abandoned ? '#5d5955' : OV_HAPPY[clamp(Math.floor(b.happy/100*OV_HAPPY.length),0,OV_HAPPY.length-1)];
+  if (state.overlay==='services'){ let n=0, m=b.cov||0; while (m){ n+=m&1; m>>=1; } return OV_SVC[Math.min(5,n)]; }
+  return '#c9ccd1'; // Umwelt: Gebäude neutral, die Belastung liegt als Fläche am Boden
+}
+function overlayCols(b){
+  const hex=overlayHex(b);
+  if (!b._ov || b._ov.hex!==hex || b._ov.lvl!==b.lvl) b._ov={hex, lvl:b.lvl, faces:faceColors(b,hex), roofFaces:faceColors(b,hex), top:shade(hex,1.1), win:'rgba(0,0,0,.12)', grey:b.cols.grey, greyTop:b.cols.greyTop};
+  return b._ov;
+}
+function drawPollutionOverlay(){
+  if (state.overlay!=='pollution' || !pollution) return;
+  const G=CONFIG.POLLUTION_GRID, n=Math.ceil(CONFIG.MAP_SIZE/G);
+  for (let i=0;i<pollution.length;i++){
+    const v=pollution[i]; if (v<0.15) continue;
+    ctx.fillStyle=`rgba(150,70,30,${Math.min(0.6,v*0.17).toFixed(2)})`;
+    ctx.fillRect((i%n)*G,Math.floor(i/n)*G,G,G);
+  }
+}
 function drawZoneBuilding(b){
-  const c=b.cols, h=Math.max(0.5,b.h);
+  const c=(state.overlay && state.overlay!=='traffic') ? overlayCols(b) : b.cols, h=Math.max(0.5,b.h);
   if (b.built<1){
     // Baustelle
     ctx.globalAlpha=0.75;
@@ -2043,6 +2381,26 @@ function drawZoneBuilding(b){
     const cx=b.x+b.tx*b.hw*0.6+b.nx*b.hd*0.5, cy=b.y+b.ty*b.hw*0.6+b.ny*b.hd*0.5;
     drawBoxAt(cx,cy,b.tx,b.ty,b.nx,b.ny,1.1,1.1,h,h+7+b.lvl*2,c.grey,'#555');
     if (!b.abandoned && b.occ>0 && b.power) drawSmoke(cx,cy,h+7+b.lvl*2,b.id,0.7);
+  }
+}
+/* Flammen und dunkler Rauch auf brennenden Gebäuden */
+function drawFire(b){
+  const z=cam.zoom, h=Math.max(1,b.h);
+  for (let i=0;i<4;i++){
+    const ox=((i*37)%7-3)/3*b.hw*0.6, oy=((i*53)%5-2)/2*b.hd*0.5;
+    const px=b.x+b.tx*ox+b.nx*oy, py=b.y+b.ty*ox+b.ny*oy;
+    const fl=0.7+0.3*Math.sin(animT*14+i*1.7+b.id);
+    proj(px,py,h); const x0=PX, y0=PY;
+    const fh=(5+i%2*3)*fl*z*1.7, fw=2.3*z*1.7;
+    if (i===0){ ctx.fillStyle='rgba(255,140,40,.22)'; ctx.beginPath(); ctx.arc(x0,y0-fh*0.4,fh*1.1,0,Math.PI*2); ctx.fill(); }
+    ctx.fillStyle=i%2?'#ffb02e':'#ff5a1f';
+    ctx.beginPath(); ctx.moveTo(x0-fw,y0); ctx.quadraticCurveTo(x0-fw*0.3,y0-fh*0.6,x0,y0-fh); ctx.quadraticCurveTo(x0+fw*0.3,y0-fh*0.6,x0+fw,y0); ctx.closePath(); ctx.fill();
+  }
+  for (let i=0;i<3;i++){
+    const t=((animT*0.5+i/3+b.id*0.13)%1);
+    proj(b.x+t*6,b.y-t*4,h+4+t*18);
+    ctx.fillStyle=`rgba(60,60,65,${0.6*(1-t)})`;
+    ctx.beginPath(); ctx.arc(PX,PY,(2+t*5)*z*1.6,0,Math.PI*2); ctx.fill();
   }
 }
 function drawSmoke(x,y,h,seed,size){
@@ -2147,6 +2505,7 @@ function iconSprite(name){
 }
 function buildingIcon(b){
   if (b.kind!=='zone' || b.built<1) return null;
+  if (b.fire) return 'flame';
   if (b.abandoned) return 'ruin';
   if (!b.seg || !outsideRoots.has(compOfSeg(b.seg))) return 'noroad';
   if (!b.power) return 'bolt';
@@ -2166,12 +2525,25 @@ function drawIcons(list){
   }
 }
 
+function drawFarTrees(){
+  const z=cam.zoom, dark=new Path2D(), light=new Path2D();
+  for (const t of state.trees){
+    if (!t.alive) continue;
+    proj(t.x,t.y,0);
+    if (PX<-10||PX>W+10||PY<-10||PY>H+10) continue;
+    const r=Math.max(0.9,3.4*t.s*z), p=t.v<0.5?dark:light, y=PY-r*0.9;
+    p.moveTo(PX+r,y); p.arc(PX,y,r,0,Math.PI*2);
+  }
+  ctx.fillStyle='#3e7a35'; ctx.fill(dark);
+  ctx.fillStyle='#4d8c3d'; ctx.fill(light);
+}
 /* Aufrechte Objekte (Bäume, Gebäude, später Autos), nach Tiefe sortiert */
 const drawList=[];
 function drawUpright(){
   drawList.length=0;
   const m=60;
-  for (const t of state.trees){
+  if (cam.zoom<0.55) drawFarTrees();   // weit weg: Bäume als weiche Punkte in einem Zug, ohne Sortierung
+  else for (const t of state.trees){
     if (!t.alive) continue;
     proj(t.x,t.y,0);
     if (PX<-m||PX>W+m||PY<-m||PY>H+m*2) continue;
@@ -2184,11 +2556,13 @@ function drawUpright(){
     b.d=b.x+b.y; drawList.push(b);
   }
   addExtraDrawables(drawList);
+  addBusStops(drawList);
   drawList.sort((a,b)=>a.d-b.d);
   for (const o of drawList){
-    if (o.kind==='zone') drawZoneBuilding(o);
+    if (o.kind==='zone'){ drawZoneBuilding(o); if (o.fire) drawFire(o); }
     else if (o.kind==='svc') drawSvcBuilding(o);
     else if (o.kind==='car') drawCar(o);
+    else if (o.kind==='stop') drawStop(o);
     else drawTree(o);
   }
   drawIcons(drawList);
@@ -2204,10 +2578,52 @@ function addExtraDrawables(list){
     c.d=c.x+c.y; list.push(c);
   }
 }
+/* Haltestellen (Schild am Straßenrand) und Linienverläufe */
+const stopObjs=[];
+function stopSide(st){
+  const s=state.segs.get(st.seg); if (!s) return null;
+  segAt(s,st.s,_cq); const off=CONFIG.ROAD[s.type].width/2+0.8;
+  return {x:_cq.x-_cq.ty*off, y:_cq.y+_cq.tx*off};
+}
+function addBusStops(list){
+  stopObjs.length=0;
+  const all=[];
+  for (const line of state.busLines) for (const st of line.stops) all.push([st,line.color]);
+  if (tool.kind==='bus' && tool.busStops) for (const st of tool.busStops) all.push([st,'#ffffff']);
+  for (const [st,color] of all){
+    const p=stopSide(st); if (!p) continue;
+    proj(p.x,p.y,0); if (PX<-30||PX>W+30||PY<-40||PY>H+30) continue;
+    const o={kind:'stop', x:p.x, y:p.y, d:p.x+p.y, color};
+    stopObjs.push(o); list.push(o);
+  }
+}
+function drawStop(o){
+  const z=cam.zoom; if (z<0.45) return;
+  proj(o.x,o.y,0); const bx=PX, by=PY; proj(o.x,o.y,4.2);
+  ctx.strokeStyle='#5b6370'; ctx.lineWidth=Math.max(1,0.35*z*1.6); ctx.beginPath(); ctx.moveTo(bx,by); ctx.lineTo(PX,PY); ctx.stroke();
+  const r=Math.max(3.5,1.6*z*1.6);
+  ctx.fillStyle=o.color; ctx.beginPath(); ctx.arc(PX,PY,r,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle='#ffffff'; ctx.lineWidth=Math.max(1,r*0.3); ctx.stroke();
+}
+function drawBusRoutes(){
+  const show = tool.kind==='bus' || state.overlay==='traffic';
+  if (!show || !state.busLines.length) return;
+  ctx.lineCap='round'; ctx.lineJoin='round';
+  const q={x:0,y:0,tx:0,ty:0};
+  for (const line of state.busLines){
+    if (!line.legs) continue;
+    if (!line.path){
+      const p=new Path2D();
+      for (const l of line.legs){ const a=Math.min(l.s0,l.s1), b=Math.max(l.s0,l.s1); for (let t=a;t<=b+0.01;t+=6){ segAt(l.seg,Math.min(t,b),q); p.lineTo(q.x,q.y); } }
+      line.path=p;
+    }
+    ctx.strokeStyle=line.color; ctx.globalAlpha=0.8; ctx.lineWidth=2.4; ctx.stroke(line.path); ctx.globalAlpha=1;
+  }
+}
 function drawCar(c){
   const z=cam.zoom;
-  if (z<0.5){ proj(c.x,c.y,0); ctx.fillStyle=c.top; ctx.fillRect(PX-1.2,PY-1.2,2.4,2.4); return; }
-  const L=c.truck?3.6:2.2, Wd=c.truck?1.2:0.95, h=c.truck?2.9:1.45;
+  if (z<0.5){ proj(c.x,c.y,0); ctx.fillStyle=c.bus?c.faces[1]:c.top; ctx.fillRect(PX-1.2,PY-1.2,2.4,2.4); return; }
+  const L=c.bus?5.4:c.truck?3.6:2.2, Wd=c.bus?1.3:c.truck?1.2:0.95, h=c.bus?3.1:c.truck?2.9:1.45;
   drawBoxAt(c.x,c.y,c.tx,c.ty,-c.ty,c.tx,L,Wd,0.25,h,c.faces,c.top);
 }
 
@@ -2314,13 +2730,16 @@ function drawTreeShapes(t){
 
 function render(){
   setScreenTransform();
-  ctx.fillStyle='#1b2430'; ctx.fillRect(0,0,W,H);
+  drawBackdrop();
   setWorldTransform();
   ctx.imageSmoothingEnabled=true;
   ctx.drawImage(groundCanvas,0,0,CONFIG.MAP_SIZE,CONFIG.MAP_SIZE);
   drawRoads();
   drawParksGround();
   drawZones();
+  drawShadows();
+  drawPollutionOverlay();
+  drawBusRoutes();
   drawPlacementGround();
   drawInfoReach();
   drawRoadPreview();
@@ -2377,15 +2796,16 @@ const TOOLS=[
   {id:'util', icon:'bolt', label:'Versorgung'},
   {id:'svc', icon:'services', label:'Dienste'},
   {id:'bulldoze', icon:'trash', label:'Abriss'},
-  {id:'traffic', icon:'traffic', label:'Verkehr', toggle:true},
+  {id:'bus', icon:'bus', label:'Busse'},
+  {id:'views', icon:'layers', label:'Ansichten'},
 ];
 function toolActiveId(){ return tool.kind==='place' ? CONFIG.SERVICES[tool.svc].cat : tool.kind; }
 function buildToolbar(){
   const bar=$('bar'); bar.innerHTML='';
   for (const t of TOOLS){
     const b=document.createElement('button');
-    const on = t.toggle ? state.overlay===t.id : (toolActiveId()===t.id || tool.kind==='menu:'+t.id);
-    b.className='tool'+(t.toggle?' toggle':'')+(on?' on':'');
+    const on = toolActiveId()===t.id || tool.kind==='menu:'+t.id;
+    b.className='tool'+(t.id==='views'&&state.overlay&&!on?' toggle on':'')+(on?' on':'');
     b.innerHTML=`${ico(t.icon)}<span>${t.label}</span>`;
     b.onclick=()=>{ sfx('click'); onToolButton(t.id, on); };
     bar.appendChild(b);
@@ -2394,9 +2814,9 @@ function buildToolbar(){
   updateHint();
 }
 function onToolButton(id, on){
-  if (id==='traffic'){ state.overlay = on?null:'traffic'; buildToolbar(); if (!on) toast('Verkehrsansicht: grün = frei, rot = Stau'); return; }
   if (on){ selectTool('none'); return; }
-  if (id==='road'||id==='zone'||id==='bulldoze') selectTool(id);
+  if (id==='bus' && !isUnlocked('bus')){ toast(`Buslinien: freigeschaltet ab ${unlockText('bus')}`,'bad'); return; }
+  if (id==='road'||id==='zone'||id==='bulldoze'||id==='bus') selectTool(id);
   else selectTool('menu:'+id); // Kategorie mit Gebäudeauswahl
 }
 function optButton(html, on, onclick, locked){
@@ -2416,6 +2836,13 @@ function svcButtons(sub, cat){
       }, locked));
   }
 }
+const VIEWS=[[null,'x','Aus'],['traffic','traffic','Verkehr'],['happy','happy','Zufriedenheit'],['pollution','factory','Umwelt'],['services','services','Dienste']];
+const LEGEND={
+  traffic:'Verkehr: <i class="zdot" style="background:#3fae5a"></i>frei <i class="zdot" style="background:#e3c13b"></i>zäh <i class="zdot" style="background:#d6403a"></i>Stau',
+  happy:'Zufriedenheit: <i class="zdot" style="background:#c8423a"></i>niedrig <i class="zdot" style="background:#d7c23f"></i>mittel <i class="zdot" style="background:#3a9a52"></i>hoch',
+  pollution:'Umwelt: je dunkler der Boden, desto stärker die Belastung durch Industrie und Kraftwerke',
+  services:'Dienste in Reichweite: <i class="zdot" style="background:#8a9099"></i>keiner <i class="zdot" style="background:#e3893b"></i>2 <i class="zdot" style="background:#3a9a52"></i>alle 5',
+};
 function buildSubmenu(){
   const sub=$('sub'); sub.innerHTML='';
   const sep=()=>sub.appendChild(Object.assign(document.createElement('div'),{className:'sep'}));
@@ -2428,7 +2855,7 @@ function buildSubmenu(){
       }, locked));
     }
     sep();
-    for (const [mode,ic,lb] of [['straight','straight','Gerade'],['curve','curve','Kurve']]){
+    for (const [mode,ic,lb] of [['straight','straight','Gerade'],['curve','curve','Kurve'],['upgrade','upgrade','Aufwerten']]){
       sub.appendChild(optButton(`${ico(ic)}<span>${lb}</span>`, tool.roadMode===mode, ()=>{ tool.roadMode=mode; tool.pts=[]; buildSubmenu(); updateHint(); refreshPreview(); }));
     }
   } else if (tool.kind==='zone'){
@@ -2440,6 +2867,15 @@ function buildSubmenu(){
     sep();
     sub.appendChild(optButton(`${ico('brush')}<span>Pinsel</span>`, tool.zoneMode==='brush', ()=>{ tool.zoneMode='brush'; buildSubmenu(); updateHint(); }));
     sub.appendChild(optButton(`${ico('fill')}<span>Seite füllen</span>`, tool.zoneMode==='fill', ()=>{ tool.zoneMode='fill'; buildSubmenu(); updateHint(); }));
+  } else if (tool.kind==='bus'){
+    sub.appendChild(optButton(`${ico('bus')}<span>Neue Linie</span><small>${fmtMoney(CONFIG.BUS.STOP_COST)}/Halt</small>`, tool.busMode==='new', ()=>{ tool.busMode='new'; tool.busStops=[]; buildSubmenu(); updateHint(); }));
+    sub.appendChild(optButton(`${ico('trash')}<span>Linie entfernen</span>`, tool.busMode==='delete', ()=>{ tool.busMode='delete'; tool.busStops=[]; buildSubmenu(); updateHint(); }));
+    if (tool.busMode==='new' && tool.busStops.length>=2){
+      sep();
+      sub.appendChild(optButton(`${ico('check')}<span>Fertig</span><small>${tool.busStops.length} Halte · ${fmtMoney(tool.busStops.length*CONFIG.BUS.STOP_COST)}</small>`, false, ()=>{ if (createBusLine(tool.busStops)){ tool.busStops=[]; buildSubmenu(); updateHint(); } }));
+    }
+  } else if (tool.kind==='menu:views'){
+    for (const [key,ic,lb] of VIEWS) sub.appendChild(optButton(`${ico(ic)}<span>${lb}</span>`, state.overlay===key, ()=>{ state.overlay=key; buildToolbar(); }));
   } else if (tool.kind==='menu:util' || (tool.kind==='place' && CONFIG.SERVICES[tool.svc].cat==='util')){
     svcButtons(sub,'util');
   } else if (tool.kind.startsWith('menu:') || tool.kind==='place'){
@@ -2461,9 +2897,14 @@ function updateHint(){
   } else if (tool.kind==='place'){
     const S=CONFIG.SERVICES[tool.svc];
     t = `${S.label}: Platz neben einer Straße antippen${S.needsWater?' (nah am Wasser)':''}`;
-  } else if (tool.kind.startsWith('menu:')) t='Gebäude auswählen';
+  } else if (tool.kind==='menu:views') t=state.overlay?LEGEND[state.overlay]:'Ansicht auswählen';
+  else if (tool.kind.startsWith('menu:')) t='Gebäude auswählen';
   else if (tool.kind==='bulldoze') t='Straße oder Gebäude antippen, um es abzureißen';
-  $('hintT').textContent=t;
+  else if (state.overlay) t=LEGEND[state.overlay];
+  if (tool.kind==='bus') t = tool.busMode==='delete' ? 'Haltestelle antippen, um ihre Linie zu entfernen' :
+    (tool.busStops.length===0 ? `Haltestellen auf Straßen antippen (${state.busLines.length}/${CONFIG.BUS.MAX_LINES} Linien). Die Linie fährt im Kreis` : `Haltestelle ${tool.busStops.length} gesetzt · weitere antippen oder „Fertig“`);
+  if (tool.kind==='road' && tool.roadMode==='upgrade') t=`Straße antippen, um sie in „${CONFIG.ROAD[tool.roadType].label}“ umzuwandeln. Einbahnstraße erneut antippen dreht die Richtung`;
+  $('hintT').innerHTML=t; // nur feste Texte aus dem Spiel, keine Eingaben
   $('hint').classList.toggle('show', !!t);
 }
 function selectTool(k){
@@ -2487,6 +2928,7 @@ function renderInfo(){
     h+=`<h3>${ico(Z.icon)}${names[t.zone][t.lvl-1]}</h3>`;
     h+=row('Stufe', `<span class="lv" title="Stufe ${t.lvl} von 3">${[1,2,3].map(i=>`<i class="${i<=t.lvl?'on':''}"></i>`).join('')}</span>`);
     if (t.built<1) h+=row('Status','Im Bau ('+Math.round(t.built*100)+' %)');
+    if (t.fire) h+=row('Status', fireCovered(t) ? '<span class="negc">Brennt, Feuerwehr löscht</span>' : '<span class="negc">Brennt, keine Feuerwehr</span>');
     else if (t.abandoned) h+=row('Status','<span class="negc">Verlassen</span>');
     h+=row(t.zone==='R'?'Einwohner':'Arbeitsplätze', `${Math.round(t.occ)} / ${t.cap}`);
     const hp=Math.round(t.happy), col=hp>=65?'#58c766':hp>=40?'#f0b941':'#ff6b6b';
@@ -2527,6 +2969,7 @@ function infoExtra(t){
     h+=row('Dienste', ic);
     const cm=t.commute;
     h+=row('Wege / Verkehr', cm<1.25?'<span class="pos">flüssig</span>':cm<1.6?'zäh':'<span class="negc">Stau</span>');
+    if (isUnlocked('bus')) h+=row('Bushaltestelle in der Nähe', yesNo(t.bus));
     if (t.lvl<maxLevel(t)) h+=row('Für nächste Stufe', `${CONFIG.LEVEL_UP_NEED[t.lvl]} % Zufriedenheit`);
     else if (t.lvl<3) h+=row('Stufe 3', 'ab Meilenstein '+CONFIG.MILESTONES[3].name);
   }
@@ -2545,15 +2988,17 @@ $('modal').addEventListener('pointerdown',e=>{ if (e.target.id==='modal') closeM
 function openBudget(){
   modalKind='budget';
   const B=state.budget, f=v=>fmtMoney(v);
-  const inc=B.incR+B.incC+B.incI, exp=B.roads+B.svc+B.loans, net=inc-exp;
+  const inc=B.incR+B.incC+B.incI+(B.fares||0), exp=B.roads+B.svc+B.loans+(B.bus||0), net=inc-exp;
   let h=`<h2>${ico('chart')}Budget</h2><div class="cols2"><div><h4>Einnahmen / Monat</h4>
     <div class="line"><span>Wohnen</span><span class="pos">${f(B.incR)}</span></div>
     <div class="line"><span>Gewerbe</span><span class="pos">${f(B.incC)}</span></div>
     <div class="line"><span>Industrie</span><span class="pos">${f(B.incI)}</span></div>
+    <div class="line"><span>Fahrkarten</span><span class="pos">${f(B.fares||0)}</span></div>
     <div class="line sum"><span>Summe</span><span class="pos">${f(inc)}</span></div></div>
     <div><h4>Ausgaben / Monat</h4>
     <div class="line"><span>Straßen</span><span class="negc">${f(B.roads)}</span></div>
     <div class="line"><span>Gebäude & Dienste</span><span class="negc">${f(B.svc)}</span></div>
+    <div class="line"><span>Busse</span><span class="negc">${f(B.bus||0)}</span></div>
     <div class="line"><span>Kredite</span><span class="negc">${f(B.loans)}</span></div>
     <div class="line sum"><span>Summe</span><span class="negc">${f(exp)}</span></div></div></div>
     <div class="line sum" style="font-size:15px"><span>Bilanz pro Monat</span><span class="${net>=0?'pos':'negc'}">${net>=0?'+':''}${f(net)}</span></div>
@@ -2581,7 +3026,7 @@ function openBudget(){
 }
 function economyPreview(){
   const st=state.stats, T=state.tax, TI=CONFIG.TAX_INCOME, B=state.budget;
-  B.incR=st.pop*T.R*TI.R; B.incC=st.occC*T.C*TI.C; B.incI=st.occI*T.I*TI.I;
+  B.incR=st.pop*T.R*TI.R; B.incC=st.occC*T.C*TI.C; B.incI=st.occI*T.I*TI.I; B.fares=busFares();
 }
 $('budgetBtn').onclick=()=>{ sfx('click'); openBudget(); };
 $('mile').onclick=()=>{ sfx('click'); openMilestones(); };
@@ -2613,7 +3058,7 @@ canvas.addEventListener('pointerdown', e=>{
   }
   if (pointers.size>2) return;
   const isMouse=e.pointerType==='mouse';
-  const tapTool = tool.kind==='road'||tool.kind==='zone'||tool.kind==='place'||tool.kind==='bulldoze';
+  const tapTool = tool.kind==='road'||tool.kind==='zone'||tool.kind==='place'||tool.kind==='bulldoze'||tool.kind==='bus';
   if ((isMouse && e.button!==0) || !tapTool){
     gesture={type:'pan', lx:e.clientX, ly:e.clientY, moved:0, button:e.button};
   } else {
@@ -2686,7 +3131,10 @@ function panBy(dx,dy){
 
 function onToolMove(sx,sy,down){
   const w=screenToWorld(sx,sy);
-  if (tool.kind==='road'){
+  if (tool.kind==='road' && tool.roadMode==='upgrade'){
+    const ns=nearestSeg(w.x,w.y,12/cam.zoom+4,s=>s.type!=='highway');
+    tool.upHover=ns?ns.seg:null; tool.upOk=ns?upgradeCheck(ns.seg,tool.roadType).ok:false;
+  } else if (tool.kind==='road'){
     const isControl = tool.roadMode==='curve' && tool.pts.length===1;
     tool.hover = snapAt(w.x,w.y,!isControl);
     refreshPreview();
@@ -2701,6 +3149,24 @@ function onToolMove(sx,sy,down){
 }
 function onToolTap(sx,sy){
   const w=screenToWorld(sx,sy);
+  if (tool.kind==='bus'){
+    if (tool.busMode==='delete'){ deleteBusLineAt(w.x,w.y); return; }
+    const st=busSnap(w.x,w.y);
+    if (!st){ toast('Haltestellen gehören auf eine Straße','bad'); sfx('err'); return; }
+    if (tool.busStops.length>=CONFIG.BUS.MAX_STOPS){ toast(`Höchstens ${CONFIG.BUS.MAX_STOPS} Haltestellen pro Linie`,'bad'); return; }
+    const prev=tool.busStops[tool.busStops.length-1];
+    if (prev && dist(prev.x,prev.y,st.x,st.y)<40){ toast('Zu nah an der letzten Haltestelle','bad'); return; }
+    if (prev && !routeBetween(prev,st)){ toast('Diese Haltestelle ist von der letzten aus nicht erreichbar','bad'); sfx('err'); return; }
+    tool.busStops.push(st); sfx('click'); buildSubmenu(); updateHint();
+    return;
+  }
+  if (tool.kind==='road' && tool.roadMode==='upgrade'){
+    const ns=nearestSeg(w.x,w.y,12/cam.zoom+4,s=>s.type!=='highway');
+    if (!ns){ toast('Hier ist keine Straße','bad'); return; }
+    upgradeRoad(ns.seg,tool.roadType);
+    if (lastPointerType!=='mouse') tool.upHover=null;
+    return;
+  }
   if (tool.kind==='road'){
     const isControl = tool.roadMode==='curve' && tool.pts.length===1;
     const sn = snapAt(w.x,w.y,!isControl);
@@ -2804,11 +3270,12 @@ function serialize(){
     nodes: [...state.nodes.values()].map(n=>[n.id, r1(n.x), r1(n.y), n.outside?1:0]),
     segs: [...state.segs.values()].map(s=>[s.id, s.a, s.b, r1(s.cx), r1(s.cy), s.type]),
     zones: state.cells.filter(c=>c.zone).map(c=>[r1(c.x), r1(c.y), c.zone]),
+    busLines: state.busLines.map(l=>({color:l.color, stops:l.stops.map(st=>[r1(st.x),r1(st.y)])})),
     buildings: [...state.buildings.values()].map(b=> b.kind==='svc'
       ? {k:'s', id:b.id, type:b.type, x:r1(b.x), y:r1(b.y), tx:b.tx, ty:b.ty, nx:b.nx, ny:b.ny, hw:b.hw, hd:b.hd, v:b.v, v2:b.v2}
       : {k:'z', id:b.id, zone:b.zone, x:r1(b.x), y:r1(b.y), tx:b.tx, ty:b.ty, nx:b.nx, ny:b.ny, hw:b.hw, hd:b.hd, n:b.cellsN,
          lvl:b.lvl, built:b.built, occ:r1(b.occ), happy:r1(b.happy), ab:b.abandoned?1:0, abD:b.abDays, hi:b.hiDays, lo:b.loDays,
-         v:b.v, v2:b.v2, roof:b.roof, com:r1(b.commute)}),
+         v:b.v, v2:b.v2, roof:b.roof, com:r1(b.commute), fi:b.fire||0}),
   };
 }
 let lastSaveOk=0;
@@ -2824,15 +3291,85 @@ function saveGame(silent){
     return false;
   }
 }
+function readSaveRaw(){ try { return localStorage.getItem(CONFIG.SAVE_KEY); } catch(e){ return null; } }
+/* Liefert einen geprüften Spielstand oder null. Ein unlesbarer Spielstand bleibt im Speicher liegen (wird nie gelöscht). */
 function readSave(){
-  try { const raw=localStorage.getItem(CONFIG.SAVE_KEY); return raw ? migrateSave(JSON.parse(raw)) : null; }
+  try { const raw=readSaveRaw(); if (!raw) return null; const d=migrateSave(JSON.parse(raw)); return d && !validateSave(d) ? d : null; }
   catch(e){ return null; }
+}
+/* Prüft Form und Wertebereiche eines Spielstands (lokal oder aus einer Datei). Liefert null oder einen Fehlertext. */
+function validateSave(d){
+  const num=v=>typeof v==='number' && Number.isFinite(v), int=v=>Number.isInteger(v), has=(o,k)=>typeof k==='string' && Object.hasOwn(o,k);
+  if (!d || typeof d!=='object' || Array.isArray(d)) return 'kein Spielstand';
+  if (!num(d.seed) || !num(d.money) || !num(d.day) || !int(d.lastDay) || !int(d.nextId)) return 'Grunddaten fehlen';
+  if (!Array.isArray(d.nodes) || !Array.isArray(d.segs)) return 'Straßennetz fehlt';
+  const bl=d.buildings||[], zl=d.zones||[], ll=d.loans||[];
+  if (!Array.isArray(bl) || !Array.isArray(zl) || !Array.isArray(ll)) return 'Listen fehlerhaft';
+  if (d.nodes.length>20000 || d.segs.length>30000 || bl.length>50000 || zl.length>300000 || ll.length>CONFIG.MAX_LOANS) return 'Spielstand zu groß';
+  const S=CONFIG.MAP_SIZE, inMap=(x,y)=>num(x)&&num(y)&&x>=-50&&y>=-50&&x<=S+50&&y<=S+50;
+  const ids=new Set();
+  for (const n of d.nodes){ if (!Array.isArray(n) || !int(n[0]) || !inMap(n[1],n[2]) || ids.has(n[0])) return 'Knoten fehlerhaft'; ids.add(n[0]); }
+  if (!ids.has(d.highwayInner)) return 'Autobahnanschluss fehlt';
+  const sids=new Set();
+  for (const g of d.segs){ if (!Array.isArray(g) || !int(g[0]) || sids.has(g[0]) || !ids.has(g[1]) || !ids.has(g[2]) || g[1]===g[2] || !inMap(g[3],g[4]) || !has(CONFIG.ROAD,g[5])) return 'Straße fehlerhaft'; sids.add(g[0]); }
+  for (const z of zl) if (!Array.isArray(z) || !inMap(z[0],z[1]) || !has(CONFIG.ZONES,z[2])) return 'Zone fehlerhaft';
+  for (const b of bl){
+    if (!b || typeof b!=='object' || !int(b.id) || !inMap(b.x,b.y)) return 'Gebäude fehlerhaft';
+    for (const k of ['tx','ty','nx','ny','hw','hd']) if (!num(b[k]) || Math.abs(b[k])>200) return 'Gebäude fehlerhaft';
+    if (b.k==='s'){ if (!has(CONFIG.SERVICES,b.type)) return 'Gebäudetyp unbekannt'; }
+    else if (b.k==='z'){ if (!has(CONFIG.ZONES,b.zone) || ![1,2,3].includes(b.lvl) || !int(b.n) || b.n<1 || b.n>64 || (b.fi!==undefined && (!int(b.fi) || b.fi<0 || b.fi>30))) return 'Gebäude fehlerhaft'; }
+    else return 'Gebäude fehlerhaft';
+  }
+  for (const l of ll) if (!l || !num(l.amount) || !num(l.remaining) || !num(l.payment) || l.payment<=0) return 'Kredit fehlerhaft';
+  if (d.tax) for (const k of ['R','C','I']) if (!num(d.tax[k]) || d.tax[k]<CONFIG.TAX_MIN || d.tax[k]>CONFIG.TAX_MAX) return 'Steuersatz fehlerhaft';
+  if (d.busLines!==undefined){
+    if (!Array.isArray(d.busLines) || d.busLines.length>CONFIG.BUS.MAX_LINES) return 'Buslinien fehlerhaft';
+    for (const l of d.busLines){
+      if (!l || typeof l.color!=='string' || !/^#[0-9a-f]{6}$/i.test(l.color) || !Array.isArray(l.stops) || l.stops.length<2 || l.stops.length>CONFIG.BUS.MAX_STOPS) return 'Buslinien fehlerhaft';
+      for (const st of l.stops) if (!Array.isArray(st) || !inMap(st[0],st[1])) return 'Buslinien fehlerhaft';
+    }
+  }
+  if (d.milestone!==undefined && (!int(d.milestone) || d.milestone<0 || d.milestone>=CONFIG.MILESTONES.length)) return 'Meilenstein fehlerhaft';
+  return null;
+}
+/* Laden ohne Absturz: bei einem Fehler neue Karte, der gespeicherte Stand bleibt unangetastet */
+function safeLoad(d){
+  try { loadGame(d); return true; }
+  catch(e){ toast('Spielstand konnte nicht geladen werden. Er bleibt gespeichert und lässt sich als Datei sichern.','bad'); newGame((Math.random()*2**32)>>>0); return false; }
+}
+function downloadText(name, text){
+  const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+  const a=document.createElement('a'); a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+function exportSave(){
+  const day=new Date().toISOString().slice(0,10);
+  downloadText(`horizont-city-${day}.json`, JSON.stringify(serialize()));
+  toast('Spielstand als Datei gespeichert','good');
+}
+function importSave(){
+  const inp=document.createElement('input'); inp.type='file'; inp.accept='application/json,.json';
+  inp.onchange=async()=>{
+    const f=inp.files&&inp.files[0]; if (!f) return;
+    if (f.size>CONFIG.IMPORT_MAX_BYTES){ toast('Datei zu groß','bad'); return; }
+    let d=null;
+    try { d=migrateSave(JSON.parse(await f.text())); } catch(e){ d=null; }
+    const err = d ? validateSave(d) : 'keine gültige Spielstand-Datei';
+    if (err){ toast('Import abgelehnt: '+err,'bad'); sfx('err'); return; }
+    openModal(`<h2>${ico('alert')}Spielstand importieren?</h2>
+      <p style="font-size:13px;margin-bottom:12px">Der aktuelle Spielstand wird ersetzt. Sichere ihn vorher als Datei, wenn du ihn behalten willst.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="impOk">Importieren</button><button class="btn sec" id="impNo">Abbrechen</button></div>`);
+    $('impNo').onclick=closeModal;
+    $('impOk').onclick=()=>{ if (safeLoad(d)){ saveGame(true); startPlaying(); toast('Spielstand importiert','good'); } };
+  };
+  inp.click();
 }
 /* Ältere Spielstände an das aktuelle Format anpassen (nie stillschweigend löschen) */
 function migrateSave(d){
   if (!d || typeof d!=='object') return null;
   if (!d.v) d.v=1;
-  // Künftige Formatänderungen: if (d.v===1){ ...; d.v=2; }
+  if (d.v===1){ d.busLines=[]; d.v=2; }   // Format 2: Buslinien
+  // Künftige Formatänderungen: if (d.v===2){ ...; d.v=3; }
   if (d.v>CONFIG.SAVE_VERSION) return null; // aus einer neueren Spielversion
   return d;
 }
@@ -2840,7 +3377,7 @@ function loadGame(d){
   state.seed=d.seed>>>0;
   state.money=d.money; state.day=d.day; state.lastDay=d.lastDay; state.nextId=d.nextId;
   state.tax=Object.assign({R:10,C:10,I:10}, d.tax); state.loans=d.loans||[]; state.demand=Object.assign({R:0,C:0,I:0}, d.demand);
-  state.milestone=d.milestone||0; state.highwayInner=d.highwayInner; state.cars=[]; state.overlay=null;
+  state.milestone=d.milestone||0; state.highwayInner=d.highwayInner; state.cars=[]; state.overlay=null; state.busLines=[]; busCount=0;
   state.nodes.clear(); state.segs.clear(); state.buildings.clear(); state.cells=[]; cellHash=null; pollution=null;
   state.trees=generateMap(state.seed);
   for (const [id,x,y,o] of d.nodes){ const n={id,x,y,segs:[],outside:!!o}; state.nodes.set(id,n); }
@@ -2864,7 +3401,7 @@ function loadGame(d){
     } else {
       b={id:o.id, kind:'zone', zone:o.zone, x:o.x, y:o.y, tx:o.tx, ty:o.ty, nx:o.nx, ny:o.ny, hw:o.hw, hd:o.hd, cellsN:o.n,
         lvl:1, h:0, hTarget:0, built:o.built, occ:o.occ, cap:0, happy:o.happy, hiDays:o.hi||0, loDays:o.lo||0,
-        abandoned:!!o.ab, abDays:o.abD||0, power:true, water:true, seg:0, segS:0, v:o.v, v2:o.v2, roof:o.roof||0, commute:o.com||1};
+        abandoned:!!o.ab, abDays:o.abD||0, power:true, water:true, seg:0, segS:0, v:o.v, v2:o.v2, roof:o.roof||0, commute:o.com||1, fire:o.fi||0};
       setLevel(b,o.lvl||1);
       b.h=b.hTarget*(b.built<1?Math.max(0.15,b.built):1);
     }
@@ -2873,21 +3410,23 @@ function loadGame(d){
     clearTreesIn(b);
   }
   reattachBuildings(true);
+  rebuildCrosswalks();
   bakeGround();
   if (d.cam){ cam.x=d.cam.x; cam.y=d.cam.y; cam.zoom=d.cam.zoom; }
   updateCam();
   // Kennzahlen sofort berechnen (ohne Zeit voranzuschreiben)
+  // Buslinien: Haltestellen an die Straßen einrasten und Busse starten
+  for (const l of d.busLines||[]){
+    const stops=[];
+    for (const [x,y] of l.stops){ const ns=nearestSeg(x,y,14,g=>g.type!=='highway'); if (ns) stops.push({seg:ns.seg.id, s:ns.sArc, x:ns.x, y:ns.y}); }
+    const line={id:state.nextId++, color:l.color, stops};
+    if (buildLineRoute(line)) state.busLines.push(line);
+  }
+  respawnBuses();
   computePollution(); computeUtilities(); computeCoverage();
-  let pop=0,jC=0,jI=0,oC=0,oI=0;
-  for (const b of state.buildings.values()){ if (b.kind!=='zone'||b.abandoned||b.built<1) continue;
-    if (b.zone==='R') pop+=b.occ; else if (b.zone==='C'){ jC+=b.cap; oC+=b.occ; } else { jI+=b.cap; oI+=b.occ; } }
-  Object.assign(state.stats,{pop, workers:pop*CONFIG.WORKER_RATIO, jobsC:jC, jobsI:jI, employed:Math.min(pop*CONFIG.WORKER_RATIO,jC+jI), occC:oC, occI:oI});
-  state.pop=Math.round(pop);
+  computeStats();
   economyPreview();
-  let roads=0; for (const s of state.segs.values()) roads+=segUpkeep(s);
-  let svc=0; for (const b of state.buildings.values()) if (b.kind==='svc') svc+=CONFIG.SERVICES[b.type].upkeep;
-  let loans=0; for (const l of state.loans) loans+=l.payment;
-  Object.assign(state.budget,{roads,svc,loans});
+  computeExpenses();
   rebuildTripLists();
 }
 function deleteSave(){ try { localStorage.removeItem(CONFIG.SAVE_KEY); } catch(e){} }
@@ -2905,21 +3444,25 @@ const HELP_HTML=`<h2>${ico('book')}Anleitung</h2>
 <b>3. Versorgung</b> – Kraftwerk oder Windräder und eine Wasserpumpe am Ufer bauen. Strom und Wasser fließen über das Straßennetz.<br>
 <b>4. Dienste</b> – Polizei, Feuerwehr, Klinik, Schule und Parks machen Bewohner zufrieden. Sie wirken entlang der Straßen bis zu einer bestimmten Wegstrecke (grün markiert beim Bauen oder Antippen). Nur zufriedene Gebäude steigen auf.<br>
 <b>5. Verkehr</b> – Autos fahren echte Routen. Volle Straßen erzeugen Stau und senken die Zufriedenheit. Die Ansicht „Verkehr“ zeigt Engpässe. Alleen und Einbahnstraßen helfen.<br>
-<b>6. Budget</b> – Steuern anpassen und bei Bedarf Kredite aufnehmen.<br><br>
+<b>6. Busse</b> – Ab „Kleinstadt“: Haltestellen antippen und „Fertig“. Die Linie fährt im Kreis, ersetzt Autofahrten und macht Anwohner zufriedener.<br>
+<b>7. Brände</b> – Ab „Dorf“ können Gebäude brennen. Mit Feuerwehr in Reichweite wird gelöscht, sonst brennt das Gebäude ab.<br>
+<b>8. Budget</b> – Steuern anpassen und bei Bedarf Kredite aufnehmen.<br><br>
 <b>Steuerung:</b> Zwei Finger verschieben und zoomen die Karte. Ohne Werkzeug Gebäude oder Straßen antippen für Infos. Am PC: Maus (rechts ziehen = verschieben), Mausrad, WASD, Leertaste = Pause.
 </p>`;
 function showMainMenu(){
   menuOpen=true;
-  const has=!!readSave();
+  const has=!!readSave(), broken=!has && !!readSaveRaw();
   $('mmBtns').innerHTML=`
     ${has?`<button class="btn big" id="mmCont">${ico('play')}Weiterspielen</button>`:''}
+    ${broken?`<button class="btn big sec" id="mmBroken">${ico('alert')}Spielstand nicht lesbar: als Datei sichern</button>`:''}
     <button class="btn big ${has?'sec':''}" id="mmNew">${ico('city')}Neues Spiel</button>
     <button class="btn big sec" id="mmHelp">${ico('book')}Anleitung</button>
     <button class="btn big sec" id="mmSet">${ico('settings')}Einstellungen</button>`;
   $('mainmenu').classList.add('show');
-  if (has) $('mmCont').onclick=()=>{ const d=readSave(); if (!d){ toast('Spielstand konnte nicht gelesen werden','bad'); return; } loadGame(d); startPlaying(); };
+  if (has) $('mmCont').onclick=()=>{ const d=readSave(); if (!d){ toast('Spielstand konnte nicht gelesen werden','bad'); return; } if (safeLoad(d)) startPlaying(); };
+  if (broken) $('mmBroken').onclick=()=>downloadText('horizont-city-unlesbar.json', readSaveRaw()||'');
   $('mmNew').onclick=()=>{
-    if (has && !confirmTwice($('mmNew'),ico('alert')+'Spielstand überschreiben?')) return;
+    if ((has||broken) && !confirmTwice($('mmNew'),ico('alert')+'Spielstand überschreiben?')) return;
     newGame((Math.random()*2**32)>>>0); startPlaying(); saveGame(true);
     toast('Verbinde zuerst den Autobahnanschluss mit einer Straße','good');
   };
@@ -2943,12 +3486,14 @@ function openPause(){
     <div style="display:flex;flex-direction:column;gap:8px">
       <button class="btn big" id="pmCont">${ico('play')}Weiterspielen</button>
       <button class="btn big sec" id="pmSave">${ico('save')}Speichern</button>
+      <button class="btn big sec" id="pmExport">${ico('download')}Als Datei sichern</button>
       <button class="btn big sec" id="pmHelp">${ico('book')}Anleitung</button>
       <button class="btn big sec" id="pmSet">${ico('settings')}Einstellungen</button>
       <button class="btn big sec" id="pmMenu">${ico('home')}Hauptmenü (speichert)</button>
     </div>`);
   $('pmCont').onclick=()=>{ closeModal(); setSpeed(prevSpeed||1); };
   $('pmSave').onclick=()=>{ saveGame(false); };
+  $('pmExport').onclick=exportSave;
   $('pmHelp').onclick=()=>openModal(HELP_HTML);
   $('pmSet').onclick=openSettings;
   $('pmMenu').onclick=()=>{ saveGame(true); closeModal(); showMainMenu(); };
@@ -2957,9 +3502,11 @@ function openSettings(){
   openModal(`<h2>${ico('settings')}Einstellungen</h2>
     <div class="line" style="align-items:center"><span>Ton</span><button class="btn ${soundOn?'':'sec'}" id="stSound">${soundOn?ico('sound')+'An':ico('mute')+'Aus'}</button></div>
     <div class="line" style="align-items:center;margin-top:8px"><span>Leistungsanzeige (FPS)</span><button class="btn ${showFps?'':'sec'}" id="stFps">${ico('gauge')}${showFps?'An':'Aus'}</button></div>
+    <div class="line" style="align-items:center;margin-top:8px"><span>Spielstand aus Datei laden</span><button class="btn sec" id="stImport">${ico('upload')}Importieren</button></div>
     <div class="line" style="align-items:center;margin-top:8px"><span>Spielstand zurücksetzen</span><button class="btn sec" id="stReset">${ico('trash')}Löschen</button></div>
     <p style="font-size:11px;opacity:.6;margin-top:12px">Horizont City v${CONFIG.VERSION} · Spielstand-Format ${CONFIG.SAVE_VERSION}</p>`);
   $('stSound').onclick=()=>{ soundOn=!soundOn; saveSettings(); if (soundOn) unlockAudio(); openSettings(); };
+  $('stImport').onclick=importSave;
   $('stFps').onclick=()=>{ showFps=!showFps; saveSettings(); $('debug').classList.toggle('show', showFps||CONFIG.DEBUG); openSettings(); };
   $('stReset').onclick=()=>{
     const b=$('stReset');
@@ -3007,7 +3554,7 @@ function newGame(seed){
   state.buildings.clear(); state.cells=[]; cellHash=null; state.loans=[]; state.lastDay=0;
   state.tax={R:CONFIG.TAX_DEFAULT,C:CONFIG.TAX_DEFAULT,I:CONFIG.TAX_DEFAULT};
   state.demand={R:50,C:0,I:30};
-  state.milestone=0; state.cars=[]; state.overlay=null; pollution=null;
+  state.milestone=0; state.cars=[]; state.overlay=null; pollution=null; state.busLines=[]; busCount=0;
   state.budget={incR:0,incC:0,incI:0,roads:0,svc:0,loans:0};
   state.trees = generateMap(state.seed);
   const hw = placeHighway();
