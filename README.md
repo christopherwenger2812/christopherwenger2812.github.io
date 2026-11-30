@@ -1,6 +1,6 @@
 # christopherwenger2812.github.io
 
-Meine persönlichen Web-Apps, gehostet auf **GitHub Pages**. Jede App liegt in einem eigenen Ordner, hat ein eigenes README und lässt sich auf dem Handy oder PC als eigene App installieren.
+Meine persönlichen Web-Apps, gehostet auf GitHub Pages. Jede App liegt in einem eigenen Ordner mit eigenem README. Alltag und Oche Stars lassen sich auf Handy und PC als eigene App installieren.
 
 | App | Wofür | Adresse | Doku |
 |---|---|---|---|
@@ -43,7 +43,7 @@ Die Startseite https://christopherwenger2812.github.io/ verlinkt auf alle Apps.
 3. Mit **Commit changes** speichern. Nach ein bis zwei Minuten ist die neue Version online.
 4. Die App einmal schließen und wieder öffnen. Der Service Worker lädt dann die neue Version.
 
-GitHub lädt höchstens **100 Dateien pro Upload** hoch und entpackt keine ZIP-Dateien. Größere Mengen, zum Beispiel die Caller-Sprachdateien, in mehreren Durchgängen hochladen.
+GitHub nimmt höchstens 100 Dateien pro Upload an und entpackt keine ZIP-Dateien. Größere Mengen, zum Beispiel die Caller-Sprachdateien, in mehreren Durchgängen hochladen.
 
 ## Warum getrennte Ordner?
 
@@ -55,4 +55,4 @@ Alle Apps speichern ihre Daten nur im Browser des jeweiligen Geräts (localStora
 
 ## Alte Dateien im Hauptordner
 
-Im Hauptordner liegen noch `sw.js`, `manifest.webmanifest` und `icon-192.png` / `icon-512.png` aus der Zeit, als Oche Stars dort lag. Sie werden nicht mehr benutzt. Die Startseite meldet einen früher installierten Service Worker für die ganze Seite automatisch ab, damit nichts Veraltetes aus dem Cache kommt. Die Dateien stören nicht. Du kannst sie bei Gelegenheit löschen (Datei öffnen → ⋯ → **Delete file**).
+Im Hauptordner liegen noch `sw.js`, `manifest.webmanifest` und `icon-192.png` / `icon-512.png` aus der Zeit, als Oche Stars dort lag. Sie werden nicht mehr benutzt. Die Startseite meldet einen früher installierten Service Worker für die ganze Seite automatisch ab, damit nichts Veraltetes aus dem Cache kommt. Sie stören nicht und können bei Gelegenheit weg (Datei öffnen → ⋯ → **Delete file**).
