@@ -2,6 +2,10 @@
 <!--
   Bühnenzauber – Vereinsleben auf der Freilichtbühne (Idle-/Aufbauspiel, alle Namen erfunden)
   Änderungsprotokoll:
+  v1.5.1 – Balancing nach Spielstand-Analyse: Rücklagen-Grenze ohne Bauprojekte (plus Überschuss des Jahres), Preisstufe „Festspiel“
+           ab 150 Prestige, Zusatzvorstellungen am Wochenende ab 100 Prestige, Talentförderung einmal pro Kind (Kosten mit Prestige, Talent max. 95),
+           Ausflug/Helferfest wirken in großen Vereinen schwächer, Gäste-Saisonziel höchstens so hoch wie die Plätze; Fix: Gäste je Stück
+           werden gezählt; Ehrenmitglieder verabschieden sich im hohen Alter; Preisstufe wird geprüft; Spielstand-Format 6
   v1.5.0 – Casting mit Talent, Probenkalender, Nachwuchsstars mit Förderung, Anträge der Mitgliederversammlung, Spendenkampagnen,
            Versicherung/Verwaltung und hauptamtliche Kräfte, Rücklagen und Gemeinnützigkeit, Prestigeprojekte (Bühnenturm, Winterhalle,
            Kostümwerkstatt, Vereinsmuseum), Premierenabend-Animation, Kreisanzeiger, Fotoalbum, Vereinsstatistik, Hinweise beim ersten Mal,
@@ -251,7 +255,7 @@
 // ===== 1. CONFIG =====
 const CONFIG = {
   DEBUG: false,                          // true = Tab „Test“ mit Szenarien und Vorspulen
-  VERSION: '1.5.0', SAVE_VERSION: 5, SAVE_SLOTS: 3, SAVE_PREFIX: 'buehnenzauber_slot_', SETTINGS_KEY: 'buehnenzauber_settings',
+  VERSION: '1.5.1', SAVE_VERSION: 6, SAVE_SLOTS: 3, SAVE_PREFIX: 'buehnenzauber_slot_', SETTINGS_KEY: 'buehnenzauber_settings',
   VEREINSALTER_START: 46,                // Verein ist im Jahr 1 schon 47 Jahre alt → Jubiläen in den Jahren 4, 14, 24 …
   EHRUNGEN: [25, 50], EHRUNG_STIMMUNG: 2,
   EREIGNIS_CHANCE_SOMMER: 0.1, EREIGNIS_CHANCE_WINTER: 0.12,
@@ -260,7 +264,9 @@ const CONFIG = {
   RUHETAGE_START: [0], MAX_RUHETAGE: 3, RUHETAG_ERHOLUNG: 0.5,                 // Montag spielfrei; Erholung pro freiem Tag
   SCHUL_WOCHENTAGE: [[], [2], [1, 3]],                                          // 1×: Mi, 2×: Di + Do
   PREISSTUFEN: { guenstig:{ name:'Günstig', preis:0.8, nachfrage:1.15 }, normal:{ name:'Normal', preis:1, nachfrage:1 },
-                 gehoben:{ name:'Gehoben', preis:1.2, nachfrage:0.88 }, premium:{ name:'Premium', preis:1.4, nachfrage:0.75 } },
+                 gehoben:{ name:'Gehoben', preis:1.2, nachfrage:0.88 }, premium:{ name:'Premium', preis:1.4, nachfrage:0.75 },
+                 festspiel:{ name:'Festspiel', preis:1.8, nachfrage:0.6, prestige:150 } },   // ab 150 Prestige
+  MATINEE: { prestige:100, nachfrage:0.7, stress:0.8 },                                  // Zusatzvorstellungen am Wochenende (Sa/So nachmittags)
   WETTER_VORSCHAU: 3,
   HAUPTROLLEN: [2, 2, 3, 3, 4, 5],                       // benannte Hauptrollen je Stückgröße (Stufe 1–5)
   BELIEBT_EFFEKT: 0.3, BELIEBT_PRO_SHOW: 0.5, BELIEBT_SCHWUND: 0.9, // bis +30 % Nachfrage bei Beliebtheit 100
@@ -296,7 +302,7 @@ const CONFIG = {
   JUGEND_EINTRITTSALTER: [4, 11], STATISTEN_BIS: 6, STATISTEN_KRAFT: 0.5,   // 4–5-Jährige: Statisten im Kinderstück, halbe Kraft
   START_ALTER: [18, 80], NEU_ALTER: [18, 60],
   RUHESTAND_AB: 70, RUHESTAND_PRO_JAHR: 0.04, RUHESTAND_MAX: 0.5, EHRENMITGLIED_AB: 75,
-  EHREN_ABSCHIED_AB: 85, EHREN_ABSCHIED_CHANCE: 0.15,
+  EHREN_ABSCHIED_AB: 85, EHREN_ABSCHIED_CHANCE: 0.15, EHREN_ABSCHIED_PRO_JAHR: 0.05,   // Chance steigt je Jahr über 85 um 5 %, ab 102 sicher
   RUECKTRITT_BASIS: 0.1, ZUSAGE_MIN: 0.2, ZUSAGE_MAX: 0.95,
   JUGEND_GAIN: 0.002, JUGEND_MAX_ROLLENANTEIL: 0.5,
   SCHUL_TAGE: 15,                        // Schulvorstellungen nur vor den Sommerferien
@@ -330,8 +336,8 @@ const CONFIG = {
   ANSPRUCH_AB_JAHR: 15, ANSPRUCH_PRO_JAHR: 0.02, GENRE_GEDAECHTNIS: 3, // ab Jahr 15: Anspruch steigt jährlich, Genres werden 3 Jahre lang „gemerkt“
   STRESS_GROSS_AB: 120, STRESS_GROSS_PRO: 0.01,                        // ab 120 Mitgliedern +1 % Stress je Mitglied
   // --- v1.5 ---
-  TALENT: { erw:[20, 90], kind:[10, 70], rolle:3, jugendProJahr:2, star:80, effekt:0.16 },   // Talent der Hauptrollen: Qualität ±8 %
-  TALENTFOERDERUNG: { kosten:600, plus:12, wechsel:0.5 },                                     // ungeförderte Nachwuchsstars wechseln mit 50 % zur Nachbarbühne
+  TALENT: { erw:[20, 90], kind:[10, 70], rolle:3, jugendProJahr:2, star:80, effekt:0.16, max:95 },   // Talent der Hauptrollen: Qualität ±8 %
+  TALENTFOERDERUNG: { kosten:600, proPrestige:20, plus:12, wechsel:0.5, max:95 },   // einmal pro Kind; Talent höchstens 95                                     // ungeförderte Nachwuchsstars wechseln mit 50 % zur Nachbarbühne
   PROBE_BONUS: 0.10,                                                                          // perfekter Probenkalender: +10 % Qualität
   ANTRAG: { abJahr:3, chance:0.6, beitragPlus:0.2, pauschale:25 },
   KAMPAGNE: { kosten:1000, anteil:0.5, proGast:0.25, proFoerderer:2 },
@@ -774,7 +780,7 @@ const Game = (() => {
       ehrenmitglieder:[], amtVersuch:{},
       weih:null, weihAngebot:[], weihChronik:[], chronik:[], rekorde:{}, erfolge:{}, stat:{ gastspiele:0, wuensche:0, jubilaeen:0, tourneen:0, festivals:0, kammer:0, krisen:0, stars:0, kampagnen:0 },
       zustand:{}, liga:{ ebene:0 }, ziele:[], krisen:{}, festival:null, kammerAn:true, kammer:null, kriseJahr:0, letzteKrise:null,
-      hauptamt:{}, kampagne:null, baurueck:null, gemeinnuetzig:true, mahnung:false, beitragFaktor:1, hinweise:{}, wunschGenre:null, bauZusage:null, antragJahr:0,
+      matinee:false, hauptamt:{}, kampagne:null, baurueck:null, gemeinnuetzig:true, mahnung:false, beitragFaktor:1, hinweise:{}, wunschGenre:null, bauZusage:null, antragJahr:0,
       ruhetage:[...CONFIG.RUHETAGE_START], ticket:{ kinder:'normal', erw:'normal' }, wetterPlan:[], verschoben:{}, nachhol:[], tagebuch:[], mods:[], heute:{}, ereignis:null, ereignisTag:-1, fx:[],
       aktionen:blankAktionen(), historie:[], season:blankSeason(), nachbarn:[], preise:[],
       lastReport:null, log:[], angebot:null, eigen:null, katalogRunde:0 };
@@ -853,7 +859,8 @@ const Game = (() => {
   const zielGeld = s => Math.round((CONFIG.SAISONZIELE.geld + s.prestige * CONFIG.SAISONZIELE.geldProPrestige) / 500) * 500;
   function zieleWaehlen(s) {
     const r = s.lastReport, de = n => Math.round(n).toLocaleString('de-DE'), pool = [];
-    const zSoll = Math.max(1000, Math.round((r ? r.zuschauer : 1500) * 1.1 / 500) * 500);
+    const moeglich = r ? (r.kapazitaet || r.shows * seats(s)) * 0.97 : Infinity;   // nie mehr als ausverkauft möglich
+    const zSoll = Math.max(1000, Math.floor(Math.min((r ? r.zuschauer : 1500) * 1.1, moeglich) / 500) * 500);
     pool.push({ id:'zuschauer', soll:zSoll, text:`${de(zSoll)} Gäste in der Spielzeit` });
     const st = Math.min(5, Math.max(3, (r ? r.sterne : 2) + 1));
     pool.push({ id:'sterne', soll:st, text:`Mindestens ${st} Sterne bei der Jahreshauptversammlung` });
@@ -1153,7 +1160,7 @@ const Game = (() => {
         if (spende) { if (s.kampagne.stand >= s.kampagne.ziel) s.stat.kampagnen = (s.stat.kampagnen || 0) + 1; log(s, `🤝 Spendenkampagne: ${spende} € fließen in ${b.kurz}`); s.kampagne = null; }
         if (s.baurueck && s.baurueck.key === a.key) s.baurueck = null;
         const z = zustandVon(s, a.key), alt = s.lvl[a.key];
-        s.geld -= c; s.season.ausgaben += c; s.lvl[a.key]++;
+        s.geld -= c; s.season.ausgaben += c; s.season.bau = (s.season.bau || 0) + c; s.lvl[a.key]++;
         s.zustand[a.key] = Math.round((z * alt + 100) / (alt + 1));   // neue Ausbaustufe ist neu, der Rest bleibt alt
         if (a.key === 'studio' && !s.kammer) s.kammer = { name:KAMMER_TITEL[Math.floor(rng(s) * KAMMER_TITEL.length)] };
         log(s, `${b.name} → Stufe ${s.lvl[a.key]} (−${c} €)`); fx(s, b.gross ? 'fanfare' : 'bau');
@@ -1169,10 +1176,10 @@ const Game = (() => {
         const k = s.jugendliche.find(x => x.id === a.id), c = talentKosten(s);
         if (!winter) return fail('Talentförderung gibt es im Winter');
         if (!k) return fail('Dieses Kind ist nicht (mehr) in der Jugendgruppe');
-        if (k.foerderJahr === s.jahr) return fail(`${k.n} wurde dieses Jahr schon gefördert`);
+        if (k.gefoerdert) return fail(`${k.n} wurde schon gefördert`);
         if (s.geld < c) return fail(`Zu wenig Geld für die Förderung (${c} €)`);
         s.geld -= c; s.season.ausgaben += c; k.foerderJahr = s.jahr; k.gefoerdert = true;
-        k.talent = Math.min(100, (k.talent || 30) + CONFIG.TALENTFOERDERUNG.plus);
+        k.talent = talentPlus(k.talent || 30, CONFIG.TALENTFOERDERUNG.plus);
         log(s, `⭐ ${k.n} bekommt Schauspielunterricht: Talent ${k.talent} (−${c} €)`); break;
       }
       case 'kampagne': {
@@ -1202,6 +1209,9 @@ const Game = (() => {
         s.baurueck = { key:a.key, betrag:bauPreis(s, a.key) };
         log(s, `🏦 Baurücklage für ${b.kurz}: ${s.baurueck.betrag} € zweckgebunden`); break;
       }
+      case 'matinee':
+        if (!s.matinee && s.prestige < CONFIG.MATINEE.prestige) return fail(`Zusatzvorstellungen ab ${CONFIG.MATINEE.prestige} Prestige`);
+        s.matinee = !s.matinee; log(s, s.matinee ? 'Zusatzvorstellungen: samstags und sonntags gibt es eine Nachmittagsvorstellung' : 'Keine Zusatzvorstellungen mehr'); break;
       case 'hinweis': if (typeof a.key === 'string' && a.key.length < 30) s.hinweise[a.key] = true; break;
       case 'saniere': {
         if (!winter) return fail('Saniert wird nur im Winter');
@@ -1210,7 +1220,7 @@ const Game = (() => {
         const c = keys.reduce((n, k) => n + sanierKosten(s, k), 0);
         if (c <= 0) return fail('Schon in bestem Zustand');
         if (s.geld < c) return fail(`Zu wenig Geld für die Sanierung (${c} €)`);
-        s.geld -= c; s.season.ausgaben += c; keys.forEach(k => { s.zustand[k] = 100; });
+        s.geld -= c; s.season.ausgaben += c; s.season.bau = (s.season.bau || 0) + c; keys.forEach(k => { s.zustand[k] = 100; });
         log(s, `🔧 Saniert: ${keys.length === 1 ? BAUTEN[keys[0]].kurz : keys.length + ' Bauten'} (−${c} €)`); fx(s, 'bau');
         break;
       }
@@ -1303,7 +1313,10 @@ const Game = (() => {
         s.ruhetage.push(a.wt); s.ruhetage.sort(); log(s, `${CONFIG.WOCHENTAGE[a.wt]}: spielfrei`);
         break;
       }
-      case 'preis': s.ticket[a.kat] = a.stufe; log(s, `Ticketpreis ${a.kat === 'kinder' ? 'Kinderstück' : 'Erwachsenenstück'}: ${CONFIG.PREISSTUFEN[a.stufe].name} (${ticketpreis(s, a.kat)} €)`); break;
+      case 'preis':
+        if (!CONFIG.PREISSTUFEN[a.stufe] || !['kinder','erw'].includes(a.kat)) return fail('Diese Preisstufe gibt es nicht');
+        if (CONFIG.PREISSTUFEN[a.stufe].prestige > s.prestige) return fail(`${CONFIG.PREISSTUFEN[a.stufe].name}: ab ${CONFIG.PREISSTUFEN[a.stufe].prestige} Prestige`);
+        s.ticket[a.kat] = a.stufe; log(s, `Ticketpreis ${a.kat === 'kinder' ? 'Kinderstück' : 'Erwachsenenstück'}: ${CONFIG.PREISSTUFEN[a.stufe].name} (${ticketpreis(s, a.kat)} €)`); break;
       case 'verschiebe': {
         if (s.phase !== 'sommer') return fail('Verschieben geht nur in der Spielzeit');
         if (a.tag < s.tag || a.tag >= s.tag + CONFIG.WETTER_VORSCHAU || a.tag >= CONFIG.SEASON_DAYS) return fail('Verschieben geht nur für die nächsten Tage');
@@ -1327,8 +1340,9 @@ const Game = (() => {
         if (!winter || s.woche >= A.bisWoche) return fail(`Der Vereinsausflug geht nur in den Winterwochen 1–${A.bisWoche}`);
         if (s.aktionen.ausflug) return fail('Der Vereinsausflug war dieses Jahr schon');
         if (s.geld < c) return fail(`Zu wenig Geld für den Ausflug (${c} €)`);
-        s.geld -= c; s.season.ausgaben += c; s.aktionen.ausflug = true; s.stimmung = Math.min(100, s.stimmung + A.stimmung);
-        log(s, `🚍 Vereinsausflug: Stimmung +${A.stimmung}, weniger Austritte bei der nächsten JHV (−${c} €)`); fx(s, 'fanfare');
+        const plusA = Math.round(A.stimmung / grossFaktor(s));   // in großen Vereinen verpufft der Effekt schneller
+        s.geld -= c; s.season.ausgaben += c; s.aktionen.ausflug = true; s.stimmung = Math.min(100, s.stimmung + plusA);
+        log(s, `🚍 Vereinsausflug: Stimmung +${plusA}, weniger Austritte bei der nächsten JHV (−${c} €)`); fx(s, 'fanfare');
         break;
       }
       case 'waehleWeih': {
@@ -1369,7 +1383,8 @@ const Game = (() => {
         const c = 300 + s.mitglieder * 15;
         if (s.geld < c) return fail(`Zu wenig Geld fürs Helferfest (${c} €)`);
         s.geld -= c; s.season.ausgaben += c; s.aktionen.fest = true;
-        s.stimmung = Math.min(100, s.stimmung + 15); log(s, `Helferfest gefeiert: Stimmung +15 (−${c} €)`);
+        const plusF = Math.round(15 / grossFaktor(s));
+        s.stimmung = Math.min(100, s.stimmung + plusF); log(s, `Helferfest gefeiert: Stimmung +${plusF} (−${c} €)`);
         break;
       }
       case 'foerderverein': {
@@ -1421,7 +1436,8 @@ const Game = (() => {
 
   // --- Spielbetrieb ---
   const weihKosten = p => Math.round(p.rechte + p.ausst * CONFIG.WEIH.ausstFaktor);
-  const talentKosten = s => Math.round(CONFIG.TALENTFOERDERUNG.kosten * (s.hauptamt && s.hauptamt.paed ? 0.5 : 1));
+  const talentKosten = s => Math.round((CONFIG.TALENTFOERDERUNG.kosten + s.prestige * CONFIG.TALENTFOERDERUNG.proPrestige) * (s.hauptamt && s.hauptamt.paed ? 0.5 : 1) / 50) * 50;
+  const talentPlus = (t, n) => Math.max(t, Math.min(CONFIG.TALENT.max, t + n));   // wächst bis höchstens 95
   const festivalKosten = s => Math.round(CONFIG.FESTIVAL.kosten + s.prestige * CONFIG.FESTIVAL.kostenProPrestige);
   const festivalTag = (s, t) => !!(s.festival && s.festival.jahr === s.jahr && CONFIG.FESTIVAL.tage.includes(t));
   // Tournee: ein Stück der letzten Spielzeit (aus der Chronik)
@@ -1573,7 +1589,20 @@ const Game = (() => {
     (st.rollen || []).forEach(id => { const pp = person(s, id); if (pp) pp.beliebt = Math.min(100, (pp.beliebt || 0) + CONFIG.BELIEBT_PRO_SHOW); });
     st.frische = Math.max(CONFIG.FRESH_MIN, st.frische - CONFIG.FRESH_DECAY / Math.max(0.3, q));
     tickMods();
-    s.tagebuch.push({ tag:t, wt, kat, zuschauer, regen, abbruch });
+    st.zuschauer = (st.zuschauer || 0) + zuschauer;
+    // Zusatzvorstellung am Wochenende-Nachmittag, wenn die Nachfrage reicht
+    let matinee = 0;
+    if (s.matinee && (wt === 5 || wt === 6) && !abbruch) {
+      matinee = Math.min(plaetze, Math.round(nachfrage(s, kat, vt) * CONFIG.MATINEE.nachfrage * wetter));
+      const e2 = Math.round(matinee * ticketpreis(s, kat)), b2 = Math.round(matinee * proGast * vt.kasse), m2 = Math.round(matinee * wirkLvl(s, 'merch') * CONFIG.MERCH_PRO_LVL);
+      s.geld += e2 + b2 + m2;
+      Object.assign(s.season, { shows:s.season.shows + 1, zuschauer:s.season.zuschauer + matinee, kapazitaet:s.season.kapazitaet + seats(s), qSum:s.season.qSum + q,
+        eintritt:s.season.eintritt + e2, bewirtung:s.season.bewirtung + b2, merch:s.season.merch + m2 });
+      s.season[kat === 'kinder' ? 'zuschauerKinder' : 'zuschauerErw'] += matinee;
+      st.zuschauer += matinee; st.gespielt++;
+      stress(s, vt, CONFIG.MATINEE.stress);
+    }
+    s.tagebuch.push({ tag:t, wt, kat, zuschauer, regen, abbruch, ...(matinee ? { matinee } : {}) });
     rekord(s, 'abend', zuschauer, p.name);
     s.lastShow = { kat, name:p.name, wt, zuschauer, eintritt, bewirtung:bewirtung + merch, engpass:engpaesse(vt), regen, abbruch, plaetze:seats(s) };
     fx(s, 'show', { fill: zuschauer / Math.max(1, seats(s)), regen, donner:abbruch || !!heute.gewitter, name:p.name, kat, premiere:st.gespielt === 1 });
@@ -1643,8 +1672,9 @@ const Game = (() => {
       s.leute.splice(s.leute.indexOf(pp), 1); s.ehrenmitglieder.push(pp); entferneAusRollen(s, pp.id);
     });
     s.mitglieder = s.leute.length;
-    const verabschiedet = s.ehrenmitglieder.filter(pp => pp.alter >= CONFIG.EHREN_ABSCHIED_AB && rng(s) < CONFIG.EHREN_ABSCHIED_CHANCE).map(pp => pp.n);
-    s.ehrenmitglieder = s.ehrenmitglieder.filter(pp => !verabschiedet.includes(pp.n));
+    const abschied = s.ehrenmitglieder.filter(pp => pp.alter >= CONFIG.EHREN_ABSCHIED_AB && rng(s) < CONFIG.EHREN_ABSCHIED_CHANCE + (pp.alter - CONFIG.EHREN_ABSCHIED_AB) * CONFIG.EHREN_ABSCHIED_PRO_JAHR);
+    const verabschiedet = abschied.map(pp => pp.n), abschiedIds = new Set(abschied.map(pp => pp.id));
+    s.ehrenmitglieder = s.ehrenmitglieder.filter(pp => !abschiedIds.has(pp.id));
     // Rücktritte vom Amt (die Person bleibt Mitglied)
     const ruecktritte = [];
     Object.keys(s.vorstand).forEach(k => {
@@ -1662,8 +1692,8 @@ const Game = (() => {
     const weg = austreten(s, austrittZahl);
     aufnehmen(s, neueErw);
     // Talent: Hauptrollen wachsen an ihren Aufgaben, Jugendliche lernen dazu
-    ['kinder','erw'].forEach(k => (s.stuecke[k] && s.stuecke[k].rollen || []).forEach(id => { const pp = person(s, id); if (pp) pp.talent = Math.min(100, (pp.talent ?? 50) + CONFIG.TALENT.rolle); }));
-    s.jugendliche.forEach(k => { k.talent = Math.min(100, (k.talent ?? 30) + CONFIG.TALENT.jugendProJahr); });
+    ['kinder','erw'].forEach(k => (s.stuecke[k] && s.stuecke[k].rollen || []).forEach(id => { const pp = person(s, id); if (pp) pp.talent = talentPlus(pp.talent ?? 50, CONFIG.TALENT.rolle); }));
+    s.jugendliche.forEach(k => { k.talent = talentPlus(k.talent ?? 30, CONFIG.TALENT.jugendProJahr); });
     // Jugend: alle werden ein Jahr älter; wer 18 wird, wechselt – wie viele bleiben, hängt von der Stimmung ab
     s.jugendliche.forEach(k => k.alter++);
     const volljaehrig = s.jugendliche.filter(k => k.alter >= 18);
@@ -1747,14 +1777,15 @@ const Game = (() => {
       if (s.kampagne.stand >= s.kampagne.ziel) log(s, `🤝 Spendenziel für ${BAUTEN[s.kampagne.key].kurz} erreicht – jetzt bauen!`);
     }
     // Rücklagen & Gemeinnützigkeit: zu viel Geld auf dem Konto → Mahnung, im Jahr darauf Verlust
-    const grenze = ruecklageGrenze(s, se.ausgaben + fix), zuViel = s.geld > grenze, warGn = s.gemeinnuetzig;
+    // erlaubt: 2 × laufende Kosten (ohne Bauprojekte) + Baurücklage + der Überschuss dieses Jahres (darf bis zur nächsten JHV verwendet werden)
+    const grenze = ruecklageGrenze(s, se.ausgaben - (se.bau || 0) + fix) + Math.max(0, ergebnis + (se.bau || 0)), zuViel = s.geld > grenze, warGn = s.gemeinnuetzig;
     if (zuViel) {
       if (s.mahnung) { s.gemeinnuetzig = false; if (warGn) log(s, '🏛 Das Finanzamt erkennt die Gemeinnützigkeit ab: keine Spenden, Förderung und Fördervereinsbeiträge', true); }
       else { s.mahnung = true; log(s, `🏛 Mahnung vom Finanzamt: Die Rücklagen übersteigen ${grenze} € – Geld muss in den Vereinszweck fließen`, true); }
     } else { s.mahnung = false; if (!s.gemeinnuetzig) { s.gemeinnuetzig = true; log(s, '🏛 Die Gemeinnützigkeit ist wiederhergestellt'); } }
     s.lastReport = { jahr:s.jahr, sterne, teile, zuschauer:se.zuschauer, shows:se.shows, schulShows:se.schulShows, schulZuschauer:se.zuschauerSchule,
       abgesagt:se.abgesagt, eintritt:se.eintritt, bewirtung:se.bewirtung + se.merch, beitraege, sponsoren, spenden, foerderGeld, paten, sonstiges:se.sonstiges,
-      fix, verwaltung:verw, gehaelter:gehalt, ruecklage:{ grenze, kasse:Math.round(s.geld), mahnung:s.mahnung, gemeinnuetzig:s.gemeinnuetzig }, antraege, abgeworben, ausgaben:se.ausgaben, ergebnis, neu:eintritt, ziele:{ liste:zielListe, geschafft, alle, ...zielGewinn }, ligaVor, kammer:se.kammer, festival:se.festival, verfallen, ausJugend, ausJugendNamen, jugendWeg, ruhestandNamen, neueEhren:neueEhren.map(pp => pp.n), verabschiedet, ruecktritte, weg:weg.length, wegNamen:weg.map(p => p.n), jugendNeu, foerderNeu, ehrungen, preis,
+      fix, verwaltung:verw, gehaelter:gehalt, laufend:se.ausgaben - (se.bau || 0) + fix, kapazitaet:se.kapazitaet, ruecklage:{ grenze, kasse:Math.round(s.geld), mahnung:s.mahnung, gemeinnuetzig:s.gemeinnuetzig }, antraege, abgeworben, ausgaben:se.ausgaben, ergebnis, neu:eintritt, ziele:{ liste:zielListe, geschafft, alle, ...zielGewinn }, ligaVor, kammer:se.kammer, festival:se.festival, verfallen, ausJugend, ausJugendNamen, jugendWeg, ruhestandNamen, neueEhren:neueEhren.map(pp => pp.n), verabschiedet, ruecktritte, weg:weg.length, wegNamen:weg.map(p => p.n), jugendNeu, foerderNeu, ehrungen, preis,
       kritiken:['kinder','erw'].filter(k => s.stuecke[k]).map(k => ({ name:s.stuecke[k].p.name, sterne:s.stuecke[k].kritik, text:s.stuecke[k].kritikText || '' })),
       tagebuch, titelNeu: titel(s) !== alterTitel ? titel(s) : null };
     s.chronik.push({ jahr:s.jahr, sterne, zuschauer:se.zuschauer, ergebnis, mitglieder:s.mitglieder, jugend:s.jugend, platz:preis.platz, ebene:ligaVor, kasse:Math.round(s.geld), titel:titel(s),
@@ -1905,6 +1936,14 @@ const Game = (() => {
       const d = { kampagne:null, baurueck:null, gemeinnuetzig:true, mahnung:false, beitragFaktor:1, wunschGenre:null, bauZusage:null, antragJahr:0 };
       Object.keys(d).forEach(k => { if (s[k] === undefined) s[k] = d[k]; });
       s.stat = { stars:0, kampagnen:0, ...s.stat };
+    }
+    if (vonVersion < 6) {   // 1.5.1: unschaffbare Gäste-Ziele kürzen, neue Felder
+      if (s.matinee === undefined) s.matinee = false;
+      if (s.season && s.season.bau == null) {   // Bauausgaben dieses Jahres aus dem Protokoll nachrechnen (zählen nicht für die Rücklagen-Grenze)
+        s.season.bau = (s.log || []).filter(l => l.j === s.jahr && /(→ Stufe \d+|Saniert:)/.test(l.msg || '')).reduce((n, l) => { const m = /\(−(\d+) €\)/.exec(l.msg); return n + (m ? Number(m[1]) : 0); }, 0);
+      }
+      const r = s.lastReport;
+      if (r) (s.ziele || []).forEach(z => { if (z.id === 'zuschauer') { const max = Math.floor((r.kapazitaet || r.shows * seats(s)) * 0.97 / 500) * 500; if (z.soll > max) { z.soll = Math.max(1000, max); z.text = `${z.soll.toLocaleString('de-DE')} Gäste in der Spielzeit`; } } });
     }
     return s;
   }
@@ -2064,8 +2103,8 @@ function nachwuchsHtml() {
   const s = state, w = s.phase === 'winter', T = CONFIG.TALENT, c = Game.talentKosten(s);
   const liste = s.jugendliche.filter(k => k.alter >= 10).sort((a, b) => (b.talent || 0) - (a.talent || 0)).slice(0, 8);
   if (!liste.length) return '';
-  return `<h3>Nachwuchs</h3><div class="klein">Die talentiertesten Jugendlichen ab 10. Ab Talent ${T.star} sind sie Nachwuchsstars (⭐): ohne Förderung wechseln sie mit 18 zur Hälfte zu einer Nachbarbühne, gefördert bleiben sie sicher. Förderung: ${eur(c)}, +${CONFIG.TALENTFOERDERUNG.plus} Talent, einmal pro Winter je Kind.</div>
-    ${liste.map(k => aktion(`${(k.talent || 0) >= T.star ? '⭐ ' : ''}${esc(k.n)}`, `${k.alter} J., Talent ${Math.round(k.talent || 0)}${k.gefoerdert ? ', gefördert' : ''}`, k.foerderJahr === s.jahr ? 'Gefördert' : 'Fördern', !w || k.foerderJahr === s.jahr || s.geld < c, `dispatch({type:'talent',id:${k.id}})`, k.foerderJahr === s.jahr)).join('')}`;
+  return `<h3>Nachwuchs</h3><div class="klein">Die talentiertesten Jugendlichen ab 10. Ab Talent ${T.star} sind sie Nachwuchsstars (⭐): ohne Förderung wechseln sie mit 18 zur Hälfte zu einer Nachbarbühne, gefördert bleiben sie sicher. Förderung: ${eur(c)}, +${CONFIG.TALENTFOERDERUNG.plus} Talent, einmal pro Kind; Talent wächst bis höchstens ${CONFIG.TALENT.max}.</div>
+    ${liste.map(k => aktion(`${(k.talent || 0) >= T.star ? '⭐ ' : ''}${esc(k.n)}`, `${k.alter} J., Talent ${Math.round(k.talent || 0)}${k.gefoerdert ? ', gefördert' : ''}`, k.gefoerdert ? 'Gefördert' : 'Fördern', !w || k.gefoerdert || s.geld < c, `dispatch({type:'talent',id:${k.id}})`, !!k.gefoerdert)).join('')}`;
 }
 function hauptamtHtml() {
   const s = state, w = s.phase === 'winter';
@@ -2161,7 +2200,9 @@ function renderStuecke(vt) {
     <div class="pillen">${[0.3, 0.5, 0.7].map(x => `<button class="pille ${s.kinderAnteil === x ? 'an' : ''}" onclick="dispatch({type:'anteil',wert:${x}})">${pct(x)} Kinder</button>`).join('')}</div>
     <h3>Ticketpreise</h3><div class="klein">Höhere Preise bringen mehr pro Gast, aber weniger Gäste.</div>
     ${['kinder','erw'].map(kat => `<div class="klein" style="margin-top:6px">${KAT[kat]}</div><div class="pillen">${Object.entries(CONFIG.PREISSTUFEN).map(([k, x]) =>
-      `<button class="pille ${s.ticket[kat] === k ? 'an' : ''}" onclick="dispatch({type:'preis',kat:'${kat}',stufe:'${k}'})">${x.name} ${Math.round(CONFIG.PRICE[kat] * x.preis)} €</button>`).join('')}</div>`).join('')}
+      `<button class="pille ${s.ticket[kat] === k ? 'an' : ''}" ${x.prestige > s.prestige ? `disabled title="ab ${x.prestige} Prestige"` : ''} onclick="dispatch({type:'preis',kat:'${kat}',stufe:'${k}'})">${x.name} ${Math.round(CONFIG.PRICE[kat] * x.preis)} €${x.prestige > s.prestige ? ` (ab ${x.prestige} Prestige)` : ''}</button>`).join('')}</div>`).join('')}
+    <h3>Zusatzvorstellungen</h3><div class="klein">Samstags und sonntags zusätzlich eine Nachmittagsvorstellung (etwa ${pct(CONFIG.MATINEE.nachfrage)} der Abendnachfrage). Lohnt sich, wenn die Abende ausverkauft sind, kostet aber Kraft. Ab ${CONFIG.MATINEE.prestige} Prestige.</div>
+    <div class="pillen"><button class="pille ${s.matinee ? 'an' : ''}" ${!s.matinee && s.prestige < CONFIG.MATINEE.prestige ? 'disabled' : ''} onclick="dispatch({type:'matinee'})">${s.matinee ? 'An' : 'Aus'}</button></div>
     <h3>Kita- & Schulvorstellungen</h3><div class="klein">Vormittags an Werktagen in den ersten ${CONFIG.SCHUL_TAGE} Spieltagen (vor den Sommerferien), ${CONFIG.PRICE.schule} € pro Kind. 1× = mittwochs, 2× = dienstags und donnerstags. Bringt Nachwuchs, kostet Kraft.</div>
     <div class="pillen">${[0, 1, 2].map(x => `<button class="pille ${s.schulProWoche === x ? 'an' : ''}" onclick="dispatch({type:'schule',wert:${x}})">${x ? x + '× pro Woche' : 'Keine'}</button>`).join('')}</div>`;
   if (!w) return html + `<h2>Stückangebote</h2><div class="block klein">Neue Angebote der Verlage gibt es im nächsten Winter.</div>` + extrasHtml();
@@ -2281,8 +2322,8 @@ function sanierKnopf(k, nach = '') {
 // Kampagne, Rücklagen, Gemeinnützigkeit
 function finanzHtml() {
   const s = state, k = s.kampagne, r = s.lastReport;
-  const grenze = Game.ruecklageGrenze(s, r ? r.ausgaben + r.fix : 0);
-  let h = `<h3>Rücklagen und Gemeinnützigkeit</h3><div class="klein">Ein gemeinnütziger Verein darf Geld nicht horten: erlaubt sind das ${CONFIG.RUECKLAGE.faktor}-Fache der Jahresausgaben (mindestens ${eur(CONFIG.RUECKLAGE.minimum)}) plus eine zweckgebundene Baurücklage. Liegt mehr in der Kasse, kommt bei der JHV eine Mahnung, im Jahr darauf fallen Spenden, Förderung und Fördervereinsbeiträge weg.</div>
+  const grenze = r && r.ruecklage ? r.ruecklage.grenze : Game.ruecklageGrenze(s, 0);
+  let h = `<h3>Rücklagen und Gemeinnützigkeit</h3><div class="klein">Ein gemeinnütziger Verein darf Geld nicht horten: erlaubt sind das ${CONFIG.RUECKLAGE.faktor}-Fache der laufenden Jahresausgaben (ohne Bauprojekte) plus der Überschuss des letzten Jahres, der bis zur nächsten JHV verwendet werden muss (mindestens ${eur(CONFIG.RUECKLAGE.minimum)}) plus eine zweckgebundene Baurücklage. Liegt mehr in der Kasse, kommt bei der JHV eine Mahnung, im Jahr darauf fallen Spenden, Förderung und Fördervereinsbeiträge weg.</div>
     <table><tr><td>Erlaubte Rücklagen (nach letzter JHV)</td><td class="n">${eur(grenze)}</td></tr><tr><td>Kasse</td><td class="n ${s.geld > grenze ? 'rot' : ''}">${eur(s.geld)}</td></tr>
     <tr><td>Status</td><td class="n ${!s.gemeinnuetzig || s.mahnung ? 'rot' : ''}">${!s.gemeinnuetzig ? 'Gemeinnützigkeit verloren' : s.mahnung ? 'Mahnung erhalten' : 'gemeinnützig'}</td></tr>
     ${s.baurueck ? `<tr><td>Baurücklage: ${esc(BAUTEN[s.baurueck.key].kurz)}</td><td class="n">${eur(s.baurueck.betrag)}</td></tr>` : ''}</table>`;
@@ -3137,7 +3178,7 @@ function tagebuchSvg(tb) {
     if (d.gastspiel) return `<text x="${mitte}" y="${H - B - 2}" font-size="8" text-anchor="middle">🚌<title>Spieltag ${d.tag + 1}: Gastspiel</title></text>`;
     if (d.abgesagt) return `<text x="${mitte}" y="${H - B - 2}" font-size="9" text-anchor="middle" fill="#c0392b">×<title>Spieltag ${d.tag + 1}: abgesagt${d.regen ? ' (Regen)' : ''}</title></text>`;
     const h = Math.max(2, (d.zuschauer / max) * (H - B - T - 10));
-    return `<rect x="${x + 0.5}" y="${H - B - h}" width="${Math.max(1, bw - 2)}" height="${h}" rx="2" fill="${BILANZ_FARBE[d.kat]}"><title>Spieltag ${d.tag + 1} (${CONFIG.WOCHENTAGE[d.wt]}): ${d.zuschauer} Gäste${d.regen ? ', Regen' : ''}</title></rect>
+    return `<rect x="${x + 0.5}" y="${H - B - h}" width="${Math.max(1, bw - 2)}" height="${h}" rx="2" fill="${BILANZ_FARBE[d.kat]}"><title>Spieltag ${d.tag + 1} (${CONFIG.WOCHENTAGE[d.wt]}): ${d.zuschauer} Gäste${d.matinee ? ` + ${d.matinee} am Nachmittag` : ''}${d.regen ? ', Regen' : ''}</title></rect>
       ${d.regen ? `<text x="${mitte}" y="${H - B - h - 2}" font-size="7" text-anchor="middle">💧</text>` : ''}`;
   }).join('');
   return `<div class="legende"><span><i style="background:${BILANZ_FARBE.kinder}"></i>Kinderstück</span><span><i style="background:${BILANZ_FARBE.erw}"></i>Erwachsenenstück</span><span>💧 Regen</span><span class="rot">× abgesagt</span><span>↷ verschoben</span><span>· spielfrei</span>${tb.some(d => d.kammer) ? '<span>◆ Kammerspiel</span>' : ''}${tb.some(d => d.festival) ? '<span>🎪 Festival</span>' : ''}</div>

@@ -116,12 +116,13 @@ Gebaut und saniert wird im Winter: Tribüne, Dach, Brandschutz, Parkplatz, Licht
 
 - **Casting:** Jedes Mitglied hat ein Talent (0–100). Talent der Hauptrollen bringt bis ±8 % Qualität, Beliebtheit bringt Publikum. Hauptrollen wachsen jedes Jahr (+3).
 - **Probenkalender:** Je Probenwoche ein Schwerpunkt (Text, Szenen, Tanz & Gesang, Technik & Kostüm, Durchläufe). Passend zur Probenphase bis +10 % Qualität, „Automatisch“ etwa +5 %.
-- **Nachwuchs:** Jugendliche ab Talent 80 sind Nachwuchsstars. Förderung (600 €, +12 Talent, einmal pro Winter) hält sie im Verein, ungefördert wechseln sie mit 18 zur Hälfte zur Konkurrenz.
+- **Nachwuchs:** Jugendliche ab Talent 80 sind Nachwuchsstars. Förderung (600 € + 20 € je Prestige, +12 Talent, einmal pro Kind; Talent wächst bis höchstens 95) hält sie im Verein, ungefördert wechseln sie mit 18 zur Hälfte zur Konkurrenz.
 - **Anträge:** Ab Jahr 3 stellen Mitglieder in Winterwoche 2 Anträge (Beitragserhöhung, Ehrenamtspauschale, Stückwunsch, Bauprojekt). Zusagen werden bei der JHV geprüft.
 - **Spendenkampagne:** Für Großprojekte (1.000 €) sammeln Gäste und Fördermitglieder bis zu 50 % der Baukosten.
 - **Kosten:** Versicherung & Verwaltung (40 € je Mitglied, 8 € je Platz, 300 € je Ausbaustufe). Hauptamtliche Kräfte ab 40 Prestige: Geschäftsführung, Bühnenmeister/in, Theaterpädagogik, Marketing.
-- **Rücklagen:** Erlaubt sind 2 × Jahresausgaben (mind. 50.000 €) plus eine Baurücklage. Darüber: Mahnung, im Jahr darauf Verlust der Gemeinnützigkeit (keine Spenden, Förderung, Fördervereinsbeiträge, Kampagnen).
+- **Rücklagen:** Erlaubt sind 2 × laufende Jahresausgaben ohne Bauprojekte (mind. 50.000 €), eine Baurücklage und der Überschuss des Jahres (muss bis zur nächsten JHV verwendet werden). Darüber: Mahnung, im Jahr darauf Verlust der Gemeinnützigkeit (keine Spenden, Förderung, Fördervereinsbeiträge, Kampagnen).
 - **Prestigeprojekte:** Bühnenturm (+6 % Qualität), Winterhalle (Weihnachtsmärchen ohne Miete, Winterveranstaltungen +50 %), Kostümwerkstatt (Ausstattung −15 %, Nähteam −30 %), Vereinsmuseum (+1 Prestige pro Jahr, Nachfrage +3 %).
+- **Festspielpreise und Zusatzvorstellungen:** Preisstufe „Festspiel“ (×1,8, Nachfrage ×0,6) ab 150 Prestige; ab 100 Prestige samstags und sonntags zusätzlich eine Nachmittagsvorstellung (70 % der Abendnachfrage, kostet Kraft).
 - **Präsentation:** Premierenabend als Animation (abschaltbar), Kreisanzeiger-Titelseite, Fotoalbum und Vereinsstatistik in der Bilanz, Hinweise beim ersten Mal (abschaltbar).
 
 ## Erfolge
@@ -144,7 +145,7 @@ Gebaut und saniert wird im Winter: Tribüne, Dach, Brandschutz, Parkplatz, Licht
 
 - Drei Speicherplätze. Der Vereinsname ist frei wählbar und lässt sich in den Einstellungen ändern.
 - Das Spiel speichert nach jeder Aktion, nach jeder Woche bzw. jedem Spieltag und wenn die App in den Hintergrund geht.
-- Spielstände tragen eine Formatnummer (aktuell 5), damit neue Versionen alte Spielstände übernehmen können. Spielstände aus älteren Versionen werden beim Laden automatisch umgewandelt.
+- Spielstände tragen eine Formatnummer (aktuell 6), damit neue Versionen alte Spielstände übernehmen können. Spielstände aus älteren Versionen werden beim Laden automatisch umgewandelt.
 - Im Pausemenü sicherst du den Spielstand mit „Als Datei sichern“. Im Hauptmenü holst du ihn mit „Datei importieren“ auf einen Speicherplatz zurück, auch auf einem anderen Gerät. Das Spiel prüft die Datei vorher und lehnt beschädigte, fremde, manipulierte oder zu große Dateien (über 3 MB) ab. Alle Werte, die später auf Knöpfen landen, werden streng geprüft.
 - Ein nicht lesbarer Spielstand wird nicht automatisch gelöscht. Löschen und Überschreiben gehen nur mit Sicherheitsabfrage.
 - Der Spielstand liegt im Browser des Geräts (localStorage), nicht auf GitHub. Wer die Browserdaten löscht, löscht den Spielstand.
@@ -168,7 +169,7 @@ buehne/
 ## Update einspielen
 
 1. Auf GitHub den Ordner `buehne/` öffnen.
-2. **Add file → Upload files**, die geänderten Dateien hochladen, dann **Commit changes**. Bei einem Update von `index.html` in `sw.js` den Cache-Namen hochzählen (zum Beispiel `buehnenzauber-v9`) und `sw.js` mit hochladen.
+2. **Add file → Upload files**, die geänderten Dateien hochladen, dann **Commit changes**. Bei einem Update von `index.html` in `sw.js` den Cache-Namen hochzählen (zum Beispiel `buehnenzauber-v10`) und `sw.js` mit hochladen.
 3. Nach ein bis zwei Minuten ist die Version online. Die installierte App einmal schließen und wieder öffnen. Die Versionsnummer steht im Hauptmenü.
 
 ## Hinweise
@@ -180,6 +181,7 @@ buehne/
 
 | Version | Neu |
 |---|---|
+| 1.5.1 | Balancing: Rücklagen ohne Bauprojekte, Festspiel-Preise, Zusatzvorstellungen, Talentförderung einmal pro Kind (max. 95), Ausflug/Helferfest schwächer in großen Vereinen, realistisches Gäste-Ziel; Fixes: Gäste je Stück, Ehrenmitglieder im hohen Alter; Spielstand-Format 6 |
 | 1.5.0 | Casting mit Talent, Probenkalender, Nachwuchsstars, Anträge, Spendenkampagnen, Verwaltungskosten und hauptamtliche Kräfte, Rücklagen und Gemeinnützigkeit, vier Prestigeprojekte, Premierenabend, Kreisanzeiger, Fotoalbum, Vereinsstatistik, Hinweise, größeres Gelände; Spielstand-Format 5 |
 | 1.4.2 | Gelände komplett neu: realistischer Aufbau mit Tribüne am Hang, eigene Bauform je Gebäude, Symbole und Namensschilder, Wald, Wege, Laternen, Schatten und Abendlicht |
 | 1.4.1 | Teams arbeiten nur in ihrer Phase (Kostüme, Nähen, Kulissen, Requisite im Winter; Maske und Service im Sommer), Weihnachtsmärchen überlastet nicht mehr; verschobene Vorstellungen werden an Nachholtagen vor der JHV gespielt |
