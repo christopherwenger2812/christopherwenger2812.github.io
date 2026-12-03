@@ -38,11 +38,11 @@ Ein Vereinsjahr dauert in Echtzeit etwa vier Minuten. Das Spiel läuft nur, sola
 
 ## Verein
 
-- Alle Mitglieder haben erfundene Namen und Vereinsjahre. Nach 25 und 50 Jahren werden sie bei der Jahreshauptversammlung geehrt.
+- Alle Mitglieder haben erfundene Namen, ein Alter und Vereinsjahre. Nach 25 und 50 Jahren werden sie bei der Jahreshauptversammlung geehrt. Ab 70 hören jedes Jahr einige aus Altersgründen auf. Mit 75 wird man Ehrenmitglied: Man bleibt in der Liste, hilft aber nicht mehr in den Teams.
 - Die Mitglieder verteilen sich automatisch auf die Teams der neun Ressorts: Schauspiel, Tanz/Gesang/Musik, Maske & Frisuren, Kostüme, Schneiderei, Kulissenbau, Requisite, Licht-/Ton-/Pyrotechnik und Service & Open-Air-Foyer. Unterbesetzte Teams kosten Qualität, Plätze oder Einnahmen. Ressorts mit Vorrang werden zuerst besetzt.
-- Der Vorstand hat 15 Ämter. Jedes gibt einen Bonus und bindet das dienstälteste freie Mitglied. Dazu kommen zwei Ehrenämter, die kein Mitglied binden.
+- Der Vorstand hat 15 Ämter. Jedes gibt einen Bonus und bindet ein Mitglied. Gefragt wird das dienstälteste freie Mitglied, aber nicht jeder sagt zu: Die Zusage-Chance (20–95 %) sinkt bei schlechter Stimmung und hoher Ehrenamts-Last. Nach einer Absage kann man erst in der nächsten Woche neu fragen. Bei jeder Jahreshauptversammlung tritt jemand mit etwa 10 % Wahrscheinlichkeit vom Amt zurück, bei schlechter Stimmung öfter. Vorstände können auch ganz austreten. Freie Ämter bleiben frei, bis du sie neu besetzt, auch der Autopilot besetzt nichts nach. Dazu kommen zwei Ehrenämter, die kein Mitglied binden.
 - Überlastung kostet Stimmung, schlechte Stimmung kostet Mitglieder. Dagegen helfen Helferfest, Spielerheim und der 2. Vorsitz.
-- Die Kinder- und Jugendgruppe startet mit 24 Kindern. Alle haben einen Namen und ein Alter (6–17) und werden jedes Jahr älter. Kinder unter 13 spielen im Kinderstück mit (bis zur Hälfte der Rollen). Ab 13 helfen sie in allen Teams mit halber Kraft. Mit 18 wechseln sie zu den Erwachsenen: Bei 100 % Stimmung bleiben 95 %, bei 0 % nur 40 %.
+- Die Kinder- und Jugendgruppe startet mit 24 Kindern. Alle haben einen Namen, ein Alter (4–17) und Vereinsjahre und werden jedes Jahr älter. Kinder unter 13 spielen im Kinderstück mit (bis zur Hälfte der Rollen), die 4- und 5-Jährigen als Statisten mit halber Kraft. Ab 13 helfen sie in allen Teams mit halber Kraft. Mit 18 wechseln sie zu den Erwachsenen: Bei 100 % Stimmung bleiben 95 %, bei 0 % nur 40 %.
 - **Hauptrollen mit Namen:** Jedes Stück hat je nach Größe 2–4 Hauptrollen. Sie werden automatisch besetzt und lassen sich im Winter umbesetzen, auch mit Jugendlichen ab 13. Beliebte Darsteller ziehen bis zu 30 % mehr Publikum. Ein erfüllter Rollenwunsch hebt bei der Premiere die Stimmung.
 - **Vereinsausflug:** in den Winterwochen 1–4, 25 € pro Mitglied, Stimmung +20, halb so viele Austritte bei der nächsten Jahreshauptversammlung.
 - **Weihnachtsmärchen:** Jeden Winter gibt es zwei Kinderstücke zur Auswahl (Wahl bis Woche 7). In den Wochen 9–12 laufen je drei Vorstellungen in der Stadthalle (300 Plätze, 9 € pro Karte, 400 € Hallenmiete pro Woche). Es bindet Mitglieder, solange es läuft.
@@ -50,7 +50,7 @@ Ein Vereinsjahr dauert in Echtzeit etwa vier Minuten. Das Spiel läuft nur, sola
 
 ## Ereignisse
 
-Etwa drei bis fünf Mal pro Saison passiert etwas, zum Beispiel: die Hauptrolle ist krank, ein Gewitter zieht auf, ein Reisebus fragt nach Plätzen, das Mischpult fällt aus, ein Sponsor stellt Bedingungen oder eine Nachbarbühne lädt zum Gastspiel ein (ab 5 Prestige: Gage und +1 Prestige, die Vorstellung zu Hause fällt aus). Das Spiel hält an, bis du entschieden hast. Mit dem Vorstand-Autopilot entscheidet der Vorstand selbst.
+Etwa drei bis fünf Mal pro Saison passiert etwas, zum Beispiel: die Hauptrolle ist krank, ein Gewitter zieht auf, ein Reisebus fragt nach Plätzen, das Mischpult fällt aus, ein Sponsor stellt Bedingungen oder eine Nachbarbühne lädt zum Gastspiel ein (ab 5 Prestige: Gage und +1 Prestige, die Vorstellung zu Hause fällt aus). Das Spiel hält an, bis du entschieden hast. Mit dem Vorstand-Autopilot entscheidet der Vorstand selbst (er wählt Stücke und entscheidet Ereignisse, besetzt aber keine Ämter).
 
 ## Winterveranstaltungen
 
@@ -100,7 +100,7 @@ Gebaut wird im Winter: Tribüne, Dach, Parkplatz, Licht & Ton, Spielfläche, Wer
 
 - Drei Speicherplätze. Der Vereinsname ist frei wählbar und lässt sich in den Einstellungen ändern.
 - Das Spiel speichert nach jeder Aktion, nach jeder Woche bzw. jedem Spieltag und wenn die App in den Hintergrund geht.
-- Spielstände tragen eine Formatnummer (aktuell 2), damit neue Versionen alte Spielstände übernehmen können. Spielstände aus Version 1.0 werden beim Laden automatisch umgewandelt.
+- Spielstände tragen eine Formatnummer (aktuell 3), damit neue Versionen alte Spielstände übernehmen können. Spielstände aus älteren Versionen werden beim Laden automatisch umgewandelt.
 - Im Pausemenü sicherst du den Spielstand mit „Als Datei sichern“. Im Hauptmenü holst du ihn mit „Datei importieren“ auf einen Speicherplatz zurück, auch auf einem anderen Gerät. Das Spiel prüft die Datei vorher und lehnt beschädigte, fremde oder zu große Dateien (über 3 MB) ab.
 - Ein nicht lesbarer Spielstand wird nicht automatisch gelöscht. Löschen und Überschreiben gehen nur mit Sicherheitsabfrage.
 - Der Spielstand liegt im Browser des Geräts (localStorage), nicht auf GitHub. Wer die Browserdaten löscht, löscht den Spielstand.
@@ -124,7 +124,7 @@ buehne/
 ## Update einspielen
 
 1. Auf GitHub den Ordner `buehne/` öffnen.
-2. **Add file → Upload files**, die geänderten Dateien hochladen, dann **Commit changes**. Bei einem Update von `index.html` in `sw.js` den Cache-Namen hochzählen (zum Beispiel `buehnenzauber-v3`) und `sw.js` mit hochladen.
+2. **Add file → Upload files**, die geänderten Dateien hochladen, dann **Commit changes**. Bei einem Update von `index.html` in `sw.js` den Cache-Namen hochzählen (zum Beispiel `buehnenzauber-v4`) und `sw.js` mit hochladen.
 3. Nach ein bis zwei Minuten ist die Version online. Die installierte App einmal schließen und wieder öffnen. Die Versionsnummer steht im Hauptmenü.
 
 ## Hinweise
@@ -136,5 +136,6 @@ buehne/
 
 | Version | Neu |
 |---|---|
+| 1.2.0 | Vorstände können zurücktreten und austreten, nicht jedes Mitglied nimmt ein Amt an, der Autopilot besetzt keine Ämter mehr; Erwachsene mit Alter (Ruhestand ab 70, Ehrenmitglied ab 75); Kinder ab 4 als Statisten; Alter und Vereinsjahre überall sichtbar; Spielstand-Format 3 |
 | 1.1.0 | Jugendgruppe mit Namen und Alter (ab 13 halbe Kraft), Wochentage und spielfreie Tage, Ticketpreise, Wetterbericht mit Verschieben, Hauptrollen mit Beliebtheit und Rollenwünschen, Gastspiele, Vereinsausflug, Weihnachtsmärchen, 28 Erfolge, Spielstand als Datei, neue Bilanz mit Diagrammen; Spielstand-Format 2 |
 | 1.0.0 | Erste fertige Version: Hauptmenü, drei Speicherplätze, Einstellungen, Anleitung, Sounds, Tab „Bühne“, Ereignisse, Premierenkritik, Eigenproduktion, Winterveranstaltungen, Großprojekte, Mitglieder mit Namen und Ehrungen, Landespreis |

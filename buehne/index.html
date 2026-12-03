@@ -2,6 +2,8 @@
 <!--
   Bühnenzauber – Vereinsleben auf der Freilichtbühne (Idle-/Aufbauspiel, alle Namen erfunden)
   Änderungsprotokoll:
+  v1.2.0 – Vorstände können zurücktreten und austreten, nicht jeder nimmt ein Amt an, Autopilot besetzt keine Ämter mehr; Erwachsene mit Alter
+           (ab 70 Ruhestand möglich, ab 75 Ehrenmitglied); Kinder ab 4 (Statisten); Alter und Vereinsjahre überall sichtbar; Spielstand-Format 3
   v1.1.0 – Jugendgruppe mit Namen und Alter (ab 13 helfen sie mit halber Kraft, mit 18 Wechsel je nach Stimmung), Start mit 24 Kindern;
            Wochentage und spielfreie Tage, Ticketpreise in 4 Stufen, Wetterbericht mit Verschieben; Hauptrollen mit Namen, Beliebtheit und
            Rollenwünschen; Gastspiele, Vereinsausflug, Weihnachtsmärchen; 28 Erfolge; Spielstand als Datei sichern/importieren (mit Prüfung);
@@ -225,7 +227,7 @@
 // ===== 1. CONFIG =====
 const CONFIG = {
   DEBUG: false,                          // true = Tab „Test“ mit Szenarien und Vorspulen
-  VERSION: '1.1.0', SAVE_VERSION: 2, SAVE_SLOTS: 3, SAVE_PREFIX: 'buehnenzauber_slot_', SETTINGS_KEY: 'buehnenzauber_settings',
+  VERSION: '1.2.0', SAVE_VERSION: 3, SAVE_SLOTS: 3, SAVE_PREFIX: 'buehnenzauber_slot_', SETTINGS_KEY: 'buehnenzauber_settings',
   VEREINSALTER_START: 46,                // Verein ist im Jahr 1 schon 47 Jahre alt → Jubiläen in den Jahren 4, 14, 24 …
   EHRUNGEN: [25, 50], EHRUNG_STIMMUNG: 2,
   EREIGNIS_CHANCE_SOMMER: 0.1, EREIGNIS_CHANCE_WINTER: 0.12,
@@ -249,7 +251,7 @@ const CONFIG = {
   EIGEN_ZUGKRAFT: [0.7, 1.5], EIGEN_PROBE_PLUS: 2,
   JUBILAEUM: { kosten:50000, kostenProPrestige:1000, prestige:5, stimmung:20, publikum:0.15, mitglieder:8 },
   PREIS: { gewinn:[[10000,3],[5000,2],[2500,1]], staerke:[40,80], wachstum:1.2, streuung:10 },
-  START: { geld: 9000, mitglieder: 50, jugend: 24, jugendAb13: 12, publikum: 100, stimmung: 80 },
+  START: { geld: 9000, mitglieder: 50, ehrenmitglieder: 4, jugend: 24, jugendAb13: 12, publikum: 100, stimmung: 80 },
   WINTER_WEEKS: 12, SEC_PER_WEEK: 4,      // Winter: 48 s
   SEASON_DAYS: 40, SEC_PER_DAY: 5,        // Sommer: 200 s, 1 Abendvorstellung pro Tag
   BASE_SEATS: 150, SEATS_PER_LVL: 100,
@@ -268,7 +270,11 @@ const CONFIG = {
   JUGEND_CAP: 30, JUGEND_CAP_PRO_HEIM: 10,
   JUGEND_HELFER_AB: 13, JUGEND_KRAFT: 0.5,       // ab 13 helfen Jugendliche in allen Teams mit halber Kraft
   JUGEND_BLEIBT_MIN: 0.4, JUGEND_BLEIBT_MAX: 0.95, // mit 18: Anteil, der Mitglied bleibt (Stimmung 0 % … 100 %)
-  JUGEND_EINTRITTSALTER: [6, 11],
+  JUGEND_EINTRITTSALTER: [4, 11], STATISTEN_BIS: 6, STATISTEN_KRAFT: 0.5,   // 4–5-Jährige: Statisten im Kinderstück, halbe Kraft
+  START_ALTER: [18, 80], NEU_ALTER: [18, 60],
+  RUHESTAND_AB: 70, RUHESTAND_PRO_JAHR: 0.04, RUHESTAND_MAX: 0.5, EHRENMITGLIED_AB: 75,
+  EHREN_ABSCHIED_AB: 85, EHREN_ABSCHIED_CHANCE: 0.15,
+  RUECKTRITT_BASIS: 0.1, ZUSAGE_MIN: 0.2, ZUSAGE_MAX: 0.95,
   JUGEND_GAIN: 0.002, JUGEND_MAX_ROLLENANTEIL: 0.5,
   SCHUL_TAGE: 15,                        // Schulvorstellungen nur vor den Sommerferien
   SCHUL_AUSLASTUNG: 0.8, SCHUL_STRESS: 0.5,
@@ -518,10 +524,11 @@ const Game = (() => {
   const blankAktionen = () => ({ foerder:false, tag:false, fest:false, katalog:false, winter:{} });
 
   // --- Mitglieder mit Namen ---
-  function neuePerson(s, seit) {
+  function neuePerson(s, seit, alter = null) {
     const r = () => rng(s);
     const n = VORNAMEN[Math.floor(r() * VORNAMEN.length)] + ' ' + NACHNAMEN[Math.floor(r() * NACHNAMEN.length)];
-    const p = { id: ++s.nextId, n, seit, beliebt: Math.round(5 + r() * 35), wunsch: r() < CONFIG.WUNSCH_ANTEIL ? (r() < 0.5 ? 'kinder' : 'erw') : null };
+    if (alter == null) alter = CONFIG.NEU_ALTER[0] + Math.floor(Math.pow(r(), 1.4) * (CONFIG.NEU_ALTER[1] - CONFIG.NEU_ALTER[0] + 1));
+    const p = { id: ++s.nextId, n, seit, alter, beliebt: Math.round(5 + r() * 35), wunsch: r() < CONFIG.WUNSCH_ANTEIL ? (r() < 0.5 ? 'kinder' : 'erw') : null };
     s.leute.push(p); return p;
   }
   function aufnehmen(s, anzahl) { for (let i = 0; i < anzahl; i++) neuePerson(s, s.jahr); s.mitglieder = s.leute.length; }
@@ -532,7 +539,10 @@ const Game = (() => {
       let idx;
       if (ids && ids[i] != null) idx = s.leute.findIndex(p => p.id === ids[i]);
       else {
-        const gew = s.leute.map(p => 1 / (1 + Math.max(0, s.jahr - p.seit) * 0.15));
+        const imAmt = new Set(Object.values(s.vorstand).filter(Boolean));
+        const basis = s.leute.map(p => 1 / (1 + Math.max(0, s.jahr - p.seit) * 0.15));
+        const schnitt = basis.reduce((a, b) => a + b, 0) / Math.max(1, basis.length);
+        const gew = s.leute.map((p, i) => imAmt.has(p.id) ? schnitt : basis[i]);   // Vorstände treten genauso oft aus wie der Durchschnitt
         let x = rng(s) * gew.reduce((a, b) => a + b, 0); idx = 0;
         while (idx < gew.length - 1 && (x -= gew[idx]) > 0) idx++;
       }
@@ -559,6 +569,7 @@ const Game = (() => {
     return m;
   }
   const kinderUnter13 = s => s.jugendliche.filter(k => k.alter < CONFIG.JUGEND_HELFER_AB).length;
+  const kinderKraftBuehne = s => s.jugendliche.reduce((n, k) => n + (k.alter < CONFIG.STATISTEN_BIS ? CONFIG.STATISTEN_KRAFT : k.alter < CONFIG.JUGEND_HELFER_AB ? 1 : 0), 0);
   const teens = s => s.jugendliche.filter(k => k.alter >= CONFIG.JUGEND_HELFER_AB).length;
   const teenKraft = s => Math.floor(teens(s) * CONFIG.JUGEND_KRAFT);
   const arbeitskraft = s => s.mitglieder - vorstandZahl(s) + teenKraft(s);
@@ -601,14 +612,22 @@ const Game = (() => {
     const s = { ...CONFIG.START, seed, vereinsname, jahr:1, phase:'winter', woche:0, tag:0, sub:0, prestige:0,
       lvl, vorstand, ehren, prio, stuecke:{ kinder:null, erw:null }, kinderAnteil:0.5, schulProWoche:1, autopilot:false,
       foerderverein:false, foerderer:0, leute:[], jugendliche:[], nextId:0,
+      ehrenmitglieder:[], amtVersuch:{},
       weih:null, weihAngebot:[], weihChronik:[], chronik:[], rekorde:{}, erfolge:{}, stat:{ gastspiele:0, wuensche:0, jubilaeen:0 },
       ruhetage:[...CONFIG.RUHETAGE_START], ticket:{ kinder:'normal', erw:'normal' }, wetterPlan:[], verschoben:{}, nachhol:[], tagebuch:[], mods:[], heute:{}, ereignis:null, ereignisTag:-1, fx:[],
       aktionen:blankAktionen(), historie:[], season:blankSeason(), nachbarn:[], preise:[],
       lastReport:null, log:[], angebot:null, eigen:null, katalogRunde:0 };
-    for (let i = 0; i < CONFIG.START.mitglieder; i++) neuePerson(s, 1 - Math.floor(Math.pow(rng(s), 1.6) * 45));
+    for (let i = 0; i < CONFIG.START.mitglieder; i++) {
+      const alter = CONFIG.START_ALTER[0] + Math.floor(rng(s) * (CONFIG.EHRENMITGLIED_AB - CONFIG.START_ALTER[0]));   // aktive Mitglieder: 18–74
+      neuePerson(s, 1 - Math.floor(Math.pow(rng(s), 1.6) * Math.min(45, alter - 6)), alter);
+    }
+    for (let i = 0; i < CONFIG.START.ehrenmitglieder; i++) {                                                          // Ehrenmitglieder: 75–80
+      const alter = CONFIG.EHRENMITGLIED_AB + Math.floor(rng(s) * (CONFIG.START_ALTER[1] - CONFIG.EHRENMITGLIED_AB + 1));
+      const pp = neuePerson(s, 1 - (30 + Math.floor(rng(s) * 25)), alter); s.leute.pop(); s.ehrenmitglieder.push(pp);
+    }
     s.mitglieder = s.leute.length;
-    for (let i = 0; i < CONFIG.START.jugend; i++) neuesKind(s, i < CONFIG.START.jugendAb13 ? 13 + Math.floor(rng(s) * 5) : 6 + Math.floor(rng(s) * 7));
-    s.jugendliche.forEach(k => { k.seit = 1 - Math.max(0, k.alter - 6 - Math.floor(rng(s) * 3)); });
+    for (let i = 0; i < CONFIG.START.jugend; i++) neuesKind(s, i < CONFIG.START.jugendAb13 ? 13 + Math.floor(rng(s) * 5) : 4 + Math.floor(rng(s) * 9));
+    s.jugendliche.forEach(k => { k.seit = 1 - Math.max(0, k.alter - 4 - Math.floor(rng(s) * 4)); });
     ['vorsitz1','geschaeft','finanz'].forEach(k => { s.vorstand[k] = freiePerson(s).id; });
     s.nachbarn = NACHBARN.map(n => ({ name:n, staerke: CONFIG.PREIS.staerke[0] + rng(s) * (CONFIG.PREIS.staerke[1] - CONFIG.PREIS.staerke[0]) }));
     neuesAngebot(s);
@@ -653,6 +672,8 @@ const Game = (() => {
   const jugendCap = s => CONFIG.JUGEND_CAP + s.lvl.spielerheim * CONFIG.JUGEND_CAP_PRO_HEIM;
   const anspruch = s => CONFIG.ANSPRUCH_BASIS + s.prestige * CONFIG.ANSPRUCH_PRO_PRESTIGE;
   const vorstandZahl = s => Object.values(s.vorstand).filter(Boolean).length;
+  // Chance, dass jemand ein Amt annimmt: sinkt bei schlechter Stimmung und hoher Ehrenamts-Last
+  const zusageChance = s => Math.max(CONFIG.ZUSAGE_MIN, Math.min(CONFIG.ZUSAGE_MAX, CONFIG.ZUSAGE_MAX - Math.max(0, verteilung(s).last - 0.8) * 1.2 - Math.max(0, 60 - s.stimmung) / 100));
   const vorsitzDa = s => !!(s.vorstand.vorsitz1 || s.vorstand.vorsitz2);
   const foerderChance = s => 0.3 + 0.1 * s.lvl.buero + (s.vorstand.schrift ? 0.15 : 0);
   const baukosten = (s,k) => Math.round(BAUTEN[k].cost * Math.pow(BAUTEN[k].growth || CONFIG.UPG_GROWTH, s.lvl[k]));
@@ -684,7 +705,7 @@ const Game = (() => {
   }
   const ensembleBedarf = (s, stuecke) => teams(s, stuecke).filter(x => x.t.wirkung === 'ensemble').reduce((n,x) => n + x.bedarf, 0);
   const jugendInRollen = (s, stuecke = s.stuecke) => stuecke.kinder
-    ? Math.min(kinderUnter13(s), Math.floor(stuecke.kinder.p.rollen * CONFIG.JUGEND_MAX_ROLLENANTEIL)) : 0;
+    ? Math.min(Math.floor(kinderKraftBuehne(s)), Math.floor(stuecke.kinder.p.rollen * CONFIG.JUGEND_MAX_ROLLENANTEIL)) : 0;
   function verteilung(s) {
     const ts = teams(s);
     ts.forEach(x => x.besetzt = 0);
@@ -880,6 +901,8 @@ const Game = (() => {
         if (s.vorstand[a.key]) { const p = person(s, s.vorstand[a.key]); s.vorstand[a.key] = null; log(s, `${VORSTAND[a.key].name}: ${p ? p.n + ' gibt das Amt ab' : 'Amt frei'}`); break; }
         if (arbeitskraft(s) - 1 < ensembleBedarf(s)) return fail(`${VORSTAND[a.key].name}: Kein Mitglied frei – alle stehen auf der Bühne`);
         const p = freiePerson(s); if (!p) return fail('Kein Mitglied frei');
+        if (s.amtVersuch[a.key] === s.jahr * 100 + s.woche) return fail(`${VORSTAND[a.key].name}: Diese Woche hat schon niemand zugesagt – nächste Woche neu fragen`);
+        if (rng(s) > zusageChance(s)) { s.amtVersuch[a.key] = s.jahr * 100 + s.woche; log(s, `${VORSTAND[a.key].name}: Niemand möchte das Amt übernehmen – nächste Woche neu fragen`, true); break; }
         s.vorstand[a.key] = p.id; log(s, `${VORSTAND[a.key].name}: ${p.n} gewählt`);
         break;
       }
@@ -1008,7 +1031,6 @@ const Game = (() => {
   }
   function autopilotWinter(s) {
     const tu = a => Object.assign(s, act(s, a));
-    if (!s.vorstand.vorsitz1) tu({ type:'amt', key:'vorsitz1' });
     for (const k of Object.keys(EHRENAEMTER)) if (!s.ehren[k] && s.prestige >= EHRENAEMTER[k].prestige) tu({ type:'ehren', key:k });
     if (!s.foerderverein && s.prestige >= CONFIG.FOERDERVEREIN_PRESTIGE && s.geld > 5000) tu({ type:'foerderverein' });
     if (!s.aktionen.tag && s.mitglieder < mitgliederCap(s)) tu({ type:'tag' });
@@ -1022,9 +1044,6 @@ const Game = (() => {
         .sort((a,b) => (wiederholt(s,a) - wiederholt(s,b)) || (b.appeal - a.appeal));
       if (opts[0]) tu({ type:'waehle', id:opts[0].id, ausst:'normal' });
     }
-    if (s.stuecke.kinder && s.stuecke.erw)
-      for (const k of ['finanz','vorsitz2','jugend','presse','spielKinder','spielErw','geschaeft'])
-        if (!s.vorstand[k] && verteilung(s).last < 0.93) tu({ type:'amt', key:k });
   }
 
   // --- Spielbetrieb ---
@@ -1169,6 +1188,31 @@ const Game = (() => {
     const avgQ = se.shows ? se.qSum / se.shows : 0;
     // Mitglieder & Jugend
     const stimF = 0.5 + s.stimmung / 100;
+    // Alter: alle Erwachsenen werden ein Jahr älter; ab 70 Ruhestand möglich, ab 75 Ehrenmitglied
+    s.leute.forEach(pp => pp.alter = (pp.alter || 40) + 1);
+    s.ehrenmitglieder.forEach(pp => pp.alter++);
+    const ruhestand = [];
+    s.leute.filter(pp => pp.alter >= CONFIG.RUHESTAND_AB && pp.alter < CONFIG.EHRENMITGLIED_AB).forEach(pp => {
+      if (rng(s) < Math.min(CONFIG.RUHESTAND_MAX, (pp.alter - CONFIG.RUHESTAND_AB + 1) * CONFIG.RUHESTAND_PRO_JAHR)) ruhestand.push(pp.id);
+    });
+    const ruhestandNamen = austreten(s, ruhestand.length, ruhestand).map(pp => pp.n);
+    const neueEhren = s.leute.filter(pp => pp.alter >= CONFIG.EHRENMITGLIED_AB);
+    neueEhren.forEach(pp => {
+      Object.keys(s.vorstand).forEach(k => { if (s.vorstand[k] === pp.id) { s.vorstand[k] = null; log(s, `${VORSTAND[k].name}: ${pp.n} wird Ehrenmitglied, das Amt ist frei`); } });
+      s.leute.splice(s.leute.indexOf(pp), 1); s.ehrenmitglieder.push(pp); entferneAusRollen(s, pp.id);
+    });
+    s.mitglieder = s.leute.length;
+    const verabschiedet = s.ehrenmitglieder.filter(pp => pp.alter >= CONFIG.EHREN_ABSCHIED_AB && rng(s) < CONFIG.EHREN_ABSCHIED_CHANCE).map(pp => pp.n);
+    s.ehrenmitglieder = s.ehrenmitglieder.filter(pp => !verabschiedet.includes(pp.n));
+    // Rücktritte vom Amt (die Person bleibt Mitglied)
+    const ruecktritte = [];
+    Object.keys(s.vorstand).forEach(k => {
+      if (s.vorstand[k] && rng(s) < CONFIG.RUECKTRITT_BASIS + Math.max(0, 60 - s.stimmung) / 200) {
+        const pp = person(s, s.vorstand[k]); s.vorstand[k] = null;
+        ruecktritte.push({ amt:VORSTAND[k].name, n:pp ? pp.n : '?' });
+        log(s, `${VORSTAND[k].name}: ${pp ? pp.n : 'Amtsinhaber'} tritt vom Amt zurück`, true);
+      }
+    });
     const austrittZahl = Math.round(s.mitglieder * (CONFIG.AUSTRITT_BASIS + Math.max(0, 60 - s.stimmung) / 150) * (s.aktionen.ausflug ? CONFIG.AUSFLUG.austrittFaktor : 1));
     [...s.leute, ...s.jugendliche].forEach(pp => { pp.beliebt = Math.round((pp.beliebt || 0) * CONFIG.BELIEBT_SCHWUND); if (!pp.wunsch && rng(s) < CONFIG.WUNSCH_NEU) pp.wunsch = rng(s) < 0.5 ? 'kinder' : 'erw'; });
     const platz = Math.max(0, 1 - s.mitglieder / mitgliederCap(s));
@@ -1183,7 +1227,7 @@ const Game = (() => {
     const bleibChance = CONFIG.JUGEND_BLEIBT_MIN + (CONFIG.JUGEND_BLEIBT_MAX - CONFIG.JUGEND_BLEIBT_MIN) * s.stimmung / 100;
     const ausJugendNamen = [], jugendWeg = [];
     volljaehrig.forEach(k => {
-      if (rng(s) < bleibChance && s.leute.length < mitgliederCap(s)) { s.leute.push({ id:k.id, n:k.n, seit:k.seit, beliebt:k.beliebt || 0, wunsch:k.wunsch || null }); ausJugendNamen.push(k.n); }
+      if (rng(s) < bleibChance && s.leute.length < mitgliederCap(s)) { s.leute.push({ id:k.id, n:k.n, seit:k.seit, alter:k.alter, beliebt:k.beliebt || 0, wunsch:k.wunsch || null }); ausJugendNamen.push(k.n); }
       else { jugendWeg.push(k.n); entferneAusRollen(s, k.id); }
     });
     s.mitglieder = s.leute.length;
@@ -1192,7 +1236,7 @@ const Game = (() => {
     const jugendNeu = kinderAufnehmen(s, Math.round((se.zuschauerKinder + se.zuschauerSchule) * CONFIG.JUGEND_GAIN * (s.vorstand.jugend ? 1.5 : 0.5) * stimF * jPlatz));
     s.jugend = s.jugendliche.length;
     // Ehrungen (Vereinsjahre)
-    const ehrungen = s.leute.filter(p => CONFIG.EHRUNGEN.includes(s.jahr - p.seit)).map(p => ({ n:p.n, jahre:s.jahr - p.seit }));
+    const ehrungen = [...s.leute, ...s.ehrenmitglieder].filter(p => CONFIG.EHRUNGEN.includes(s.jahr - p.seit)).map(p => ({ n:p.n, jahre:s.jahr - p.seit }));
     s.stimmung = Math.min(100, s.stimmung + ehrungen.length * CONFIG.EHRUNG_STIMMUNG);
     // Förderverein
     let foerderNeu = 0;
@@ -1216,7 +1260,7 @@ const Game = (() => {
     s.publikum += se.zuschauer * avgQ * CONFIG.PUBLIKUM_GAIN * (s.vorstand.presse ? 1.25 : 1);
     s.lastReport = { jahr:s.jahr, sterne, teile, zuschauer:se.zuschauer, shows:se.shows, schulShows:se.schulShows, schulZuschauer:se.zuschauerSchule,
       abgesagt:se.abgesagt, eintritt:se.eintritt, bewirtung:se.bewirtung + se.merch, beitraege, sponsoren, spenden, foerderGeld, paten, sonstiges:se.sonstiges,
-      fix, ausgaben:se.ausgaben, ergebnis, neu:eintritt, ausJugend, ausJugendNamen, jugendWeg, weg:weg.length, wegNamen:weg.map(p => p.n), jugendNeu, foerderNeu, ehrungen, preis,
+      fix, ausgaben:se.ausgaben, ergebnis, neu:eintritt, ausJugend, ausJugendNamen, jugendWeg, ruhestandNamen, neueEhren:neueEhren.map(pp => pp.n), verabschiedet, ruecktritte, weg:weg.length, wegNamen:weg.map(p => p.n), jugendNeu, foerderNeu, ehrungen, preis,
       kritiken:['kinder','erw'].filter(k => s.stuecke[k]).map(k => ({ name:s.stuecke[k].p.name, sterne:s.stuecke[k].kritik, text:s.stuecke[k].kritikText || '' })),
       tagebuch, titelNeu: titel(s) !== alterTitel ? titel(s) : null };
     s.chronik.push({ jahr:s.jahr, sterne, zuschauer:se.zuschauer, ergebnis, mitglieder:s.mitglieder, jugend:s.jugend, platz:preis.platz, kasse:Math.round(s.geld), titel:titel(s),
@@ -1318,12 +1362,18 @@ const Game = (() => {
       if (!s.chronik) s.chronik = []; if (!s.rekorde) s.rekorde = {};
       if (!s.stat) s.stat = { gastspiele:0, wuensche:0, jubilaeen:0 };
     }
+    if (vonVersion < 3) {
+      s.leute.forEach(pp => { if (pp.alter == null) pp.alter = Math.min(74, Math.max(18, 18 + (s.jahr - pp.seit) + Math.floor(rng(s) * 20))); });
+      s.jugendliche.forEach(k => { if (k.alter == null) k.alter = 4 + Math.floor(rng(s) * 13); });
+      if (!s.ehrenmitglieder) s.ehrenmitglieder = [];
+      if (!s.amtVersuch) s.amtVersuch = {};
+    }
     return s;
   }
   return { init, act, tick, play, seats, titel, mitgliederCap, jugendCap, anspruch, vorstandZahl, baukosten, bauSperre, externKosten,
     stueckKosten, teams, ensembleBedarf, engpaesse, nutzbarePlaetze, foerderChance, vorsitzDa, verteilung, lastNach, jugendInRollen,
     qualitaet, ressortFaktor, nachfrage, kannWaehlen, probenFaktor, probenWochen, wiederholt, neuesAngebot, person, setzeMitglieder,
-    erfolgePruefen, wochentag, istRuhetag, ticketpreis, hauptrollenZahl, rollenKandidaten, beliebtFaktor, weihKosten, stueckVon, migriere, ereignisOptionen, kinderUnter13, teens, teenKraft, arbeitskraft, vereinsalter, jubilaeumMoeglich, jubilaeumKosten, dachStufe, kritikFaktor };
+    zusageChance, kinderKraftBuehne, erfolgePruefen, wochentag, istRuhetag, ticketpreis, hauptrollenZahl, rollenKandidaten, beliebtFaktor, weihKosten, stueckVon, migriere, ereignisOptionen, kinderUnter13, teens, teenKraft, arbeitskraft, vereinsalter, jubilaeumMoeglich, jubilaeumKosten, dachStufe, kritikFaktor };
 })();
 if (typeof module !== 'undefined') module.exports = { Game, CONFIG, GENRES, TIERS, BAUTEN, RESSORTS, TEAMS, VORSTAND, EHRENAEMTER, WINTER_EVENTS, EREIGNISSE, ERFOLGE };
 
@@ -1354,6 +1404,7 @@ const restPhase = s => s.phase === 'winter'
   : (CONFIG.SEASON_DAYS - s.tag) * CONFIG.SEC_PER_DAY - s.sub;
 const schritt = s => (s.phase === 'winter' ? CONFIG.SEC_PER_WEEK : CONFIG.SEC_PER_DAY) - s.sub;
 const personName = id => { const p = id && Game.person(state, id); return p ? p.n : ''; };
+const personInfo = id => { const p = id && Game.person(state, id); return p ? `, ${p.alter} J., ${state.jahr - p.seit} J. im Verein` : ''; };
 
 // ---------- Kopf ----------
 function renderHud(vt) {
@@ -1459,7 +1510,7 @@ function rollenHtml(kat) {
   const andere = new Set(['kinder','erw'].filter(k => k !== kat && s.stuecke[k]).flatMap(k => s.stuecke[k].rollen || []));
   return `<div class="klein" style="margin-top:8px">Hauptrollen (Beliebtheit bringt bis +30 % Publikum, aktuell +${pct(Game.beliebtFaktor(s, st) - 1)})</div>` + st.rollen.map((id, i) => {
     const p = Game.person(s, id) || { n:'?', beliebt:0 };
-    const info = `${esc(p.n)} <span class="klein">Beliebtheit ${Math.round(p.beliebt || 0)}${p.wunsch === kat ? ', Rollenwunsch ✓' : ''}${p.alter ? `, ${p.alter} J.` : ''}</span>`;
+    const info = `${esc(p.n)} <span class="klein">Beliebtheit ${Math.round(p.beliebt || 0)}${p.wunsch === kat ? ', Rollenwunsch ✓' : ''}${p.alter ? `, ${p.alter} J.` : ''}${p.seit != null ? `, ${s.jahr - p.seit} J. im Verein` : ''}</span>`;
     if (s.phase !== 'winter') return `<div>${i + 1}. ${info}</div>`;
     return `<div class="aktion"><div class="text">${i + 1}. ${info}</div><select class="pille" aria-label="Hauptrolle ${i + 1} umbesetzen" onchange="dispatch({type:'besetze',kat:'${kat}',idx:${i},id:+this.value})">${kand.filter(c => c.id === id || (!andere.has(c.id) && !st.rollen.includes(c.id))).map(c => `<option value="${c.id}" ${c.id === id ? 'selected' : ''}>${esc(c.n)} (${Math.round(c.beliebt || 0)}${c.wunsch === kat ? ', Wunsch' : ''}${c.alter ? ', ' + c.alter + ' J.' : ''})</option>`).join('')}</select></div>`;
   }).join('');
@@ -1569,7 +1620,8 @@ function renderVerein(vt) {
     <tr><td>Aktive Mitglieder</td><td class="n">${s.mitglieder} von max. ${Game.mitgliederCap(s)}</td></tr>
     <tr><td>Ehrenamts-Last</td><td class="n ${vt.last > 1 ? 'rot' : ''}">${pct(vt.last)}${vt.reserve ? `, ${vt.reserve} in Reserve` : ''}</td></tr>
     <tr><td>Stimmung</td><td class="n ${s.stimmung < 50 ? 'rot' : ''}">${Math.round(s.stimmung)} %</td></tr>
-    <tr><td>Kinder- & Jugendgruppe</td><td class="n">${s.jugend}, davon ${Game.teens(s)} ab ${CONFIG.JUGEND_HELFER_AB}<div class="klein">ab ${CONFIG.JUGEND_HELFER_AB} helfen mit halber Kraft, ${Game.jugendInRollen(s)} Kinder spielen im Kinderstück</div></td></tr>
+    <tr><td>Ehrenmitglieder</td><td class="n">${s.ehrenmitglieder.length}<div class="klein">ab ${CONFIG.EHRENMITGLIED_AB} Jahren, helfen nicht mehr mit</div></td></tr>
+    <tr><td>Kinder- & Jugendgruppe</td><td class="n">${s.jugend}, davon ${Game.teens(s)} ab ${CONFIG.JUGEND_HELFER_AB}<div class="klein">ab ${CONFIG.JUGEND_HELFER_AB} helfen mit halber Kraft, unter ${CONFIG.STATISTEN_BIS} als Statisten; ${Game.jugendInRollen(s)} Rollen im Kinderstück übernehmen Kinder</div></td></tr>
     <tr><td>Förderverein</td><td class="n">${s.foerderverein ? `${fmt(s.foerderer)} Mitglieder, ${Math.floor(s.foerderer / CONFIG.PATEN_JE_FOERDERER)} Patenschaften` : 'nicht gegründet'}</td></tr>
     <tr><td>Stammpublikum</td><td class="n">${fmt(s.publikum)}</td></tr>
     <tr><td>Vereinsalter</td><td class="n">${Game.vereinsalter(s)} Jahre</td></tr></table>
@@ -1591,18 +1643,19 @@ function renderVerein(vt) {
     ${aktion('Vereinsausflug', `Im Winter, Woche 1–${CONFIG.AUSFLUG.bisWoche}, ${eur(CONFIG.AUSFLUG.proMitglied * s.mitglieder)} (${CONFIG.AUSFLUG.proMitglied} € pro Mitglied). Stimmung +${CONFIG.AUSFLUG.stimmung}, halb so viele Austritte bei der nächsten JHV`, a.ausflug ? 'Erledigt' : 'Losfahren', !w || a.ausflug || s.woche >= CONFIG.AUSFLUG.bisWoche || s.geld < CONFIG.AUSFLUG.proMitglied * s.mitglieder, "dispatch({type:'ausflug'})")}
     ${aktion('Helferfest', `Einmal pro Sommer, ${eur(300 + s.mitglieder * 15)}, Stimmung +15`, 'Feiern', w || a.fest || s.geld < 300 + s.mitglieder * 15, "dispatch({type:'fest'})")}
     ${s.foerderverein ? '' : aktion('Förderverein gründen', `${eur(CONFIG.FOERDERVEREIN_KOSTEN)}, ab ${CONFIG.FOERDERVEREIN_PRESTIGE} Prestige. Fördermitglieder zahlen ${CONFIG.FOERDER_BEITRAG} € im Jahr.`, 'Gründen', !w || s.prestige < CONFIG.FOERDERVEREIN_PRESTIGE || s.geld < CONFIG.FOERDERVEREIN_KOSTEN, "dispatch({type:'foerderverein'})")}
-    ${aktion('Vorstand-Autopilot', 'Besetzt Ämter, wählt machbare Stücke, entscheidet Ereignisse, feiert Feste. Baut nicht.', s.autopilot ? 'An' : 'Aus', false, "dispatch({type:'autopilot'})", s.autopilot)}
+    ${aktion('Vorstand-Autopilot', 'Wählt machbare Stücke, stellt Anträge, entscheidet Ereignisse, feiert Feste. Besetzt keine Ämter und baut nicht.', s.autopilot ? 'An' : 'Aus', false, "dispatch({type:'autopilot'})", s.autopilot)}
     <h3>Winterveranstaltungen</h3><div class="klein">Je einmal pro Winter. Bringen Geld, kosten aber Kraft.</div>
     ${Object.entries(WINTER_EVENTS).map(([k, x]) => aktion(x.name, `${x.info}. Etwa +${eur(x.einnahmen(s))}, Stimmung −${x.stimmung}`, a.winter[k] ? 'Erledigt' : 'Veranstalten',
       !w || a.winter[k] || (x.prestige && s.prestige < x.prestige) || (x.kosten && s.geld < x.kosten), `dispatch({type:'winterevent',key:'${k}'})`)).join('')}
-    <h3>Vorstand</h3><div class="klein">Ämter werden im Winter besetzt, und zwar mit dem dienstältesten freien Mitglied. Jedes Amt bindet ein Mitglied (${Game.vorstandZahl(s)} besetzt).</div>
-    ${Object.entries(VORSTAND).map(([k, x]) => aktion(x.name + (s.vorstand[k] ? `<div class="klein">${esc(personName(s.vorstand[k]))}</div>` : ''), x.info, s.vorstand[k] ? 'Besetzt' : 'Frei', !w, `dispatch({type:'amt',key:'${k}'})`, s.vorstand[k])).join('')}
+    <h3>Vorstand</h3><div class="klein">Ämter werden im Winter besetzt: gefragt wird das dienstälteste freie Mitglied. Nicht jeder sagt zu – Zusage-Chance gerade ${pct(Game.zusageChance(s))} (sinkt bei schlechter Stimmung und hoher Last). Nach einer Absage erst nächste Woche neu fragen. Bei jeder JHV kann jemand zurücktreten. Jedes Amt bindet ein Mitglied (${Game.vorstandZahl(s)} von ${Object.keys(VORSTAND).length} besetzt).</div>
+    ${Object.entries(VORSTAND).map(([k, x]) => aktion(x.name + (s.vorstand[k] ? `<div class="klein">${esc(personName(s.vorstand[k]))}${personInfo(s.vorstand[k])}</div>` : ''), x.info, s.vorstand[k] ? 'Besetzt' : 'Frei', !w, `dispatch({type:'amt',key:'${k}'})`, s.vorstand[k])).join('')}
     <h3>Ehrenämter</h3><div class="klein">Binden kein Mitglied.</div>
     ${Object.entries(EHRENAEMTER).map(([k, x]) => aktion(x.name + (typeof s.ehren[k] === 'string' ? `<div class="klein">${esc(s.ehren[k])}</div>` : ''), `${x.info}. Ab ${x.prestige} Prestige.`, s.ehren[k] ? 'Verliehen' : 'Verleihen', !w || s.ehren[k] || s.prestige < x.prestige, `dispatch({type:'ehren',key:'${k}'})`, s.ehren[k])).join('')}
     <h3>Mitglieder</h3>
-    <div class="pillen"><button class="pille" onclick="ui.mitgliederOffen=!ui.mitgliederOffen;render()">${ui.mitgliederOffen ? 'Listen ausblenden' : `Alle ${s.mitglieder} Mitglieder und ${s.jugend} Kinder anzeigen`}</button></div>
-    ${ui.mitgliederOffen ? `<div class="mitglied-liste">${s.leute.slice().sort((x, y) => x.seit - y.seit).map(p => `<div>${esc(p.n)} <span class="klein">${s.jahr - p.seit} J. im Verein</span></div>`).join('')}</div>
-      <h3>Kinder- & Jugendgruppe</h3><div class="mitglied-liste">${s.jugendliche.slice().sort((x, y) => y.alter - x.alter).map(k => `<div>${esc(k.n)} <span class="klein">${k.alter} Jahre${k.alter >= CONFIG.JUGEND_HELFER_AB ? ', hilft mit' : ''}</span></div>`).join('') || '<div class="klein">Noch keine Kinder</div>'}</div>` : ''}`;
+    <div class="pillen"><button class="pille" onclick="ui.mitgliederOffen=!ui.mitgliederOffen;render()">${ui.mitgliederOffen ? 'Listen ausblenden' : `Alle ${s.mitglieder} Mitglieder, ${s.ehrenmitglieder.length} Ehrenmitglieder und ${s.jugend} Kinder anzeigen`}</button></div>
+    ${ui.mitgliederOffen ? `<div class="mitglied-liste">${s.leute.slice().sort((x, y) => x.seit - y.seit).map(p => `<div>${esc(p.n)} <span class="klein">${p.alter} J., ${s.jahr - p.seit} J. im Verein</span></div>`).join('')}</div>
+      ${s.ehrenmitglieder.length ? `<h3>Ehrenmitglieder (helfen nicht mehr mit)</h3><div class="mitglied-liste">${s.ehrenmitglieder.slice().sort((x, y) => y.alter - x.alter).map(p => `<div>${esc(p.n)} <span class="klein">${p.alter} J., ${s.jahr - p.seit} J. im Verein</span></div>`).join('')}</div>` : ''}
+      <h3>Kinder- & Jugendgruppe</h3><div class="mitglied-liste">${s.jugendliche.slice().sort((x, y) => y.alter - x.alter).map(k => `<div>${esc(k.n)} <span class="klein">${k.alter} J., ${s.jahr - k.seit} J. dabei, ${k.alter >= CONFIG.JUGEND_HELFER_AB ? 'hilft mit' : k.alter < CONFIG.STATISTEN_BIS ? 'Statist' : 'spielt mit'}</span></div>`).join('') || '<div class="klein">Noch keine Kinder</div>'}</div>` : ''}`;
   return html;
 }
 
@@ -1777,7 +1830,10 @@ function renderBilanz() {
         <tr><td>Aus der Jugend übernommen${r.ausJugendNamen && r.ausJugendNamen.length ? `<div class="klein">${r.ausJugendNamen.map(esc).join(', ')}</div>` : ''}</td><td class="n">+${r.ausJugend}</td></tr>
         <tr><td>Ausgetreten${r.wegNamen && r.wegNamen.length ? `<div class="klein">${r.wegNamen.map(esc).join(', ')}</div>` : ''}</td><td class="n">−${r.weg}</td></tr>
         <tr><td>Mit 18 aufgehört${r.jugendWeg && r.jugendWeg.length ? `<div class="klein">${r.jugendWeg.map(esc).join(', ')}</div>` : ''}</td><td class="n">${r.jugendWeg ? r.jugendWeg.length : 0}</td></tr>
-        <tr><td>Neue Kinder in der Jugendgruppe</td><td class="n">+${r.jugendNeu}</td></tr></table>`);
+        <tr><td>Neue Kinder in der Jugendgruppe</td><td class="n">+${r.jugendNeu}</td></tr>
+        ${r.ruhestandNamen ? `<tr><td>Aus Altersgründen aufgehört${r.ruhestandNamen.length ? `<div class="klein">${r.ruhestandNamen.map(esc).join(', ')}</div>` : ''}</td><td class="n">${r.ruhestandNamen.length}</td></tr>
+        <tr><td>Neue Ehrenmitglieder (${CONFIG.EHRENMITGLIED_AB} Jahre)${r.neueEhren.length ? `<div class="klein">${r.neueEhren.map(esc).join(', ')}</div>` : ''}</td><td class="n">${r.neueEhren.length}</td></tr>
+        <tr><td>Rücktritte vom Amt${r.ruecktritte.length ? `<div class="klein">${r.ruecktritte.map(x => esc(x.n) + ' (' + x.amt + ')').join(', ')}</div>` : ''}</td><td class="n">${r.ruecktritte.length}</td></tr>` : ''}</table>`);
     html += aufklapp('preis', `Landespreis ${r.jahr}: Platz ${r.preis.platz}`, `<div class="klein">${r.preis.platz <= 3 ? `+${eur(r.preis.geld)} und +${r.preis.prestige} Prestige` : `Platz ${r.preis.platz} von ${r.preis.liste.length}`}</div>
       <table>${r.preis.liste.map((x, i) => `<tr><td>${i + 1}. ${x.wir ? `<b>${esc(x.name)}</b>` : esc(x.name)}</td><td class="n">${x.punkte} Punkte</td></tr>`).join('')}</table>`);
   }
@@ -1888,7 +1944,7 @@ function zeigeAnleitung() {
     <h3>Ziel</h3><p>Führe deinen Theaterverein von der Dorfbühne zur Legende. Jede Jahreshauptversammlung vergibt bis zu 5 Sterne, sie zählen als Prestige. Prestige schaltet größere Stücke und Titel frei.</p>
     <h3>Das Vereinsjahr</h3><p>Im <b>Winter</b> (12 Wochen) wählst du je ein Stück für Kinder und Erwachsene, besetzt den Vorstand, baust und veranstaltest Winterevents. Die Proben beginnen mit der Stückwahl – wähle früh. Im <b>Sommer</b> (40 Spieltage) läuft jeden Tag eine Vorstellung. Danach folgt die Jahreshauptversammlung mit Bilanz und Landespreis.</p>
     <h3>Stücke</h3><p>Jeden Winter bieten die Verlage neue Stücke an. Größere Stücke ziehen mehr Publikum, brauchen aber mehr Mitglieder. Gleiches Genre wie im Vorjahr kostet 15 % Publikum. Die Eigenproduktion ist günstig, aber ihre Zugkraft zeigt sich erst bei der Premiere. Nach der Premiere schreibt der Kreisanzeiger eine Kritik, die die Nachfrage verändert.</p>
-    <h3>Verein</h3><p>Mitglieder verteilen sich automatisch auf die Teams der 9 Ressorts. Fehlen Leute, sinkt die Qualität. Überlastung kostet Stimmung, schlechte Stimmung kostet Mitglieder. Helferfest, Spielerheim und der 2. Vorsitz helfen. Jedes Vorstandsamt gibt einen Bonus, bindet aber ein Mitglied.</p>
+    <h3>Verein</h3><p>Alle Mitglieder haben Namen, Alter und Vereinsjahre. Ab 70 hören manche aus Altersgründen auf, mit 75 wird man Ehrenmitglied und hilft nicht mehr mit. Kinder ab 4 spielen im Kinderstück mit, ab 13 helfen sie in allen Teams mit halber Kraft. Vorstände können zurücktreten, und nicht jedes Mitglied nimmt ein Amt an. Mitglieder verteilen sich automatisch auf die Teams der 9 Ressorts. Fehlen Leute, sinkt die Qualität. Überlastung kostet Stimmung, schlechte Stimmung kostet Mitglieder. Helferfest, Spielerheim und der 2. Vorsitz helfen. Jedes Vorstandsamt gibt einen Bonus, bindet aber ein Mitglied.</p>
     <h3>Ereignisse</h3><p>Ab und zu passiert etwas – das Spiel hält an, bis du entschieden hast. Mit dem Vorstand-Autopilot entscheidet der Vorstand selbst.</p>
     <h3>Bedienung</h3><p>⏸ pausiert, „+1 Woche/Tag“ spult einen Schritt vor, „Premiere“ bzw. „JHV“ springt zum Phasenende. Am PC: Leertaste = Pause, Tasten 1–6 = Tabs, Esc = Fenster schließen. Das Spiel speichert automatisch und läuft nur, solange es geöffnet ist.</p>
   </div><div class="pillen"><button class="pille haupt" onclick="${state ? 'schliesseModal()' : 'schliesseModal();zeigeMenue()'}">Verstanden</button></div>`);
@@ -2002,7 +2058,7 @@ function migrate(data) {
   // Ältere Formate hier Schritt für Schritt anheben (data.v = Formatnummer). Fehlende Felder werden ergänzt.
   if (!data || typeof data !== 'object' || !data.state) throw new Error('kein Spielstand');
   if (data.v > CONFIG.SAVE_VERSION) throw new Error('Spielstand stammt aus einer neueren Version');
-  if (data.v === 1) { Game.migriere(data.state, 1); data.v = 2; }   // v1 → v2: Jugendgruppe mit Namen und Alter u. a.
+  if (data.v < CONFIG.SAVE_VERSION) { Game.migriere(data.state, data.v); data.v = CONFIG.SAVE_VERSION; }   // v1 → v2: Jugend, Spielplan …; v2 → v3: Alter, Ehrenmitglieder
   const basis = Game.init(1, data.state.vereinsname || 'Verein');
   for (const k of Object.keys(basis)) if (data.state[k] === undefined) data.state[k] = basis[k];
   for (const k of Object.keys(basis.lvl)) if (data.state.lvl[k] === undefined) data.state.lvl[k] = 0;
@@ -2013,7 +2069,7 @@ function ladeSlot(n) {
   let roh = null;
   try { roh = localStorage.getItem(slotKey(n)); } catch (e) { return { fehler:'Speicher nicht verfügbar' }; }
   if (!roh) return null;
-  try { return migrate(JSON.parse(roh)); } catch (e) { return { fehler: e.message || 'beschädigt', roh }; }
+  try { return migrate(JSON.parse(roh)); } catch (e) { return { fehler: /neueren Version/.test(e.message) ? e.message : 'beschädigt oder unvollständig', roh }; }
 }
 function speichern() {
   if (!state || !ui.slot) return;
@@ -2067,8 +2123,9 @@ function importStart(n, belegt) {
     f.text().then(text => {
       let roh; try { roh = JSON.parse(text); } catch (e) { throw new Error('Die Datei ist kein lesbarer Spielstand'); }
       if (!roh || roh.app !== 'buehnenzauber' || typeof roh.v !== 'number') throw new Error('Das ist keine Bühnenzauber-Datei');
-      const d = migrate(bereinige(roh));
-      pruefeSpielstand(d.state);
+      let d;
+      try { d = migrate(bereinige(roh)); pruefeSpielstand(d.state); }
+      catch (e) { throw new Error(/zu groß|zu tief|zu lang|zu viele|neueren Version/.test(e.message) ? e.message : 'Die Datei enthält keinen gültigen Bühnenzauber-Spielstand'); }
       const schreiben = () => {
         try { localStorage.setItem(slotKey(n), JSON.stringify({ v:CONFIG.SAVE_VERSION, version:CONFIG.VERSION, savedAt:Date.now(), state:d.state })); toast(`„${d.state.vereinsname}“ auf Speicherplatz ${n} importiert`); }
         catch (e) { toast('Speichern nicht möglich – ist der Browserspeicher voll?'); }
