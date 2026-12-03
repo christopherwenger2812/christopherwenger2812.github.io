@@ -69,11 +69,13 @@ Jede Veranstaltung geht einmal pro Winter und kostet Stimmung.
 
 ## Gelände (Tab „Bühne“)
 
-Der Tab zeigt das ganze Gelände in isometrischer Ansicht: Bühne mit Bühnenbild, Tribüne, Licht- und Tonmasten, Werkstatt, Fundus, Probenhaus, Spielerheim, Büro, Kiosk, Biergarten, Theaterkasse, Merchandising und Parkplatz, rundherum Wald. Noch nicht gebaute Gebäude erscheinen als gestrichelte Baufläche.
+Der Tab zeigt das Gelände in isometrischer Ansicht, aufgebaut wie eine echte Freilichtbühne: Holzbühne mit Kulissenwand (Bühnenbild passend zum Genre), Seitenvorhängen und Drehscheiben; halbrunde Tribüne am Hang mit Treppengängen, Dach und Fluchtweg-Schildern; dahinter Werkstatt (Wellblechhalle mit Rolltor), Fundus (Fachwerk), Probenhaus (Glasfront), Spielerheim (Klinker mit Veranda) und Bürocontainer; am Eingang Theaterkasse, Marktstand, Kiosk mit Markise und Biergarten mit Sonnenschirmen; Parkplatz an der Straße, Studiobühne als Black Box am Waldrand. Rundherum Laub- und Nadelwald, Büsche, Steine, Wege mit Laternen. Noch nicht gebaute Gebäude erscheinen als gestrichelte Baufläche.
 
+- Jedes Gebäude hat ein Symbol, ab einer Zoomstufe zusätzlich ein Namensschild. Ein rotes bzw. oranges Ausrufezeichen zeigt Sanierungsbedarf.
+- Ausbauten sind sichtbar: mehr Sitzreihen, Dach, Neubau, Tische im Biergarten, Asphalt und Bus auf dem Parkplatz, Scheinwerfer an den Türmen; eine marode Tribüne zeigt Unkraut und Absperrband.
 - Mit einem Finger verschieben, mit zwei Fingern zoomen (am PC Maus ziehen und Mausrad). Die Knöpfe + / − / ⌂ zoomen bzw. setzen die Ansicht zurück.
 - Ein Gebäude antippen öffnet ein Fenster mit Infos, den zugehörigen Teams (z. B. Kiosk & Ticketverkauf 4/7) und direkt den Ausbau-Knöpfen.
-- Im Sommer kommen vor jeder Vorstellung Autos und Gäste, die Tribüne füllt sich, abends gehen Scheinwerfer an und das Ensemble spielt. Dazu Regen, im Winter Schnee und Rauch aus Werkstatt und Probenhaus.
+- Im Sommer kommen vor jeder Vorstellung Autos und Gäste, die Tribüne füllt sich, abends gehen Laternen, Fenster, Lichterkette und Scheinwerfer an und das Ensemble spielt. Dazu Schatten am Tag, Regen, im Winter Schnee, kahle Laubbäume und Rauch aus dem Spielerheim.
 
 ## Bauen
 
@@ -154,7 +156,7 @@ buehne/
 ## Update einspielen
 
 1. Auf GitHub den Ordner `buehne/` öffnen.
-2. **Add file → Upload files**, die geänderten Dateien hochladen, dann **Commit changes**. Bei einem Update von `index.html` in `sw.js` den Cache-Namen hochzählen (zum Beispiel `buehnenzauber-v7`) und `sw.js` mit hochladen.
+2. **Add file → Upload files**, die geänderten Dateien hochladen, dann **Commit changes**. Bei einem Update von `index.html` in `sw.js` den Cache-Namen hochzählen (zum Beispiel `buehnenzauber-v8`) und `sw.js` mit hochladen.
 3. Nach ein bis zwei Minuten ist die Version online. Die installierte App einmal schließen und wieder öffnen. Die Versionsnummer steht im Hauptmenü.
 
 ## Hinweise
@@ -166,6 +168,7 @@ buehne/
 
 | Version | Neu |
 |---|---|
+| 1.4.2 | Gelände komplett neu: realistischer Aufbau mit Tribüne am Hang, eigene Bauform je Gebäude, Symbole und Namensschilder, Wald, Wege, Laternen, Schatten und Abendlicht |
 | 1.4.1 | Teams arbeiten nur in ihrer Phase (Kostüme, Nähen, Kulissen, Requisite im Winter; Maske und Service im Sommer), Weihnachtsmärchen überlastet nicht mehr; verschobene Vorstellungen werden an Nachholtagen vor der JHV gespielt |
 | 1.4.0 | Spätspiel: Zustand und Sanierung, Brandschutz-Auflage, Saisonziele, Wettbewerb in 3 Ebenen mit Auf- und Abstieg, Uraufführungen, Theaterfestival, Studiobühne, Tournee, Krisen ab Jahr 12, steigender Anspruch; strengere Prüfung beim Import; Spielstand-Format 4 |
 | 1.3.0 | Tab „Bühne“ als isometrisches Gelände: verschieben, zoomen, Gebäude antippen für Details und Ausbau; Gäste, Autos, Abendlicht, Regen und Schnee |

@@ -2,6 +2,7 @@
 <!--
   Bühnenzauber – Vereinsleben auf der Freilichtbühne (Idle-/Aufbauspiel, alle Namen erfunden)
   Änderungsprotokoll:
+  v1.4.2 – Gelände (Tab „Bühne“) komplett neu gezeichnet: Tribüne am Hang, eigene Bauform je Gebäude, Symbole/Namensschilder, Wald, Wege, Laternen, Schatten
   v1.4.1 – Teams arbeiten nur in ihrer Phase (Kostüme, Nähen, Kulissen, Requisite im Winter; Maske und Service im Sommer), dadurch kein
            Überlastungsberg durch das Weihnachtsmärchen; verschobene Vorstellungen werden an Nachholtagen vor der JHV gespielt
   v1.4.0 – Spätspiel: Zustand und Sanierung aller Bauten, Brandschutz-Auflage ab 1.000 Plätzen; 3 Saisonziele pro Jahr; Wettbewerb in 3 Ebenen
@@ -232,7 +233,7 @@
 // ===== 1. CONFIG =====
 const CONFIG = {
   DEBUG: false,                          // true = Tab „Test“ mit Szenarien und Vorspulen
-  VERSION: '1.4.1', SAVE_VERSION: 4, SAVE_SLOTS: 3, SAVE_PREFIX: 'buehnenzauber_slot_', SETTINGS_KEY: 'buehnenzauber_settings',
+  VERSION: '1.4.2', SAVE_VERSION: 4, SAVE_SLOTS: 3, SAVE_PREFIX: 'buehnenzauber_slot_', SETTINGS_KEY: 'buehnenzauber_settings',
   VEREINSALTER_START: 46,                // Verein ist im Jahr 1 schon 47 Jahre alt → Jubiläen in den Jahren 4, 14, 24 …
   EHRUNGEN: [25, 50], EHRUNG_STIMMUNG: 2,
   EREIGNIS_CHANCE_SOMMER: 0.1, EREIGNIS_CHANCE_WINTER: 0.12,
@@ -2061,36 +2062,37 @@ function renderBauen() {
 const G = {
   TW: 64, TH: 32,                    // Kachelgröße (Breite/Höhe der Raute) bei Zoom 1
   canvas: null, ctx: null, dpr: 1, w: 0, h: 0,
-  zoom: 1, panX: 0, panY: 0, laeuft: false, letzt: 0, zeit: 0, hits: [],
+  zoom: 1, panX: 0, panY: 0, laeuft: false, letzt: 0, zeit: 0, hits: [], glow: [], statik: null,
   zeiger: new Map(), start: null, pinch: null, bewegt: false,
 };
-// Gebäude auf dem Gelände: Lage (gx, gy), Größe (w, d), Höhe, zugehörige Ausbauten
+// Gelände (Raster 20×20) wie eine echte Freilichtbühne: Bühne mit Kulissenwand, halbrunde Tribüne am Hang,
+// Werkstatt und Vereinshäuser hinter der Bühne, Eingang mit Kasse und Gastronomie am Parkplatz, Studiobühne oben am Waldrand.
+// Lage (gx, gy), Größe (w, d), Höhe, Symbol, zugehörige Ausbauten; immer = auch ohne Ausbau sichtbar.
 const GELAENDE = [
-  { key:'werkstatt', name:'Werkstatt', gx:2, gy:2, w:2, d:2, hoch:1.3, dach:'#9c5a3c', bau:['werkstatt'] },
-  { key:'fundus', name:'Fundus', gx:2, gy:5, w:2, d:1, hoch:0.9, dach:'#7a6a8a', bau:['fundus'] },
-  { key:'probenhaus', name:'Probenhaus', gx:14, gy:2, w:2, d:2, hoch:1.5, dach:'#4a78b0', bau:['probenhaus'] },
-  { key:'spielerheim', name:'Spielerheim', gx:14, gy:5, w:2, d:2, hoch:1.2, dach:'#c97700', bau:['spielerheim'] },
-  { key:'buero', name:'Büro', gx:14, gy:8, w:2, d:1, hoch:1.0, dach:'#5f6b64', bau:['buero'] },
-  { key:'buehne', name:'Bühne', gx:7, gy:2, w:4, d:3, hoch:0.5, bau:['spielflaeche','drehbuehne'] },
-  { key:'licht', name:'Licht & Ton', gx:6, gy:5, w:1, d:1, hoch:2.4, bau:['licht'] },
-  { key:'tribuene', name:'Tribüne', gx:6, gy:7, w:6, d:6, hoch:0, bau:['tribuene','dach','neubau','brandschutz'] },
-  { key:'kiosk', name:'Kiosk', gx:13, gy:10, w:1, d:1, hoch:0.9, dach:'#f39200', bau:['kiosk'] },
-  { key:'biergarten', name:'Biergarten', gx:13, gy:11, w:2, d:2, hoch:0, bau:['biergarten'] },
-  { key:'kasse', name:'Theaterkasse', gx:7, gy:14, w:1, d:1, hoch:0.9, dach:'#1a1a1a', bau:['kasse'] },
-  { key:'merch', name:'Merchandising', gx:9, gy:14, w:1, d:1, hoch:0.8, dach:'#c0392b', bau:['merch'] },
-  { key:'parkplatz', name:'Parkplatz', gx:1, gy:12, w:4, d:5, hoch:0, bau:['parkplatz'] },
-  { key:'studio', name:'Studiobühne', gx:11, gy:14, w:2, d:2, hoch:1.4, dach:'#6b4f8a', bau:['studio'] },
+  { key:'buehne', name:'Bühne', icon:'🎭', gx:3.4, gy:5.8, w:3.3, d:6.4, hoch:2.4, bau:['spielflaeche','drehbuehne'], immer:true },
+  { key:'tribuene', name:'Tribüne', icon:'🪑', gx:6.8, gy:1.2, w:8.6, d:15.6, hoch:2.2, bau:['tribuene','dach','neubau','brandschutz'], immer:true },
+  { key:'licht', name:'Licht & Ton', icon:'💡', gx:6.75, gy:4.5, w:0.6, d:0.6, hoch:3.2, bau:['licht'] },
+  { key:'werkstatt', name:'Werkstatt', icon:'🔨', gx:0.5, gy:5.3, w:2.1, d:2.5, hoch:1.5, bau:['werkstatt'] },
+  { key:'fundus', name:'Fundus', icon:'👗', gx:0.6, gy:8.3, w:1.9, d:1.5, hoch:1.1, bau:['fundus'] },
+  { key:'probenhaus', name:'Probenhaus', icon:'🎬', gx:0.5, gy:10.4, w:2.1, d:2.7, hoch:1.6, bau:['probenhaus'] },
+  { key:'spielerheim', name:'Spielerheim', icon:'🏠', gx:3.3, gy:1.3, w:2.4, d:2.2, hoch:1.2, bau:['spielerheim'] },
+  { key:'buero', name:'Büro', icon:'📋', gx:0.7, gy:2.4, w:1.7, d:1.3, hoch:1.0, bau:['buero'] },
+  { key:'parkplatz', name:'Parkplatz', icon:'🅿️', gx:0.5, gy:14.6, w:5, d:4.5, hoch:0, bau:['parkplatz'], immer:true },
+  { key:'kasse', name:'Theaterkasse', icon:'🎟️', gx:6.3, gy:15.2, w:1.0, d:0.9, hoch:1.0, bau:['kasse'] },
+  { key:'merch', name:'Merchandising', icon:'👕', gx:6.3, gy:17.4, w:1.1, d:1.0, hoch:0.9, bau:['merch'] },
+  { key:'kiosk', name:'Kiosk', icon:'🥤', gx:8.0, gy:17.3, w:1.1, d:1.0, hoch:1.0, bau:['kiosk'] },
+  { key:'biergarten', name:'Biergarten', icon:'🍺', gx:9.5, gy:17.0, w:2.4, d:2.2, hoch:0, bau:['biergarten'] },
+  { key:'studio', name:'Studiobühne', icon:'🎻', gx:16.3, gy:2.4, w:2.6, d:2.4, hoch:1.6, bau:['studio'] },
 ];
-const GRID = 18;
-const baum = (gx, gy) => (gx * 7 + gy * 13) % 5 === 0;
-const WALD = [[0,8],[1,9],[0,10],[16,13],[16,15],[15,16],[12,16],[10,16],[3,8],[4,9],[2,10],[16,10],[11,1],[12,0],[5,1],[1,6],[16,1],[0,3]];
+const GRID = 20;
+const TRIB = { cx:6.1, cy:9, r0:2.7, dr:0.6, hz:0.2, von:-60, bis:60, rand:1.4 };   // Tribüne: Mittelpunkt, erste Reihe, Reihentiefe, Stufenhöhe, Winkel
 const iso = (gx, gy, z = 0) => ({ x: (gx - gy) * G.TW / 2, y: (gx + gy) * G.TH / 2 - z * G.TH });
 
 function gelaendeHtml() {
   return `<h2>Gelände</h2>
     <div class="gelaende-rahmen"><canvas id="gelaende" aria-label="Gelände der Freilichtbühne. Gebäude antippen für Details."></canvas>
       <div class="gelaende-knoepfe"><button onclick="gZoom(1.25)" aria-label="Hineinzoomen">+</button><button onclick="gZoom(0.8)" aria-label="Herauszoomen">−</button><button onclick="gZuruecksetzen()" aria-label="Ansicht zurücksetzen">⌂</button></div></div>
-    <div class="klein">Mit einem Finger verschieben, mit zwei Fingern (am PC mit dem Mausrad) zoomen. Gebäude oder gestrichelte Bauflächen antippen für Details.</div>
+    <div class="klein">Mit einem Finger verschieben, mit zwei Fingern (am PC mit dem Mausrad) zoomen. Gebäude oder gestrichelte Bauflächen antippen für Details. Beim Hineinzoomen erscheinen die Namen.</div>
     <div id="gelaendeInfo" class="block"></div>`;
 }
 function gelaendeInfo() {
@@ -2118,7 +2120,7 @@ function gGroesse() {
   if (!G.initial) { G.initial = true; gZuruecksetzen(); }
 }
 window.addEventListener('resize', () => { if (G.canvas) gGroesse(); });
-function gZuruecksetzen() { G.zoom = Math.min(1.4, (G.w || 360) / (GRID * G.TW * 0.62)); const m = iso(9, 8.5); G.panX = -m.x * G.zoom; G.panY = -m.y * G.zoom; }
+function gZuruecksetzen() { G.zoom = Math.min(1.4, (G.w || 360) / (GRID * G.TW * 0.8)); const m = iso(10, 10, 0.8); G.panX = -m.x * G.zoom; G.panY = -m.y * G.zoom; }
 function gZoom(f, px, py) {
   const alt = G.zoom; G.zoom = Math.max(0.25, Math.min(2.5, G.zoom * f));
   const cx = (px ?? G.w / 2) - G.w / 2, cy = (py ?? G.h / 2) - G.h / 2;
@@ -2159,116 +2161,162 @@ function gFrame(now) {
   gZeichne();
 }
 function farbe(hex, f) {     // Farbe auf- oder abdunkeln (f < 1 dunkler)
+  if (hex.length === 4) hex = '#' + hex[1] + hex[1] + hex[2] + hex[2] + hex[3] + hex[3];   // Kurzform #abc
   const n = parseInt(hex.slice(1), 16), r = Math.min(255, Math.round((n >> 16) * f)), g = Math.min(255, Math.round(((n >> 8) & 255) * f)), b = Math.min(255, Math.round((n & 255) * f));
   return `rgb(${r},${g},${b})`;
 }
-function raute(ctx, gx, gy, w, d, z, fill, stroke) {
-  const a = iso(gx, gy, z), b = iso(gx + w, gy, z), c = iso(gx + w, gy + d, z), e = iso(gx, gy + d, z);
-  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(e.x, e.y); ctx.closePath();
+const zufall = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };   // fester Zufall für die Landschaft
+// Grundformen in Rasterkoordinaten
+function poly(ctx, pts, fill, stroke) {
+  ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath();
   if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.stroke(); }
 }
-function quader(ctx, gx, gy, w, d, z0, h, top, seite) {
-  const p = (x, y, z) => iso(x, y, z);
-  // rechte Seite (x = gx + w)
-  let a = p(gx + w, gy, z0), b = p(gx + w, gy + d, z0), c = p(gx + w, gy + d, z0 + h), e = p(gx + w, gy, z0 + h);
-  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(e.x, e.y); ctx.closePath(); ctx.fillStyle = farbe(seite, 0.78); ctx.fill();
-  // linke Seite (y = gy + d)
-  a = p(gx, gy + d, z0); b = p(gx + w, gy + d, z0); c = p(gx + w, gy + d, z0 + h); e = p(gx, gy + d, z0 + h);
-  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(e.x, e.y); ctx.closePath(); ctx.fillStyle = farbe(seite, 0.92); ctx.fill();
+function raute(ctx, gx, gy, w, d, z, fill, stroke) { poly(ctx, [iso(gx, gy, z), iso(gx + w, gy, z), iso(gx + w, gy + d, z), iso(gx, gy + d, z)], fill, stroke); }
+// Rechteck auf der rechten (x = konst.) bzw. linken (y = konst.) sichtbaren Wand
+const wandR = (ctx, x, y0, y1, z0, z1, col) => poly(ctx, [iso(x, y0, z0), iso(x, y1, z0), iso(x, y1, z1), iso(x, y0, z1)], col);
+const wandL = (ctx, y, x0, x1, z0, z1, col) => poly(ctx, [iso(x0, y, z0), iso(x1, y, z0), iso(x1, y, z1), iso(x0, y, z1)], col);
+function quader(ctx, gx, gy, w, d, z0, h, top, seite, seite2) {
+  wandR(ctx, gx + w, gy, gy + d, z0, z0 + h, farbe(seite, 0.8));
+  wandL(ctx, gy + d, gx, gx + w, z0, z0 + h, seite2 || farbe(seite, 0.95));
   raute(ctx, gx, gy, w, d, z0 + h, top);
 }
-function satteldach(ctx, gx, gy, w, d, z, hoehe, col) {
-  const p = (x, y, zz) => iso(x, y, zz);
-  const f1 = p(gx, gy + d / 2, z + hoehe), f2 = p(gx + w, gy + d / 2, z + hoehe);
-  const a = p(gx, gy + d, z), b = p(gx + w, gy + d, z), c = p(gx + w, gy, z);
-  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(f2.x, f2.y); ctx.lineTo(f1.x, f1.y); ctx.closePath(); ctx.fillStyle = farbe(col, 1); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(f2.x, f2.y); ctx.closePath(); ctx.fillStyle = farbe(col, 0.75); ctx.fill();
+function satteldach(ctx, gx, gy, w, d, z, hoehe, col, ueber = 0.12) {   // First entlang x
+  gx -= ueber; gy -= ueber; w += 2 * ueber; d += 2 * ueber;
+  const f1 = iso(gx, gy + d / 2, z + hoehe), f2 = iso(gx + w, gy + d / 2, z + hoehe);
+  poly(ctx, [iso(gx, gy + d, z), iso(gx + w, gy + d, z), f2, f1], col);
+  poly(ctx, [iso(gx + w, gy + d, z), iso(gx + w, gy, z), f2], farbe(col.startsWith('#') ? col : '#888888', 0.72));
 }
+function satteldachY(ctx, gx, gy, w, d, z, hoehe, col, ueber = 0.12) {  // First entlang y
+  gx -= ueber; gy -= ueber; w += 2 * ueber; d += 2 * ueber;
+  const f1 = iso(gx + w / 2, gy, z + hoehe), f2 = iso(gx + w / 2, gy + d, z + hoehe);
+  poly(ctx, [iso(gx + w, gy, z), iso(gx + w, gy + d, z), f2, f1], farbe(col, 0.8));
+  poly(ctx, [iso(gx, gy + d, z), iso(gx + w, gy + d, z), f2], farbe(col, 1.05));
+}
+function linie(ctx, a, b, col, breite) { ctx.strokeStyle = col; ctx.lineWidth = breite / G.zoom; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.lineWidth = 1 / G.zoom; }
+function leuchte(x, y, r) { G.glow.push(x, y, r); }   // Lichtpunkte für den Abend (werden über der Abenddämmerung gezeichnet)
+const imWinter = () => state.phase === 'winter';
+const dachFarbe = col => imWinter() ? '#f1f4f7' : col;
+
+// --- Feste Landschaft (einmal berechnet) ---
+const WEGE = [
+  { typ:'strasse', breite:0.85, pts:[[-1.5, 19.75], [21.5, 19.75]] },
+  { typ:'pflaster', breite:0.55, pts:[[5.6, 16.6], [7.6, 16.65], [9.4, 15.6], [9.35, 14.3]] },
+  { typ:'pflaster', breite:0.45, pts:null },   // Höhenweg oben an der Tribüne (Bogen, wird berechnet)
+  { typ:'kies', breite:0.45, pts:[[3.4, 14.6], [3.05, 13.2], [3.05, 4.4], [4.0, 3.7]] },
+  { typ:'kies', breite:0.35, pts:[[2.6, 6.6], [3.05, 6.6]] }, { typ:'kies', breite:0.35, pts:[[2.6, 11.7], [3.05, 11.7]] },
+];
+// Höhenweg hinter der obersten Tribünenreihe (wandert mit, wenn die Tribüne wächst)
+function hoehenweg(reihen) {
+  const T = TRIB, r = T.r0 + reihen * T.dr + T.rand + 0.35, pts = [[9.4, 15.6]];
+  for (let a = 64; a >= -66; a -= 6) pts.push([T.cx + r * Math.cos(a * Math.PI / 180), T.cy + r * Math.sin(a * Math.PI / 180)]);
+  return pts;
+}
+const tribReihen = s => Math.min(10, 3 + Math.floor(s.lvl.tribuene / 2)) + (s.lvl.neubau ? 2 : 0);
+function gStatik() {
+  if (G.statik) return G.statik;
+  const T = TRIB, rRand = T.r0 + 12 * T.dr + 0.9;
+  WEGE[2].pts = hoehenweg(12);
+  const frei = (x, y, m) => {   // Platz für Bäume? (nicht auf Gebäuden, Wegen, Tribüne)
+    if (GELAENDE.some(b => b.key !== 'tribuene' && x > b.gx - m && x < b.gx + b.w + m && y > b.gy - m && y < b.gy + b.d + m)) return false;
+    const dx = x - T.cx, dy = y - T.cy, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx) * 180 / Math.PI;
+    if (r < rRand + 0.9 && a > -82 && a < 82) return false;
+    if (r < T.r0 + 1 && dx < 0.5) return false;   // Bühne
+    for (const w of WEGE) for (let i = 1; i < w.pts.length; i++) {
+      const [ax, ay] = w.pts[i - 1], [bx, by] = w.pts[i], l2 = (bx - ax) ** 2 + (by - ay) ** 2;
+      const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / l2));
+      if (Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)) < w.breite / 2 + 0.45) return false;
+    }
+    return true;
+  };
+  const baeume = [];
+  let i = 0;
+  for (let y = -0.6; y < GRID + 0.6; y += 0.85) for (let x = -0.6; x < GRID + 0.6; x += 0.85) {
+    i++;
+    const jx = x + (zufall(i) - 0.5) * 0.6, jy = y + (zufall(i + 99) - 0.5) * 0.6;
+    const rand = Math.min(jx, jy, GRID - jx) < 1.5 && jy < GRID - 0.8;           // Waldrand (nicht an der Straße)
+    const hang = Math.hypot(jx - T.cx, jy - T.cy) > rRand + 1.3 && jx > 9;        // Wald auf dem Hügel hinter der Tribüne
+    if (!(rand || hang) || zufall(i + 7) < (hang ? 0.35 : 0.25) || !frei(jx, jy, 0.35)) continue;
+    baeume.push({ gx:jx, gy:jy, nadel:zufall(i + 3) < (hang ? 0.6 : 0.4), g:0.8 + zufall(i + 5) * 0.5, ton:zufall(i + 11) });
+  }
+  const buesche = [], steine = [], flecken = [];
+  for (let k = 0; k < 90; k++) {
+    const x = zufall(k * 3 + 500) * GRID, y = zufall(k * 3 + 501) * GRID;
+    if (frei(x, y, 0.2)) (k % 4 ? buesche : steine).push({ gx:x, gy:y, g:0.6 + zufall(k + 900) * 0.6, blume:k % 4 === 1 });
+  }
+  for (let k = 0; k < 26; k++) flecken.push({ gx:zufall(k + 1200) * GRID, gy:zufall(k + 1300) * GRID, r:0.6 + zufall(k + 1400) * 1.4 });
+  const laternen = [[7.6, 16.2], [9.85, 15.3], [5.8, 14.4], [3.5, 9], [3.5, 5]];
+  const TIEFE = { buehne:13.5, tribuene:15, licht:16 };   // große Anlagen: feste Reihenfolge, damit nichts falsch überdeckt
+  const liste = [
+    ...GELAENDE.map(b => ({ tiefe: TIEFE[b.key] ?? b.gx + b.gy + (b.w + b.d) * 0.5, b })),
+    ...baeume.map(x => ({ tiefe: x.gx + x.gy, baum:x })), ...buesche.map(x => ({ tiefe: x.gx + x.gy, busch:x })),
+    ...steine.map(x => ({ tiefe: x.gx + x.gy, stein:x })), ...laternen.map(([x, y]) => ({ tiefe: x + y, laterne:[x, y] })),
+  ].sort((a, b) => a.tiefe - b.tiefe);
+  G.statik = { baeume, buesche, steine, flecken, laternen, liste };
+  return G.statik;
+}
+
+// --- Hauptbild ---
 function gZeichne() {
-  const ctx = G.ctx, s = state, w = s.phase === 'winter', t = G.zeit;
+  const ctx = G.ctx, s = state, w = s.phase === 'winter', t = G.zeit, st = gStatik();
   const tagAnteil = w ? 0 : Math.min(1, (s.sub + Math.min(1, (performance.now() - (ui.tickZeit || 0)) / 1000)) / CONFIG.SEC_PER_DAY);
   const spielt = !w && (s.stuecke.kinder || s.stuecke.erw) && (!Game.istRuhetag(s, s.tag) || s.nachhol.length) && !s.verschoben[s.tag];
   const regen = !w && s.wetterPlan[s.tag] && s.wetterPlan[s.tag].regen;
   const abend = spielt ? Math.max(0, Math.min(1, (tagAnteil - 0.35) / 0.2)) * (tagAnteil < 0.9 ? 1 : 0) : 0;
   const ziel = spielt ? Math.min(1, (s.lastShow ? s.lastShow.zuschauer : Game.seats(s) * 0.5) / Game.seats(s)) : 0;
   const ankunft = spielt ? Math.max(0, Math.min(1, tagAnteil / 0.4)) * (tagAnteil > 0.9 ? Math.max(0, 1 - (tagAnteil - 0.9) / 0.1) : 1) : 0;
+  const o = { abend, ziel: ziel * ankunft, regen, w, t, tagAnteil, spielt };
+  G.glow.length = 0;
   ctx.setTransform(G.dpr, 0, 0, G.dpr, 0, 0);
-  // Himmel / Hintergrund
+  // Himmel
   const himmel = ctx.createLinearGradient(0, 0, 0, G.h);
-  if (w) { himmel.addColorStop(0, '#2a3b56'); himmel.addColorStop(1, '#8aa0bc'); }
-  else if (regen) { himmel.addColorStop(0, '#5d6874'); himmel.addColorStop(1, '#9aa5ae'); }
-  else { himmel.addColorStop(0, abend > 0.5 ? '#2b3a67' : '#7fb2e0'); himmel.addColorStop(1, abend > 0.5 ? '#f6a04d' : '#d8ecff'); }
+  if (w) { himmel.addColorStop(0, '#5a6e88'); himmel.addColorStop(1, '#c9d5e2'); }
+  else if (regen) { himmel.addColorStop(0, '#5d6874'); himmel.addColorStop(1, '#a3adb5'); }
+  else { himmel.addColorStop(0, abend > 0.5 ? '#2b3a67' : '#86b9e6'); himmel.addColorStop(1, abend > 0.5 ? '#f6a04d' : '#e3f1ff'); }
   ctx.fillStyle = himmel; ctx.fillRect(0, 0, G.w, G.h);
   ctx.setTransform(G.dpr * G.zoom, 0, 0, G.dpr * G.zoom, G.dpr * (G.w / 2 + G.panX), G.dpr * (G.h / 2 + G.panY));
+  ctx.lineWidth = 1 / G.zoom; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  // Boden: Waldboden außen, Wiese innen, hellere und dunklere Flecken
+  raute(ctx, -2, -2, GRID + 4, GRID + 4, 0, w ? '#dfe6ec' : '#4f7d3c');
+  raute(ctx, -0.5, -0.5, GRID + 1, GRID + 1, 0, w ? '#eef2f5' : '#79a956');
+  for (const f of st.flecken) { const p = iso(f.gx, f.gy); ctx.fillStyle = w ? 'rgba(255,255,255,.55)' : (f.r > 1.2 ? 'rgba(60,110,40,.18)' : 'rgba(170,210,110,.22)'); ctx.beginPath(); ctx.ellipse(p.x, p.y, f.r * G.TW / 2, f.r * G.TH / 2, 0, 0, Math.PI * 2); ctx.fill(); }
+  // Wege und Straße (der Höhenweg folgt der aktuellen Tribüne)
+  const reihenJetzt = tribReihen(s);
+  if (G.wegReihen !== reihenJetzt) { G.wegReihen = reihenJetzt; G.hoehenweg = hoehenweg(reihenJetzt); }
+  for (const weg of WEGE) {
+    const pts = (weg === WEGE[2] ? G.hoehenweg : weg.pts).map(([x, y]) => iso(x, y));
+    const farben = { strasse:w ? ['#9aa3aa', '#b7bec4'] : ['#4b4f53', '#5d6267'], pflaster:w ? ['#c9cfd4', '#e3e7ea'] : ['#9d917c', '#cdbf9f'], kies:w ? ['#cfd5da', '#e6eaed'] : ['#a8997b', '#c9b994'] }[weg.typ];
+    ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+    ctx.strokeStyle = farben[0]; ctx.lineWidth = weg.breite * G.TH * 1.25; ctx.stroke();
+    ctx.strokeStyle = farben[1]; ctx.lineWidth = weg.breite * G.TH * 1.0; ctx.stroke();
+    if (weg.typ === 'strasse') { ctx.setLineDash([6, 8]); ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]); }
+  }
   ctx.lineWidth = 1 / G.zoom;
-  // Boden
-  const gras = w ? '#e9eef2' : '#7fae5a';
-  raute(ctx, -1, -1, GRID + 2, GRID + 2, 0, w ? '#cfd8df' : '#5f8f45');
-  raute(ctx, 0, 0, GRID, GRID, 0, gras);
-  // Wege: Parkplatz → Kasse → Tribüne, Bühne → Häuser
-  const weg = w ? '#d7dde2' : '#cdbb94';
-  raute(ctx, 5, 14, 6, 1, 0.01, weg); raute(ctx, 8, 13, 1, 1, 0.01, weg); raute(ctx, 12, 9, 1, 5, 0.01, weg); raute(ctx, 4, 4, 10, 1, 0.01, weg);
-  // Bäume am Rand (Wald)
-  for (let gy = 0; gy < GRID; gy++) for (let gx = 0; gx < GRID; gx++) {
-    const rand = gx === 0 || gy === 0 || gx === GRID - 1 || gy === GRID - 1 || (gx === 17 - (gy % 2));
-    if (!rand || !baum(gx, gy) && !(gx === 0 || gy === 0)) continue;
-    const p = iso(gx + 0.5, gy + 0.5);
-    ctx.fillStyle = '#5a3d27'; ctx.fillRect(p.x - 2, p.y - 10, 4, 10);
-    ctx.fillStyle = w ? '#e8eef3' : ((gx + gy) % 2 ? '#2f6b3a' : '#3c7d44');
-    ctx.beginPath(); ctx.moveTo(p.x, p.y - 44); ctx.lineTo(p.x - 16, p.y - 8); ctx.lineTo(p.x + 16, p.y - 8); ctx.closePath(); ctx.fill();
-    if (w) { ctx.strokeStyle = '#9fb3c4'; ctx.stroke(); }
+  // Schatten der Gebäude (Sonne von links oben)
+  if (!regen && abend < 0.6) {
+    ctx.fillStyle = `rgba(20,40,10,${w ? 0.08 : 0.16 * (1 - abend)})`;
+    for (const b of GELAENDE) if (b.hoch > 0 && b.key !== 'tribuene' && b.key !== 'buehne' && b.key !== 'licht' && gebaut(s, b)) {
+      const l = b.hoch * 0.7;
+      poly(ctx, [iso(b.gx, b.gy), iso(b.gx + b.w, b.gy), iso(b.gx + b.w + l, b.gy + l * 0.3), iso(b.gx + b.w + l, b.gy + b.d + l * 0.3), iso(b.gx + l, b.gy + b.d + l * 0.3), iso(b.gx, b.gy + b.d)]);
+      ctx.fill();
+    }
   }
-  for (const [gx, gy] of WALD) { const p = iso(gx + 0.5, gy + 0.5); ctx.fillStyle = '#5a3d27'; ctx.fillRect(p.x - 2, p.y - 10, 4, 10); ctx.fillStyle = w ? '#e8eef3' : '#2f6b3a'; ctx.beginPath(); ctx.moveTo(p.x, p.y - 40); ctx.lineTo(p.x - 14, p.y - 8); ctx.lineTo(p.x + 14, p.y - 8); ctx.closePath(); ctx.fill(); }
   G.hits.length = 0;
-  const lv = s.lvl;
-  // Reihenfolge: hinten nach vorne (gx + gy)
-  const sortiert = GELAENDE.slice().sort((a, b) => (a.gx + a.gy + a.w + a.d) - (b.gx + b.gy + b.w + b.d));
-  for (const b of sortiert) {
-    const gebaut = b.bau.some(k => lv[k] > 0) || b.key === 'buehne' || b.key === 'tribuene' || b.key === 'parkplatz';
-    const p0 = iso(b.gx, b.gy), p1 = iso(b.gx + b.w, b.gy), p2 = iso(b.gx + b.w, b.gy + b.d), p3 = iso(b.gx, b.gy + b.d);
-    const top = Math.min(p0.y, p1.y) - (b.hoch + 2.5) * G.TH;
-    if (!gebaut) {   // Baufläche
-      ctx.setLineDash([4 / G.zoom, 3 / G.zoom]); raute(ctx, b.gx + 0.1, b.gy + 0.1, b.w - 0.2, b.d - 0.2, 0.02, 'rgba(255,255,255,.25)', '#1a1a1a'); ctx.setLineDash([]);
-      const m = iso(b.gx + b.w / 2, b.gy + b.d / 2, 0.6); ctx.fillStyle = '#1a1a1a'; ctx.font = `${10}px system-ui`; ctx.textAlign = 'center'; ctx.fillText('+', m.x, m.y);
-    } else {
-      gebaeude(ctx, b, s, { abend, ziel: ziel * ankunft, regen, w, t, tagAnteil, spielt });
-      const z = Math.min(...b.bau.filter(k => lv[k]).map(k => Game.zustand(s, k)), 100);
-      if (z < CONFIG.VERFALL.halb) {   // Warnschild bei Sanierungsbedarf
-        const m = iso(b.gx + b.w / 2, b.gy + b.d / 2, b.hoch + 1.6);
-        ctx.fillStyle = z < CONFIG.VERFALL.sperre ? '#c0392b' : '#f39200';
-        ctx.beginPath(); ctx.moveTo(m.x, m.y - 12); ctx.lineTo(m.x - 9, m.y + 4); ctx.lineTo(m.x + 9, m.y + 4); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#fff'; ctx.fillRect(m.x - 1, m.y - 6, 2, 6); ctx.fillRect(m.x - 1, m.y + 1, 2, 2);
-      }
-    }
-    // Trefferfläche in Bildschirmkoordinaten
-    const sx = x => G.w / 2 + G.panX + x * G.zoom, sy = y => G.h / 2 + G.panY + y * G.zoom;
-    G.hits.push({ key:b.key, x0:sx(p3.x), x1:sx(p1.x), y0:sy(top), y1:sy(p2.y) });
+  // Tiefensortiert zeichnen (Liste einmalig berechnet): Bäume, Büsche, Steine, Laternen und Gebäude
+  for (const e of st.liste) {
+    if (e.baum) baum(ctx, e.baum, w);
+    else if (e.busch) { const p = iso(e.busch.gx, e.busch.gy), g = e.busch.g; ctx.fillStyle = w ? '#e8eef2' : '#3f7a35'; ctx.beginPath(); ctx.arc(p.x - 4 * g, p.y - 3 * g, 5 * g, 0, 7); ctx.arc(p.x + 4 * g, p.y - 4 * g, 6 * g, 0, 7); ctx.fill(); ctx.fillStyle = w ? '#fff' : '#5a9a45'; ctx.beginPath(); ctx.arc(p.x + 2 * g, p.y - 7 * g, 3.5 * g, 0, 7); ctx.fill();
+      if (e.busch.blume && !w) { ctx.fillStyle = ['#f2d14b', '#e86a8a', '#ffffff'][Math.floor(g * 10) % 3]; for (let k = 0; k < 4; k++) ctx.fillRect(p.x - 6 * g + k * 3.5 * g, p.y - (5 + (k % 2) * 4) * g, 2, 2); } }
+    else if (e.stein) { const p = iso(e.stein.gx, e.stein.gy), g = e.stein.g; ctx.fillStyle = '#8f8f8a'; ctx.beginPath(); ctx.ellipse(p.x, p.y - 2 * g, 6 * g, 3.5 * g, 0, 0, 7); ctx.fill(); ctx.fillStyle = w ? '#fff' : '#a9a9a3'; ctx.beginPath(); ctx.ellipse(p.x - 1.5 * g, p.y - 3.5 * g, 3.5 * g, 2 * g, 0, 0, 7); ctx.fill(); }
+    else if (e.laterne) { const [x, y] = e.laterne, a = iso(x, y), b = iso(x, y, 1.15); linie(ctx, a, b, '#2b2b2b', 1.6); ctx.fillStyle = abend > 0.3 ? '#ffe7a3' : '#3a3a3a'; ctx.fillRect(b.x - 2.5, b.y - 4, 5, 5); if (abend > 0.3) leuchte(b.x, b.y - 1.5, 18); }
+    else zeichneBau(ctx, e.b, s, o);
   }
-  // Autos auf dem Parkplatz
-  const autos = Math.round(24 * ziel * ankunft * (0.6 + 0.08 * lv.parkplatz));
-  const autoFarben = ['#c0392b', '#4a78b0', '#f39200', '#eeeeee', '#2e7d4f', '#555555'];
-  for (let i = 0; i < autos; i++) {
-    const gx = 1.2 + (i % 4) * 0.95, gy = 12.3 + Math.floor(i / 4) * 0.8;
-    quader(ctx, gx, gy, 0.5, 0.32, 0, 0.25, autoFarben[i % 6], autoFarben[i % 6]);
-  }
-  // Gäste laufen vom Parkplatz über die Kasse zur Tribüne (und nach der Vorstellung zurück)
-  if (spielt && (tagAnteil < 0.42 || tagAnteil > 0.88)) {
-    const n = Math.min(40, Math.round(ziel * 40)), zurueck = tagAnteil > 0.88;
-    for (let i = 0; i < n; i++) {
-      let f = ((t * 0.12 + i / n) % 1);
-      if (zurueck) f = 1 - f;
-      const pfad = f < 0.5 ? { gx: 4.5 + f * 2 * 3.5, gy: 14.5 } : { gx: 8.5, gy: 14.5 - (f - 0.5) * 2 * 1.5 };
-      const p = iso(pfad.gx + ((i * 37) % 10) / 25, pfad.gy + ((i * 53) % 10) / 25);
-      ctx.fillStyle = ['#1a1a1a', '#c0392b', '#4a78b0', '#f39200'][i % 4];
-      ctx.beginPath(); ctx.arc(p.x, p.y - 6, 2.4, 0, Math.PI * 2); ctx.fill();
-      ctx.fillRect(p.x - 1.5, p.y - 4, 3, 5);
-    }
-  }
+  // Autos auf dem Parkplatz, Gäste auf dem Weg
+  autosUndGaeste(ctx, s, o);
   // Wetter: Regen bzw. Schnee (begrenzte Partikelzahl, ohne neue Objekte pro Bild)
   ctx.setTransform(G.dpr, 0, 0, G.dpr, 0, 0);
   if (regen || w) {
     const n = w ? 60 : 90;
-    ctx.strokeStyle = w ? 'rgba(255,255,255,.9)' : 'rgba(210,225,255,.55)'; ctx.fillStyle = 'rgba(255,255,255,.9)';
+    ctx.strokeStyle = w ? 'rgba(255,255,255,.9)' : 'rgba(210,225,255,.55)'; ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 1;
     for (let i = 0; i < n; i++) {
       const x = ((i * 97.13) % G.w + (w ? Math.sin(t + i) * 8 : -t * 40)) % G.w, y = ((i * 53.7) % G.h + t * (w ? 25 : 260)) % G.h;
       const xx = x < 0 ? x + G.w : x;
@@ -2276,94 +2324,337 @@ function gZeichne() {
       else { ctx.beginPath(); ctx.moveTo(xx, y); ctx.lineTo(xx - 3, y + 10); ctx.stroke(); }
     }
   }
-  if (abend > 0) { ctx.fillStyle = `rgba(20,25,60,${0.25 * abend})`; ctx.fillRect(0, 0, G.w, G.h); }
+  // Abenddämmerung und Lichter
+  if (abend > 0) {
+    ctx.fillStyle = `rgba(20,25,60,${0.38 * abend})`; ctx.fillRect(0, 0, G.w, G.h);
+    ctx.globalCompositeOperation = 'lighter';
+    const sx = x => G.w / 2 + G.panX + x * G.zoom, sy = y => G.h / 2 + G.panY + y * G.zoom;
+    for (let i = 0; i < G.glow.length; i += 3) {
+      const x = sx(G.glow[i]), y = sy(G.glow[i + 1]), r = G.glow[i + 2] * G.zoom;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, `rgba(255,214,140,${0.55 * abend})`); g.addColorStop(1, 'rgba(255,214,140,0)');
+      ctx.fillStyle = g; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  beschriftung(ctx, s);
 }
-function fenster(ctx, b, z, licht) {
-  const m = iso(b.gx + b.w, b.gy + b.d * 0.5, z);
-  ctx.fillStyle = licht ? '#ffd27a' : '#5b6b7a';
-  ctx.fillRect(m.x - 10, m.y - 8, 6, 6); ctx.fillRect(m.x - 2, m.y - 12, 6, 6);
+const gebaut = (s, b) => b.immer || b.bau.some(k => s.lvl[k] > 0);
+function baum(ctx, b, w) {
+  const p = iso(b.gx, b.gy), g = b.g;
+  if (!w) { ctx.fillStyle = 'rgba(20,40,10,.18)'; ctx.beginPath(); ctx.ellipse(p.x + 7 * g, p.y + 1, 11 * g, 5 * g, 0, 0, 7); ctx.fill(); }
+  ctx.fillStyle = '#5a3d27'; ctx.fillRect(p.x - 1.8 * g, p.y - 11 * g, 3.6 * g, 11 * g);
+  if (b.nadel) {   // Nadelbaum: drei Etagen
+    const dunkel = b.ton < 0.5 ? '#24553a' : '#2d6141', hell = b.ton < 0.5 ? '#2f6b47' : '#3a774c';
+    for (let k = 0; k < 3; k++) {
+      const y0 = p.y - (8 + k * 11) * g, br = (15 - k * 3.6) * g, hh = 17 * g;
+      ctx.fillStyle = dunkel; ctx.beginPath(); ctx.moveTo(p.x, y0 - hh); ctx.lineTo(p.x - br, y0); ctx.lineTo(p.x + br, y0); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = w ? '#f4f7f9' : hell; ctx.beginPath(); ctx.moveTo(p.x, y0 - hh); ctx.lineTo(p.x - br * (w ? 0.5 : 0.95), y0 - (w ? hh * 0.5 : 0)); ctx.lineTo(p.x, y0 - (w ? hh * 0.35 : 0)); ctx.closePath(); ctx.fill();
+    }
+  } else {         // Laubbaum: Krone aus drei Kreisen, im Winter kahl
+    if (w) { ctx.strokeStyle = '#6b5544'; ctx.lineWidth = 1.4 / G.zoom; ctx.beginPath(); ctx.moveTo(p.x, p.y - 10 * g); ctx.lineTo(p.x - 8 * g, p.y - 24 * g); ctx.moveTo(p.x, p.y - 12 * g); ctx.lineTo(p.x + 7 * g, p.y - 26 * g); ctx.moveTo(p.x, p.y - 14 * g); ctx.lineTo(p.x, p.y - 30 * g); ctx.stroke(); ctx.lineWidth = 1 / G.zoom; return; }
+    const c = b.ton < 0.33 ? ['#3e7a32', '#4f9140', '#79b25a'] : b.ton < 0.66 ? ['#46803a', '#5c9a46', '#8cbf63'] : ['#5d7f2e', '#7a9b3a', '#a9c25a'];
+    ctx.fillStyle = c[0]; ctx.beginPath(); ctx.arc(p.x - 6 * g, p.y - 17 * g, 9 * g, 0, 7); ctx.arc(p.x + 6 * g, p.y - 18 * g, 9 * g, 0, 7); ctx.fill();
+    ctx.fillStyle = c[1]; ctx.beginPath(); ctx.arc(p.x, p.y - 25 * g, 10 * g, 0, 7); ctx.fill();
+    ctx.fillStyle = c[2]; ctx.beginPath(); ctx.arc(p.x - 3 * g, p.y - 28 * g, 4.5 * g, 0, 7); ctx.fill();
+  }
 }
-function gebaeude(ctx, b, s, o) {
-  const lv = s.lvl;
-  if (b.key === 'buehne') {
-    const tiefe = 3 + Math.min(1, lv.spielflaeche * 0.2);
-    quader(ctx, b.gx, b.gy, b.w, tiefe, 0, 0.5, '#8a6a4a', '#6b4f35');
-    // Drehbühnen
-    for (let i = 0; i < lv.drehbuehne; i++) {
-      const m = iso(b.gx + 0.9 + i * 1.1, b.gy + 1.8, 0.5);
-      ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.ellipse(m.x, m.y, 18, 9, 0, 0, Math.PI * 2); ctx.stroke();
-    }
-    // Bühnenrückwand mit Bühnenbild in der Genrefarbe
-    const st = s.stuecke.erw || s.stuecke.kinder;
-    const farbe2 = st ? ({ maerchen:'#8e6bbf', abenteuer:'#3f8f6b', tiere:'#7fae4e', fantasy:'#4a6fbf', kmusical:'#e0679a', komoedie:'#e5a43a', krimi:'#4d4d63', heimat:'#5f8a4a', ritter:'#8a5a3c', musical:'#c2414f', spektakel:'#d0602c' })[st.p.genre] : '#9a9a9a';
-    quader(ctx, b.gx, b.gy, b.w, 0.3, 0.5, 2.2, farbe2, farbe2);
-    // Darsteller während der Vorstellung
-    if (o.spielt && o.tagAnteil > 0.4 && o.tagAnteil < 0.88) for (let i = 0; i < 5; i++) {
-      const p = iso(b.gx + 0.7 + i * 0.65 + Math.sin(o.t * 1.5 + i) * 0.15, b.gy + 1.6 + (i % 2) * 0.5, 0.5);
-      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(p.x, p.y - 9, 3, 0, Math.PI * 2); ctx.fill(); ctx.fillRect(p.x - 2.5, p.y - 6, 5, 7);
-    }
-    // Scheinwerferkegel am Abend
-    if (o.abend > 0.3) {
-      const z = iso(b.gx + b.w / 2, b.gy + 1.6, 0.5);
-      ctx.fillStyle = `rgba(255,236,170,${0.25 * o.abend})`;
-      [-1, 1].forEach(sx => { const q = iso(b.gx + (sx < 0 ? -1 : b.w + 1), b.gy + 3, 3); ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(z.x - 26, z.y); ctx.lineTo(z.x + 26, z.y); ctx.closePath(); ctx.fill(); });
-    }
+function trefferflaeche(b, extra = 0) {
+  const p0 = iso(b.gx, b.gy), p1 = iso(b.gx + b.w, b.gy), p2 = iso(b.gx + b.w, b.gy + b.d), p3 = iso(b.gx, b.gy + b.d);
+  const top = Math.min(p0.y, p1.y) - (b.hoch + 0.8 + extra) * G.TH;
+  const sx = x => G.w / 2 + G.panX + x * G.zoom, sy = y => G.h / 2 + G.panY + y * G.zoom;
+  G.hits.push({ key:b.key, x0:sx(p3.x), x1:sx(p1.x), y0:sy(top), y1:sy(p2.y) });
+}
+function zeichneBau(ctx, b, s, o) {
+  trefferflaeche(b);
+  if (!gebaut(s, b)) {   // Baufläche mit Absperrung
+    ctx.setLineDash([4 / G.zoom, 3 / G.zoom]); raute(ctx, b.gx + 0.1, b.gy + 0.1, b.w - 0.2, b.d - 0.2, 0.02, 'rgba(255,255,255,.28)', '#1a1a1a'); ctx.setLineDash([]);
+    const m = iso(b.gx + b.w / 2, b.gy + b.d / 2, 0.05); ctx.fillStyle = 'rgba(26,26,26,.75)'; ctx.font = '600 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('+', m.x, m.y + 4);
     return;
   }
-  if (b.key === 'licht') {
-    [[6, 5], [11, 5]].forEach(([gx, gy]) => {
-      quader(ctx, gx + 0.4, gy + 0.4, 0.2, 0.2, 0, 2.4, '#777', '#555');
-      for (let i = 0; i < Math.min(4, 1 + lv.licht); i++) { const p = iso(gx + 0.5, gy + 0.5, 2.4 - i * 0.25); ctx.fillStyle = o.abend > 0.3 ? '#fff3c4' : '#333'; ctx.fillRect(p.x - 4, p.y - 3, 8, 4); }
+  const f = BAU_ZEICHNER[b.key]; if (f) f(ctx, b, s, o);
+}
+
+// --- Die einzelnen Gebäude ---
+const BAU_ZEICHNER = {
+  werkstatt(ctx, b, s, o) {   // Halle aus Wellblech mit Rolltor und Pultdach, Holzstapel davor
+    const h = b.hoch + Math.min(0.4, s.lvl.werkstatt * 0.04), x1 = b.gx + b.w, y1 = b.gy + b.d;
+    quader(ctx, b.gx, b.gy, b.w, b.d, 0, h, '#7d8a96', '#8e9ba7');
+    for (let i = 1; i < 10; i++) { const y = b.gy + i * b.d / 10; linie(ctx, iso(x1, y, 0), iso(x1, y, h), 'rgba(0,0,0,.12)', 0.8); }
+    for (let i = 1; i < 8; i++) { const x = b.gx + i * b.w / 8; linie(ctx, iso(x, y1, 0), iso(x, y1, h), 'rgba(0,0,0,.1)', 0.8); }
+    wandR(ctx, x1, b.gy + 0.5, b.gy + 1.9, 0, h * 0.72, '#c9a227');                                                  // Rolltor
+    for (let i = 1; i < 6; i++) linie(ctx, iso(x1, b.gy + 0.5, h * 0.72 * i / 6), iso(x1, b.gy + 1.9, h * 0.72 * i / 6), 'rgba(0,0,0,.22)', 0.8);
+    if (o.w) wandR(ctx, x1, b.gy + 0.9, b.gy + 1.5, 0, h * 0.5, '#ffd27a');                                          // offen, es wird gebaut
+    poly(ctx, [iso(b.gx - 0.1, b.gy - 0.1, h + 0.45), iso(x1 + 0.1, b.gy - 0.1, h + 0.45), iso(x1 + 0.1, y1 + 0.1, h), iso(b.gx - 0.1, y1 + 0.1, h)], dachFarbe('#4b5157'));
+    wandL(ctx, y1 + 0.1, b.gx - 0.1, x1 + 0.1, h - 0.06, h, '#33383d');
+    for (let i = 0; i < 3; i++) quader(ctx, x1 + 0.15, b.gy + 0.1 + i * 0.12, 0.35, 0.1, 0, 0.12 + i * 0.02, '#c08a4e', '#a06a35');   // Bretter
+    wandL(ctx, y1, b.gx + 0.3, b.gx + 1.6, h * 0.6, h * 0.85, o.w || o.abend > 0.3 ? '#ffd27a' : '#9fc3dc');            // Fensterband
+    if (o.w || o.abend > 0.3) { const m = iso(b.gx + 1, y1, h * 0.72); leuchte(m.x, m.y, 22); }
+  },
+  fundus(ctx, b, s, o) {      // Fachwerkhaus mit rotem Ziegeldach
+    const h = b.hoch, x1 = b.gx + b.w, y1 = b.gy + b.d;
+    quader(ctx, b.gx, b.gy, b.w, b.d, 0, h, '#f2ece2', '#f2ece2');
+    const balken = '#6b4a2e';
+    [0, h * 0.5, h].forEach(z => { linie(ctx, iso(x1, b.gy, z), iso(x1, y1, z), balken, 1.4); linie(ctx, iso(b.gx, y1, z), iso(x1, y1, z), balken, 1.4); });
+    for (let i = 0; i <= 3; i++) { const y = b.gy + i * b.d / 3; linie(ctx, iso(x1, y, 0), iso(x1, y, h), balken, 1.4); }
+    for (let i = 0; i <= 3; i++) { const x = b.gx + i * b.w / 3; linie(ctx, iso(x, y1, 0), iso(x, y1, h), balken, 1.4); }
+    linie(ctx, iso(x1, b.gy, 0), iso(x1, b.gy + b.d / 3, h * 0.5), balken, 1.2); linie(ctx, iso(b.gx, y1, h * 0.5), iso(b.gx + b.w / 3, y1, h), balken, 1.2);
+    wandR(ctx, x1, b.gy + b.d * 0.4, b.gy + b.d * 0.62, 0, h * 0.45, '#6b4a2e');
+    satteldach(ctx, b.gx, b.gy, b.w, b.d, h, 0.7, dachFarbe('#a8442e'));
+  },
+  probenhaus(ctx, b, s, o) {  // moderner Holzbau mit Glasfront und Flachdach
+    const h = b.hoch, x1 = b.gx + b.w, y1 = b.gy + b.d, licht = o.w || o.abend > 0.3;
+    quader(ctx, b.gx, b.gy, b.w, b.d, 0, h, '#5d5d5d', '#b48a5c', '#c49a6a');
+    for (let i = 1; i < 12; i++) { const x = b.gx + i * b.w / 12; linie(ctx, iso(x, y1, 0), iso(x, y1, h), 'rgba(80,50,20,.25)', 0.7); }
+    wandR(ctx, x1, b.gy + 0.25, y1 - 0.25, 0.15, h * 0.85, licht ? '#ffd889' : '#8fbbd8');                            // Glasfront
+    for (let i = 1; i < 6; i++) { const y = b.gy + 0.25 + i * (b.d - 0.5) / 6; linie(ctx, iso(x1, y, 0.15), iso(x1, y, h * 0.85), '#3d3d3d', 1); }
+    if (licht) { const m = iso(x1, b.gy + b.d / 2, h * 0.5); leuchte(m.x, m.y, 30); }
+    if (o.w) for (let i = 0; i < 3; i++) { const m = iso(x1 - 0.05, b.gy + 0.6 + i * 0.6, 0.35); ctx.fillStyle = '#2b2b2b'; ctx.beginPath(); ctx.arc(m.x, m.y - 8, 2.4, 0, 7); ctx.fill(); ctx.fillRect(m.x - 2, m.y - 6, 4, 6); }
+    raute(ctx, b.gx - 0.05, b.gy - 0.05, b.w + 0.1, b.d + 0.1, h + 0.08, dachFarbe('#444'));
+    wandR(ctx, x1 + 0.05, b.gy - 0.05, y1 + 0.05, h, h + 0.08, '#eee'); wandL(ctx, y1 + 0.05, b.gx - 0.05, x1 + 0.05, h, h + 0.08, '#f5f5f5');
+  },
+  spielerheim(ctx, b, s, o) { // gemütliches Vereinsheim: Klinker, Veranda, Schornstein, Blumenkästen
+    const h = b.hoch + Math.min(0.3, s.lvl.spielerheim * 0.05), x1 = b.gx + b.w, y1 = b.gy + b.d, licht = o.abend > 0.3 || o.w;
+    quader(ctx, b.gx, b.gy, b.w, b.d, 0, h, '#c96f45', '#c96f45');
+    [0.4, 1.2].forEach(y => { wandR(ctx, x1, b.gy + y, b.gy + y + 0.45, h * 0.4, h * 0.8, licht ? '#ffd27a' : '#cfe3f0'); wandR(ctx, x1 + 0.001, b.gy + y - 0.05, b.gy + y + 0.5, h * 0.33, h * 0.4, '#3f8f3a'); });
+    wandL(ctx, y1, b.gx + 0.9, b.gx + 1.35, 0, h * 0.7, '#6b3f25');                                                   // Tür
+    wandL(ctx, y1, b.gx + 0.25, b.gx + 0.7, h * 0.4, h * 0.8, licht ? '#ffd27a' : '#cfe3f0');
+    quader(ctx, b.gx + 0.35, b.gy + 0.4, 0.25, 0.25, h, 1.0, '#7a3b28', '#8a4a32');                                     // Schornstein
+    satteldachY(ctx, b.gx, b.gy, b.w, b.d, h, 0.75, dachFarbe('#4a4a4a'));
+    poly(ctx, [iso(b.gx + 0.6, y1, h * 0.75), iso(b.gx + 2.0, y1, h * 0.75), iso(b.gx + 2.0, y1 + 0.6, h * 0.55), iso(b.gx + 0.6, y1 + 0.6, h * 0.55)], dachFarbe('#5a5a5a'));   // Vordach
+    quader(ctx, b.gx + 1.5, y1 + 0.2, 0.45, 0.12, 0, 0.18, '#8a5a3a', '#6b4528');                                     // Bank
+    if (licht) { const m = iso(x1, b.gy + 1, h * 0.6); leuchte(m.x, m.y, 26); }
+    if (o.w) for (let i = 0; i < 3; i++) { const f = (o.t * 0.35 + i / 3) % 1, p = iso(b.gx + 0.47, b.gy + 0.52, h + 1.1 + f * 1.4); ctx.fillStyle = `rgba(235,235,235,${0.7 * (1 - f)})`; ctx.beginPath(); ctx.arc(p.x + f * 8, p.y, 3 + f * 5, 0, 7); ctx.fill(); }
+  },
+  buero(ctx, b, s, o) {       // Bürocontainer mit blauem Streifen und Schild
+    const h = b.hoch, x1 = b.gx + b.w, y1 = b.gy + b.d;
+    quader(ctx, b.gx, b.gy, b.w, b.d, 0.08, h, dachFarbe('#d9dde0'), '#f2f4f5');
+    wandR(ctx, x1, b.gy, y1, h * 0.68, h * 0.8, '#4a78b0'); wandL(ctx, y1, b.gx, x1, h * 0.68, h * 0.8, '#4a78b0');
+    wandL(ctx, y1, b.gx + 0.2, b.gx + 0.55, 0.08, h * 0.6, '#5f6b74');
+    wandL(ctx, y1, b.gx + 0.8, b.gx + 1.5, h * 0.3, h * 0.6, o.abend > 0.3 ? '#ffd27a' : '#bcd6e8');
+    wandR(ctx, x1, b.gy + 0.3, b.gy + 1.0, h * 0.3, h * 0.6, o.abend > 0.3 ? '#ffd27a' : '#bcd6e8');
+    for (let i = 0; i < 3; i++) quader(ctx, b.gx + 0.15 + i * 0.6, y1 - 0.05, 0.1, 0.1, 0, 0.08, '#555', '#555');
+  },
+  kasse(ctx, b, s, o) {       // schwarzes Kassenhäuschen mit Schalter und Fahne
+    const h = b.hoch, x1 = b.gx + b.w, y1 = b.gy + b.d;
+    quader(ctx, b.gx, b.gy, b.w, b.d, 0, h, '#2a2a2a', '#262626');
+    wandL(ctx, y1, b.gx + 0.15, x1 - 0.15, h * 0.4, h * 0.78, o.abend > 0.3 || o.spielt ? '#ffd27a' : '#9fc3dc');       // Schalter
+    quader(ctx, b.gx + 0.1, y1, b.w - 0.2, 0.12, h * 0.38, 0.05, '#f39200', '#d07c00');
+    wandR(ctx, x1, b.gy, y1, h * 0.85, h, '#f39200'); wandL(ctx, y1, b.gx, x1, h * 0.85, h, '#f39200');
+    poly(ctx, [iso(b.gx - 0.15, b.gy - 0.15, h + 0.15), iso(x1 + 0.15, b.gy - 0.15, h + 0.15), iso(x1 + 0.15, y1 + 0.25, h), iso(b.gx - 0.15, y1 + 0.25, h)], dachFarbe('#1a1a1a'));
+    const fa = iso(b.gx + 0.1, b.gy + 0.1, h + 0.15), fb = iso(b.gx + 0.1, b.gy + 0.1, h + 1.3); linie(ctx, fa, fb, '#555', 1.2);
+    const wehen = Math.sin(o.t * 3) * 2; ctx.fillStyle = '#f39200'; ctx.beginPath(); ctx.moveTo(fb.x, fb.y); ctx.lineTo(fb.x + 13, fb.y + 3 + wehen); ctx.lineTo(fb.x, fb.y + 8); ctx.closePath(); ctx.fill();
+    if (o.abend > 0.3 || o.spielt) { const m = iso(b.gx + b.w / 2, y1, h * 0.6); leuchte(m.x, m.y, 16); }
+  },
+  merch(ctx, b, s, o) {       // Marktstand mit gestreiftem Dach und T-Shirts
+    const x1 = b.gx + b.w, y1 = b.gy + b.d, h = 0.95;
+    quader(ctx, b.gx + 0.1, b.gy + 0.35, b.w - 0.2, b.d - 0.45, 0, 0.42, '#b88a5a', '#9a6e44');
+    [[b.gx + 0.1, b.gy + 0.1], [x1 - 0.1, b.gy + 0.1], [b.gx + 0.1, y1 - 0.1], [x1 - 0.1, y1 - 0.1]].forEach(([x, y]) => linie(ctx, iso(x, y, 0), iso(x, y, h), '#5a3d27', 1.2));
+    ['#c0392b', '#f39200', '#4a78b0', '#2e7d4f'].forEach((c, i) => { const m = iso(b.gx + 0.2 + i * 0.22, y1 - 0.1, 0.75); ctx.fillStyle = c; ctx.fillRect(m.x - 3, m.y - 3, 6, 6); });
+    for (let i = 0; i < 6; i++) { const ya = b.gy + i * b.d / 6, yb = b.gy + (i + 1) * b.d / 6; poly(ctx, [iso(b.gx, ya, h + 0.3), iso(x1 + 0.1, ya, h), iso(x1 + 0.1, yb, h), iso(b.gx, yb, h + 0.3)], dachFarbe(i % 2 ? '#ffffff' : '#c0392b')); }
+  },
+  kiosk(ctx, b, s, o) {       // Holzhütte mit orange-weißer Markise und Theke
+    const h = b.hoch, x1 = b.gx + b.w, y1 = b.gy + b.d;
+    quader(ctx, b.gx, b.gy, b.w, b.d, 0, h, '#a9744f', '#a9744f');
+    for (let i = 1; i < 5; i++) linie(ctx, iso(b.gx, y1, h * i / 5), iso(x1, y1, h * i / 5), 'rgba(60,30,10,.25)', 0.7);
+    wandL(ctx, y1, b.gx + 0.15, x1 - 0.15, h * 0.4, h * 0.8, o.abend > 0.3 || o.spielt ? '#ffd27a' : '#4a3020');
+    for (let i = 0; i < 5; i++) { const xa = b.gx - 0.05 + i * (b.w + 0.1) / 5, xb = b.gx - 0.05 + (i + 1) * (b.w + 0.1) / 5; poly(ctx, [iso(xa, y1, h * 0.86), iso(xb, y1, h * 0.86), iso(xb, y1 + 0.4, h * 0.6), iso(xa, y1 + 0.4, h * 0.6)], i % 2 ? '#ffffff' : '#f39200'); }
+    satteldach(ctx, b.gx, b.gy, b.w, b.d, h, 0.45, dachFarbe('#6b4528'));
+    if (s.lvl.kiosk >= 3) { const m = iso(x1 + 0.25, y1 - 0.2, 0); ctx.fillStyle = '#e74c3c'; ctx.fillRect(m.x - 3, m.y - 12, 6, 12); ctx.fillStyle = '#fff'; ctx.fillRect(m.x - 3, m.y - 9, 6, 2); }   // Eistruhe-Schild
+    if (o.abend > 0.3 || o.spielt) { const m = iso(b.gx + b.w / 2, y1, h * 0.6); leuchte(m.x, m.y, 18); }
+  },
+  biergarten(ctx, b, s, o) {  // Kies, Tische mit Sonnenschirmen, Lichterkette am Abend
+    raute(ctx, b.gx, b.gy, b.w, b.d, 0.01, o.w ? '#e3e8ec' : '#cdbb94');
+    const n = 2 + s.lvl.biergarten * 2;
+    for (let i = 0; i < n; i++) {
+      const gx = b.gx + 0.35 + (i % 3) * 0.75, gy = b.gy + 0.4 + Math.floor(i / 3) * 0.75;
+      quader(ctx, gx - 0.25, gy - 0.32, 0.5, 0.12, 0, 0.12, '#8a5a3a', '#6b4528'); quader(ctx, gx - 0.25, gy + 0.2, 0.5, 0.12, 0, 0.12, '#8a5a3a', '#6b4528');
+      quader(ctx, gx - 0.25, gy - 0.12, 0.5, 0.25, 0, 0.25, '#a07850', '#7a5a3a');
+      if (!o.w) { const m = iso(gx, gy, 0.25), sch = iso(gx, gy, 1.05); linie(ctx, m, sch, '#ddd', 1); ctx.fillStyle = i % 2 ? '#f39200' : '#fff'; ctx.beginPath(); ctx.ellipse(sch.x, sch.y, 14, 6, 0, Math.PI, 0); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.15)'; ctx.stroke(); }
+      if (o.spielt && o.tagAnteil > 0.85) { const m = iso(gx + 0.2, gy + 0.25, 0.1); ctx.fillStyle = ['#1a1a1a', '#c0392b', '#4a78b0'][i % 3]; ctx.beginPath(); ctx.arc(m.x, m.y - 7, 2.3, 0, 7); ctx.fill(); ctx.fillRect(m.x - 1.5, m.y - 5, 3, 5); }
+    }
+    if (o.abend > 0.3) for (let i = 0; i <= 8; i++) { const m = iso(b.gx + i * b.w / 8, b.gy + 0.05, 1.2 - Math.sin(i / 8 * Math.PI) * 0.25); ctx.fillStyle = '#ffe9a8'; ctx.fillRect(m.x - 1.2, m.y - 1.2, 2.4, 2.4); leuchte(m.x, m.y, 8); }
+  },
+  studio(ctx, b, s, o) {      // Black Box mit Leuchtreklame
+    const h = b.hoch + (s.lvl.studio - 1) * 0.15, x1 = b.gx + b.w, y1 = b.gy + b.d, an = o.abend > 0.2 || (o.spielt && Game.istRuhetag(s, s.tag));
+    quader(ctx, b.gx, b.gy, b.w, b.d, 0, h, dachFarbe('#3a3a44'), '#2f2f38');
+    wandL(ctx, y1, b.gx, x1, h * 0.85, h * 0.95, '#6b4f8a'); wandR(ctx, x1, b.gy, y1, h * 0.85, h * 0.95, '#6b4f8a');
+    wandL(ctx, y1, b.gx + 0.5, b.gx + 2.1, h * 0.45, h * 0.75, '#1d1d24');                                                 // Leuchtschild
+    for (let i = 0; i < 10; i++) { const m = iso(b.gx + 0.55 + i * 0.165, y1, h * 0.72); ctx.fillStyle = an && (i + Math.floor(o.t * 4)) % 3 ? '#ffe28a' : '#7a6a40'; ctx.fillRect(m.x - 1.2, m.y - 1.2, 2.4, 2.4); }
+    wandL(ctx, y1, b.gx + 1.1, b.gx + 1.5, 0, h * 0.38, '#6b4f8a');
+    if (an) { const m = iso(b.gx + 1.3, y1, h * 0.6); leuchte(m.x, m.y, 30); }
+  },
+  parkplatz(ctx, b, s, o) {   // Schotter, ab Stufe 2 Asphalt mit Markierung, Stufe 3 mit Busbucht
+    const lv = s.lvl.parkplatz, asphalt = lv >= 2;
+    raute(ctx, b.gx, b.gy, b.w, b.d, 0.01, o.w ? '#d6dce1' : asphalt ? '#6f7377' : '#b5a88a');
+    if (lv >= 1) for (let r = 0; r < 3; r++) for (let i = 0; i <= 5; i++) { const x = b.gx + 0.3 + i * 0.8, y = b.gy + 0.3 + r * 1.45; linie(ctx, iso(x, y, 0.02), iso(x, y + 0.9, 0.02), asphalt ? 'rgba(255,255,255,.8)' : 'rgba(255,255,255,.45)', 1); }
+    if (lv >= 3) { quader(ctx, b.gx + 0.3, b.gy + b.d - 0.75, 2.6, 0.55, 0, 0.6, dachFarbe('#e5e5e5'), '#f39200', '#f6a623'); wandL(ctx, b.gy + b.d - 0.2, b.gx + 0.4, b.gx + 2.8, 0.3, 0.5, '#2b3a4a'); }
+    [[b.gx - 0.05, b.gy - 0.05], [b.gx + b.w, b.gy - 0.05]].forEach(([x, y]) => linie(ctx, iso(x, y), iso(x, y, 0.4), '#6b4528', 1.5));   // Zaunpfosten
+    linie(ctx, iso(b.gx - 0.05, b.gy - 0.05, 0.3), iso(b.gx + b.w, b.gy - 0.05, 0.3), '#8a5a3a', 1.3);
+  },
+  licht(ctx, b, s, o) {       // zwei Traversentürme an der Bühne, Mischpult-Häuschen auf der Tribüne
+    const lv = s.lvl.licht;
+    [[6.75, 4.5], [6.75, 12.9]].forEach(([gx, gy], k) => {
+      if (k) trefferflaeche({ ...b, gy });
+      const hoch = 2.6 + lv * 0.12;
+      [[0, 0], [0.5, 0], [0, 0.5], [0.5, 0.5]].forEach(([dx, dy]) => linie(ctx, iso(gx + dx, gy + dy), iso(gx + dx, gy + dy, hoch), '#9a9a9a', 1.3));
+      for (let z = 0.3; z < hoch; z += 0.45) { linie(ctx, iso(gx + 0.5, gy, z), iso(gx + 0.5, gy + 0.5, z + 0.45), '#b0b0b0', 0.8); linie(ctx, iso(gx, gy + 0.5, z), iso(gx + 0.5, gy + 0.5, z + 0.45), '#b0b0b0', 0.8); }
+      for (let i = 0; i < Math.min(5, 1 + lv); i++) {
+        const p = iso(gx + 0.25, gy + 0.25, hoch - 0.1 - i * 0.28); ctx.fillStyle = '#222'; ctx.fillRect(p.x - 5, p.y - 3, 10, 5);
+        ctx.fillStyle = o.abend > 0.3 ? '#fff6c8' : '#555'; ctx.beginPath(); ctx.arc(p.x, p.y - 0.5, 1.8, 0, 7); ctx.fill();
+        if (o.abend > 0.3) leuchte(p.x, p.y, 14);
+      }
     });
-    return;
-  }
-  if (b.key === 'tribuene') {
-    const breite = s.lvl.neubau ? 6 : 4, gx0 = s.lvl.neubau ? b.gx : b.gx + 1;
-    const reihen = Math.min(6, 2 + Math.ceil(s.lvl.tribuene / 3) + (s.lvl.neubau ? 2 : 0));
-    for (let r = 0; r < reihen; r++) {
-      const gy = b.gy + r * 0.9, z = r * 0.3;
-      quader(ctx, gx0, gy, breite, 0.9, 0, z + 0.15, '#bdbdbd', '#8d8d8d');
-      // Gäste auf den Sitzreihen
-      const plaetze = breite * 4;
-      for (let i = 0; i < plaetze; i++) {
-        const voll = (r * plaetze + i) / (reihen * plaetze) < o.ziel;
-        if (!voll) continue;
-        const p = iso(gx0 + 0.15 + i * (breite / plaetze), gy + 0.45, z + 0.15);
-        ctx.fillStyle = ['#c0392b', '#4a78b0', '#f39200', '#1a1a1a', '#2e7d4f'][(r * 7 + i) % 5];
-        ctx.beginPath(); ctx.arc(p.x, p.y - 4, 2.2, 0, Math.PI * 2); ctx.fill();
+    if (lv >= 1) {   // Mischpult (FOH) im Mittelgang der Tribüne
+      const T = TRIB, r = T.r0 + 4.2 * T.dr, gx = T.cx + r - 0.35, gy = T.cy - 0.35, z = 4.6 * T.hz;
+      quader(ctx, gx, gy, 0.7, 0.7, z, 0.75, dachFarbe('#2b2b2b'), '#3a3a3a');
+      wandR(ctx, gx + 0.7, gy + 0.12, gy + 0.58, z + 0.3, z + 0.6, o.abend > 0.3 ? '#9fe0ff' : '#5b6b7a');
+    }
+    if (o.abend > 0.3 && o.spielt) {   // Lichtkegel auf die Bühne
+      const z = iso(5, 9, 0.4); ctx.fillStyle = `rgba(255,236,170,${0.22 * o.abend})`;
+      [[7.0, 4.75], [7.0, 13.15]].forEach(([gx, gy]) => { const q = iso(gx, gy, 2.6 + lv * 0.12); ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(z.x - 34, z.y + 4); ctx.lineTo(z.x + 34, z.y - 4); ctx.closePath(); ctx.fill(); });
+    }
+  },
+  buehne(ctx, b, s, o) {      // Holzbühne mit Kulissenwand, Seitenvorhängen, Drehbühne und Darstellern
+    const lv = s.lvl, x1 = b.gx + b.w + Math.min(0.6, lv.spielflaeche * 0.12), z = 0.4;
+    quader(ctx, b.gx, b.gy, x1 - b.gx, b.d, 0, z, '#a27b55', '#6b4f35');
+    for (let i = 1; i < 12; i++) { const y = b.gy + i * b.d / 12; linie(ctx, iso(b.gx, y, z), iso(x1, y, z), 'rgba(70,40,15,.2)', 0.7); }
+    for (let i = 0; i < lv.drehbuehne; i++) {   // Drehscheiben
+      const m = iso(b.gx + 1.9, b.gy + 1.6 + i * 1.6, z);
+      ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.beginPath(); ctx.ellipse(m.x, m.y, 22, 11, 0, 0, 7); ctx.stroke();
+      const a = o.spielt ? o.t * 0.6 + i : i; ctx.fillStyle = '#f39200'; ctx.beginPath(); ctx.arc(m.x + Math.cos(a) * 22, m.y + Math.sin(a) * 11, 2, 0, 7); ctx.fill();
+    }
+    // Kulissenwand mit Bühnenbild passend zum Genre
+    const st = s.stuecke.erw || s.stuecke.kinder, genre = st ? st.p.genre : '';
+    const bild = { maerchen:['#8e6bbf', 'burg'], abenteuer:['#3f8f6b', 'wald'], tiere:['#7fae4e', 'wald'], fantasy:['#4a6fbf', 'burg'], kmusical:['#e0679a', 'stadt'],
+      komoedie:['#e5a43a', 'stadt'], krimi:['#4d4d63', 'stadt'], heimat:['#5f8a4a', 'berge'], ritter:['#8a5a3c', 'burg'], musical:['#c2414f', 'buehne'], spektakel:['#d0602c', 'berge'] }[genre] || ['#8a8a8a', ''];
+    const wx = b.gx + 0.3, y0 = b.gy + 0.2, y1 = b.gy + b.d - 0.2, zh = z + 2.3;
+    quader(ctx, b.gx, y0, 0.3, y1 - y0, z, 2.3, '#555', '#666');
+    wandR(ctx, wx, y0, y1, z, zh, bild[0]);
+    const hell = farbe(bild[0], 1.35), dunkel = farbe(bild[0], 0.65), P = (y, zz) => iso(wx + 0.001, y, zz);
+    if (bild[1] === 'burg') { poly(ctx, [P(y0 + 1.2, z), P(y0 + 1.2, z + 1.4), P(y0 + 1.5, z + 1.4), P(y0 + 1.5, z + 1.6), P(y0 + 1.7, z + 1.6), P(y0 + 1.7, z + 1.4), P(y0 + 2.6, z + 1.4), P(y0 + 2.6, z + 1.9), P(y0 + 3.2, z + 1.9), P(y0 + 3.2, z + 1.4), P(y0 + 4.3, z + 1.4), P(y0 + 4.3, z)], dunkel); }
+    else if (bild[1] === 'wald') { for (let i = 0; i < 6; i++) { const y = y0 + 0.4 + i * 0.95; poly(ctx, [P(y - 0.45, z + 0.2), P(y, z + 1.3 + (i % 2) * 0.4), P(y + 0.45, z + 0.2)], dunkel); } }
+    else if (bild[1] === 'stadt') { [[0.4, 1.2], [1.3, 1.6], [2.3, 1.0], [3.2, 1.8], [4.3, 1.3]].forEach(([y, hh]) => { poly(ctx, [P(y0 + y, z), P(y0 + y, z + hh), P(y0 + y + 0.8, z + hh), P(y0 + y + 0.8, z)], dunkel); poly(ctx, [P(y0 + y + 0.2, z + hh - 0.5), P(y0 + y + 0.2, z + hh - 0.25), P(y0 + y + 0.4, z + hh - 0.25), P(y0 + y + 0.4, z + hh - 0.5)], o.abend > 0.3 ? '#ffd27a' : hell); }); }
+    else if (bild[1] === 'berge') { poly(ctx, [P(y0, z), P(y0 + 1.5, z + 1.7), P(y0 + 2.6, z + 0.9), P(y0 + 4, z + 2.0), P(y1, z + 0.6), P(y1, z)], dunkel); }
+    else if (bild[1] === 'buehne') { for (let i = 0; i < 7; i++) { const y = y0 + 0.5 + i * 0.8; ctx.fillStyle = hell; const m = P(y, z + 1.6 + Math.sin(o.t * 2 + i) * 0.08); ctx.beginPath(); ctx.arc(m.x, m.y, 2.4, 0, 7); ctx.fill(); } }
+    // Seitenvorhänge
+    quader(ctx, b.gx + 0.35, b.gy, 1.2, 0.12, z, 2.0, '#2a1a1a', '#5a1f24'); quader(ctx, b.gx + 0.35, b.gy + b.d - 0.12, 1.2, 0.12, z, 2.0, '#2a1a1a', '#5a1f24');
+    // Darsteller während der Vorstellung
+    if (o.spielt && o.tagAnteil > 0.4 && o.tagAnteil < 0.88) for (let i = 0; i < 6; i++) {
+      const p = iso(b.gx + 1.4 + (i % 3) * 0.6 + Math.sin(o.t * 1.5 + i) * 0.15, b.gy + 1.4 + i * 0.7, z);
+      ctx.fillStyle = ['#fff', '#f39200', '#c0392b', '#4a78b0'][i % 4]; ctx.beginPath(); ctx.arc(p.x, p.y - 10, 3, 0, 7); ctx.fill(); ctx.fillRect(p.x - 2.5, p.y - 7, 5, 8);
+    }
+    if (o.abend > 0.3 && o.spielt) { const m = iso(b.gx + 1.6, b.gy + b.d / 2, z); leuchte(m.x, m.y, 60); }
+  },
+  tribuene(ctx, b, s, o) {    // halbrunde Tribüne am Hang: Stufenreihen, Gänge, Dach, Fluchtwege
+    const T = TRIB, lv = s.lvl, rad = Math.PI / 180;
+    const reihen = tribReihen(s);
+    const zust = Game.zustand(s, 'tribuene'), marode = zust < CONFIG.VERFALL.halb, gesperrt = zust < CONFIG.VERFALL.sperre;
+    const gaenge = lv.brandschutz >= 2 ? [-40, -14, 14, 40] : [-20, 20];
+    const schritte = 20, bogen = (r, z, a0, a1) => { const pts = []; for (let i = 0; i <= schritte; i++) { const a = (a0 + (a1 - a0) * i / schritte) * rad; pts.push(iso(T.cx + r * Math.cos(a), T.cy + r * Math.sin(a), z)); } return pts; };
+    const rEnde = T.r0 + reihen * T.dr;
+    // Hang hinter und neben der Tribüne
+    poly(ctx, [...bogen(T.r0 - 0.2, 0, T.von - 12, T.bis + 12), ...bogen(rEnde + T.rand, 0, T.bis + 12, T.von - 12)], o.w ? '#e4eaee' : '#6e9c4c');
+    const sitz = lv.neubau ? '#4a78b0' : lv.tribuene >= 6 ? '#f39200' : '#8a5a3a';
+    for (let i = 0; i < reihen; i++) {
+      const ri = T.r0 + i * T.dr, ra = ri + T.dr, z = (i + 1) * T.hz, neu = lv.neubau && i >= reihen - 2;
+      const beton = neu ? '#d8d8d8' : marode ? '#a3a39b' : '#c6c4be';
+      poly(ctx, [...bogen(ri, z, T.von, T.bis), ...bogen(ra, 0, T.bis, T.von)], farbe(neu ? '#bdbdbd' : '#a9a7a1', 0.85));   // Körper
+      poly(ctx, [...bogen(ra, z, T.von, T.bis), ...bogen(ra, 0, T.bis, T.von)], farbe('#a9a7a1', 0.75));                       // Außenwand
+      poly(ctx, [...bogen(ri, z, T.von, T.bis), ...bogen(ra, z, T.bis, T.von)], o.w ? '#f4f7f9' : beton);                     // Stufe
+      // Sitzbank
+      ctx.strokeStyle = o.w ? '#dfe5ea' : sitz; ctx.lineWidth = 2.2 / G.zoom; ctx.beginPath(); bogen(ri + T.dr * 0.55, z + 0.06, T.von + 2, T.bis - 2).forEach((p, k) => k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke(); ctx.lineWidth = 1 / G.zoom;
+      // Gänge (Treppen)
+      for (const g of gaenge) { const w2 = 3; poly(ctx, [...bogen(ri, z + 0.005, g - w2, g + w2).filter((p, k) => k === 0 || k === schritte), ...bogen(ra, z + 0.005, g + w2, g - w2).filter((p, k) => k === 0 || k === schritte)], o.w ? '#fff' : '#e8e6e0'); }
+      // Gäste
+      if (o.ziel > 0) {
+        const n = Math.round((T.bis - T.von) * rad * ri / 0.32);
+        for (let k = 0; k < n; k++) {
+          const a = T.von + 2 + k * (T.bis - T.von - 4) / n;
+          if (gaenge.some(g => Math.abs(a - g) < 4)) continue;
+          if (gesperrt && a > 10) continue;
+          if (zufall(i * 131 + k) > o.ziel * 1.08) continue;
+          const p = iso(T.cx + (ri + T.dr * 0.45) * Math.cos(a * rad), T.cy + (ri + T.dr * 0.45) * Math.sin(a * rad), z + 0.06);
+          ctx.fillStyle = ['#c0392b', '#4a78b0', '#f39200', '#1a1a1a', '#2e7d4f', '#f2f2f2'][(i * 7 + k) % 6]; ctx.fillRect(p.x - 1.6, p.y - 5, 3.2, 4.2);
+        }
       }
     }
-    if (Game.dachStufe(s) > 0) {   // Dach: Pfosten + Dachfläche
-      const z = (reihen - 1) * 0.3 + 1.6;
-      ctx.globalAlpha = 0.55; raute(ctx, gx0 - 0.1, b.gy - 0.1, breite + 0.2, reihen * 0.9 + 0.2, z, Game.dachStufe(s) >= 3 ? '#f2f2f2' : '#dcdcdc', '#999'); ctx.globalAlpha = 1;
+    // Hang hinter der obersten Reihe
+    const zTop = reihen * T.hz;
+    poly(ctx, [...bogen(rEnde, zTop, T.von, T.bis), ...bogen(rEnde + T.rand, 0, T.bis, T.von)], o.w ? '#edf1f4' : '#86b35f');
+    if (marode && !o.w) for (let k = 0; k < 14; k++) { const a = T.von + zufall(k + 70) * (T.bis - T.von), r = T.r0 + zufall(k + 80) * (rEnde - T.r0), i = Math.floor((r - T.r0) / T.dr); const p = iso(T.cx + r * Math.cos(a * rad), T.cy + r * Math.sin(a * rad), (i + 1) * T.hz); ctx.fillStyle = '#5d8a3a'; ctx.beginPath(); ctx.arc(p.x, p.y - 1, 2, 0, 7); ctx.fill(); }
+    if (gesperrt) {   // Absperrband: obere Hälfte gesperrt
+      ctx.setLineDash([5 / G.zoom, 4 / G.zoom]); ctx.strokeStyle = '#c0392b'; ctx.lineWidth = 2 / G.zoom; ctx.beginPath();
+      bogen(T.r0 - 0.1, T.hz + 0.25, 10, T.bis).forEach((p, k) => k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1 / G.zoom;
     }
-    return;
-  }
-  if (b.key === 'biergarten') {
-    for (let i = 0; i < 2 + s.lvl.biergarten * 2; i++) {
-      const gx = b.gx + 0.3 + (i % 3) * 0.6, gy = b.gy + 0.3 + Math.floor(i / 3) * 0.7;
-      quader(ctx, gx, gy, 0.4, 0.25, 0, 0.25, '#a07850', '#7a5a3a');
+    // Laternen am Höhenweg
+    for (let a = -54; a <= 60; a += 38) { const r = rEnde + T.rand + 0.85, x = T.cx + r * Math.cos(a * rad), y = T.cy + r * Math.sin(a * rad), p = iso(x, y, 1.15); linie(ctx, iso(x, y), p, '#2b2b2b', 1.6); ctx.fillStyle = o.abend > 0.3 ? '#ffe7a3' : '#3a3a3a'; ctx.fillRect(p.x - 2.5, p.y - 4, 5, 5); if (o.abend > 0.3) leuchte(p.x, p.y - 1.5, 18); }
+    // Fluchtweg-Schilder oben an den Gängen
+    if (lv.brandschutz) for (const g of gaenge) { const p = iso(T.cx + (rEnde + 0.25) * Math.cos(g * rad), T.cy + (rEnde + 0.25) * Math.sin(g * rad), zTop + 0.55); linie(ctx, iso(T.cx + (rEnde + 0.25) * Math.cos(g * rad), T.cy + (rEnde + 0.25) * Math.sin(g * rad), zTop), p, '#555', 1); ctx.fillStyle = '#1e8f4e'; ctx.fillRect(p.x - 5, p.y - 4, 10, 6); ctx.fillStyle = '#fff'; ctx.fillRect(p.x - 2, p.y - 3, 2, 4); if (o.abend > 0.3) leuchte(p.x, p.y, 8); }
+    // Dach: Stufe 1 Mitte, Stufe 2 zwei Drittel, Stufe 3 bzw. Neubau ganz; Masten am äußeren Rand
+    const dach = Game.dachStufe(s), voll = lv.neubau ? 1 : Math.min(1, dach / 3);
+    if (voll > 0) {
+      const a0 = T.von * voll, a1 = T.bis * voll, zd = zTop + 1.5;
+      for (const a of [a0, (a0 + a1) / 2, a1]) { const x = T.cx + (rEnde + 0.15) * Math.cos(a * rad), y = T.cy + (rEnde + 0.15) * Math.sin(a * rad); linie(ctx, iso(x, y, zTop), iso(x, y, zd), '#7a7a7a', 2); }
+      ctx.globalAlpha = 0.6;
+      poly(ctx, [...bogen(T.r0 + reihen * T.dr * 0.45, zd - 0.35, a0, a1), ...bogen(rEnde + 0.2, zd, a1, a0)], lv.neubau ? '#f7f7f7' : o.w ? '#f4f7f9' : '#e6e6e6', '#9a9a9a');
+      ctx.globalAlpha = 1;
     }
-    const p = iso(b.gx + 1, b.gy + 1, 1.2); ctx.fillStyle = '#f39200'; ctx.beginPath(); ctx.arc(p.x, p.y, 10, Math.PI, 0); ctx.fill();
-    return;
+  },
+};
+
+// Autos und Gäste
+function autosUndGaeste(ctx, s, o) {
+  const b = GELAENDE.find(x => x.key === 'parkplatz'), lv = s.lvl.parkplatz;
+  const plaetze = 6 * 3, autos = Math.round(plaetze * o.ziel * (0.55 + 0.15 * lv));
+  const farben = ['#c0392b', '#4a78b0', '#f39200', '#eeeeee', '#2e7d4f', '#555555', '#1a1a1a'];
+  for (let i = 0; i < autos; i++) {
+    const r = Math.floor(i / 6), k = i % 6, gx = b.gx + 0.38 + k * 0.8, gy = b.gy + 0.35 + r * 1.45, c = farben[(i * 3) % 7];
+    quader(ctx, gx, gy, 0.55, 0.85, 0.04, 0.22, c, c);
+    quader(ctx, gx + 0.06, gy + 0.2, 0.43, 0.42, 0.26, 0.16, '#9fc3dc', '#7fa3bc');
   }
-  if (b.key === 'parkplatz') {
-    raute(ctx, b.gx, b.gy, b.w, b.d, 0.01, o.w ? '#d0d6dc' : '#8e8e8e');
-    ctx.strokeStyle = 'rgba(255,255,255,.7)';
-    for (let i = 1; i < 4; i++) { const a = iso(b.gx + i * 0.95, b.gy, 0.02), c = iso(b.gx + i * 0.95, b.gy + b.d, 0.02); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(c.x, c.y); ctx.stroke(); }
-    return;
+  if (o.spielt && (o.tagAnteil < 0.42 || o.tagAnteil > 0.88)) {   // Gäste: Parkplatz → Kasse → Tribüne (und zurück)
+    const pfad = WEGE[1].pts, n = Math.min(36, Math.round(o.ziel * 36) + 4), zurueck = o.tagAnteil > 0.88;
+    for (let i = 0; i < n; i++) {
+      let f = (o.t * 0.1 + i / n) % 1; if (zurueck) f = 1 - f;
+      const seg = Math.min(pfad.length - 2, Math.floor(f * (pfad.length - 1))), u = f * (pfad.length - 1) - seg;
+      const gx = pfad[seg][0] + (pfad[seg + 1][0] - pfad[seg][0]) * u + ((i * 37) % 10 - 5) / 40, gy = pfad[seg][1] + (pfad[seg + 1][1] - pfad[seg][1]) * u + ((i * 53) % 10 - 5) / 40;
+      const p = iso(gx, gy);
+      ctx.fillStyle = ['#1a1a1a', '#c0392b', '#4a78b0', '#f39200', '#2e7d4f'][i % 5];
+      ctx.beginPath(); ctx.arc(p.x, p.y - 8, 2.4, 0, Math.PI * 2); ctx.fill(); ctx.fillRect(p.x - 1.8, p.y - 6, 3.6, 6);
+    }
   }
-  // normales Haus mit Satteldach
-  const wand = b.key === 'kasse' || b.key === 'merch' || b.key === 'kiosk' ? '#f4f4f4' : '#efe9e1';
-  const stufe = b.bau.reduce((n, k) => n + s.lvl[k], 0);
-  const hoch = b.hoch * (1 + Math.min(0.5, (stufe - 1) * 0.08));
-  quader(ctx, b.gx + 0.1, b.gy + 0.1, b.w - 0.2, b.d - 0.2, 0, hoch, wand, wand);
-  satteldach(ctx, b.gx + 0.05, b.gy + 0.05, b.w - 0.1, b.d - 0.1, hoch, 0.6, b.dach);
-  const arbeit = o.w && (b.key === 'werkstatt' || b.key === 'probenhaus');
-  fenster(ctx, b, hoch * 0.55, o.abend > 0.3 || arbeit);
-  if (arbeit) {   // Rauch aus dem Schornstein
-    for (let i = 0; i < 3; i++) { const f = (o.t * 0.4 + i / 3) % 1, p = iso(b.gx + 0.5, b.gy + 0.5, hoch + 0.8 + f * 1.5); ctx.fillStyle = `rgba(230,230,230,${0.7 * (1 - f)})`; ctx.beginPath(); ctx.arc(p.x + f * 8, p.y, 4 + f * 5, 0, Math.PI * 2); ctx.fill(); }
+}
+
+// Beschriftung: kleine Symbole, ab einer Zoomstufe mit Namen; Warnzeichen bei Sanierungsbedarf
+function beschriftung(ctx, s) {
+  const mitName = G.zoom >= 0.85, sx = x => G.w / 2 + G.panX + x * G.zoom, sy = y => G.h / 2 + G.panY + y * G.zoom;
+  ctx.setTransform(G.dpr, 0, 0, G.dpr, 0, 0);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  for (const b of GELAENDE) {
+    const anker = b.key === 'tribuene' ? iso(TRIB.cx + TRIB.r0 + 6 * TRIB.dr, TRIB.cy + 2.2, 2.2) : b.key === 'buehne' ? iso(4.6, 9, 2.8) : b.key === 'licht' ? iso(7.05, 13.2, 3.6) : iso(b.gx + b.w / 2, b.gy + b.d / 2, b.hoch + (b.hoch ? (b.w * b.d < 1.5 ? 0.55 : 1.0) : 0.6));
+    const x = sx(anker.x), y = sy(anker.y);
+    if (x < -60 || x > G.w + 60 || y < -20 || y > G.h + 20) continue;
+    const da = gebaut(s, b), z = da ? Math.min(100, ...b.bau.filter(k => s.lvl[k]).map(k => Game.zustand(s, k))) : 100;
+    const warn = z < CONFIG.VERFALL.halb ? (z < CONFIG.VERFALL.sperre ? '#c0392b' : '#f39200') : null;
+    ctx.globalAlpha = da ? 1 : 0.75;
+    if (mitName) {
+      const text = da ? b.name : `${b.name} (bauen)`;
+      ctx.font = '600 11px system-ui, sans-serif';
+      const tw = ctx.measureText(text).width, bw = tw + 30 + (warn ? 14 : 0), x0 = x - bw / 2;
+      ctx.fillStyle = 'rgba(255,255,255,.93)'; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x0, y - 10, bw, 20, 10); else ctx.rect(x0, y - 10, bw, 20); ctx.fill();
+      ctx.strokeStyle = warn || 'rgba(26,26,26,.25)'; ctx.lineWidth = warn ? 2 : 1; ctx.stroke();
+      ctx.font = '12px system-ui, sans-serif'; ctx.fillText(b.icon, x0 + 6, y + 1);
+      ctx.font = '600 11px system-ui, sans-serif'; ctx.fillStyle = '#1a1a1a'; ctx.fillText(text, x0 + 24, y + 1);
+      if (warn) { ctx.fillStyle = warn; ctx.font = '700 11px system-ui, sans-serif'; ctx.fillText('!', x0 + bw - 12, y + 1); }
+    } else {
+      ctx.fillStyle = 'rgba(255,255,255,.93)'; ctx.beginPath(); ctx.arc(x, y, 11, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = warn || 'rgba(26,26,26,.25)'; ctx.lineWidth = warn ? 2.5 : 1; ctx.stroke();
+      ctx.font = '12px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(b.icon, x, y + 1); ctx.textAlign = 'left';
+    }
+    ctx.globalAlpha = 1;
   }
+  ctx.textBaseline = 'alphabetic'; ctx.lineWidth = 1;
 }
 
 // --- Detail-Fenster ---
