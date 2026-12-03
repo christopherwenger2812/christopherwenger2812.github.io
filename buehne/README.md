@@ -16,6 +16,14 @@ Gespielt wird im Hochformat. In Chrome auf Android lässt sich das Spiel über �
 
 Ein Vereinsjahr dauert in Echtzeit etwa vier Minuten. Das Spiel läuft nur, solange es geöffnet ist. Es gibt keinen Offline-Fortschritt.
 
+## Spielplan
+
+- Spieltag 1 ist ein Samstag. Am Wochenende kommen mehr Gäste (Sa ×1,25, So ×1,15, Fr ×1,0), unter der Woche weniger (Mo–Mi ×0,8, Do ×0,85).
+- Bis zu drei Wochentage lassen sich als spielfrei markieren (am Start: Montag). Ein freier Tag schont die Stimmung und dient als Nachholtermin.
+- Ticketpreise gibt es in vier Stufen pro Sparte: Günstig (×0,8 Preis, +15 % Gäste), Normal, Gehoben (×1,2, −12 %) und Premium (×1,4, −25 %).
+- Der Wetterbericht zeigt das Regenrisiko für die nächsten drei Spieltage. Eine verschobene Vorstellung wird am nächsten spielfreien Tag nachgeholt. Was bis Saisonende nicht nachgeholt ist, fällt aus.
+- Kita- und Schulvorstellungen laufen vormittags an Werktagen, bei 1× pro Woche mittwochs, bei 2× dienstags und donnerstags.
+
 ## Stücke
 
 - Jeden Winter bieten die Verlage pro Sparte fünf neue Stücke an: vier spielbare und eines als Ziel für die nächste Prestige-Stufe.
@@ -34,12 +42,15 @@ Ein Vereinsjahr dauert in Echtzeit etwa vier Minuten. Das Spiel läuft nur, sola
 - Die Mitglieder verteilen sich automatisch auf die Teams der neun Ressorts: Schauspiel, Tanz/Gesang/Musik, Maske & Frisuren, Kostüme, Schneiderei, Kulissenbau, Requisite, Licht-/Ton-/Pyrotechnik und Service & Open-Air-Foyer. Unterbesetzte Teams kosten Qualität, Plätze oder Einnahmen. Ressorts mit Vorrang werden zuerst besetzt.
 - Der Vorstand hat 15 Ämter. Jedes gibt einen Bonus und bindet das dienstälteste freie Mitglied. Dazu kommen zwei Ehrenämter, die kein Mitglied binden.
 - Überlastung kostet Stimmung, schlechte Stimmung kostet Mitglieder. Dagegen helfen Helferfest, Spielerheim und der 2. Vorsitz.
-- Die Kinder- und Jugendgruppe spielt im Kinderstück mit und liefert jedes Jahr Nachwuchs.
+- Die Kinder- und Jugendgruppe startet mit 24 Kindern. Alle haben einen Namen und ein Alter (6–17) und werden jedes Jahr älter. Kinder unter 13 spielen im Kinderstück mit (bis zur Hälfte der Rollen). Ab 13 helfen sie in allen Teams mit halber Kraft. Mit 18 wechseln sie zu den Erwachsenen: Bei 100 % Stimmung bleiben 95 %, bei 0 % nur 40 %.
+- **Hauptrollen mit Namen:** Jedes Stück hat je nach Größe 2–4 Hauptrollen. Sie werden automatisch besetzt und lassen sich im Winter umbesetzen, auch mit Jugendlichen ab 13. Beliebte Darsteller ziehen bis zu 30 % mehr Publikum. Ein erfüllter Rollenwunsch hebt bei der Premiere die Stimmung.
+- **Vereinsausflug:** in den Winterwochen 1–4, 25 € pro Mitglied, Stimmung +20, halb so viele Austritte bei der nächsten Jahreshauptversammlung.
+- **Weihnachtsmärchen:** Jeden Winter gibt es zwei Kinderstücke zur Auswahl (Wahl bis Woche 7). In den Wochen 9–12 laufen je drei Vorstellungen in der Stadthalle (300 Plätze, 9 € pro Karte, 400 € Hallenmiete pro Woche). Es bindet Mitglieder, solange es läuft.
 - Der Förderverein (ab 5 Prestige) bringt Fördermitglieder und Patenschaften.
 
 ## Ereignisse
 
-Etwa drei bis fünf Mal pro Saison passiert etwas, zum Beispiel: die Hauptrolle ist krank, ein Gewitter zieht auf, ein Reisebus fragt nach Plätzen, das Mischpult fällt aus oder ein Sponsor stellt Bedingungen. Das Spiel hält an, bis du entschieden hast. Mit dem Vorstand-Autopilot entscheidet der Vorstand selbst.
+Etwa drei bis fünf Mal pro Saison passiert etwas, zum Beispiel: die Hauptrolle ist krank, ein Gewitter zieht auf, ein Reisebus fragt nach Plätzen, das Mischpult fällt aus, ein Sponsor stellt Bedingungen oder eine Nachbarbühne lädt zum Gastspiel ein (ab 5 Prestige: Gage und +1 Prestige, die Vorstellung zu Hause fällt aus). Das Spiel hält an, bis du entschieden hast. Mit dem Vorstand-Autopilot entscheidet der Vorstand selbst.
 
 ## Winterveranstaltungen
 
@@ -68,6 +79,11 @@ Gebaut wird im Winter: Tribüne, Dach, Parkplatz, Licht & Ton, Spielfläche, Wer
 - Bis zu 5 Sterne für Auslastung, Qualität, Schuldenfreiheit, Stimmung und Mitgliederentwicklung. Die Sterne zählen als Prestige.
 - Titel: Dorfbühne, Heimatbühne (10), Regionalbühne (25), Landesweit bekannt (50), Festspielbühne (80), Legende (120).
 - Beim Landespreis tritt der Verein gegen acht erfundene Nachbarbühnen an. Platz 1 bis 3 bringen Preisgeld und Prestige.
+- Die Bilanz zeigt ein Kurzfazit, erklärt die Sterne mit Tipps und stellt Einnahmen und Ausgaben als Balken dar. Aufklappbar sind Jahresvergleich, Vorstellungs-Tagebuch, Kritiken und Mitgliederbewegung, Landespreis, Vereinschronik, Rekorde, Erfolge und das Protokoll mit Filter.
+
+## Erfolge
+
+28 Erfolge mit je +1 Prestige, zum Beispiel „Ausverkauft!“, „Hymne im Kreisanzeiger“, „Seriensieger“, „Eigener Hit“, „Auf Tournee“, „Goldene Ehrennadel“ und „Legende“. Die Liste steht in der Bilanz.
 
 ## Bedienung
 
@@ -84,7 +100,8 @@ Gebaut wird im Winter: Tribüne, Dach, Parkplatz, Licht & Ton, Spielfläche, Wer
 
 - Drei Speicherplätze. Der Vereinsname ist frei wählbar und lässt sich in den Einstellungen ändern.
 - Das Spiel speichert nach jeder Aktion, nach jeder Woche bzw. jedem Spieltag und wenn die App in den Hintergrund geht.
-- Spielstände tragen eine Formatnummer, damit neue Versionen alte Spielstände übernehmen können.
+- Spielstände tragen eine Formatnummer (aktuell 2), damit neue Versionen alte Spielstände übernehmen können. Spielstände aus Version 1.0 werden beim Laden automatisch umgewandelt.
+- Im Pausemenü sicherst du den Spielstand mit „Als Datei sichern“. Im Hauptmenü holst du ihn mit „Datei importieren“ auf einen Speicherplatz zurück, auch auf einem anderen Gerät. Das Spiel prüft die Datei vorher und lehnt beschädigte, fremde oder zu große Dateien (über 3 MB) ab.
 - Ein nicht lesbarer Spielstand wird nicht automatisch gelöscht. Löschen und Überschreiben gehen nur mit Sicherheitsabfrage.
 - Der Spielstand liegt im Browser des Geräts (localStorage), nicht auf GitHub. Wer die Browserdaten löscht, löscht den Spielstand.
 
@@ -107,7 +124,7 @@ buehne/
 ## Update einspielen
 
 1. Auf GitHub den Ordner `buehne/` öffnen.
-2. **Add file → Upload files**, die geänderten Dateien hochladen, dann **Commit changes**. Bei einem Update von `index.html` in `sw.js` den Cache-Namen hochzählen (zum Beispiel `buehnenzauber-v2`) und `sw.js` mit hochladen.
+2. **Add file → Upload files**, die geänderten Dateien hochladen, dann **Commit changes**. Bei einem Update von `index.html` in `sw.js` den Cache-Namen hochzählen (zum Beispiel `buehnenzauber-v3`) und `sw.js` mit hochladen.
 3. Nach ein bis zwei Minuten ist die Version online. Die installierte App einmal schließen und wieder öffnen. Die Versionsnummer steht im Hauptmenü.
 
 ## Hinweise
@@ -119,4 +136,5 @@ buehne/
 
 | Version | Neu |
 |---|---|
+| 1.1.0 | Jugendgruppe mit Namen und Alter (ab 13 halbe Kraft), Wochentage und spielfreie Tage, Ticketpreise, Wetterbericht mit Verschieben, Hauptrollen mit Beliebtheit und Rollenwünschen, Gastspiele, Vereinsausflug, Weihnachtsmärchen, 28 Erfolge, Spielstand als Datei, neue Bilanz mit Diagrammen; Spielstand-Format 2 |
 | 1.0.0 | Erste fertige Version: Hauptmenü, drei Speicherplätze, Einstellungen, Anleitung, Sounds, Tab „Bühne“, Ereignisse, Premierenkritik, Eigenproduktion, Winterveranstaltungen, Großprojekte, Mitglieder mit Namen und Ehrungen, Landespreis |

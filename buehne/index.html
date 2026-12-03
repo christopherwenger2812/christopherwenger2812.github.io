@@ -2,6 +2,10 @@
 <!--
   Bühnenzauber – Vereinsleben auf der Freilichtbühne (Idle-/Aufbauspiel, alle Namen erfunden)
   Änderungsprotokoll:
+  v1.1.0 – Jugendgruppe mit Namen und Alter (ab 13 helfen sie mit halber Kraft, mit 18 Wechsel je nach Stimmung), Start mit 24 Kindern;
+           Wochentage und spielfreie Tage, Ticketpreise in 4 Stufen, Wetterbericht mit Verschieben; Hauptrollen mit Namen, Beliebtheit und
+           Rollenwünschen; Gastspiele, Vereinsausflug, Weihnachtsmärchen; 28 Erfolge; Spielstand als Datei sichern/importieren (mit Prüfung);
+           neue Bilanz (Kurzfazit, Sterne erklärt, Diagramme, Jahresvergleich, Chronik, Tagebuch, Rekorde, Protokoll-Filter); Spielstand-Format 2 mit Migration
   v1.0.0 – Erste fertige Version: Hauptmenü, 3 Speicherplätze mit Versionsnummer und Migration, Autosave, Pause, Einstellungen (Ton, Vereinsname),
            Anleitung, Sounds per Web Audio (Gong, Applaus, Regen, Donner, Klicks, Fanfare), Tab „Bühne“ mit Tribünen-Grafik, Ereignisse mit
            Entscheidungen, Premierenkritik, Eigenproduktion, Winterveranstaltungen, Großprojekte (Jubiläum, Drehbühne, Probenhaus, Tribünen-Neubau),
@@ -168,6 +172,38 @@
   .mitglied-liste div { break-inside:avoid; padding:2px 0; }
   .menu-knopf { border:1px solid var(--linie); background:var(--weiss); border-radius:999px; width:38px; height:34px; font-size:1.05rem; }
 
+  details { border-top:1px solid var(--linie); }
+  summary { list-style:none; display:flex; align-items:center; gap:8px; padding:13px 0; cursor:pointer; }
+  summary::-webkit-details-marker { display:none; }
+  summary .name { flex:1; font-size:1.15rem; }
+  summary .pfeil::after { content:'▼'; font-size:.8rem; color:var(--grau); }
+  details[open] summary .pfeil::after { content:'▲'; }
+  details > :not(summary) { margin-bottom:10px; }
+  /* Bilanz */
+  .fazit { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:6px 0; border-top:1px solid var(--linie); border-bottom:1px solid var(--linie); padding:12px 0; }
+  .fazit div { font-size:.78rem; color:var(--grau); }
+  .fazit b { display:block; font-size:1.45rem; font-weight:400; color:var(--schwarz); line-height:1.15; font-variant-numeric:tabular-nums; }
+  .sterne-gross { color:var(--orange-dunkel) !important; letter-spacing:1px; }
+  .sterne-gross .leer { color:#e2e2e2; }
+  .fazit-satz { font-size:1.05rem; margin:8px 0 4px; }
+  .balken-zeile { display:grid; grid-template-columns:38% 1fr 84px; gap:8px; align-items:center; padding:4px 0; font-size:.86rem; }
+  .balken-spur { height:10px; background:#f1f1f1; border-radius:4px; overflow:hidden; }
+  .balken { height:100%; border-radius:0 4px 4px 0; }
+  .balken-wert { text-align:right; font-variant-numeric:tabular-nums; }
+  .summe-zeile { border-top:1px solid var(--linie); margin-top:4px; padding-top:6px; }
+  .tipp { font-size:.8rem; color:var(--grau); margin:-2px 0 6px; padding-left:2px; }
+  .diagramm { width:100%; height:auto; display:block; margin:6px 0; }
+  .legende { display:flex; flex-wrap:wrap; gap:4px 12px; font-size:.78rem; color:var(--grau); margin-top:6px; }
+  .legende i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:4px; vertical-align:-1px; }
+  .chronik { border-top:1px solid var(--linie-hell); padding:8px 0; font-size:.9rem; }
+  .chronik .kopf { display:flex; justify-content:space-between; }
+  .chronik .kopf span { color:var(--orange-dunkel); }
+  .erfolge { display:grid; gap:6px; }
+  @media (min-width:560px) { .erfolge { grid-template-columns:1fr 1fr; } }
+  .erfolg { display:flex; gap:10px; align-items:flex-start; opacity:.5; font-size:.9rem; }
+  .erfolg.ja { opacity:1; }
+  .erfolg .abzeichen { font-size:1.2rem; width:24px; text-align:center; }
+
   /* Tab-Leiste */
   nav { position:fixed; bottom:0; left:0; right:0; z-index:6; background:var(--weiss); border-top:1px solid var(--linie);
     padding:6px 6px calc(6px + env(safe-area-inset-bottom)); }
@@ -189,16 +225,31 @@
 // ===== 1. CONFIG =====
 const CONFIG = {
   DEBUG: false,                          // true = Tab „Test“ mit Szenarien und Vorspulen
-  VERSION: '1.0.0', SAVE_VERSION: 1, SAVE_SLOTS: 3, SAVE_PREFIX: 'buehnenzauber_slot_', SETTINGS_KEY: 'buehnenzauber_settings',
+  VERSION: '1.1.0', SAVE_VERSION: 2, SAVE_SLOTS: 3, SAVE_PREFIX: 'buehnenzauber_slot_', SETTINGS_KEY: 'buehnenzauber_settings',
   VEREINSALTER_START: 46,                // Verein ist im Jahr 1 schon 47 Jahre alt → Jubiläen in den Jahren 4, 14, 24 …
   EHRUNGEN: [25, 50], EHRUNG_STIMMUNG: 2,
   EREIGNIS_CHANCE_SOMMER: 0.1, EREIGNIS_CHANCE_WINTER: 0.12,
+  WOCHENTAGE: ['Mo','Di','Mi','Do','Fr','Sa','So'], SAISON_START_WOCHENTAG: 5,   // Spieltag 1 ist ein Samstag
+  WOCHENTAG_FAKTOR: [0.8, 0.8, 0.8, 0.85, 1.0, 1.25, 1.15],                    // Nachfrage je Wochentag Mo…So
+  RUHETAGE_START: [0], MAX_RUHETAGE: 3, RUHETAG_ERHOLUNG: 0.5,                 // Montag spielfrei; Erholung pro freiem Tag
+  SCHUL_WOCHENTAGE: [[], [2], [1, 3]],                                          // 1×: Mi, 2×: Di + Do
+  PREISSTUFEN: { guenstig:{ name:'Günstig', preis:0.8, nachfrage:1.15 }, normal:{ name:'Normal', preis:1, nachfrage:1 },
+                 gehoben:{ name:'Gehoben', preis:1.2, nachfrage:0.88 }, premium:{ name:'Premium', preis:1.4, nachfrage:0.75 } },
+  WETTER_VORSCHAU: 3,
+  HAUPTROLLEN: [2, 2, 3, 3, 4],                       // benannte Hauptrollen je Stückgröße (Stufe 1–5)
+  BELIEBT_EFFEKT: 0.3, BELIEBT_PRO_SHOW: 0.5, BELIEBT_SCHWUND: 0.9, // bis +30 % Nachfrage bei Beliebtheit 100
+  WUNSCH_ANTEIL: 0.3, WUNSCH_NEU: 0.15, WUNSCH_STIMMUNG: 2,
+  GASTSPIEL_PRESTIGE: 5,
+  GASTSPIEL: { gage:1500, gageProPrestige:80, gageProQualitaet:500, prestige:1, stimmung:3 },
+  AUSFLUG: { proMitglied:25, stimmung:20, austrittFaktor:0.5, bisWoche:4 },
+  WEIH: { abWoche:9, shows:3, plaetze:300, preis:9, miete:400, nachfrage:0.9, stress:0.5, ausstFaktor:0.5 },
+  ERFOLG_PRESTIGE: 1, IMPORT_MAX_BYTES: 3000000,
   DISPO: 15000,                          // Überziehungsrahmen nur für die Stückwahl, damit der Verein nie ohne Stücke dasteht
   KRITIK_EFFEKT: 0.08,                   // je Stern über/unter 3: ±8 % Nachfrage
   EIGEN_ZUGKRAFT: [0.7, 1.5], EIGEN_PROBE_PLUS: 2,
   JUBILAEUM: { kosten:50000, kostenProPrestige:1000, prestige:5, stimmung:20, publikum:0.15, mitglieder:8 },
   PREIS: { gewinn:[[10000,3],[5000,2],[2500,1]], staerke:[40,80], wachstum:1.2, streuung:10 },
-  START: { geld: 9000, mitglieder: 50, jugend: 6, publikum: 100, stimmung: 80 },
+  START: { geld: 9000, mitglieder: 50, jugend: 24, jugendAb13: 12, publikum: 100, stimmung: 80 },
   WINTER_WEEKS: 12, SEC_PER_WEEK: 4,      // Winter: 48 s
   SEASON_DAYS: 40, SEC_PER_DAY: 5,        // Sommer: 200 s, 1 Abendvorstellung pro Tag
   BASE_SEATS: 150, SEATS_PER_LVL: 100,
@@ -214,7 +265,10 @@ const CONFIG = {
   FIXKOSTEN: 8000, UNTERHALT_PRO_LVL: 400, TANTIEME: 0.10,
   STIMMUNG_DRAIN: 0.7, STIMMUNG_WINTER: 25, STIMMUNG_OHNE_VORSITZ: 10,
   MITGLIEDER_CAP: 70, CAP_PRO_HEIM: 35, AUSTRITT_BASIS: 0.05,
-  JUGEND_CAP: 30, JUGEND_CAP_PRO_HEIM: 10, JUGEND_WECHSEL: 0.2, JUGEND_BLEIBT: 0.8,
+  JUGEND_CAP: 30, JUGEND_CAP_PRO_HEIM: 10,
+  JUGEND_HELFER_AB: 13, JUGEND_KRAFT: 0.5,       // ab 13 helfen Jugendliche in allen Teams mit halber Kraft
+  JUGEND_BLEIBT_MIN: 0.4, JUGEND_BLEIBT_MAX: 0.95, // mit 18: Anteil, der Mitglied bleibt (Stimmung 0 % … 100 %)
+  JUGEND_EINTRITTSALTER: [6, 11],
   JUGEND_GAIN: 0.002, JUGEND_MAX_ROLLENANTEIL: 0.5,
   SCHUL_TAGE: 15,                        // Schulvorstellungen nur vor den Sommerferien
   SCHUL_AUSLASTUNG: 0.8, SCHUL_STRESS: 0.5,
@@ -393,6 +447,9 @@ const EREIGNISSE = [
   { id:'kinder', phase:'sommer', titel:'Kinder wollen mitspielen', text:() => 'Nach dem Kinderstück fragen mehrere Kinder, ob sie mitmachen dürfen.',
     optionen:[ { label:'Schnuppertag veranstalten (200 €)', info:'Bis zu 3 Kinder für die Jugendgruppe', kosten:200, wirk:(s, a) => { a.zahle(200); a.jugend(3); } },
                { label:'Auf den Tag der offenen Tür verweisen', info:'Keine Änderung', wirk:() => {} } ] },
+  { id:'gastspiel', phase:'sommer', titel:'Einladung zum Gastspiel', text:(s, x) => `Die ${x.nachbar} lädt euch ein, die heutige Vorstellung als Gastspiel bei ihr zu spielen.`,
+    optionen:[ { label:'Gastspiel annehmen', info:'Gage und +1 Prestige, Stimmung −3, die Vorstellung zu Hause fällt aus', wirk:(s, a) => { s.heute.gastspiel = a.x.nachbar; } },
+               { label:'Zu Hause spielen', info:'Keine Änderung', wirk:() => {} } ] },
   { id:'sturm', phase:'winter', titel:'Sturm beschädigt die Bühne', text:() => 'Ein Wintersturm hat Teile der Bühnenverkleidung abgerissen.',
     optionen:[ { label:'Fachfirma beauftragen (2.000 €)', info:'Schnell erledigt', kosten:2000, wirk:(s, a) => a.zahle(2000) },
                { label:'Selbst reparieren', info:'Kostet Kraft: Stimmung −5', wirk:(s) => { s.stimmung = Math.max(0, s.stimmung - 5); } } ] },
@@ -408,6 +465,37 @@ const EREIGNISSE = [
   { id:'leihgabe', phase:'winter', titel:'Anfrage einer Nachbarbühne', text:(s, x) => `Die ${x.nachbar} möchte sich Kostüme aus eurem Fundus leihen.`,
     optionen:[ { label:'Verleihen (+800 €)', info:'Die Nachbarbühne wird beim Landespreis etwas stärker', wirk:(s, a) => { s.geld += 800; a.nachbarStaerker(2); } },
                { label:'Ablehnen', info:'Keine Änderung', wirk:() => {} } ] },
+];
+// Erfolge: je +1 Prestige. check(s) wird regelmäßig geprüft.
+const ERFOLGE = [
+  { id:'premiere', name:'Vorhang auf', info:'Die erste Vorstellung gespielt', check:s => s.season.shows > 0 || !!s.lastReport },
+  { id:'jhv', name:'Entlastung erteilt', info:'Die erste Jahreshauptversammlung', check:s => !!s.lastReport },
+  { id:'g1k', name:'Tausend Gäste', info:'1.000 Gäste in einer Spielzeit', check:s => Math.max(s.season.zuschauer, s.lastReport ? s.lastReport.zuschauer : 0) >= 1000 },
+  { id:'g10k', name:'Zehntausend Gäste', info:'10.000 Gäste in einer Spielzeit', check:s => Math.max(s.season.zuschauer, s.lastReport ? s.lastReport.zuschauer : 0) >= 10000 },
+  { id:'g50k', name:'Publikumsmagnet', info:'50.000 Gäste in einer Spielzeit', check:s => Math.max(s.season.zuschauer, s.lastReport ? s.lastReport.zuschauer : 0) >= 50000 },
+  { id:'ausverkauft', name:'Ausverkauft!', info:'Eine Vorstellung mit voller Tribüne', check:s => !!s.lastShow && s.lastShow.zuschauer >= s.lastShow.plaetze },
+  { id:'sterne5', name:'Fünf Sterne', info:'5 Sterne bei der Jahreshauptversammlung', check:s => !!s.lastReport && s.lastReport.sterne === 5 },
+  { id:'kritik5', name:'Hymne im Kreisanzeiger', info:'Eine Premierenkritik mit 5 Sternen', check:s => ['kinder','erw'].some(k => s.stuecke[k] && s.stuecke[k].kritik === 5) },
+  { id:'sieg', name:'Landessieger', info:'Platz 1 beim Landespreis', check:s => s.preise.some(p => p.platz === 1) },
+  { id:'sieg3', name:'Seriensieger', info:'Dreimal Platz 1 beim Landespreis', check:s => s.preise.filter(p => p.platz === 1).length >= 3 },
+  { id:'m100', name:'Großer Verein', info:'100 aktive Mitglieder', check:s => s.mitglieder >= 100 },
+  { id:'m200', name:'Riesenverein', info:'200 aktive Mitglieder', check:s => s.mitglieder >= 200 },
+  { id:'jugend30', name:'Volle Jugendgruppe', info:'30 Kinder und Jugendliche', check:s => s.jugend >= 30 },
+  { id:'foerder', name:'Freunde der Bühne', info:'Förderverein gegründet', check:s => s.foerderverein },
+  { id:'foerder100', name:'Starker Rückhalt', info:'100 Fördermitglieder', check:s => s.foerderer >= 100 },
+  { id:'vorstand', name:'Volle Besetzung', info:'Alle 15 Vorstandsämter besetzt', check:s => Object.values(s.vorstand).every(Boolean) },
+  { id:'eigen', name:'Eigener Hit', info:'Eine Eigenproduktion mit Zugkraft ab ×1,3', check:s => ['kinder','erw'].some(k => s.stuecke[k] && s.stuecke[k].p.eigen && !s.stuecke[k].p.verdeckt && s.stuecke[k].p.zugkraft >= 1.3) },
+  { id:'dreh', name:'Es dreht sich', info:'Drehbühne komplett ausgebaut', check:s => s.lvl.drehbuehne >= 3 },
+  { id:'neubau', name:'Neue Tribüne', info:'Tribünen-Neubau fertig', check:s => s.lvl.neubau >= 1 },
+  { id:'jubi', name:'Festwoche', info:'Ein Vereinsjubiläum gefeiert', check:s => (s.stat.jubilaeen || 0) >= 1 },
+  { id:'million', name:'Volle Kasse', info:'1 Million € in der Vereinskasse', check:s => s.geld >= 1000000 },
+  { id:'laune', name:'Bestens gelaunt', info:'100 % Stimmung bei der Jahreshauptversammlung', check:s => !!s.lastReport && s.lastReport.teile.Stimmung >= 1 },
+  { id:'weih', name:'Weihnachtszauber', info:'Ein Weihnachtsmärchen aufgeführt', check:s => (s.weihChronik || []).length >= 1 },
+  { id:'gast', name:'Auf Tournee', info:'Ein Gastspiel bei einer Nachbarbühne', check:s => (s.stat.gastspiele || 0) >= 1 },
+  { id:'ehrung50', name:'Goldene Ehrennadel', info:'Ein Mitglied für 50 Jahre geehrt', check:s => !!s.lastReport && s.lastReport.ehrungen.some(e => e.jahre === 50) },
+  { id:'wunsch10', name:'Traumrollen', info:'10 Rollenwünsche erfüllt', check:s => (s.stat.wuensche || 0) >= 10 },
+  { id:'zehn', name:'Zehn Spielzeiten', info:'10 Jahreshauptversammlungen', check:s => s.jahr > 10 },
+  { id:'legende', name:'Legende', info:'Titel „Legende“ erreicht', check:s => s.prestige >= 120 },
 ];
 const KRITIK_TEXTE = {
   1:['Ein Abend zum Vergessen.','Leider kam der Funke nie über.'],
@@ -433,7 +521,7 @@ const Game = (() => {
   function neuePerson(s, seit) {
     const r = () => rng(s);
     const n = VORNAMEN[Math.floor(r() * VORNAMEN.length)] + ' ' + NACHNAMEN[Math.floor(r() * NACHNAMEN.length)];
-    const p = { id: ++s.nextId, n, seit };
+    const p = { id: ++s.nextId, n, seit, beliebt: Math.round(5 + r() * 35), wunsch: r() < CONFIG.WUNSCH_ANTEIL ? (r() < 0.5 ? 'kinder' : 'erw') : null };
     s.leute.push(p); return p;
   }
   function aufnehmen(s, anzahl) { for (let i = 0; i < anzahl; i++) neuePerson(s, s.jahr); s.mitglieder = s.leute.length; }
@@ -451,6 +539,7 @@ const Game = (() => {
       if (idx < 0) continue;
       const p = s.leute.splice(idx, 1)[0]; weg.push(p);
       Object.keys(s.vorstand).forEach(k => { if (s.vorstand[k] === p.id) { s.vorstand[k] = null; log(s, `${VORSTAND[k].name}: ${p.n} ist ausgetreten, das Amt ist frei`, true); } });
+      entferneAusRollen(s, p.id);
     }
     s.mitglieder = s.leute.length;
     return weg;
@@ -458,7 +547,46 @@ const Game = (() => {
   function setzeMitglieder(s, n) {           // für Tests/Szenarien
     if (n > s.mitglieder) aufnehmen(s, n - s.mitglieder); else austreten(s, s.mitglieder - n);
   }
-  const person = (s, id) => s.leute.find(p => p.id === id);
+  // --- Kinder- & Jugendgruppe mit Namen und Alter ---
+  function neuesKind(s, alter) {
+    const r = () => rng(s);
+    const k = { id: ++s.nextId, n: VORNAMEN[Math.floor(r() * VORNAMEN.length)] + ' ' + NACHNAMEN[Math.floor(r() * NACHNAMEN.length)], alter, seit: s.jahr, beliebt: Math.round(r() * 15), wunsch: r() < CONFIG.WUNSCH_ANTEIL ? 'kinder' : null };
+    s.jugendliche.push(k); s.jugend = s.jugendliche.length; return k;
+  }
+  function kinderAufnehmen(s, n) {
+    const platz = Math.max(0, jugendCap(s) - s.jugendliche.length), m = Math.min(n, platz);
+    for (let i = 0; i < m; i++) neuesKind(s, CONFIG.JUGEND_EINTRITTSALTER[0] + Math.floor(rng(s) * (CONFIG.JUGEND_EINTRITTSALTER[1] - CONFIG.JUGEND_EINTRITTSALTER[0] + 1)));
+    return m;
+  }
+  const kinderUnter13 = s => s.jugendliche.filter(k => k.alter < CONFIG.JUGEND_HELFER_AB).length;
+  const teens = s => s.jugendliche.filter(k => k.alter >= CONFIG.JUGEND_HELFER_AB).length;
+  const teenKraft = s => Math.floor(teens(s) * CONFIG.JUGEND_KRAFT);
+  const arbeitskraft = s => s.mitglieder - vorstandZahl(s) + teenKraft(s);
+  const person = (s, id) => s.leute.find(p => p.id === id) || s.jugendliche.find(p => p.id === id);
+  // --- Hauptrollen mit Namen ---
+  const hauptrollenZahl = p => CONFIG.HAUPTROLLEN[p.tier] || 2;
+  const besetzteRollen = s => new Set(['kinder','erw'].flatMap(k => s.stuecke[k] ? s.stuecke[k].rollen || [] : []));
+  const rollenKandidaten = s => [...s.leute, ...s.jugendliche.filter(k => k.alter >= CONFIG.JUGEND_HELFER_AB)];
+  function besetzen(s, st, kat) {
+    const belegt = besetzteRollen(s);
+    const kand = rollenKandidaten(s).filter(p => !belegt.has(p.id))
+      .map(p => ({ p, score:(p.beliebt || 0) + (p.wunsch === kat ? 30 : 0) + rng(s) * 10 })).sort((a, b) => b.score - a.score);
+    st.rollen = kand.slice(0, hauptrollenZahl(st.p)).map(x => x.p.id);
+  }
+  function entferneAusRollen(s, id) {
+    ['kinder','erw'].forEach(kat => {
+      const st = s.stuecke[kat]; if (!st || !st.rollen) return;
+      const i = st.rollen.indexOf(id); if (i < 0) return;
+      const belegt = besetzteRollen(s);
+      const ersatz = rollenKandidaten(s).filter(p => p.id !== id && !belegt.has(p.id)).sort((a, b) => (b.beliebt || 0) - (a.beliebt || 0))[0];
+      if (ersatz) { st.rollen[i] = ersatz.id; log(s, `Hauptrolle in „${st.p.name}“ neu besetzt: ${ersatz.n}`); } else st.rollen.splice(i, 1);
+    });
+  }
+  const beliebtFaktor = (s, st) => {
+    if (!st || !st.rollen || !st.rollen.length) return 1;
+    const b = st.rollen.map(id => (person(s, id) || {}).beliebt || 0);
+    return 1 + CONFIG.BELIEBT_EFFEKT * (b.reduce((a, c) => a + c, 0) / b.length) / 100;
+  };
   const freiePerson = (s) => {               // dienstältestes Mitglied ohne Amt
     const imAmt = new Set(Object.values(s.vorstand).filter(Boolean));
     return s.leute.filter(p => !imAmt.has(p.id)).sort((a, b) => a.seit - b.seit)[0];
@@ -472,11 +600,15 @@ const Game = (() => {
     const prio = {}; Object.keys(RESSORTS).forEach(k => prio[k] = false);
     const s = { ...CONFIG.START, seed, vereinsname, jahr:1, phase:'winter', woche:0, tag:0, sub:0, prestige:0,
       lvl, vorstand, ehren, prio, stuecke:{ kinder:null, erw:null }, kinderAnteil:0.5, schulProWoche:1, autopilot:false,
-      foerderverein:false, foerderer:0, leute:[], nextId:0, mods:[], heute:{}, ereignis:null, ereignisTag:-1, fx:[],
+      foerderverein:false, foerderer:0, leute:[], jugendliche:[], nextId:0,
+      weih:null, weihAngebot:[], weihChronik:[], chronik:[], rekorde:{}, erfolge:{}, stat:{ gastspiele:0, wuensche:0, jubilaeen:0 },
+      ruhetage:[...CONFIG.RUHETAGE_START], ticket:{ kinder:'normal', erw:'normal' }, wetterPlan:[], verschoben:{}, nachhol:[], tagebuch:[], mods:[], heute:{}, ereignis:null, ereignisTag:-1, fx:[],
       aktionen:blankAktionen(), historie:[], season:blankSeason(), nachbarn:[], preise:[],
       lastReport:null, log:[], angebot:null, eigen:null, katalogRunde:0 };
     for (let i = 0; i < CONFIG.START.mitglieder; i++) neuePerson(s, 1 - Math.floor(Math.pow(rng(s), 1.6) * 45));
     s.mitglieder = s.leute.length;
+    for (let i = 0; i < CONFIG.START.jugend; i++) neuesKind(s, i < CONFIG.START.jugendAb13 ? 13 + Math.floor(rng(s) * 5) : 6 + Math.floor(rng(s) * 7));
+    s.jugendliche.forEach(k => { k.seit = 1 - Math.max(0, k.alter - 6 - Math.floor(rng(s) * 3)); });
     ['vorsitz1','geschaeft','finanz'].forEach(k => { s.vorstand[k] = freiePerson(s).id; });
     s.nachbarn = NACHBARN.map(n => ({ name:n, staerke: CONFIG.PREIS.staerke[0] + rng(s) * (CONFIG.PREIS.staerke[1] - CONFIG.PREIS.staerke[0]) }));
     neuesAngebot(s);
@@ -504,6 +636,11 @@ const Game = (() => {
     });
     s.angebot = out;
     if (!nurAngebot) s.eigen = eigen;
+    if (!s.weih) {
+      const namen = new Set([...s.historie.map(h => h.titel), ...out.kinder.map(p => p.name)]);
+      const gs = Object.keys(GENRES).filter(g => GENRES[g].kat === 'kinder').sort(() => r() - 0.5);
+      s.weihAngebot = [0, 1].map(i => { let p, n = 0; do { p = generiereStueck(r, 'kinder', Math.max(0, maxTier - 1), gs[i], s.jahr, `${runde}_weih${i}`); } while (namen.has(p.name) && ++n < 10); namen.add(p.name); p.weih = true; return p; });
+    }
     return out;
   }
   const seats = seatsOf;
@@ -536,8 +673,8 @@ const Game = (() => {
     const out = [];
     TEAMS.forEach(t => {
       if (t.scope === 'global') { out.push({ key:t.id, t, kat:null, bedarf:t.bedarf(s) }); return; }
-      ['kinder','erw'].forEach(kat => {
-        const st = stuecke[kat]; if (!st) return;
+      ['kinder','erw','weih'].forEach(kat => {
+        const st = kat === 'weih' ? (s.phase === 'winter' && stuecke === s.stuecke ? s.weih : null) : stuecke[kat]; if (!st) return;
         let b = t.bedarf(st.p, st.extern || []);
         if (t.id === 'ensemble' && kat === 'kinder') b = Math.max(0, b - jugendInRollen(s, stuecke));
         if (b > 0) out.push({ key:t.id + '_' + kat, t, kat, bedarf:b });
@@ -547,11 +684,11 @@ const Game = (() => {
   }
   const ensembleBedarf = (s, stuecke) => teams(s, stuecke).filter(x => x.t.wirkung === 'ensemble').reduce((n,x) => n + x.bedarf, 0);
   const jugendInRollen = (s, stuecke = s.stuecke) => stuecke.kinder
-    ? Math.min(s.jugend, Math.floor(stuecke.kinder.p.rollen * CONFIG.JUGEND_MAX_ROLLENANTEIL)) : 0;
+    ? Math.min(kinderUnter13(s), Math.floor(stuecke.kinder.p.rollen * CONFIG.JUGEND_MAX_ROLLENANTEIL)) : 0;
   function verteilung(s) {
     const ts = teams(s);
     ts.forEach(x => x.besetzt = 0);
-    let frei = s.mitglieder - vorstandZahl(s);
+    let frei = arbeitskraft(s);
     const fill = x => { const n = Math.max(0, Math.min(frei, x.bedarf - x.besetzt)); x.besetzt += n; frei -= n; };
     ts.filter(x => x.t.wirkung === 'ensemble').forEach(fill);
     ts.filter(x => x.t.wirkung !== 'ensemble' && s.prio[x.t.ressort]).forEach(fill);
@@ -580,10 +717,11 @@ const Game = (() => {
     });
     const gesamt = ts.reduce((n,x) => n + x.bedarf, 0) + vorstandZahl(s);
     const q = id => byKey[id] ? byKey[id].quote : 1;
-    return { teams:ts, byKey, ressort, reserve:Math.max(0, frei), last: gesamt / Math.max(1, s.mitglieder),
+    return { teams:ts, byKey, ressort, reserve:Math.max(0, frei), last: gesamt / Math.max(1, s.mitglieder + teens(s) * CONFIG.JUGEND_KRAFT),
       park:q('parkplatz'), einlass:q('tribuene'), kasse:q('kiosk') };
   }
-  const engpaesse = vt => vt.teams.filter(x => x.quote < 0.75).map(x => `${x.t.name}${x.kat ? ' (' + (x.kat === 'kinder' ? 'K' : 'E') + ')' : ''}`);
+  const engpaesse = vt => vt.teams.filter(x => x.quote < 0.75).map(x => `${x.t.name}${x.kat ? ' (' + ({ kinder:'K', erw:'E', weih:'W' })[x.kat] + ')' : ''}`);
+  const stueckVon = (s, kat) => kat === 'weih' ? s.weih : s.stuecke[kat];
   const nutzbarePlaetze = (s, vt) => Math.round(seats(s) * (0.6 + 0.4 * vt.einlass));
   function lastNach(s, id, extern = []) {
     const p = play(s, id);
@@ -599,26 +737,36 @@ const Game = (() => {
     return Math.min(1.15, 1 + 0.03 * (done - need)) * ehren;
   }
   function ressortFaktor(s, kat, vt = verteilung(s)) {
-    if (!s.stuecke[kat]) return 0;
+    if (!stueckVon(s, kat)) return 0;
     let sum = 0, w = 0;
     vt.teams.filter(x => x.t.wirkung === 'quali' && (x.kat === kat || x.kat === null)).forEach(x => { sum += x.bedarf * (0.4 + 0.6 * x.quote); w += x.bedarf; });
     return w ? sum / w : 1;
   }
   function qualitaet(s, kat, vt) {
-    const st = s.stuecke[kat]; if (!st) return 0;
+    const st = stueckVon(s, kat); if (!st) return 0;
     const bau = 1 + s.lvl.licht * 0.08 * (s.vorstand.beisTechnik ? 1.5 : 1) + s.lvl.spielflaeche * 0.05 + s.lvl.drehbuehne * 0.10;
     const kulisse = CONFIG.AUSSTATTUNG[st.ausst].q * (1 + s.lvl.werkstatt*0.08);
     const extern = 1 + st.extern.reduce((n,k) => n + CONFIG.EXTERN[k].q, 0);
-    const leitung = s.vorstand[kat === 'kinder' ? 'spielKinder' : 'spielErw'] ? 1.08 : 1;
+    const leitung = s.vorstand[kat === 'erw' ? 'spielErw' : 'spielKinder'] ? 1.08 : 1;
     return bau * kulisse * extern * leitung * probenFaktor(st, s) * ressortFaktor(s, kat, vt) * (0.8 + 0.2 * s.stimmung / 100);
+  }
+  const wochentag = (s, tag) => (CONFIG.SAISON_START_WOCHENTAG + tag) % 7;
+  const istRuhetag = (s, tag) => s.ruhetage.includes(wochentag(s, tag));
+  const ticketpreis = (s, kat) => Math.round(CONFIG.PRICE[kat] * CONFIG.PREISSTUFEN[s.ticket[kat]].preis);
+  function wetterPlanen(s) {
+    s.wetterPlan = Array.from({ length: CONFIG.SEASON_DAYS }, () => {
+      const regen = rng(s) < CONFIG.RAIN_CHANCE;
+      const prognose = Math.round((regen ? 40 + rng(s) * 50 : 5 + rng(s) * 40) / 10) * 10;
+      return { regen, prognose };
+    });
   }
   const kritikFaktor = st => st.kritik ? 1 + CONFIG.KRITIK_EFFEKT * (st.kritik - 3) : 1;
   function nachfrage(s, kat, vt = verteilung(s)) {
     const st = s.stuecke[kat]; if (!st) return 0;
-    let d = s.publikum * st.p.appeal * qualitaet(s, kat, vt) * st.frische * kritikFaktor(st)
+    let d = s.publikum * st.p.appeal * qualitaet(s, kat, vt) * st.frische * kritikFaktor(st) * beliebtFaktor(s, st)
       * (1 + s.prestige * CONFIG.PRESTIGE_BONUS) * (1 + 0.05 * s.lvl.parkplatz) * (0.85 + 0.15 * vt.park);
     if (wiederholt(s, st.p)) d *= CONFIG.GENRE_WDH_FAKTOR;
-    return d;
+    return d * CONFIG.PREISSTUFEN[s.ticket[kat]].nachfrage;
   }
   function kannWaehlen(s, id, extern = []) {
     const p = play(s, id);
@@ -628,10 +776,10 @@ const Game = (() => {
     if (s.prestige < p.prestige) return `Braucht ${p.prestige} Prestige`;
     if (extern.includes('komponist') && !p.tanz) return 'Komponist nur bei Stücken mit Musik';
     const rollen = ensembleBedarf(s, { ...s.stuecke, [p.kat]: { id, extern, p } });
-    if (s.mitglieder - vorstandZahl(s) < rollen) return `Zu wenig Mitglieder für die Besetzung (${rollen} Rollen)`;
+    if (arbeitskraft(s) < rollen) return `Zu wenig Mitglieder für die Besetzung (${rollen} Rollen)`;
     return null;
   }
-  const log = (s, msg, bad=false) => { s.log = [{j:s.jahr, p:s.phase, w:s.phase==='winter'?s.woche:s.tag, msg, bad}, ...s.log].slice(0,80); };
+  const log = (s, msg, bad=false, cat=null) => { s.log = [{j:s.jahr, p:s.phase, w:s.phase==='winter'?s.woche:s.tag, msg, bad, cat}, ...s.log].slice(0,120); };
   const fx = (s, typ, data = {}) => { s.fx.push({ typ, ...data }); };
 
   // --- Ereignisse ---
@@ -640,13 +788,13 @@ const Game = (() => {
       x, vorsitz: vorsitzDa(s),
       mod: (typ, faktor, tage) => s.mods.push({ typ, faktor, tage }),
       zahle: (b) => { s.geld -= b; s.season.ausgaben += b; },
-      jugend: (n) => { s.jugend = Math.min(jugendCap(s), s.jugend + n); },
+      jugend: (n) => { kinderAufnehmen(s, n); },
       austritt: (ids) => austreten(s, ids.length, ids),
       nachbarStaerker: (n) => { const nb = s.nachbarn.find(b => b.name === x.nachbar); if (nb) nb.staerke += n; },
     };
   }
   function ereignisStarten(s, phase) {
-    const pool = EREIGNISSE.filter(e => e.phase === phase && (e.id !== 'kinder' || s.stuecke.kinder) && (e.id !== 'streit' || s.leute.length >= 2));
+    const pool = EREIGNISSE.filter(e => e.phase === phase && (e.id !== 'kinder' || s.stuecke.kinder) && (e.id !== 'streit' || s.leute.length >= 2) && (e.id !== 'gastspiel' || s.prestige >= CONFIG.GASTSPIEL_PRESTIGE));
     if (!pool.length) return;
     const e = pool[Math.floor(rng(s) * pool.length)];
     const a = zufallsPerson(s), b = s.leute.filter(p => p !== a)[Math.floor(rng(s) * (s.leute.length - 1))];
@@ -673,7 +821,7 @@ const Game = (() => {
         if (!o) return s;
         if (o.kosten && s.geld < o.kosten) return fail('Dafür ist nicht genug Geld in der Kasse');
         o.wirk(s, ereignisApi(s, s.ereignis.x));
-        log(s, `${s.ereignis.titel}: ${o.label}`);
+        log(s, `${s.ereignis.titel}: ${o.label}`, false, 'ereignis');
         s.ereignis = null;
         break;
       }
@@ -685,7 +833,8 @@ const Game = (() => {
         s.geld -= c; s.season.ausgaben += c;
         const p = play(s, a.id);
         if (s.geld < 0) log(s, `Die Kasse ist im Minus (${Math.round(s.geld)} €) – das kostet bei der Jahreshauptversammlung Sterne`, true);
-        s.stuecke[p.kat] = { id:a.id, p, ausst:a.ausst, extern:ext, wochen:0, frische:1, gespielt:0, kritik:0 };
+        s.stuecke[p.kat] = { id:a.id, p, ausst:a.ausst, extern:ext, wochen:0, frische:1, gespielt:0, kritik:0, rollen:[] };
+        besetzen(s, s.stuecke[p.kat], p.kat);
         log(s, `„${p.name}“ gewählt${p.eigen ? ' (Eigenproduktion)' : ''} (${CONFIG.AUSSTATTUNG[a.ausst].name}${ext.length ? ', mit ' + ext.map(k => CONFIG.EXTERN[k].name).join(', ') : ''}, −${c} €). Proben beginnen.`);
         break;
       }
@@ -706,7 +855,7 @@ const Game = (() => {
         const c = jubilaeumKosten(s), J = CONFIG.JUBILAEUM;
         if (s.geld < c) return fail(`Zu wenig Geld für die Festwoche (${c} €)`);
         s.geld -= c; s.season.ausgaben += c; s.aktionen.jubilaeum = true;
-        s.prestige += J.prestige; s.stimmung = Math.min(100, s.stimmung + J.stimmung); s.publikum *= 1 + J.publikum;
+        s.stat.jubilaeen++; s.prestige += J.prestige; s.stimmung = Math.min(100, s.stimmung + J.stimmung); s.publikum *= 1 + J.publikum;
         aufnehmen(s, Math.min(J.mitglieder, Math.max(0, mitgliederCap(s) - s.mitglieder)));
         log(s, `🎉 ${vereinsalter(s)} Jahre ${s.vereinsname}: Festwoche gefeiert (−${c} €, +${J.prestige} Prestige)`); fx(s, 'fanfare');
         break;
@@ -729,7 +878,7 @@ const Game = (() => {
       case 'amt': {
         if (!winter) return fail('Vorstandsämter werden im Winter (Jahreshauptversammlung) besetzt');
         if (s.vorstand[a.key]) { const p = person(s, s.vorstand[a.key]); s.vorstand[a.key] = null; log(s, `${VORSTAND[a.key].name}: ${p ? p.n + ' gibt das Amt ab' : 'Amt frei'}`); break; }
-        if (s.mitglieder - vorstandZahl(s) - 1 < ensembleBedarf(s)) return fail(`${VORSTAND[a.key].name}: Kein Mitglied frei – alle stehen auf der Bühne`);
+        if (arbeitskraft(s) - 1 < ensembleBedarf(s)) return fail(`${VORSTAND[a.key].name}: Kein Mitglied frei – alle stehen auf der Bühne`);
         const p = freiePerson(s); if (!p) return fail('Kein Mitglied frei');
         s.vorstand[a.key] = p.id; log(s, `${VORSTAND[a.key].name}: ${p.n} gewählt`);
         break;
@@ -752,6 +901,54 @@ const Game = (() => {
         log(s, `📚 Neue Stückangebote von den Verlagen angefordert (−${CONFIG.KATALOG_KOSTEN} €)`);
         break;
       }
+      case 'ruhetag': {
+        const i = s.ruhetage.indexOf(a.wt);
+        if (i >= 0) { s.ruhetage.splice(i, 1); log(s, `${CONFIG.WOCHENTAGE[a.wt]}: wird wieder gespielt`); break; }
+        if (s.ruhetage.length >= CONFIG.MAX_RUHETAGE) return fail(`Höchstens ${CONFIG.MAX_RUHETAGE} spielfreie Tage pro Woche`);
+        s.ruhetage.push(a.wt); s.ruhetage.sort(); log(s, `${CONFIG.WOCHENTAGE[a.wt]}: spielfrei`);
+        break;
+      }
+      case 'preis': s.ticket[a.kat] = a.stufe; log(s, `Ticketpreis ${a.kat === 'kinder' ? 'Kinderstück' : 'Erwachsenenstück'}: ${CONFIG.PREISSTUFEN[a.stufe].name} (${ticketpreis(s, a.kat)} €)`); break;
+      case 'verschiebe': {
+        if (s.phase !== 'sommer') return fail('Verschieben geht nur in der Spielzeit');
+        if (a.tag < s.tag || a.tag >= s.tag + CONFIG.WETTER_VORSCHAU || a.tag >= CONFIG.SEASON_DAYS) return fail('Verschieben geht nur für die nächsten Tage');
+        if (istRuhetag(s, a.tag)) return fail('An diesem Tag wird ohnehin nicht gespielt');
+        if (s.verschoben[a.tag]) { delete s.verschoben[a.tag]; log(s, `Spieltag ${a.tag + 1}: wird doch gespielt`); break; }
+        s.verschoben[a.tag] = true; log(s, `Spieltag ${a.tag + 1}: Vorstellung wird auf den nächsten spielfreien Tag verschoben`);
+        break;
+      }
+      case 'besetze': {
+        const st = s.stuecke[a.kat];
+        if (!winter) return fail('Umbesetzen geht nur im Winter, vor der Premiere');
+        if (!st || !st.rollen || a.idx < 0 || a.idx >= st.rollen.length) return fail('Diese Rolle gibt es nicht');
+        const pp = person(s, a.id), kand = rollenKandidaten(s).some(x => x.id === a.id);
+        if (!pp || !kand) return fail('Dieses Mitglied kann keine Hauptrolle spielen');
+        if (besetzteRollen(s).has(a.id) && st.rollen[a.idx] !== a.id) return fail(`${pp.n} spielt schon eine andere Hauptrolle`);
+        st.rollen[a.idx] = a.id; log(s, `Hauptrolle ${a.idx + 1} in „${st.p.name}“: ${pp.n}`);
+        break;
+      }
+      case 'ausflug': {
+        const A = CONFIG.AUSFLUG, c = A.proMitglied * s.mitglieder;
+        if (!winter || s.woche >= A.bisWoche) return fail(`Der Vereinsausflug geht nur in den Winterwochen 1–${A.bisWoche}`);
+        if (s.aktionen.ausflug) return fail('Der Vereinsausflug war dieses Jahr schon');
+        if (s.geld < c) return fail(`Zu wenig Geld für den Ausflug (${c} €)`);
+        s.geld -= c; s.season.ausgaben += c; s.aktionen.ausflug = true; s.stimmung = Math.min(100, s.stimmung + A.stimmung);
+        log(s, `🚍 Vereinsausflug: Stimmung +${A.stimmung}, weniger Austritte bei der nächsten JHV (−${c} €)`); fx(s, 'fanfare');
+        break;
+      }
+      case 'waehleWeih': {
+        const W = CONFIG.WEIH, p = (s.weihAngebot || []).find(x => x.id === a.id);
+        if (!winter || s.woche >= W.abWoche - 1) return fail(`Das Weihnachtsmärchen muss bis Woche ${W.abWoche - 2} gewählt werden`);
+        if (s.weih) return fail('Es gibt schon ein Weihnachtsmärchen');
+        if (!p) return fail('Stück nicht im Angebot');
+        if (arbeitskraft(s) < ensembleBedarf(s) + p.rollen) return fail('Zu wenig Mitglieder für die Besetzung');
+        const c = weihKosten(p);
+        if (s.geld < c) return fail(`Zu wenig Geld für das Weihnachtsmärchen (${c} €)`);
+        s.geld -= c; s.season.ausgaben += c;
+        s.weih = { id:p.id, p, ausst:'normal', extern:[], wochen:0, frische:1, gespielt:0, zuschauer:0, einnahmen:0 };
+        log(s, `🎄 Weihnachtsmärchen „${p.name}“ gewählt (−${c} €), Aufführungen in den Wochen ${W.abWoche}–${CONFIG.WINTER_WEEKS}`);
+        break;
+      }
       case 'prio': s.prio[a.key] = !s.prio[a.key]; log(s, `${RESSORTS[a.key]}: ${s.prio[a.key] ? 'hat Vorrang' : 'kein Vorrang mehr'}`); break;
       case 'foerder': {
         if (!winter || s.aktionen.foerder) return fail('Förderantrag: nur im Winter, einmal pro Jahr');
@@ -767,8 +964,7 @@ const Game = (() => {
         if (s.geld < 500) return fail('Zu wenig Geld für den Tag der offenen Tür (500 €)');
         s.geld -= 500; s.season.ausgaben += 500; s.aktionen.tag = true;
         const n = Math.min(Math.max(0, mitgliederCap(s) - s.mitglieder), 2 + Math.floor(rng(s) * 3 + s.publikum / 150));
-        const j = Math.min(Math.max(0, jugendCap(s) - s.jugend), 1 + Math.floor(rng(s) * 3));
-        aufnehmen(s, n); s.jugend += j;
+        aufnehmen(s, n); const j = kinderAufnehmen(s, 1 + Math.floor(rng(s) * 3));
         log(s, `Tag der offenen Tür: ${n} neue Mitglieder, ${j} Kinder in der Jugendgruppe (−500 €)`);
         break;
       }
@@ -800,6 +996,7 @@ const Game = (() => {
         break;
       }
     }
+    erfolgePruefen(s);
     return s;
   }
 
@@ -831,6 +1028,19 @@ const Game = (() => {
   }
 
   // --- Spielbetrieb ---
+  const weihKosten = p => Math.round(p.rechte + p.ausst * CONFIG.WEIH.ausstFaktor);
+  function weihnachtsWoche(s) {
+    const W = CONFIG.WEIH, vt = verteilung(s), st = s.weih;
+    const q = qualitaet(s, 'weih', vt);
+    if (st.gespielt === 0) log(s, `🎄 Premiere des Weihnachtsmärchens „${st.p.name}“ in der Stadthalle`);
+    let z = 0;
+    for (let i = 0; i < W.shows; i++) { z += Math.min(W.plaetze, Math.round(s.publikum * st.p.appeal * q * W.nachfrage * (0.9 + rng(s) * 0.2))); stress(s, vt, W.stress); }
+    const ein = z * W.preis;
+    s.geld += ein - W.miete; s.season.sonstiges += ein; s.season.ausgaben += W.miete;
+    st.gespielt += W.shows; st.zuschauer += z; st.einnahmen += ein - W.miete;
+    s.season.weihZuschauer = (s.season.weihZuschauer || 0) + z;
+    log(s, `🎄 Weihnachtsmärchen: ${W.shows} Vorstellungen, ${z} Gäste, +${ein} € (Hallenmiete ${W.miete} €)`);
+  }
   function stress(s, vt, faktor = 1) {
     let d = CONFIG.STIMMUNG_DRAIN * Math.pow(Math.max(0.6, vt.last), 1.5) * faktor;
     if (s.vorstand.vorsitz2) d *= 0.85;
@@ -848,7 +1058,8 @@ const Game = (() => {
     const ratio = q / anspruch(s);
     let sterne = 1 + 4 * Math.max(0, Math.min(1, (ratio - 0.5) / 0.8)) + (rng(s) - 0.5) * 1.4;
     sterne = Math.max(1, Math.min(5, Math.round(sterne)));
-    st.kritik = sterne; s.season.kritiken.push(sterne);
+    st.kritik = sterne; s.season.kritiken.push(sterne); rekord(s, 'kritik', sterne, st.p.name);
+    (st.rollen || []).forEach(id => { const pp = person(s, id); if (pp && pp.wunsch && pp.wunsch === st.p.kat) { pp.wunsch = null; s.stat.wuensche++; s.stimmung = Math.min(100, s.stimmung + CONFIG.WUNSCH_STIMMUNG); log(s, `🌟 ${pp.n} erfüllt sich den Rollenwunsch in „${st.p.name}“`); } });
     const t = KRITIK_TEXTE[sterne][Math.floor(rng(s) * 2)];
     st.kritikText = t;
     log(s, `📰 Premierenkritik zu „${st.p.name}“: ${'★'.repeat(sterne)}${'☆'.repeat(5 - sterne)} „${t}“`, sterne <= 2);
@@ -862,28 +1073,50 @@ const Game = (() => {
     const vt = verteilung(s);
     const t = s.tag, heute = s.heute || {};
     s.heute = {};
-    if (t < CONFIG.SCHUL_TAGE && s.schulProWoche && [[],[1],[1,3]][s.schulProWoche].includes(t % 5)) schulvorstellung(s, vt);
+    const wt = wochentag(s, t);
+    if (t < CONFIG.SCHUL_TAGE && s.schulProWoche && CONFIG.SCHUL_WOCHENTAGE[s.schulProWoche].includes(wt)) schulvorstellung(s, vt);
     const kinderSoll = Math.floor((t + 1) * s.kinderAnteil) - Math.floor(t * s.kinderAnteil);
     let kat = kinderSoll ? 'kinder' : 'erw';
     if (!s.stuecke[kat]) kat = kat === 'kinder' ? 'erw' : 'kinder';
+    // Spielfreier Tag: Nachholvorstellung oder Erholung
+    if (istRuhetag(s, t)) {
+      const nk = s.nachhol.find(k => s.stuecke[k]);
+      if (!nk) { s.nachhol = []; s.stimmung = Math.min(100, s.stimmung + CONFIG.RUHETAG_ERHOLUNG); s.tagebuch.push({ tag:t, wt, frei:true }); return; }
+      s.nachhol.splice(s.nachhol.indexOf(nk), 1); kat = nk;
+      log(s, `Nachholvorstellung von „${s.stuecke[kat].p.name}“ am spielfreien ${CONFIG.WOCHENTAGE[wt]}`);
+    } else if (s.verschoben[t]) {
+      if (s.stuecke[kat]) { s.nachhol.push(kat); log(s, `„${s.stuecke[kat].p.name}“ wegen der Wetterprognose verschoben`); }
+      s.tagebuch.push({ tag:t, wt, verschoben:true, kat }); return;
+    }
     const st = s.stuecke[kat]; if (!st) return;
     const p = st.p;
     const tickMods = () => { s.mods.forEach(m => m.tage--); s.mods = s.mods.filter(m => m.tage > 0); };
-    if (heute.absage) { s.season.abgesagt++; log(s, `„${p.name}“ abgesagt (${heute.absage})`, true); fx(s, 'absage', { name:p.name }); return; }
+    if (heute.gastspiel) {
+      const G = CONFIG.GASTSPIEL, q = qualitaet(s, kat, vt);
+      const gage = Math.round(G.gage + s.prestige * G.gageProPrestige + q * G.gageProQualitaet);
+      s.geld += gage; s.season.sonstiges += gage; s.prestige += G.prestige; s.stimmung = Math.max(0, s.stimmung - G.stimmung);
+      s.season.gastspiele = (s.season.gastspiele || 0) + 1; s.stat.gastspiele++;
+      (st.rollen || []).forEach(id => { const pp = person(s, id); if (pp) pp.beliebt = Math.min(100, (pp.beliebt || 0) + 2); });
+      log(s, `🚌 Gastspiel bei der ${heute.gastspiel} mit „${p.name}“: +${gage} €, +${G.prestige} Prestige`);
+      s.tagebuch.push({ tag:t, wt, kat, gastspiel:true }); fx(s, 'show', { fill:0.9, name:p.name, kat });
+      return;
+    }
+    if (heute.absage) { s.season.abgesagt++; log(s, `„${p.name}“ abgesagt (${heute.absage})`, true); fx(s, 'absage', { name:p.name }); s.tagebuch.push({ tag:t, wt, kat, abgesagt:true }); return; }
     let wetter = 1, regen = false;
-    if (rng(s) < CONFIG.RAIN_CHANCE) {
+    const plan = s.wetterPlan[t];
+    if (plan ? plan.regen : rng(s) < CONFIG.RAIN_CHANCE) {
       regen = true;
-      if (rng(s) < 0.5 * (1 - dachStufe(s) / 3)) { s.season.abgesagt++; log(s, `🌧 Regen – „${p.name}“ abgesagt`, true); fx(s, 'show', { abgesagt:true, regen:true, fill:0, name:p.name, kat }); return; }
+      if (rng(s) < 0.5 * (1 - dachStufe(s) / 3)) { s.season.abgesagt++; log(s, `🌧 Regen – „${p.name}“ abgesagt`, true); fx(s, 'show', { abgesagt:true, regen:true, fill:0, name:p.name, kat }); s.tagebuch.push({ tag:t, wt, kat, abgesagt:true, regen:true }); return; }
       wetter = 0.5 + 0.15 * dachStufe(s);
     }
     const q = qualitaet(s, kat, vt) * modFaktor(s, 'quali');
     const sonder = (st.gespielt === 0 || s.tag === CONFIG.SEASON_DAYS - 1) ? CONFIG.PREMIERE_BONUS : 1;
     if (st.gespielt === 0) kritikSchreiben(s, st, q);
     const plaetze = nutzbarePlaetze(s, vt) + (heute.extraGaeste || 0);
-    let zuschauer = Math.min(plaetze, Math.round(nachfrage(s, kat, vt) * modFaktor(s, 'nachfrage') * wetter * sonder) + (heute.extraGaeste || 0));
+    let zuschauer = Math.min(plaetze, Math.round(nachfrage(s, kat, vt) * modFaktor(s, 'nachfrage') * CONFIG.WOCHENTAG_FAKTOR[wt] * wetter * sonder) + (heute.extraGaeste || 0));
     let faktor = 1, abbruch = false;
     if (heute.gewitter && rng(s) < 0.5) { faktor = 0.5; abbruch = true; s.stimmung = Math.max(0, s.stimmung - 3); log(s, `⛈ Gewitter: „${p.name}“ in der Pause abgebrochen`, true); }
-    const eintritt = Math.round(zuschauer * CONFIG.PRICE[kat] * (1 + 0.05 * s.lvl.kasse + (s.vorstand.finanz ? 0.08 : 0)) * faktor);
+    const eintritt = Math.round(zuschauer * ticketpreis(s, kat) * (1 + 0.05 * s.lvl.kasse + (s.vorstand.finanz ? 0.08 : 0)) * faktor);
     const proGast = CONFIG.BEWIRTUNG_PRO_GAST + s.lvl.kiosk * CONFIG.KIOSK_PRO_LVL + s.lvl.biergarten * CONFIG.BIERGARTEN_PRO_LVL;
     const bewirtung = Math.round(zuschauer * proGast * vt.kasse * faktor);
     const merch = Math.round(zuschauer * s.lvl.merch * CONFIG.MERCH_PRO_LVL * faktor);
@@ -894,9 +1127,12 @@ const Game = (() => {
     s.season[kat === 'kinder' ? 'zuschauerKinder' : 'zuschauerErw'] += zuschauer;
     stress(s, vt);
     st.gespielt++;
+    (st.rollen || []).forEach(id => { const pp = person(s, id); if (pp) pp.beliebt = Math.min(100, (pp.beliebt || 0) + CONFIG.BELIEBT_PRO_SHOW); });
     st.frische = Math.max(CONFIG.FRESH_MIN, st.frische - CONFIG.FRESH_DECAY / Math.max(0.3, q));
     tickMods();
-    s.lastShow = { kat, name:p.name, zuschauer, eintritt, bewirtung:bewirtung + merch, engpass:engpaesse(vt), regen, abbruch, plaetze:seats(s) };
+    s.tagebuch.push({ tag:t, wt, kat, zuschauer, regen, abbruch });
+    rekord(s, 'abend', zuschauer, p.name);
+    s.lastShow = { kat, name:p.name, wt, zuschauer, eintritt, bewirtung:bewirtung + merch, engpass:engpaesse(vt), regen, abbruch, plaetze:seats(s) };
     fx(s, 'show', { fill: zuschauer / Math.max(1, seats(s)), regen, donner:abbruch || !!heute.gewitter, name:p.name, kat, premiere:st.gespielt === 1 });
   }
 
@@ -917,6 +1153,8 @@ const Game = (() => {
     return { liste, platz, geld:gewinn ? gewinn[0] : 0, prestige:gewinn ? gewinn[1] : 0 };
   }
   function saisonEnde(s) {
+    if (s.nachhol.length) { log(s, `${s.nachhol.length} verschobene Vorstellung(en) konnten nicht nachgeholt werden`, true); s.season.abgesagt += s.nachhol.length; s.nachhol = []; }
+    const tagebuch = s.tagebuch.slice();
     const se = s.season, presse = s.vorstand.presse ? 1.2 : 1;
     const beitraege = s.mitglieder * CONFIG.BEITRAG;
     const sponsoren = Math.round(s.publikum * CONFIG.SPONSOR_FAKTOR * (1 + s.lvl.buero * 0.15) * presse);
@@ -931,17 +1169,28 @@ const Game = (() => {
     const avgQ = se.shows ? se.qSum / se.shows : 0;
     // Mitglieder & Jugend
     const stimF = 0.5 + s.stimmung / 100;
-    const austrittZahl = Math.round(s.mitglieder * (CONFIG.AUSTRITT_BASIS + Math.max(0, 60 - s.stimmung) / 150));
-    const wechsel = Math.round(s.jugend * CONFIG.JUGEND_WECHSEL);
-    const ausJugend = Math.round(wechsel * CONFIG.JUGEND_BLEIBT);
+    const austrittZahl = Math.round(s.mitglieder * (CONFIG.AUSTRITT_BASIS + Math.max(0, 60 - s.stimmung) / 150) * (s.aktionen.ausflug ? CONFIG.AUSFLUG.austrittFaktor : 1));
+    [...s.leute, ...s.jugendliche].forEach(pp => { pp.beliebt = Math.round((pp.beliebt || 0) * CONFIG.BELIEBT_SCHWUND); if (!pp.wunsch && rng(s) < CONFIG.WUNSCH_NEU) pp.wunsch = rng(s) < 0.5 ? 'kinder' : 'erw'; });
     const platz = Math.max(0, 1 - s.mitglieder / mitgliederCap(s));
-    let eintritt = Math.round((2 + se.zuschauerErw * 0.001 + se.zuschauerKinder * 0.0003) * stimF * platz) + ausJugend;
-    eintritt = Math.max(0, Math.min(eintritt, mitgliederCap(s) - s.mitglieder + austrittZahl));
+    let neueErw = Math.round((2 + se.zuschauerErw * 0.001 + se.zuschauerKinder * 0.0003) * stimF * platz);
+    neueErw = Math.max(0, Math.min(neueErw, mitgliederCap(s) - s.mitglieder + austrittZahl));
     const weg = austreten(s, austrittZahl);
-    aufnehmen(s, eintritt);
-    const jPlatz = Math.max(0, 1 - s.jugend / jugendCap(s));
-    const jugendNeu = Math.round((se.zuschauerKinder + se.zuschauerSchule) * CONFIG.JUGEND_GAIN * (s.vorstand.jugend ? 1.5 : 0.5) * stimF * jPlatz);
-    s.jugend = Math.max(0, s.jugend - wechsel + jugendNeu);
+    aufnehmen(s, neueErw);
+    // Jugend: alle werden ein Jahr älter; wer 18 wird, wechselt – wie viele bleiben, hängt von der Stimmung ab
+    s.jugendliche.forEach(k => k.alter++);
+    const volljaehrig = s.jugendliche.filter(k => k.alter >= 18);
+    s.jugendliche = s.jugendliche.filter(k => k.alter < 18);
+    const bleibChance = CONFIG.JUGEND_BLEIBT_MIN + (CONFIG.JUGEND_BLEIBT_MAX - CONFIG.JUGEND_BLEIBT_MIN) * s.stimmung / 100;
+    const ausJugendNamen = [], jugendWeg = [];
+    volljaehrig.forEach(k => {
+      if (rng(s) < bleibChance && s.leute.length < mitgliederCap(s)) { s.leute.push({ id:k.id, n:k.n, seit:k.seit, beliebt:k.beliebt || 0, wunsch:k.wunsch || null }); ausJugendNamen.push(k.n); }
+      else { jugendWeg.push(k.n); entferneAusRollen(s, k.id); }
+    });
+    s.mitglieder = s.leute.length;
+    const ausJugend = ausJugendNamen.length, eintritt = neueErw + ausJugend;
+    const jPlatz = Math.max(0, 1 - s.jugendliche.length / jugendCap(s));
+    const jugendNeu = kinderAufnehmen(s, Math.round((se.zuschauerKinder + se.zuschauerSchule) * CONFIG.JUGEND_GAIN * (s.vorstand.jugend ? 1.5 : 0.5) * stimF * jPlatz));
+    s.jugend = s.jugendliche.length;
     // Ehrungen (Vereinsjahre)
     const ehrungen = s.leute.filter(p => CONFIG.EHRUNGEN.includes(s.jahr - p.seit)).map(p => ({ n:p.n, jahre:s.jahr - p.seit }));
     s.stimmung = Math.min(100, s.stimmung + ehrungen.length * CONFIG.EHRUNG_STIMMUNG);
@@ -967,9 +1216,14 @@ const Game = (() => {
     s.publikum += se.zuschauer * avgQ * CONFIG.PUBLIKUM_GAIN * (s.vorstand.presse ? 1.25 : 1);
     s.lastReport = { jahr:s.jahr, sterne, teile, zuschauer:se.zuschauer, shows:se.shows, schulShows:se.schulShows, schulZuschauer:se.zuschauerSchule,
       abgesagt:se.abgesagt, eintritt:se.eintritt, bewirtung:se.bewirtung + se.merch, beitraege, sponsoren, spenden, foerderGeld, paten, sonstiges:se.sonstiges,
-      fix, ausgaben:se.ausgaben, ergebnis, neu:eintritt, ausJugend, weg:weg.length, wegNamen:weg.map(p => p.n), jugendNeu, foerderNeu, ehrungen, preis,
+      fix, ausgaben:se.ausgaben, ergebnis, neu:eintritt, ausJugend, ausJugendNamen, jugendWeg, weg:weg.length, wegNamen:weg.map(p => p.n), jugendNeu, foerderNeu, ehrungen, preis,
       kritiken:['kinder','erw'].filter(k => s.stuecke[k]).map(k => ({ name:s.stuecke[k].p.name, sterne:s.stuecke[k].kritik, text:s.stuecke[k].kritikText || '' })),
-      titelNeu: titel(s) !== alterTitel ? titel(s) : null };
+      tagebuch, titelNeu: titel(s) !== alterTitel ? titel(s) : null };
+    s.chronik.push({ jahr:s.jahr, sterne, zuschauer:se.zuschauer, ergebnis, mitglieder:s.mitglieder, jugend:s.jugend, platz:preis.platz, kasse:Math.round(s.geld), titel:titel(s),
+      stuecke:['kinder','erw'].filter(k => s.stuecke[k]).map(k => ({ kat:k, name:s.stuecke[k].p.name, genre:s.stuecke[k].p.genre, kritik:s.stuecke[k].kritik, eigen:!!s.stuecke[k].p.eigen })),
+      weih: s.weihLetzt && s.weihChronik.length && s.weihChronik[s.weihChronik.length - 1].jahr === s.jahr ? s.weihLetzt : null });
+    if (s.chronik.length > 200) s.chronik = s.chronik.slice(-200);
+    rekord(s, 'saison', se.zuschauer); rekord(s, 'ergebnis', ergebnis); rekord(s, 'sterne', sterne);
     ['kinder','erw'].forEach(k => { if (s.stuecke[k]) s.historie.push({ id:s.stuecke[k].id, titel:s.stuecke[k].p.name, genre:s.stuecke[k].p.genre, kat:k, jahr:s.jahr, kritik:s.stuecke[k].kritik }); });
     if (s.historie.length > 60) s.historie = s.historie.slice(-60);
     log(s, `🏆 Jahreshauptversammlung ${s.jahr}: ${'★'.repeat(sterne)}${'☆'.repeat(5-sterne)}, Ergebnis ${ergebnis >= 0 ? '+' : ''}${ergebnis} €, Landespreis Platz ${preis.platz}`);
@@ -999,10 +1253,13 @@ const Game = (() => {
         if (s.ereignis && !s.autopilot) { s.sub = CONFIG.SEC_PER_WEEK - 1; return; }
         if (s.ereignis) autopilotEreignis(s);
       }
+      if (s.weih && s.woche >= CONFIG.WEIH.abWoche - 1) weihnachtsWoche(s);
       s.sub = 0; s.woche++;
       ['kinder','erw'].forEach(k => { if (s.stuecke[k]) s.stuecke[k].wochen++; });
+      if (s.weih) s.weih.wochen++;
       if (s.woche >= CONFIG.WINTER_WEEKS) {
-        s.phase = 'sommer'; s.tag = 0; s.ereignisTag = -1;
+        if (s.weih) { s.weihChronik = s.weihChronik || []; s.weihChronik.push({ jahr:s.jahr, name:s.weih.p.name, zuschauer:s.weih.zuschauer, einnahmen:s.weih.einnahmen }); s.weihLetzt = { name:s.weih.p.name, zuschauer:s.weih.zuschauer, einnahmen:s.weih.einnahmen }; s.weih = null; }
+        s.phase = 'sommer'; s.tag = 0; s.ereignisTag = -1; wetterPlanen(s); s.verschoben = {}; s.nachhol = []; s.tagebuch = [];
         log(s, `☀ Spielzeit ${s.jahr} beginnt – Premiere!`);
         ['kinder','erw'].forEach(k => {
           const st = s.stuecke[k];
@@ -1023,26 +1280,59 @@ const Game = (() => {
       if (s.tag >= CONFIG.SEASON_DAYS) saisonEnde(s);
     }
   }
+  function rekord(s, key, wert, name = '') {
+    const r = s.rekorde[key];
+    if (!r || wert > r.wert) s.rekorde[key] = { wert, name, jahr:s.jahr };
+  }
+  function erfolgePruefen(s) {
+    for (const e of ERFOLGE) if (!s.erfolge[e.id] && e.check(s)) {
+      s.erfolge[e.id] = s.jahr; s.prestige += CONFIG.ERFOLG_PRESTIGE;
+      log(s, `🏅 Erfolg: ${e.name} – ${e.info} (+${CONFIG.ERFOLG_PRESTIGE} Prestige)`); fx(s, 'erfolg', { name:e.name, info:e.info });
+    }
+  }
   function tick(prev, sec) {
     const s = structuredClone(prev);
-    for (let i = 0; i < sec; i++) { step(s); if (s.ereignis && !s.autopilot) break; }
+    for (let i = 0; i < sec; i++) { const vor = s.woche * 100 + s.tag + (s.phase === 'sommer' ? 10000 : 0); step(s); if (vor !== s.woche * 100 + s.tag + (s.phase === 'sommer' ? 10000 : 0)) erfolgePruefen(s); if (s.ereignis && !s.autopilot) break; }
     if (s.fx.length > 50) s.fx = s.fx.slice(-50);
     return s;
   }
 
+  // Alte Spielstände auf das aktuelle Format bringen (wird vom Laden aufgerufen)
+  function migriere(s, vonVersion) {
+    if (vonVersion < 2) {
+      if (!Array.isArray(s.jugendliche)) {
+        s.jugendliche = [];
+        const n = s.jugend || 0;
+        for (let i = 0; i < n; i++) neuesKind(s, 6 + Math.floor(rng(s) * 12));
+      }
+      s.jugend = s.jugendliche.length;
+      if (!s.ruhetage) s.ruhetage = [...CONFIG.RUHETAGE_START];
+      if (!s.ticket) s.ticket = { kinder:'normal', erw:'normal' };
+      if (!s.wetterPlan || !s.wetterPlan.length) { s.wetterPlan = []; if (s.phase === 'sommer') wetterPlanen(s); }
+      s.verschoben = s.verschoben || {}; s.nachhol = s.nachhol || []; s.tagebuch = s.tagebuch || [];
+      [...s.leute, ...s.jugendliche].forEach(pp => { if (pp.beliebt === undefined) pp.beliebt = Math.round(5 + rng(s) * 30); if (pp.wunsch === undefined) pp.wunsch = null; });
+      ['kinder','erw'].forEach(k => { const st = s.stuecke[k]; if (st && !st.rollen) besetzen(s, st, k); });
+      if (s.weih === undefined) s.weih = null;
+      if (!s.weihAngebot) s.weihAngebot = [];
+      if (!s.erfolge) s.erfolge = {};
+      if (!s.chronik) s.chronik = []; if (!s.rekorde) s.rekorde = {};
+      if (!s.stat) s.stat = { gastspiele:0, wuensche:0, jubilaeen:0 };
+    }
+    return s;
+  }
   return { init, act, tick, play, seats, titel, mitgliederCap, jugendCap, anspruch, vorstandZahl, baukosten, bauSperre, externKosten,
     stueckKosten, teams, ensembleBedarf, engpaesse, nutzbarePlaetze, foerderChance, vorsitzDa, verteilung, lastNach, jugendInRollen,
     qualitaet, ressortFaktor, nachfrage, kannWaehlen, probenFaktor, probenWochen, wiederholt, neuesAngebot, person, setzeMitglieder,
-    ereignisOptionen, vereinsalter, jubilaeumMoeglich, jubilaeumKosten, dachStufe, kritikFaktor };
+    erfolgePruefen, wochentag, istRuhetag, ticketpreis, hauptrollenZahl, rollenKandidaten, beliebtFaktor, weihKosten, stueckVon, migriere, ereignisOptionen, kinderUnter13, teens, teenKraft, arbeitskraft, vereinsalter, jubilaeumMoeglich, jubilaeumKosten, dachStufe, kritikFaktor };
 })();
-if (typeof module !== 'undefined') module.exports = { Game, CONFIG, GENRES, TIERS, BAUTEN, RESSORTS, TEAMS, VORSTAND, EHRENAEMTER, WINTER_EVENTS, EREIGNISSE };
+if (typeof module !== 'undefined') module.exports = { Game, CONFIG, GENRES, TIERS, BAUTEN, RESSORTS, TEAMS, VORSTAND, EHRENAEMTER, WINTER_EVENTS, EREIGNISSE, ERFOLGE };
 
 </script>
 <script>
 // ===== 4. Darstellung =====
 let state = null;                 // aktueller Spielstand (null = Hauptmenü)
 const ui = { tab:'uebersicht', kat:'kinder', ausst:'normal', extern:[], ressort:null, paused:false, scen:-1, bandText:'',
-  slot:null, lastHtml:'', mitgliederOffen:false, modal:null, pausiertVorModal:false };
+  slot:null, lastHtml:'', mitgliederOffen:false, modal:null, pausiertVorModal:false, offen:{}, metrik:'zuschauer', punkt:null, logFilter:'alle' };
 const settings = { ton:true };
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -1089,7 +1379,7 @@ function renderHud(vt) {
       <div>Jahr<b>${s.jahr}</b></div>
     </div>
     <div class="zeitleiste" aria-hidden="true">${leiste}</div>
-    <div class="zeit-labels"><span>Winter: proben & bauen</span><span>${w ? 'Spielzeit ab Woche 13' : 'Spieltag ' + (s.tag + 1) + ' von ' + CONFIG.SEASON_DAYS}</span><span>Jahreshauptversammlung</span></div>`;
+    <div class="zeit-labels"><span>Winter: proben & bauen</span><span>${w ? 'Spielzeit ab Woche 13' : CONFIG.WOCHENTAGE[Game.wochentag(s, s.tag)] + ', Spieltag ' + (s.tag + 1) + ' von ' + CONFIG.SEASON_DAYS}</span><span>Jahreshauptversammlung</span></div>`;
   if (html !== ui.hudHtml) { ui.hudHtml = html; $('hudInnen').innerHTML = html; }
   const text = w
     ? `Winter ${s.jahr} – Woche ${s.woche + 1} von ${CONFIG.WINTER_WEEKS} → Stücke wählen und proben → `
@@ -1127,6 +1417,9 @@ function todos(vt) {
     if (Game.vorsitzDa(s)) add(a.foerder ? 'ok' : '', a.foerder ? 'Förderantrag gestellt' : `Förderantrag stellen (Chance ${pct(Game.foerderChance(s))})`, a.foerder ? '' : `<button onclick="dispatch({type:'foerder'})">Stellen</button>`);
     else add('warn', 'Kein Vorsitz besetzt – keine Förderanträge möglich', `<button onclick="gehe('verein')">Vorstand</button>`);
     add(a.tag ? 'ok' : '', a.tag ? 'Tag der offenen Tür veranstaltet' : 'Tag der offenen Tür (500 €, neue Mitglieder)', a.tag ? '' : `<button ${s.geld < 500 ? 'disabled' : ''} onclick="dispatch({type:'tag'})">Veranstalten</button>`);
+    if (!a.ausflug && s.woche < CONFIG.AUSFLUG.bisWoche) add('', `Vereinsausflug (bis Woche ${CONFIG.AUSFLUG.bisWoche}, ${eur(CONFIG.AUSFLUG.proMitglied * s.mitglieder)})`, `<button onclick="gehe('verein')">Ansehen</button>`);
+    if (!s.weih && s.woche < CONFIG.WEIH.abWoche - 1) add('', `Weihnachtsmärchen möglich (Wahl bis Woche ${CONFIG.WEIH.abWoche - 2})`, `<button onclick="gehe('stuecke')">Ansehen</button>`);
+    else if (s.weih) add('ok', `Weihnachtsmärchen „${esc(s.weih.p.name)}“${s.weih.gespielt ? `: ${fmt(s.weih.zuschauer)} Gäste bisher` : ' wird geprobt'}`);
     const we = Object.keys(WINTER_EVENTS).filter(k => !a.winter[k] && (!WINTER_EVENTS[k].prestige || s.prestige >= WINTER_EVENTS[k].prestige)).length;
     if (we) add('', `${we} Winterveranstaltungen möglich (Zusatzeinnahmen)`, `<button onclick="gehe('verein')">Ansehen</button>`);
     if (Game.jubilaeumMoeglich(s) && !a.jubilaeum) add('', `${Game.vereinsalter(s)} Jahre Verein – Jubiläum feiern?`, `<button onclick="gehe('bauen')">Ansehen</button>`);
@@ -1157,13 +1450,38 @@ function slotHtml(kat, vt, details) {
     ${s.phase === 'sommer' ? `<span class="tag">Frische ${pct(st.frische)}</span><span class="tag">${st.gespielt}× gespielt</span>` : ''}
     ${details ? `<span class="tag">Teams ${pct(Game.ressortFaktor(s, kat, vt))}</span><span class="tag">Ausstattung ${CONFIG.AUSSTATTUNG[st.ausst].name}</span>${st.extern.map(k => `<span class="tag">${CONFIG.EXTERN[k].name}</span>`).join('')}` : ''}
     ${Game.wiederholt(s, p) ? '<span class="tag warn">Genre wie im Vorjahr: −15 % Publikum</span>' : ''}</div>
-    ${st.kritikText ? `<div class="klein">Kreisanzeiger: „${esc(st.kritikText)}“</div>` : ''}</div>`;
+    ${st.kritikText ? `<div class="klein">Kreisanzeiger: „${esc(st.kritikText)}“</div>` : ''}
+    ${details ? rollenHtml(kat) : ''}</div>`;
+}
+function rollenHtml(kat) {
+  const s = state, st = s.stuecke[kat]; if (!st || !st.rollen) return '';
+  const kand = Game.rollenKandidaten(s).slice().sort((a, b) => (b.beliebt || 0) - (a.beliebt || 0));
+  const andere = new Set(['kinder','erw'].filter(k => k !== kat && s.stuecke[k]).flatMap(k => s.stuecke[k].rollen || []));
+  return `<div class="klein" style="margin-top:8px">Hauptrollen (Beliebtheit bringt bis +30 % Publikum, aktuell +${pct(Game.beliebtFaktor(s, st) - 1)})</div>` + st.rollen.map((id, i) => {
+    const p = Game.person(s, id) || { n:'?', beliebt:0 };
+    const info = `${esc(p.n)} <span class="klein">Beliebtheit ${Math.round(p.beliebt || 0)}${p.wunsch === kat ? ', Rollenwunsch ✓' : ''}${p.alter ? `, ${p.alter} J.` : ''}</span>`;
+    if (s.phase !== 'winter') return `<div>${i + 1}. ${info}</div>`;
+    return `<div class="aktion"><div class="text">${i + 1}. ${info}</div><select class="pille" aria-label="Hauptrolle ${i + 1} umbesetzen" onchange="dispatch({type:'besetze',kat:'${kat}',idx:${i},id:+this.value})">${kand.filter(c => c.id === id || (!andere.has(c.id) && !st.rollen.includes(c.id))).map(c => `<option value="${c.id}" ${c.id === id ? 'selected' : ''}>${esc(c.n)} (${Math.round(c.beliebt || 0)}${c.wunsch === kat ? ', Wunsch' : ''}${c.alter ? ', ' + c.alter + ' J.' : ''})</option>`).join('')}</select></div>`;
+  }).join('');
+}
+function wetterHtml() {
+  const s = state; if (s.phase !== 'sommer' || !s.wetterPlan.length) return '';
+  const tage = [];
+  for (let d = s.tag; d < Math.min(CONFIG.SEASON_DAYS, s.tag + CONFIG.WETTER_VORSCHAU); d++) tage.push(d);
+  return `<h3>Wetterbericht</h3>${tage.map(d => {
+    const wt = Game.wochentag(s, d), frei = Game.istRuhetag(s, d), pr = s.wetterPlan[d].prognose, vs = s.verschoben[d];
+    const symbol = pr >= 60 ? '🌧' : pr >= 30 ? '⛅' : '☀';
+    return aktion(`${symbol} ${CONFIG.WOCHENTAGE[wt]}, Spieltag ${d + 1}${d === s.tag ? ' (heute)' : ''}`,
+      frei ? `Regenrisiko ${pr} %, spielfrei${s.nachhol.length ? ' – Nachholtermin' : ''}` : `Regenrisiko ${pr} %${vs ? ', verschoben auf den nächsten spielfreien Tag' : ''}`,
+      frei ? 'Frei' : vs ? 'Doch spielen' : 'Verschieben', frei, `dispatch({type:'verschiebe',tag:${d}})`, vs);
+  }).join('')}${s.nachhol.length ? `<div class="klein">${s.nachhol.length} Vorstellung(en) warten auf einen Nachholtermin.</div>` : ''}`;
 }
 const logListe = (n) => state.log.slice(0, n).map(l => `<li class="${l.bad ? 'bad' : ''}">${esc(l.msg)}</li>`).join('');
 function renderUebersicht(vt) {
   const s = state;
   return `<h2>${s.phase === 'winter' ? 'Jetzt zu tun' : 'Die Spielzeit läuft'}</h2>
     <ul class="todo">${todos(vt).map(t => `<li class="${t.status}"><span class="kreis"></span><span class="was">${t.was}</span>${t.knopf || ''}</li>`).join('')}</ul>
+    ${wetterHtml()}
     <h3>Spielplan ${s.jahr}</h3>${slotHtml('kinder', vt)}${slotHtml('erw', vt)}
     ${s.lastShow ? `<h3>Letzte Vorstellung</h3><div class="block">„${esc(s.lastShow.name)}“: ${s.lastShow.zuschauer} Gäste, Einnahmen ${eur(s.lastShow.eintritt + s.lastShow.bewirtung)}${s.lastShow.engpass.length ? `<div class="klein rot">${s.lastShow.engpass.length} Teams waren unterbesetzt</div>` : ''}</div>` : ''}
     <h3>Aus dem Vereinsleben</h3><ol id="log">${logListe(6)}</ol>`;
@@ -1194,9 +1512,15 @@ function stueckKarte(p) {
 function renderStuecke(vt) {
   const s = state, w = s.phase === 'winter';
   let html = `<h2>Spielplan ${s.jahr}</h2>${slotHtml('kinder', vt, true)}${slotHtml('erw', vt, true)}
-    <h3>Abendvorstellungen</h3><div class="klein">Eine Vorstellung pro Tag, Kinder ${CONFIG.PRICE.kinder} €, Erwachsene ${CONFIG.PRICE.erw} €</div>
+    ${wetterHtml()}
+    <h3>Spieltage</h3><div class="klein">Orange = es wird gespielt. Fr–So kommen mehr Gäste, Mo–Do weniger. Spielfreie Tage schonen die Stimmung und dienen als Nachholtermin (höchstens ${CONFIG.MAX_RUHETAGE}).</div>
+    <div class="pillen">${CONFIG.WOCHENTAGE.map((d, i) => `<button class="pille ${s.ruhetage.includes(i) ? '' : 'an'}" onclick="dispatch({type:'ruhetag',wt:${i}})">${d}<span class="klein" style="color:inherit">&nbsp;×${CONFIG.WOCHENTAG_FAKTOR[i].toFixed(2).replace('.', ',')}</span></button>`).join('')}</div>
+    <h3>Abendvorstellungen</h3><div class="klein">Eine Vorstellung pro Spieltag</div>
     <div class="pillen">${[0.3, 0.5, 0.7].map(x => `<button class="pille ${s.kinderAnteil === x ? 'an' : ''}" onclick="dispatch({type:'anteil',wert:${x}})">${pct(x)} Kinder</button>`).join('')}</div>
-    <h3>Kita- & Schulvorstellungen</h3><div class="klein">Vormittags in den ersten ${CONFIG.SCHUL_TAGE} Spieltagen (vor den Sommerferien), ${CONFIG.PRICE.schule} € pro Kind. Bringt Nachwuchs, kostet Kraft.</div>
+    <h3>Ticketpreise</h3><div class="klein">Höhere Preise bringen mehr pro Gast, aber weniger Gäste.</div>
+    ${['kinder','erw'].map(kat => `<div class="klein" style="margin-top:6px">${KAT[kat]}</div><div class="pillen">${Object.entries(CONFIG.PREISSTUFEN).map(([k, x]) =>
+      `<button class="pille ${s.ticket[kat] === k ? 'an' : ''}" onclick="dispatch({type:'preis',kat:'${kat}',stufe:'${k}'})">${x.name} ${Math.round(CONFIG.PRICE[kat] * x.preis)} €</button>`).join('')}</div>`).join('')}
+    <h3>Kita- & Schulvorstellungen</h3><div class="klein">Vormittags an Werktagen in den ersten ${CONFIG.SCHUL_TAGE} Spieltagen (vor den Sommerferien), ${CONFIG.PRICE.schule} € pro Kind. 1× = mittwochs, 2× = dienstags und donnerstags. Bringt Nachwuchs, kostet Kraft.</div>
     <div class="pillen">${[0, 1, 2].map(x => `<button class="pille ${s.schulProWoche === x ? 'an' : ''}" onclick="dispatch({type:'schule',wert:${x}})">${x ? x + '× pro Woche' : 'Keine'}</button>`).join('')}</div>`;
   if (!w) return html + `<h2>Stückangebote</h2><div class="block klein">Neue Angebote der Verlage gibt es im nächsten Winter.</div>`;
   html += `<h2>Stückangebote</h2>
@@ -1210,9 +1534,28 @@ function renderStuecke(vt) {
     ${s.angebot[ui.kat].map(stueckKarte).join('')}
     <h3>Eigenproduktion</h3><div class="klein">Die Regie schreibt selbst: keine Aufführungsrechte, ${CONFIG.EIGEN_PROBE_PLUS} Wochen längere Probe, die Zugkraft zeigt sich erst bei der Premiere.</div>
     ${stueckKarte(s.eigen[ui.kat])}`;
+  html += weihHtml();
   html += `<div class="block"><button class="pille" ${s.aktionen.katalog || s.geld < CONFIG.KATALOG_KOSTEN ? 'disabled' : ''} onclick="dispatch({type:'katalog'})">Neue Angebote anfordern (${eur(CONFIG.KATALOG_KOSTEN)})</button>
     <div class="klein">Einmal pro Winter, für beide Sparten. Schon gewählte Stücke und die Eigenproduktion bleiben.</div></div>`;
   return html;
+}
+
+function weihHtml() {
+  const s = state, W = CONFIG.WEIH;
+  let h = `<h2>Weihnachtsmärchen</h2><div class="klein">Optional: ein Kinderstück in der Stadthalle, ${W.shows} Vorstellungen pro Woche in den Winterwochen ${W.abWoche}–${CONFIG.WINTER_WEEKS}, ${W.plaetze} Plätze, ${W.preis} € pro Karte, Hallenmiete ${W.miete} € pro Woche. Es bindet Mitglieder, solange es läuft.</div>`;
+  if (s.weih) {
+    const st = s.weih, wochen = Game.probenWochen(s, st.p);
+    return h + `<div class="slot"><div class="sparte">🎄 ${GENRES[st.p.genre].name}</div><div class="titel">${esc(st.p.name)}</div>
+      <div class="klein">Proben: ${st.wochen} von ${wochen} Wochen</div><div class="meter"><div style="width:${Math.min(1, st.wochen / wochen) * 100}%"></div></div>
+      <div class="tags"><span class="tag">Qualität ×${Game.qualitaet(s, 'weih', Game.verteilung(s)).toFixed(2)}</span><span class="tag">${st.gespielt} Vorstellungen</span><span class="tag">${fmt(st.zuschauer)} Gäste</span><span class="tag">${eur(st.einnahmen)} netto</span></div></div>`;
+  }
+  if (s.woche >= W.abWoche - 1) return h + '<div class="block klein">Für dieses Jahr ist es zu spät – das Weihnachtsmärchen muss bis Woche ' + (W.abWoche - 2) + ' gewählt werden.</div>';
+  return h + (s.weihAngebot || []).map(p => {
+    const c = Game.weihKosten(p), g = GENRES[p.genre];
+    return `<div class="stueck"><div class="stueck-meta">${g.icon} ${g.name}</div><div class="stueck-name">${esc(p.name)}</div>
+      <div class="tags"><span class="tag">${p.rollen} Rollen</span><span class="tag">${Game.probenWochen(s, p)} Wochen Probe</span><span class="tag">Anziehung ×${p.appeal.toFixed(2)}</span></div>
+      <div class="stueck-fuss"><span class="preis">${eur(c)}</span><button class="pille haupt" ${s.geld < c ? 'disabled' : ''} onclick="dispatch({type:'waehleWeih',id:'${p.id}'})">Wählen</button></div></div>`;
+  }).join('');
 }
 
 // ---------- Verein ----------
@@ -1226,7 +1569,7 @@ function renderVerein(vt) {
     <tr><td>Aktive Mitglieder</td><td class="n">${s.mitglieder} von max. ${Game.mitgliederCap(s)}</td></tr>
     <tr><td>Ehrenamts-Last</td><td class="n ${vt.last > 1 ? 'rot' : ''}">${pct(vt.last)}${vt.reserve ? `, ${vt.reserve} in Reserve` : ''}</td></tr>
     <tr><td>Stimmung</td><td class="n ${s.stimmung < 50 ? 'rot' : ''}">${Math.round(s.stimmung)} %</td></tr>
-    <tr><td>Kinder- & Jugendgruppe</td><td class="n">${s.jugend} (${Game.jugendInRollen(s)} spielen mit)</td></tr>
+    <tr><td>Kinder- & Jugendgruppe</td><td class="n">${s.jugend}, davon ${Game.teens(s)} ab ${CONFIG.JUGEND_HELFER_AB}<div class="klein">ab ${CONFIG.JUGEND_HELFER_AB} helfen mit halber Kraft, ${Game.jugendInRollen(s)} Kinder spielen im Kinderstück</div></td></tr>
     <tr><td>Förderverein</td><td class="n">${s.foerderverein ? `${fmt(s.foerderer)} Mitglieder, ${Math.floor(s.foerderer / CONFIG.PATEN_JE_FOERDERER)} Patenschaften` : 'nicht gegründet'}</td></tr>
     <tr><td>Stammpublikum</td><td class="n">${fmt(s.publikum)}</td></tr>
     <tr><td>Vereinsalter</td><td class="n">${Game.vereinsalter(s)} Jahre</td></tr></table>
@@ -1245,6 +1588,7 @@ function renderVerein(vt) {
   html += `<h3>Vereinsarbeit</h3>
     ${aktion('Förderantrag stellen', `Einmal pro Winter, Chance ${pct(Game.foerderChance(s))}${Game.vorsitzDa(s) ? '' : ', braucht Vorsitz'}`, 'Stellen', !w || a.foerder || !Game.vorsitzDa(s), "dispatch({type:'foerder'})")}
     ${aktion('Tag der offenen Tür', 'Einmal pro Winter, 500 €, bringt Mitglieder und Kinder', 'Veranstalten', !w || a.tag || s.geld < 500, "dispatch({type:'tag'})")}
+    ${aktion('Vereinsausflug', `Im Winter, Woche 1–${CONFIG.AUSFLUG.bisWoche}, ${eur(CONFIG.AUSFLUG.proMitglied * s.mitglieder)} (${CONFIG.AUSFLUG.proMitglied} € pro Mitglied). Stimmung +${CONFIG.AUSFLUG.stimmung}, halb so viele Austritte bei der nächsten JHV`, a.ausflug ? 'Erledigt' : 'Losfahren', !w || a.ausflug || s.woche >= CONFIG.AUSFLUG.bisWoche || s.geld < CONFIG.AUSFLUG.proMitglied * s.mitglieder, "dispatch({type:'ausflug'})")}
     ${aktion('Helferfest', `Einmal pro Sommer, ${eur(300 + s.mitglieder * 15)}, Stimmung +15`, 'Feiern', w || a.fest || s.geld < 300 + s.mitglieder * 15, "dispatch({type:'fest'})")}
     ${s.foerderverein ? '' : aktion('Förderverein gründen', `${eur(CONFIG.FOERDERVEREIN_KOSTEN)}, ab ${CONFIG.FOERDERVEREIN_PRESTIGE} Prestige. Fördermitglieder zahlen ${CONFIG.FOERDER_BEITRAG} € im Jahr.`, 'Gründen', !w || s.prestige < CONFIG.FOERDERVEREIN_PRESTIGE || s.geld < CONFIG.FOERDERVEREIN_KOSTEN, "dispatch({type:'foerderverein'})")}
     ${aktion('Vorstand-Autopilot', 'Besetzt Ämter, wählt machbare Stücke, entscheidet Ereignisse, feiert Feste. Baut nicht.', s.autopilot ? 'An' : 'Aus', false, "dispatch({type:'autopilot'})", s.autopilot)}
@@ -1256,8 +1600,9 @@ function renderVerein(vt) {
     <h3>Ehrenämter</h3><div class="klein">Binden kein Mitglied.</div>
     ${Object.entries(EHRENAEMTER).map(([k, x]) => aktion(x.name + (typeof s.ehren[k] === 'string' ? `<div class="klein">${esc(s.ehren[k])}</div>` : ''), `${x.info}. Ab ${x.prestige} Prestige.`, s.ehren[k] ? 'Verliehen' : 'Verleihen', !w || s.ehren[k] || s.prestige < x.prestige, `dispatch({type:'ehren',key:'${k}'})`, s.ehren[k])).join('')}
     <h3>Mitglieder</h3>
-    <div class="pillen"><button class="pille" onclick="ui.mitgliederOffen=!ui.mitgliederOffen;render()">${ui.mitgliederOffen ? 'Liste ausblenden' : `Alle ${s.mitglieder} Mitglieder anzeigen`}</button></div>
-    ${ui.mitgliederOffen ? `<div class="mitglied-liste">${s.leute.slice().sort((x, y) => x.seit - y.seit).map(p => `<div>${esc(p.n)} <span class="klein">${s.jahr - p.seit} J.</span></div>`).join('')}</div>` : ''}`;
+    <div class="pillen"><button class="pille" onclick="ui.mitgliederOffen=!ui.mitgliederOffen;render()">${ui.mitgliederOffen ? 'Listen ausblenden' : `Alle ${s.mitglieder} Mitglieder und ${s.jugend} Kinder anzeigen`}</button></div>
+    ${ui.mitgliederOffen ? `<div class="mitglied-liste">${s.leute.slice().sort((x, y) => x.seit - y.seit).map(p => `<div>${esc(p.n)} <span class="klein">${s.jahr - p.seit} J. im Verein</span></div>`).join('')}</div>
+      <h3>Kinder- & Jugendgruppe</h3><div class="mitglied-liste">${s.jugendliche.slice().sort((x, y) => y.alter - x.alter).map(k => `<div>${esc(k.n)} <span class="klein">${k.alter} Jahre${k.alter >= CONFIG.JUGEND_HELFER_AB ? ', hilft mit' : ''}</span></div>`).join('') || '<div class="klein">Noch keine Kinder</div>'}</div>` : ''}`;
   return html;
 }
 
@@ -1315,35 +1660,148 @@ function renderBuehne() {
     ${dach}${seatsSvg}${regenSvg}
   </svg>`;
   return `<h2>Bühne</h2>${svg}
-    <div class="block">${w ? 'Winterpause: Die Tribüne ist leer, hinter den Kulissen wird geprobt und gebaut.'
+    <div class="block">${w ? (s.weih && s.weih.gespielt ? `Die Tribüne ist leer – das Ensemble spielt das Weihnachtsmärchen „${esc(s.weih.p.name)}“ in der Stadthalle (${fmt(s.weih.zuschauer)} Gäste bisher).` : 'Winterpause: Die Tribüne ist leer, hinter den Kulissen wird geprobt und gebaut.')
       : ls ? `Letzte Vorstellung: <b>${ls.zuschauer}</b> von ${sitze} Plätzen (${pct(anteil)})${ls.regen ? ', bei Regen' : ''}${ls.abbruch ? ', wegen Gewitter abgebrochen' : ''}.`
       : 'Gleich beginnt die erste Vorstellung.'}
       <div class="klein">${sitze} Plätze, ${Game.dachStufe(s) ? 'überdacht' : 'ohne Dach'}${s.lvl.drehbuehne ? `, Drehbühne Stufe ${s.lvl.drehbuehne}` : ''}. Jeder Sitz in der Grafik steht für etwa ${Math.max(1, Math.round(sitze / gesamt))} Plätze.</div></div>`;
 }
 
 // ---------- Bilanz ----------
+const BILANZ_FARBE = { kinder:'#d97f00', erw:'#4a78b0' };   // validiert: CVD- und Kontrastprüfung bestanden
+const TIPPS = {
+  Auslastung:'Mehr Publikum: Öffentlichkeitsarbeit besetzen, beliebte Hauptrollen, Ticketpreise prüfen – oder die Tribüne nicht zu früh vergrößern.',
+  Qualität:'Teams voll besetzen, früh proben, Werkstatt und Licht & Ton ausbauen, externe Kreative holen.',
+  Finanzen:'Die Kasse muss zur Jahreshauptversammlung im Plus sein.',
+  Stimmung:'Helferfest, Vereinsausflug, spielfreie Tage und weniger Ehrenamts-Last.',
+  Mitglieder:'Tag der offenen Tür, Vereinsausflug und die Jugendgruppe fördern.',
+};
+const GEWICHT = { Auslastung:35, Qualität:25, Finanzen:15, Stimmung:15, Mitglieder:10 };
+function aufklapp(id, titel, inhalt, offenStandard = false) {
+  const offen = ui.offen[id] ?? offenStandard;
+  return `<details ${offen ? 'open' : ''} ontoggle="ui.offen['${id}']=this.open"><summary><span class="name">${titel}</span><span class="pfeil"></span></summary>${inhalt}</details>`;
+}
+function balkenListe(zeilen, max, farbe) {
+  return zeilen.map(([name, wert]) => `<div class="balken-zeile"><div class="balken-name">${name}</div>
+    <div class="balken-spur"><div class="balken" style="width:${max ? Math.max(1, wert / max * 100) : 0}%;background:${farbe}"></div></div>
+    <div class="balken-wert">${eur(wert)}</div></div>`).join('');
+}
+function kurzfazit(r) {
+  const ch = state.chronik, vor = ch.length >= 2 ? ch[ch.length - 2] : null;
+  if (r.sterne === 5) return 'Ein perfektes Jahr – fünf Sterne!';
+  if (ch.length > 1 && r.zuschauer >= Math.max(...ch.map(c => c.zuschauer))) return 'Bestes Jahr seit Gründung: noch nie kamen so viele Gäste.';
+  if (ch.length > 1 && r.ergebnis >= Math.max(...ch.map(c => c.ergebnis))) return 'Finanziell das beste Jahr bisher.';
+  if (r.preis.platz === 1) return 'Landessieger! Die Nachbarbühnen schauen neidisch herüber.';
+  if (vor && r.sterne < vor.sterne) return 'Ein schwieriges Jahr – die Tipps unten zeigen, wo es hakt.';
+  if (vor && r.sterne > vor.sterne) return 'Es geht aufwärts: besser als im Vorjahr.';
+  return 'Ein solides Theaterjahr.';
+}
+const METRIKEN = {
+  zuschauer:{ name:'Gäste', wert:c => c.zuschauer, fmt:v => fmt(v) },
+  ergebnis:{ name:'Ergebnis', wert:c => c.ergebnis, fmt:v => eur(v) },
+  mitglieder:{ name:'Mitglieder', wert:c => c.mitglieder, fmt:v => fmt(v) },
+  sterne:{ name:'Sterne', wert:c => c.sterne, fmt:v => v + ' ★' },
+  platz:{ name:'Landespreis-Platz', wert:c => c.platz, fmt:v => v + '. Platz', invers:true },
+};
+function verlaufSvg() {
+  const ch = state.chronik.slice(-30), m = METRIKEN[ui.metrik] || METRIKEN.zuschauer;
+  if (ch.length < 2) return '<div class="klein">Der Verlauf erscheint ab der zweiten Jahreshauptversammlung.</div>';
+  const W = 340, H = 150, L = 8, R = 8, T = 16, B = 22;
+  const werte = ch.map(m.wert); let min = Math.min(...werte, m.invers ? 1 : 0), max = Math.max(...werte);
+  if (m.invers) { min = 1; max = Math.max(9, max); }
+  if (max === min) max = min + 1;
+  const x = i => L + i * (W - L - R) / (ch.length - 1);
+  const y = v => m.invers ? T + (v - min) / (max - min) * (H - T - B) : H - B - (v - min) / (max - min) * (H - T - B);
+  const pfad = werte.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
+  const sel = ui.punkt != null && ui.punkt < ch.length ? ui.punkt : ch.length - 1;
+  const nullLinie = !m.invers && min < 0 ? `<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="#bbb" stroke-dasharray="3 3"/>` : '';
+  return `<svg class="diagramm" viewBox="0 0 ${W} ${H}" role="img" aria-label="Verlauf ${m.name}">
+    <line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" stroke="#e2e2e2"/>${nullLinie}
+    <line x1="${x(sel)}" x2="${x(sel)}" y1="${T - 6}" y2="${H - B}" stroke="#cfcfcf"/>
+    <path d="${pfad}" fill="none" stroke="#d97f00" stroke-width="2" stroke-linejoin="round"/>
+    ${werte.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="${i === sel ? 5 : 3.5}" fill="${i === sel ? '#1a1a1a' : '#d97f00'}" stroke="#fff" stroke-width="2"/>
+      <rect x="${x(i) - 12}" y="0" width="24" height="${H}" fill="transparent" style="cursor:pointer" onclick="ui.punkt=${i};render()"><title>Jahr ${ch[i].jahr}: ${esc(m.fmt(v))}</title></rect>`).join('')}
+    <text x="${L}" y="${H - 6}" font-size="10" fill="#6b6b6b">Jahr ${ch[0].jahr}</text>
+    <text x="${W - R}" y="${H - 6}" font-size="10" fill="#6b6b6b" text-anchor="end">Jahr ${ch[ch.length - 1].jahr}</text>
+  </svg><div class="klein"><b>Jahr ${ch[sel].jahr}:</b> ${esc(m.fmt(werte[sel]))} – tippe auf einen Punkt für andere Jahre.</div>`;
+}
+function tagebuchSvg(tb) {
+  if (!tb || !tb.length) return '<div class="klein">Noch keine Vorstellungen.</div>';
+  const W = 340, H = 120, B = 18, T = 8, n = CONFIG.SEASON_DAYS, bw = (W - 4) / n;
+  const max = Math.max(1, ...tb.map(d => d.zuschauer || 0));
+  const bars = tb.map(d => {
+    const x = 2 + d.tag * bw, mitte = x + bw / 2;
+    if (d.frei) return `<text x="${mitte}" y="${H - B - 2}" font-size="7" text-anchor="middle" fill="#bbb">·</text>`;
+    if (d.verschoben) return `<text x="${mitte}" y="${H - B - 2}" font-size="8" text-anchor="middle" fill="#6b6b6b">↷<title>Spieltag ${d.tag + 1}: verschoben</title></text>`;
+    if (d.gastspiel) return `<text x="${mitte}" y="${H - B - 2}" font-size="8" text-anchor="middle">🚌<title>Spieltag ${d.tag + 1}: Gastspiel</title></text>`;
+    if (d.abgesagt) return `<text x="${mitte}" y="${H - B - 2}" font-size="9" text-anchor="middle" fill="#c0392b">×<title>Spieltag ${d.tag + 1}: abgesagt${d.regen ? ' (Regen)' : ''}</title></text>`;
+    const h = Math.max(2, (d.zuschauer / max) * (H - B - T - 10));
+    return `<rect x="${x + 0.5}" y="${H - B - h}" width="${Math.max(1, bw - 2)}" height="${h}" rx="2" fill="${BILANZ_FARBE[d.kat]}"><title>Spieltag ${d.tag + 1} (${CONFIG.WOCHENTAGE[d.wt]}): ${d.zuschauer} Gäste${d.regen ? ', Regen' : ''}</title></rect>
+      ${d.regen ? `<text x="${mitte}" y="${H - B - h - 2}" font-size="7" text-anchor="middle">💧</text>` : ''}`;
+  }).join('');
+  return `<div class="legende"><span><i style="background:${BILANZ_FARBE.kinder}"></i>Kinderstück</span><span><i style="background:${BILANZ_FARBE.erw}"></i>Erwachsenenstück</span><span>💧 Regen</span><span class="rot">× abgesagt</span><span>↷ verschoben</span><span>· spielfrei</span></div>
+    <svg class="diagramm" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gäste pro Spieltag">
+    <line x1="2" x2="${W - 2}" y1="${H - B}" y2="${H - B}" stroke="#e2e2e2"/>${bars}
+    <text x="2" y="${H - 4}" font-size="9" fill="#6b6b6b">Tag 1</text><text x="${W - 2}" y="${H - 4}" font-size="9" fill="#6b6b6b" text-anchor="end">Tag ${n}</text>
+    <text x="${W - 2}" y="10" font-size="9" fill="#6b6b6b" text-anchor="end">max. ${max} Gäste</text></svg>`;
+}
 function renderBilanz() {
   const s = state, r = s.lastReport;
   let html = `<h2>Jahreshauptversammlung</h2>`;
   if (!r) html += `<div class="block klein">Nach der ersten Spielzeit steht hier die Bilanz.</div>`;
   else {
-    const rows = [['Eintritt (inkl. Schulvorstellungen)', r.eintritt], ['Bewirtung & Merchandising', r.bewirtung], ['Mitgliedsbeiträge', r.beitraege], ['Sponsoren', r.sponsoren],
-      ['Spenden', r.spenden], ['Förderverein & Patenschaften', r.foerderGeld], ['Förderanträge & Winterveranstaltungen', r.sonstiges || 0], ['Stücke, Bau & Aktionen', -r.ausgaben], ['Fixkosten, Unterhalt, Tantiemen', -r.fix]];
-    html += `<div class="block"><div class="klein">Spielzeit ${r.jahr}</div><div class="sterne">${stars(r.sterne)}</div>
-      ${r.titelNeu ? `<div>Neuer Titel: <b>${r.titelNeu}</b></div>` : ''}
-      <div class="klein">${fmt(r.zuschauer)} Gäste in ${r.shows} Abendvorstellungen (${r.abgesagt} abgesagt), ${fmt(r.schulZuschauer)} Kinder in ${r.schulShows} Schulvorstellungen.
-      Mitglieder +${r.neu} (davon ${r.ausJugend} aus der Jugend), −${r.weg}. Jugendgruppe +${r.jugendNeu}${s.foerderverein ? `, Förderverein +${r.foerderNeu}` : ''}.</div></div>
+    // 1. Kurzfazit
+    html += `<div class="klein">Spielzeit ${r.jahr}</div>
+      <div class="fazit"><div><b>${fmt(r.zuschauer)}</b>Gäste</div><div><b class="${r.ergebnis < 0 ? 'rot' : ''}">${r.ergebnis >= 0 ? '+' : ''}${eur(r.ergebnis)}</b>Ergebnis</div><div><b class="sterne-gross">${'★'.repeat(r.sterne)}<span class="leer">${'★'.repeat(5 - r.sterne)}</span></b>Sterne</div></div>
+      <p class="fazit-satz">${esc(kurzfazit(r))}${r.titelNeu ? ` Neuer Titel: <b>${r.titelNeu}</b>.` : ''}</p>`;
+    // 2. Sterne erklärt
+    html += `<h3>So kamen die Sterne zustande</h3>${Object.entries(r.teile).map(([k, x]) => `<div class="balken-zeile">
+        <div class="balken-name">${k} <span class="klein">(${GEWICHT[k]} %)</span></div>
+        <div class="balken-spur"><div class="balken" style="width:${Math.max(1, Math.min(1, x) * 100)}%;background:${x < 0.75 ? '#c0392b' : '#d97f00'}"></div></div>
+        <div class="balken-wert">${pct(Math.min(1, x))}</div></div>${x < 0.75 ? `<div class="tipp">→ ${TIPPS[k]}</div>` : ''}`).join('')}`;
+    // 3. Einnahmen & Ausgaben
+    const ein = [['Eintritt', r.eintritt], ['Bewirtung & Merchandising', r.bewirtung], ['Mitgliedsbeiträge', r.beitraege], ['Sponsoren', r.sponsoren],
+      ['Spenden', r.spenden], ['Förderverein & Patenschaften', r.foerderGeld], ['Förderung, Winter & Gastspiele', r.sonstiges || 0]].filter(z => z[1] > 0);
+    const aus = [['Stücke, Bau & Aktionen', r.ausgaben], ['Fixkosten, Unterhalt, Tantiemen', r.fix]].filter(z => z[1] > 0);
+    const max = Math.max(...ein.map(z => z[1]), ...aus.map(z => z[1]), 1);
+    html += `<h3>Einnahmen und Ausgaben</h3><div class="klein">Einnahmen</div>${balkenListe(ein, max, '#d97f00')}
+      <div class="klein" style="margin-top:8px">Ausgaben</div>${balkenListe(aus, max, '#6b6b6b')}
+      <div class="balken-zeile summe-zeile"><div class="balken-name"><b>Ergebnis</b></div><div class="balken-spur"></div><div class="balken-wert ${r.ergebnis < 0 ? 'rot' : ''}"><b>${eur(r.ergebnis)}</b></div></div>`;
+    // 4. Aufklappbare Abschnitte
+    html += aufklapp('verlauf', 'Jahresvergleich', `<div class="pillen">${Object.entries(METRIKEN).map(([k, m]) => `<button class="pille ${(ui.metrik || 'zuschauer') === k ? 'an' : ''}" onclick="ui.metrik='${k}';ui.punkt=null;render()">${m.name}</button>`).join('')}</div>${verlaufSvg()}`, s.chronik.length >= 2);
+    html += aufklapp('tagebuch', 'Vorstellungs-Tagebuch', tagebuchSvg(r.tagebuch));
+    html += aufklapp('menschen', 'Kritiken, Ehrungen und Mitglieder', `
       ${r.kritiken.length ? `<h3>Premierenkritiken</h3><table>${r.kritiken.map(k => `<tr><td>${esc(k.name)}<div class="klein">„${esc(k.text)}“</div></td><td class="n">${k.sterne ? stars(k.sterne) : '–'}</td></tr>`).join('')}</table>` : ''}
       ${r.ehrungen.length ? `<h3>Ehrungen</h3><table>${r.ehrungen.map(e => `<tr><td>${esc(e.n)}</td><td class="n">${e.jahre} Jahre</td></tr>`).join('')}</table>` : ''}
-      ${r.wegNamen && r.wegNamen.length ? `<div class="klein">Ausgetreten: ${r.wegNamen.map(esc).join(', ')}</div>` : ''}
-      <h3>Bewertung</h3><table>${Object.entries(r.teile).map(([k, x]) => `<tr><td>${k}</td><td class="n">${pct(x)}</td></tr>`).join('')}</table>
-      <h3>Jahresabschluss</h3><table>${rows.map(([k, x]) => `<tr><td>${k}</td><td class="n ${x < 0 ? 'rot' : ''}">${eur(x)}</td></tr>`).join('')}
-      <tr class="summe"><td>Ergebnis</td><td class="n ${r.ergebnis < 0 ? 'rot' : ''}">${eur(r.ergebnis)}</td></tr></table>
-      <h3>Landespreis ${r.jahr}</h3><div class="klein">${r.preis.platz <= 3 ? `Platz ${r.preis.platz}: +${eur(r.preis.geld)} und +${r.preis.prestige} Prestige` : `Platz ${r.preis.platz} von ${r.preis.liste.length}`}</div>
-      <table>${r.preis.liste.map((x, i) => `<tr><td>${i + 1}. ${x.wir ? `<b>${esc(x.name)}</b>` : esc(x.name)}</td><td class="n">${x.punkte} Punkte</td></tr>`).join('')}</table>`;
+      <h3>Mitgliederbewegung</h3><table>
+        <tr><td>Neu dabei</td><td class="n">+${r.neu - r.ausJugend}</td></tr>
+        <tr><td>Aus der Jugend übernommen${r.ausJugendNamen && r.ausJugendNamen.length ? `<div class="klein">${r.ausJugendNamen.map(esc).join(', ')}</div>` : ''}</td><td class="n">+${r.ausJugend}</td></tr>
+        <tr><td>Ausgetreten${r.wegNamen && r.wegNamen.length ? `<div class="klein">${r.wegNamen.map(esc).join(', ')}</div>` : ''}</td><td class="n">−${r.weg}</td></tr>
+        <tr><td>Mit 18 aufgehört${r.jugendWeg && r.jugendWeg.length ? `<div class="klein">${r.jugendWeg.map(esc).join(', ')}</div>` : ''}</td><td class="n">${r.jugendWeg ? r.jugendWeg.length : 0}</td></tr>
+        <tr><td>Neue Kinder in der Jugendgruppe</td><td class="n">+${r.jugendNeu}</td></tr></table>`);
+    html += aufklapp('preis', `Landespreis ${r.jahr}: Platz ${r.preis.platz}`, `<div class="klein">${r.preis.platz <= 3 ? `+${eur(r.preis.geld)} und +${r.preis.prestige} Prestige` : `Platz ${r.preis.platz} von ${r.preis.liste.length}`}</div>
+      <table>${r.preis.liste.map((x, i) => `<tr><td>${i + 1}. ${x.wir ? `<b>${esc(x.name)}</b>` : esc(x.name)}</td><td class="n">${x.punkte} Punkte</td></tr>`).join('')}</table>`);
   }
-  if (s.preise.length) html += `<div class="klein">Beste Platzierung bisher: ${Math.min(...s.preise.map(p => p.platz))}. Platz</div>`;
-  return html + `<h3>Protokoll</h3><ol id="log">${state.log.map(l => `<li class="${l.bad ? 'bad' : ''}">Jahr ${l.j}, ${l.p === 'winter' ? 'Woche' : 'Tag'} ${l.w + 1}: ${esc(l.msg)}</li>`).join('')}</ol>`;
+  // Chronik, Rekorde, Erfolge, Protokoll
+  html += aufklapp('chronik', `Vereinschronik (${s.chronik.length} Spielzeiten)`, s.chronik.length ? s.chronik.slice().reverse().map(c => `<div class="chronik">
+      <div class="kopf"><b>Spielzeit ${c.jahr}</b><span>${stars(c.sterne)}</span></div>
+      ${c.stuecke.map(st => `<div>${GENRES[st.genre].icon} ${esc(st.name)}${st.eigen ? ' <span class="klein">(Eigenproduktion)</span>' : ''} <span class="klein">${st.kritik ? 'Kritik ' + stars(st.kritik) : ''}</span></div>`).join('')}
+      ${c.weih ? `<div>🎄 ${esc(c.weih.name)} <span class="klein">${fmt(c.weih.zuschauer)} Gäste</span></div>` : ''}
+      <div class="klein">${fmt(c.zuschauer)} Gäste, Ergebnis ${eur(c.ergebnis)}, ${c.mitglieder} Mitglieder, Landespreis Platz ${c.platz}, ${c.titel}</div></div>`).join('') : '<div class="klein">Noch keine Spielzeit abgeschlossen.</div>');
+  const rk = s.rekorde, lang = s.leute.slice().sort((a, b) => a.seit - b.seit)[0];
+  html += aufklapp('rekorde', 'Rekorde', `<table>
+      <tr><td>Meiste Gäste an einem Abend${rk.abend ? `<div class="klein">${esc(rk.abend.name)}, Jahr ${rk.abend.jahr}</div>` : ''}</td><td class="n">${rk.abend ? fmt(rk.abend.wert) : '–'}</td></tr>
+      <tr><td>Meiste Gäste in einer Spielzeit${rk.saison ? `<div class="klein">Jahr ${rk.saison.jahr}</div>` : ''}</td><td class="n">${rk.saison ? fmt(rk.saison.wert) : '–'}</td></tr>
+      <tr><td>Beste Kritik${rk.kritik ? `<div class="klein">${esc(rk.kritik.name)}, Jahr ${rk.kritik.jahr}</div>` : ''}</td><td class="n">${rk.kritik ? stars(rk.kritik.wert) : '–'}</td></tr>
+      <tr><td>Bestes Ergebnis${rk.ergebnis ? `<div class="klein">Jahr ${rk.ergebnis.jahr}</div>` : ''}</td><td class="n">${rk.ergebnis ? eur(rk.ergebnis.wert) : '–'}</td></tr>
+      <tr><td>Längstes Mitglied${lang ? `<div class="klein">${esc(lang.n)}</div>` : ''}</td><td class="n">${lang ? (s.jahr - lang.seit) + ' Jahre' : '–'}</td></tr>
+      <tr><td>Beste Landespreis-Platzierung</td><td class="n">${s.preise.length ? Math.min(...s.preise.map(p => p.platz)) + '. Platz' : '–'}</td></tr></table>`);
+  const erreicht = ERFOLGE.filter(e => s.erfolge[e.id]).length;
+  html += aufklapp('erfolge', `Erfolge (${erreicht} von ${ERFOLGE.length})`, `<div class="erfolge">${ERFOLGE.map(e => `<div class="erfolg ${s.erfolge[e.id] ? 'ja' : ''}"><span class="abzeichen">${s.erfolge[e.id] ? '🏅' : '○'}</span><div><b>${e.name}</b><div class="klein">${e.info}${s.erfolge[e.id] ? `, Jahr ${s.erfolge[e.id]}` : ''}</div></div></div>`).join('')}</div>`);
+  const filter = ui.logFilter || 'alle';
+  const passt = l => filter === 'alle' || (filter === 'ereignis' && (l.cat === 'ereignis' || /Ereignis|Gastspiel|🎄|🚍/.test(l.msg))) || (filter === 'geld' && /€/.test(l.msg)) || (filter === 'problem' && l.bad);
+  html += aufklapp('protokoll', 'Protokoll', `<div class="pillen">${[['alle','Alles'], ['ereignis','Ereignisse'], ['geld','Geld'], ['problem','Probleme']].map(([k, n]) => `<button class="pille ${filter === k ? 'an' : ''}" onclick="ui.logFilter='${k}';render()">${n}</button>`).join('')}</div>
+    <ol id="log">${s.log.filter(passt).map(l => `<li class="${l.bad ? 'bad' : ''}">Jahr ${l.j}, ${l.p === 'winter' ? 'Woche' : 'Tag'} ${l.w + 1}: ${esc(l.msg)}</li>`).join('') || '<li class="klein">Keine Einträge</li>'}</ol>`);
+  return html;
 }
 
 // ---------- Test (nur mit CONFIG.DEBUG) ----------
@@ -1413,6 +1871,7 @@ function oeffnePause() {
     <button class="pille haupt" onclick="schliesseModal()">Weiterspielen</button>
     <button class="pille" onclick="zeigeAnleitung()">Anleitung</button>
     <button class="pille" onclick="zeigeEinstellungen()">Einstellungen</button>
+    <button class="pille" onclick="exportiere()">Als Datei sichern<span class="klein">Für ein anderes Gerät oder falls der Browser geleert wird</span></button>
     <button class="pille" onclick="speichern();zumMenue()">Speichern und zum Hauptmenü</button></div>
     <div class="klein">Bühnenzauber ${CONFIG.VERSION}</div>`);
 }
@@ -1492,6 +1951,7 @@ function verarbeiteFx() {
     if (f.typ === 'kritik') toast(`📰 Kritik zu „${f.name}“: ${stars(f.sterne)} – ${f.text}`);
     if (f.typ === 'jhv') { Sound.fanfare(); toast(`🏆 Jahreshauptversammlung: ${stars(f.sterne)}, Landespreis Platz ${f.platz}${f.titelNeu ? ` – neuer Titel: ${f.titelNeu}` : ''}`); }
     if (f.typ === 'fanfare') Sound.fanfare();
+    if (f.typ === 'erfolg') { Sound.fanfare(); toast(`🏅 Erfolg: ${f.name} – ${f.info}`); }
     if (f.typ === 'ereignis') Sound.hinweis();
     if (f.typ === 'fehler' && state.log[0]) toast(state.log[0].msg);
   });
@@ -1542,7 +2002,7 @@ function migrate(data) {
   // Ältere Formate hier Schritt für Schritt anheben (data.v = Formatnummer). Fehlende Felder werden ergänzt.
   if (!data || typeof data !== 'object' || !data.state) throw new Error('kein Spielstand');
   if (data.v > CONFIG.SAVE_VERSION) throw new Error('Spielstand stammt aus einer neueren Version');
-  // v1 ist das erste Format – künftige Migrationen: if (data.v === 1) { …; data.v = 2; }
+  if (data.v === 1) { Game.migriere(data.state, 1); data.v = 2; }   // v1 → v2: Jugendgruppe mit Namen und Alter u. a.
   const basis = Game.init(1, data.state.vereinsname || 'Verein');
   for (const k of Object.keys(basis)) if (data.state[k] === undefined) data.state[k] = basis[k];
   for (const k of Object.keys(basis.lvl)) if (data.state.lvl[k] === undefined) data.state.lvl[k] = 0;
@@ -1560,6 +2020,65 @@ function speichern() {
   try { localStorage.setItem(slotKey(ui.slot), JSON.stringify({ v:CONFIG.SAVE_VERSION, version:CONFIG.VERSION, savedAt:Date.now(), state })); }
   catch (e) { if (!ui.speicherWarnung) { ui.speicherWarnung = true; toast('Speichern nicht möglich – ist der Browserspeicher voll oder gesperrt?'); } }
 }
+// ---------- Spielstand als Datei (Export / Import mit Prüfung) ----------
+function exportiere() {
+  if (!state) return;
+  try {
+    const daten = JSON.stringify({ app:'buehnenzauber', v:CONFIG.SAVE_VERSION, version:CONFIG.VERSION, savedAt:Date.now(), state });
+    const name = 'buehnenzauber-' + (state.vereinsname.normalize('NFKD').replace(/[^\w-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 30) || 'verein') + '-jahr' + state.jahr + '.json';
+    const url = URL.createObjectURL(new Blob([daten], { type:'application/json' }));
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    toast('Spielstand als Datei gesichert: ' + name);
+  } catch (e) { toast('Sichern als Datei hat nicht geklappt'); }
+}
+// Externe Daten nie ungeprüft übernehmen: Größe, Struktur, Tiefe, Längen und gefährliche Schlüssel prüfen
+function bereinige(x, tiefe = 0, zaehler = { n:0 }) {
+  if (++zaehler.n > 400000) throw new Error('Datei ist zu groß');
+  if (tiefe > 14) throw new Error('Datei ist zu tief verschachtelt');
+  if (x === null || typeof x === 'boolean') return x;
+  if (typeof x === 'number') return Number.isFinite(x) ? x : 0;
+  if (typeof x === 'string') return x.replace(/[<>\u0000-\u001f]/g, '').slice(0, 500);
+  if (Array.isArray(x)) { if (x.length > 20000) throw new Error('Liste in der Datei ist zu lang'); return x.map(v => bereinige(v, tiefe + 1, zaehler)); }
+  if (typeof x === 'object') {
+    const out = {}, keys = Object.keys(x);
+    if (keys.length > 5000) throw new Error('Datei hat zu viele Einträge');
+    for (const k of keys) { if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue; out[k] = bereinige(x[k], tiefe + 1, zaehler); }
+    return out;
+  }
+  return null;
+}
+function pruefeSpielstand(s) {
+  const zahl = v => typeof v === 'number' && Number.isFinite(v);
+  const ok = s && typeof s === 'object' && typeof s.vereinsname === 'string' && zahl(s.jahr) && s.jahr >= 1 && s.jahr < 100000 && zahl(s.geld)
+    && Array.isArray(s.leute) && s.leute.every(p => p && zahl(p.id) && typeof p.n === 'string' && zahl(p.seit))
+    && (s.phase === 'winter' || s.phase === 'sommer') && s.lvl && typeof s.lvl === 'object' && s.vorstand && typeof s.vorstand === 'object'
+    && s.angebot && Array.isArray(s.angebot.kinder) && Array.isArray(s.angebot.erw) && Array.isArray(s.log);
+  if (!ok) throw new Error('Die Datei enthält keinen gültigen Bühnenzauber-Spielstand');
+  s.vereinsname = s.vereinsname.trim().slice(0, 40) || 'Verein';
+  s.mitglieder = s.leute.length;
+  return s;
+}
+function importStart(n, belegt) {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/json,.json';
+  inp.onchange = () => {
+    const f = inp.files && inp.files[0]; if (!f) return;
+    if (f.size > CONFIG.IMPORT_MAX_BYTES) { toast('Die Datei ist zu groß'); return; }
+    f.text().then(text => {
+      let roh; try { roh = JSON.parse(text); } catch (e) { throw new Error('Die Datei ist kein lesbarer Spielstand'); }
+      if (!roh || roh.app !== 'buehnenzauber' || typeof roh.v !== 'number') throw new Error('Das ist keine Bühnenzauber-Datei');
+      const d = migrate(bereinige(roh));
+      pruefeSpielstand(d.state);
+      const schreiben = () => {
+        try { localStorage.setItem(slotKey(n), JSON.stringify({ v:CONFIG.SAVE_VERSION, version:CONFIG.VERSION, savedAt:Date.now(), state:d.state })); toast(`„${d.state.vereinsname}“ auf Speicherplatz ${n} importiert`); }
+        catch (e) { toast('Speichern nicht möglich – ist der Browserspeicher voll?'); }
+        zeigeMenue();
+      };
+      if (belegt) bestaetigen(`Speicherplatz ${n} mit „${esc(d.state.vereinsname)}“ (Jahr ${d.state.jahr}) überschreiben?`, 'Überschreiben', schreiben); else schreiben();
+    }).catch(e => toast(e.message || 'Import fehlgeschlagen'));
+  };
+  inp.click();
+}
 function loescheSlot(n) { try { localStorage.removeItem(slotKey(n)); } catch (e) {} }
 function speichereSettings() { try { localStorage.setItem(CONFIG.SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {} }
 function ladeSettings() { try { Object.assign(settings, JSON.parse(localStorage.getItem(CONFIG.SETTINGS_KEY) || '{}')); } catch (e) {} }
@@ -1574,7 +2093,7 @@ function zeigeMenue() {
     <div class="menu-unter">Proben im Winter, spielen im Sommer, feiern bei der Jahreshauptversammlung.</div>
     ${slots.map(([n, d]) => {
       if (!d) return `<div class="slot-zeile"><div class="kopf"><span class="klein">Speicherplatz ${n}</span><span class="klein">frei</span></div>
-        <div class="pillen"><button class="pille haupt" onclick="neuesSpiel(${n})">Neues Spiel</button></div></div>`;
+        <div class="pillen"><button class="pille haupt" onclick="neuesSpiel(${n})">Neues Spiel</button><button class="pille" onclick="importStart(${n}, false)">Datei importieren</button></div></div>`;
       if (d.fehler) return `<div class="slot-zeile"><div class="kopf"><span class="klein">Speicherplatz ${n}</span><span class="klein rot">nicht lesbar</span></div>
         <div class="klein">Der Spielstand konnte nicht geladen werden (${esc(d.fehler)}). Er wird nicht automatisch gelöscht.</div>
         <div class="pillen"><button class="pille" onclick="bestaetigen('Den nicht lesbaren Spielstand auf Platz ${n} löschen und neu beginnen?','Löschen',()=>{loescheSlot(${n});neuesSpiel(${n});})">Löschen und neu beginnen</button></div></div>`;
@@ -1583,7 +2102,8 @@ function zeigeMenue() {
         <div class="verein">${esc(s.vereinsname)}</div><div class="klein">Jahr ${s.jahr}, ${Game.titel(s)}, ${s.mitglieder} Mitglieder</div>
         <div class="pillen"><button class="pille haupt" onclick="spielLaden(${n})">Weiterspielen</button>
         <button class="pille" onclick="bestaetigen('Spielstand „${esc(esc(s.vereinsname))}“ überschreiben und neu beginnen?','Neu beginnen',()=>neuesSpiel(${n},true))">Neu</button>
-        <button class="pille" onclick="bestaetigen('Spielstand „${esc(esc(s.vereinsname))}“ wirklich löschen? Das lässt sich nicht rückgängig machen.','Löschen',()=>{loescheSlot(${n});zeigeMenue();})">Löschen</button></div></div>`;
+        <button class="pille" onclick="bestaetigen('Spielstand „${esc(esc(s.vereinsname))}“ wirklich löschen? Das lässt sich nicht rückgängig machen.','Löschen',()=>{loescheSlot(${n});zeigeMenue();})">Löschen</button>
+        <button class="pille" onclick="importStart(${n}, true)">Datei importieren</button></div></div>`;
     }).join('')}
     <div class="slot-zeile"><div class="pillen"><button class="pille" onclick="zeigeAnleitung()">Anleitung</button><button class="pille" onclick="zeigeEinstellungen()">Einstellungen</button></div></div>
     <div class="klein">Version ${CONFIG.VERSION}. Alle Namen sind erfunden. Spielstände bleiben im Browser dieses Geräts.</div>
