@@ -1,0 +1,122 @@
+# Bühnenzauber · Vereinsleben auf der Freilichtbühne
+
+Idle- und Aufbauspiel fürs Handy: Du führst einen Theaterverein, der jeden Sommer ein Kinder- und ein Erwachsenenstück unter freiem Himmel spielt. Im Winter wählst du Stücke, probst, baust und besetzt den Vorstand, im Sommer läuft jeden Tag eine Vorstellung. Am Ende jeder Spielzeit bewertet die Jahreshauptversammlung das Jahr. Das ganze Spiel steckt in einer einzigen HTML-Datei und läuft direkt im Browser, ohne Server und ohne Anmeldung.
+
+**Spielen:** https://christopherwenger2812.github.io/buehne/
+
+Gespielt wird im Hochformat. In Chrome auf Android lässt sich das Spiel über ⋮ und „App installieren“ auf den Startbildschirm legen. Es läuft nach dem ersten Öffnen auch ohne Internet.
+
+## Das Vereinsjahr
+
+| Phase | Dauer | Was passiert |
+|---|---|---|
+| Winter | 12 Wochen (je 4 s) | Stücke wählen und proben, Vorstand besetzen, bauen, Winterveranstaltungen, Förderantrag |
+| Sommer | 40 Spieltage (je 5 s) | eine Abendvorstellung pro Tag, Kinder- und Erwachsenenstück im Wechsel, vormittags Schulvorstellungen |
+| Jahreshauptversammlung | am Saisonende | Sterne, Prestige, Jahresabschluss, Ehrungen, Landespreis |
+
+Ein Vereinsjahr dauert in Echtzeit etwa vier Minuten. Das Spiel läuft nur, solange es geöffnet ist. Es gibt keinen Offline-Fortschritt.
+
+## Stücke
+
+- Jeden Winter bieten die Verlage pro Sparte fünf neue Stücke an: vier spielbare und eines als Ziel für die nächste Prestige-Stufe.
+- Die Stücke werden aus elf Genres erzeugt, zum Beispiel Märchen, Abenteuer, Krimi, Komödie, Musical und Ritterstück. Alle Titel sind erfunden.
+- Größere Stücke ziehen mehr Publikum, brauchen aber mehr Mitglieder, Probenwochen und Geld.
+- Gleiches Genre wie im Vorjahr in derselben Sparte kostet 15 % Publikum.
+- „Neue Angebote anfordern“ geht einmal pro Winter für 500 €.
+- **Eigenproduktion:** keine Aufführungsrechte, zwei Wochen längere Probe. Die Zugkraft liegt zwischen ×0,7 und ×1,5 und zeigt sich erst bei der Premiere.
+- **Premierenkritik:** Nach jeder Premiere schreibt der Kreisanzeiger eine Kritik mit 1 bis 5 Sternen. Jeder Stern über bzw. unter 3 verändert die Nachfrage für den Rest der Spielzeit um 8 %.
+- Ausstattung (sparsam, normal, prächtig) und externe Kreative (Regie, Komponist, Bühnenbildner) verbessern die Qualität.
+- Für die Stückwahl darf die Kasse bis zu 15.000 € ins Minus gehen, damit der Verein nie ohne Stücke dasteht. Ein Minus kostet bei der Jahreshauptversammlung Sterne.
+
+## Verein
+
+- Alle Mitglieder haben erfundene Namen und Vereinsjahre. Nach 25 und 50 Jahren werden sie bei der Jahreshauptversammlung geehrt.
+- Die Mitglieder verteilen sich automatisch auf die Teams der neun Ressorts: Schauspiel, Tanz/Gesang/Musik, Maske & Frisuren, Kostüme, Schneiderei, Kulissenbau, Requisite, Licht-/Ton-/Pyrotechnik und Service & Open-Air-Foyer. Unterbesetzte Teams kosten Qualität, Plätze oder Einnahmen. Ressorts mit Vorrang werden zuerst besetzt.
+- Der Vorstand hat 15 Ämter. Jedes gibt einen Bonus und bindet das dienstälteste freie Mitglied. Dazu kommen zwei Ehrenämter, die kein Mitglied binden.
+- Überlastung kostet Stimmung, schlechte Stimmung kostet Mitglieder. Dagegen helfen Helferfest, Spielerheim und der 2. Vorsitz.
+- Die Kinder- und Jugendgruppe spielt im Kinderstück mit und liefert jedes Jahr Nachwuchs.
+- Der Förderverein (ab 5 Prestige) bringt Fördermitglieder und Patenschaften.
+
+## Ereignisse
+
+Etwa drei bis fünf Mal pro Saison passiert etwas, zum Beispiel: die Hauptrolle ist krank, ein Gewitter zieht auf, ein Reisebus fragt nach Plätzen, das Mischpult fällt aus oder ein Sponsor stellt Bedingungen. Das Spiel hält an, bis du entschieden hast. Mit dem Vorstand-Autopilot entscheidet der Vorstand selbst.
+
+## Winterveranstaltungen
+
+| Veranstaltung | Wirkung |
+|---|---|
+| Kostümverkauf | Einnahmen, mehr mit ausgebautem Fundus |
+| Weihnachtsmarkt-Stand | Einnahmen, +3 % Publikum |
+| Konzert auf der Bühne | Einnahmen abhängig vom Stammpublikum, kostet 1.500 € |
+| Silvester-Gala | ab 15 Prestige, kostet 3.000 €, hohe Einnahmen, neue Fördermitglieder |
+
+Jede Veranstaltung geht einmal pro Winter und kostet Stimmung.
+
+## Bauen
+
+Gebaut wird im Winter: Tribüne, Dach, Parkplatz, Licht & Ton, Spielfläche, Werkstatt, Fundus, Spielerheim, Büro, Theaterkasse, Kiosk, Biergarten und Merchandising.
+
+| Großprojekt | Kosten | Wirkung |
+|---|---|---|
+| Drehbühne | 150.000 / 300.000 / 600.000 € | +10 % Qualität je Stufe |
+| Probenhaus | 250.000 € | jedes Stück braucht 2 Probenwochen weniger |
+| Tribünen-Neubau | 800.000 € | +600 Plätze, komplett überdacht, braucht Tribüne Stufe 8 |
+| Vereinsjubiläum | 50.000 € + 1.000 € je Prestige | alle 10 Vereinsjahre: +5 Prestige, Stimmung, Publikum und neue Mitglieder |
+
+## Jahreshauptversammlung und Landespreis
+
+- Bis zu 5 Sterne für Auslastung, Qualität, Schuldenfreiheit, Stimmung und Mitgliederentwicklung. Die Sterne zählen als Prestige.
+- Titel: Dorfbühne, Heimatbühne (10), Regionalbühne (25), Landesweit bekannt (50), Festspielbühne (80), Legende (120).
+- Beim Landespreis tritt der Verein gegen acht erfundene Nachbarbühnen an. Platz 1 bis 3 bringen Preisgeld und Prestige.
+
+## Bedienung
+
+| Aktion | Handy | PC |
+|---|---|---|
+| Pause | ⏸ oben rechts | Leertaste |
+| Tabs | Leiste unten | Tasten 1 bis 6 |
+| Fenster schließen | Abbrechen / Fertig | Esc |
+| Menü | ☰ | ☰ |
+
+„+1 Woche/Tag“ spult einen Schritt vor, „Premiere“ bzw. „JHV“ springt zum Ende der Phase. Töne lassen sich in den Einstellungen abschalten.
+
+## Spielstand
+
+- Drei Speicherplätze. Der Vereinsname ist frei wählbar und lässt sich in den Einstellungen ändern.
+- Das Spiel speichert nach jeder Aktion, nach jeder Woche bzw. jedem Spieltag und wenn die App in den Hintergrund geht.
+- Spielstände tragen eine Formatnummer, damit neue Versionen alte Spielstände übernehmen können.
+- Ein nicht lesbarer Spielstand wird nicht automatisch gelöscht. Löschen und Überschreiben gehen nur mit Sicherheitsabfrage.
+- Der Spielstand liegt im Browser des Geräts (localStorage), nicht auf GitHub. Wer die Browserdaten löscht, löscht den Spielstand.
+
+## Testmodus
+
+Steht oben im Script `DEBUG: true`, erscheint der Tab „Test“ mit Szenarien und Vorspul-Knöpfen. Szenarien laufen in einem Testverein und werden nicht gespeichert.
+
+## Dateien
+
+```
+buehne/
+├── index.html             das Spiel
+├── manifest.webmanifest   App-Angaben für die Installation
+├── sw.js                  Offline-Speicher
+├── icon-192.png
+├── icon-512.png
+└── README.md
+```
+
+## Update einspielen
+
+1. Auf GitHub den Ordner `buehne/` öffnen.
+2. **Add file → Upload files**, die geänderten Dateien hochladen, dann **Commit changes**. Bei einem Update von `index.html` in `sw.js` den Cache-Namen hochzählen (zum Beispiel `buehnenzauber-v2`) und `sw.js` mit hochladen.
+3. Nach ein bis zwei Minuten ist die Version online. Die installierte App einmal schließen und wieder öffnen. Die Versionsnummer steht im Hauptmenü.
+
+## Hinweise
+
+- Alle Namen im Spiel sind erfunden: Verein, Mitglieder, Stücke, Nachbarbühnen und Zeitung.
+- Grafik und Töne entstehen im Browser. Das Spiel lädt nichts von fremden Servern.
+
+## Versionsverlauf
+
+| Version | Neu |
+|---|---|
+| 1.0.0 | Erste fertige Version: Hauptmenü, drei Speicherplätze, Einstellungen, Anleitung, Sounds, Tab „Bühne“, Ereignisse, Premierenkritik, Eigenproduktion, Winterveranstaltungen, Großprojekte, Mitglieder mit Namen und Ehrungen, Landespreis |
