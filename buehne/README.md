@@ -63,6 +63,14 @@ Etwa drei bis fünf Mal pro Saison passiert etwas, zum Beispiel: die Hauptrolle 
 
 Jede Veranstaltung geht einmal pro Winter und kostet Stimmung.
 
+## Gelände (Tab „Bühne“)
+
+Der Tab zeigt das ganze Gelände in isometrischer Ansicht: Bühne mit Bühnenbild, Tribüne, Licht- und Tonmasten, Werkstatt, Fundus, Probenhaus, Spielerheim, Büro, Kiosk, Biergarten, Theaterkasse, Merchandising und Parkplatz, rundherum Wald. Noch nicht gebaute Gebäude erscheinen als gestrichelte Baufläche.
+
+- Mit einem Finger verschieben, mit zwei Fingern zoomen (am PC Maus ziehen und Mausrad). Die Knöpfe + / − / ⌂ zoomen bzw. setzen die Ansicht zurück.
+- Ein Gebäude antippen öffnet ein Fenster mit Infos, den zugehörigen Teams (z. B. Kiosk & Ticketverkauf 4/7) und direkt den Ausbau-Knöpfen.
+- Im Sommer kommen vor jeder Vorstellung Autos und Gäste, die Tribüne füllt sich, abends gehen Scheinwerfer an und das Ensemble spielt. Dazu Regen, im Winter Schnee und Rauch aus Werkstatt und Probenhaus.
+
 ## Bauen
 
 Gebaut wird im Winter: Tribüne, Dach, Parkplatz, Licht & Ton, Spielfläche, Werkstatt, Fundus, Spielerheim, Büro, Theaterkasse, Kiosk, Biergarten und Merchandising.
@@ -91,6 +99,7 @@ Gebaut wird im Winter: Tribüne, Dach, Parkplatz, Licht & Ton, Spielfläche, Wer
 |---|---|---|
 | Pause | ⏸ oben rechts | Leertaste |
 | Tabs | Leiste unten | Tasten 1 bis 6 |
+| Gelände verschieben / zoomen | ein Finger / zwei Finger | Maus ziehen / Mausrad |
 | Fenster schließen | Abbrechen / Fertig | Esc |
 | Menü | ☰ | ☰ |
 
@@ -124,7 +133,7 @@ buehne/
 ## Update einspielen
 
 1. Auf GitHub den Ordner `buehne/` öffnen.
-2. **Add file → Upload files**, die geänderten Dateien hochladen, dann **Commit changes**. Bei einem Update von `index.html` in `sw.js` den Cache-Namen hochzählen (zum Beispiel `buehnenzauber-v4`) und `sw.js` mit hochladen.
+2. **Add file → Upload files**, die geänderten Dateien hochladen, dann **Commit changes**. Bei einem Update von `index.html` in `sw.js` den Cache-Namen hochzählen (zum Beispiel `buehnenzauber-v5`) und `sw.js` mit hochladen.
 3. Nach ein bis zwei Minuten ist die Version online. Die installierte App einmal schließen und wieder öffnen. Die Versionsnummer steht im Hauptmenü.
 
 ## Hinweise
@@ -136,6 +145,7 @@ buehne/
 
 | Version | Neu |
 |---|---|
+| 1.3.0 | Tab „Bühne“ als isometrisches Gelände: verschieben, zoomen, Gebäude antippen für Details und Ausbau; Gäste, Autos, Abendlicht, Regen und Schnee |
 | 1.2.0 | Vorstände können zurücktreten und austreten, nicht jedes Mitglied nimmt ein Amt an, der Autopilot besetzt keine Ämter mehr; Erwachsene mit Alter (Ruhestand ab 70, Ehrenmitglied ab 75); Kinder ab 4 als Statisten; Alter und Vereinsjahre überall sichtbar; Spielstand-Format 3 |
 | 1.1.0 | Jugendgruppe mit Namen und Alter (ab 13 halbe Kraft), Wochentage und spielfreie Tage, Ticketpreise, Wetterbericht mit Verschieben, Hauptrollen mit Beliebtheit und Rollenwünschen, Gastspiele, Vereinsausflug, Weihnachtsmärchen, 28 Erfolge, Spielstand als Datei, neue Bilanz mit Diagrammen; Spielstand-Format 2 |
 | 1.0.0 | Erste fertige Version: Hauptmenü, drei Speicherplätze, Einstellungen, Anleitung, Sounds, Tab „Bühne“, Ereignisse, Premierenkritik, Eigenproduktion, Winterveranstaltungen, Großprojekte, Mitglieder mit Namen und Ehrungen, Landespreis |

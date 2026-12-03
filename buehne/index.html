@@ -2,6 +2,7 @@
 <!--
   Bühnenzauber – Vereinsleben auf der Freilichtbühne (Idle-/Aufbauspiel, alle Namen erfunden)
   Änderungsprotokoll:
+  v1.3.0 – Tab „Bühne“ als isometrisches Gelände (verschieben, zoomen, Gebäude antippen für Details und Ausbau), Gäste, Autos, Abendlicht, Regen und Schnee
   v1.2.0 – Vorstände können zurücktreten und austreten, nicht jeder nimmt ein Amt an, Autopilot besetzt keine Ämter mehr; Erwachsene mit Alter
            (ab 70 Ruhestand möglich, ab 75 Ehrenmitglied); Kinder ab 4 (Statisten); Alter und Vereinsjahre überall sichtbar; Spielstand-Format 3
   v1.1.0 – Jugendgruppe mit Namen und Alter (ab 13 helfen sie mit halber Kraft, mit 18 Wechsel je nach Stimmung), Start mit 24 Kindern;
@@ -181,6 +182,11 @@
   summary .pfeil::after { content:'▼'; font-size:.8rem; color:var(--grau); }
   details[open] summary .pfeil::after { content:'▲'; }
   details > :not(summary) { margin-bottom:10px; }
+  /* Gelände */
+  .gelaende-rahmen { position:relative; border-radius:4px; overflow:hidden; border:1px solid var(--linie); }
+  #gelaende { display:block; width:100%; height:54vh; min-height:300px; max-height:560px; touch-action:none; cursor:grab; }
+  .gelaende-knoepfe { position:absolute; right:8px; top:8px; display:flex; flex-direction:column; gap:6px; }
+  .gelaende-knoepfe button { width:38px; height:38px; border-radius:999px; border:1px solid var(--linie); background:rgba(255,255,255,.92); font-size:1.1rem; }
   /* Bilanz */
   .fazit { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:6px 0; border-top:1px solid var(--linie); border-bottom:1px solid var(--linie); padding:12px 0; }
   .fazit div { font-size:.78rem; color:var(--grau); }
@@ -227,7 +233,7 @@
 // ===== 1. CONFIG =====
 const CONFIG = {
   DEBUG: false,                          // true = Tab „Test“ mit Szenarien und Vorspulen
-  VERSION: '1.2.0', SAVE_VERSION: 3, SAVE_SLOTS: 3, SAVE_PREFIX: 'buehnenzauber_slot_', SETTINGS_KEY: 'buehnenzauber_settings',
+  VERSION: '1.3.0', SAVE_VERSION: 3, SAVE_SLOTS: 3, SAVE_PREFIX: 'buehnenzauber_slot_', SETTINGS_KEY: 'buehnenzauber_settings',
   VEREINSALTER_START: 46,                // Verein ist im Jahr 1 schon 47 Jahre alt → Jubiläen in den Jahren 4, 14, 24 …
   EHRUNGEN: [25, 50], EHRUNG_STIMMUNG: 2,
   EREIGNIS_CHANCE_SOMMER: 0.1, EREIGNIS_CHANCE_WINTER: 0.12,
@@ -1675,48 +1681,340 @@ function renderBauen() {
   return html;
 }
 
-// ---------- Bühne (Grafik) ----------
-function renderBuehne() {
-  const s = state, w = s.phase === 'winter', ls = s.lastShow;
-  const st = ls ? s.stuecke[ls.kat] : (s.stuecke.erw || s.stuecke.kinder);
-  const genreFarbe = { maerchen:'#8e6bbf', abenteuer:'#3f8f6b', tiere:'#7fae4e', fantasy:'#4a6fbf', kmusical:'#e0679a',
-    komoedie:'#e5a43a', krimi:'#4d4d63', heimat:'#5f8a4a', ritter:'#8a5a3c', musical:'#c2414f', spektakel:'#d0602c' };
-  const farbe = st ? genreFarbe[st.p.genre] : '#777';
-  const regen = !w && ls && ls.regen;
-  const sitze = Game.seats(s), reihen = Math.max(3, Math.min(12, Math.round(sitze / 100) + 2)), proReihe = 24;
-  const anteil = !w && ls ? Math.min(1, ls.zuschauer / sitze) : 0;
-  const gesamt = reihen * proReihe, voll = Math.round(gesamt * anteil);
-  let seatsSvg = '';
-  for (let r = 0; r < reihen; r++) for (let i = 0; i < proReihe; i++) {
-    const idx = r * proReihe + i, x = 24 + i * 13 + (r % 2) * 4, y = 176 + r * 9;
-    const istVoll = idx < voll;
-    seatsSvg += `<rect class="sitz ${istVoll ? 'voll' : ''}" x="${x}" y="${y}" width="9" height="6" rx="2" fill="${istVoll ? '#f39200' : '#cfcfcf'}" style="${istVoll ? `animation-delay:${(idx / gesamt * 1.2).toFixed(2)}s` : ''}"/>`;
+// ---------- Bühne: isometrisches Gelände (Canvas, verschieben & zoomen, antippen) ----------
+const G = {
+  TW: 64, TH: 32,                    // Kachelgröße (Breite/Höhe der Raute) bei Zoom 1
+  canvas: null, ctx: null, dpr: 1, w: 0, h: 0,
+  zoom: 1, panX: 0, panY: 0, laeuft: false, letzt: 0, zeit: 0, hits: [],
+  zeiger: new Map(), start: null, pinch: null, bewegt: false,
+};
+// Gebäude auf dem Gelände: Lage (gx, gy), Größe (w, d), Höhe, zugehörige Ausbauten
+const GELAENDE = [
+  { key:'werkstatt', name:'Werkstatt', gx:2, gy:2, w:2, d:2, hoch:1.3, dach:'#9c5a3c', bau:['werkstatt'] },
+  { key:'fundus', name:'Fundus', gx:2, gy:5, w:2, d:1, hoch:0.9, dach:'#7a6a8a', bau:['fundus'] },
+  { key:'probenhaus', name:'Probenhaus', gx:14, gy:2, w:2, d:2, hoch:1.5, dach:'#4a78b0', bau:['probenhaus'] },
+  { key:'spielerheim', name:'Spielerheim', gx:14, gy:5, w:2, d:2, hoch:1.2, dach:'#c97700', bau:['spielerheim'] },
+  { key:'buero', name:'Büro', gx:14, gy:8, w:2, d:1, hoch:1.0, dach:'#5f6b64', bau:['buero'] },
+  { key:'buehne', name:'Bühne', gx:7, gy:2, w:4, d:3, hoch:0.5, bau:['spielflaeche','drehbuehne'] },
+  { key:'licht', name:'Licht & Ton', gx:6, gy:5, w:1, d:1, hoch:2.4, bau:['licht'] },
+  { key:'tribuene', name:'Tribüne', gx:6, gy:7, w:6, d:6, hoch:0, bau:['tribuene','dach','neubau'] },
+  { key:'kiosk', name:'Kiosk', gx:13, gy:10, w:1, d:1, hoch:0.9, dach:'#f39200', bau:['kiosk'] },
+  { key:'biergarten', name:'Biergarten', gx:13, gy:11, w:2, d:2, hoch:0, bau:['biergarten'] },
+  { key:'kasse', name:'Theaterkasse', gx:7, gy:14, w:1, d:1, hoch:0.9, dach:'#1a1a1a', bau:['kasse'] },
+  { key:'merch', name:'Merchandising', gx:9, gy:14, w:1, d:1, hoch:0.8, dach:'#c0392b', bau:['merch'] },
+  { key:'parkplatz', name:'Parkplatz', gx:1, gy:12, w:4, d:5, hoch:0, bau:['parkplatz'] },
+];
+const GRID = 18;
+const baum = (gx, gy) => (gx * 7 + gy * 13) % 5 === 0;
+const WALD = [[0,8],[1,9],[0,10],[16,13],[16,15],[15,16],[12,16],[10,16],[3,8],[4,9],[2,10],[16,10],[11,1],[12,0],[5,1],[1,6],[16,1],[0,3]];
+const iso = (gx, gy, z = 0) => ({ x: (gx - gy) * G.TW / 2, y: (gx + gy) * G.TH / 2 - z * G.TH });
+
+function gelaendeHtml() {
+  return `<h2>Gelände</h2>
+    <div class="gelaende-rahmen"><canvas id="gelaende" aria-label="Gelände der Freilichtbühne. Gebäude antippen für Details."></canvas>
+      <div class="gelaende-knoepfe"><button onclick="gZoom(1.25)" aria-label="Hineinzoomen">+</button><button onclick="gZoom(0.8)" aria-label="Herauszoomen">−</button><button onclick="gZuruecksetzen()" aria-label="Ansicht zurücksetzen">⌂</button></div></div>
+    <div class="klein">Mit einem Finger verschieben, mit zwei Fingern (am PC mit dem Mausrad) zoomen. Gebäude oder gestrichelte Bauflächen antippen für Details.</div>
+    <div id="gelaendeInfo" class="block"></div>`;
+}
+function gelaendeInfo() {
+  const s = state, el = $('gelaendeInfo'); if (!el) return;
+  const ls = s.lastShow, w = s.phase === 'winter';
+  const text = w ? (s.weih && s.weih.gespielt ? `Das Ensemble spielt das Weihnachtsmärchen „${esc(s.weih.p.name)}“ in der Stadthalle (${fmt(s.weih.zuschauer)} Gäste bisher).` : 'Winterpause: In Werkstatt und Probenhaus wird gearbeitet.')
+    : Game.istRuhetag(s, s.tag) && !s.nachhol.length ? `Heute (${CONFIG.WOCHENTAGE[Game.wochentag(s, s.tag)]}) ist spielfrei.`
+    : ls ? `Letzte Vorstellung: <b>${ls.zuschauer}</b> von ${Game.seats(s)} Plätzen${ls.regen ? ', bei Regen' : ''}.` : 'Gleich beginnt die erste Vorstellung.';
+  if (el.dataset.t !== text) { el.dataset.t = text; el.innerHTML = text; }
+}
+function gelaendeStart() {
+  const c = $('gelaende'); if (!c || c === G.canvas) return;
+  G.canvas = c; G.ctx = c.getContext('2d');
+  c.addEventListener('pointerdown', gDown); c.addEventListener('pointermove', gMove);
+  c.addEventListener('pointerup', gUp); c.addEventListener('pointercancel', gUp); c.addEventListener('pointerleave', gUp);
+  c.addEventListener('wheel', e => { e.preventDefault(); gZoom(e.deltaY < 0 ? 1.12 : 0.89, e.offsetX, e.offsetY); }, { passive:false });
+  gGroesse();
+  if (!G.laeuft) { G.laeuft = true; G.letzt = performance.now(); requestAnimationFrame(gFrame); }
+}
+function gGroesse() {
+  const c = G.canvas; if (!c) return;
+  G.dpr = Math.min(2, window.devicePixelRatio || 1);
+  const r = c.getBoundingClientRect(); G.w = r.width; G.h = r.height;
+  c.width = Math.round(G.w * G.dpr); c.height = Math.round(G.h * G.dpr);
+  if (!G.initial) { G.initial = true; gZuruecksetzen(); }
+}
+window.addEventListener('resize', () => { if (G.canvas) gGroesse(); });
+function gZuruecksetzen() { G.zoom = Math.min(1.4, (G.w || 360) / (GRID * G.TW * 0.62)); const m = iso(9, 8.5); G.panX = -m.x * G.zoom; G.panY = -m.y * G.zoom; }
+function gZoom(f, px, py) {
+  const alt = G.zoom; G.zoom = Math.max(0.25, Math.min(2.5, G.zoom * f));
+  const cx = (px ?? G.w / 2) - G.w / 2, cy = (py ?? G.h / 2) - G.h / 2;
+  G.panX = cx - (cx - G.panX) * G.zoom / alt; G.panY = cy - (cy - G.panY) * G.zoom / alt;
+}
+// --- Eingabe: verschieben, zoomen, antippen ---
+function gDown(e) { G.canvas.setPointerCapture(e.pointerId); G.zeiger.set(e.pointerId, { x:e.offsetX, y:e.offsetY }); G.bewegt = false; G.start = { x:e.offsetX, y:e.offsetY, px:G.panX, py:G.panY }; if (G.zeiger.size === 2) G.pinch = null; }
+function gMove(e) {
+  if (!G.zeiger.has(e.pointerId)) return;
+  G.zeiger.set(e.pointerId, { x:e.offsetX, y:e.offsetY });
+  if (G.zeiger.size === 2) {
+    const [a, b] = [...G.zeiger.values()], dist = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    if (G.pinch) { gZoom(dist / G.pinch.dist, mx, my); G.panX += mx - G.pinch.mx; G.panY += my - G.pinch.my; }
+    G.pinch = { dist, mx, my }; G.bewegt = true; return;
   }
-  const dach = Game.dachStufe(s) > 0 ? `<rect x="14" y="168" width="332" height="${reihen * 9 + 10}" fill="rgba(255,255,255,.12)" stroke="rgba(255,255,255,.5)"/><path d="M10 168 L180 ${Game.dachStufe(s) >= 3 ? 150 : 158} L350 168" fill="none" stroke="#fff" stroke-width="2"/>` : '';
-  const dreh = Array.from({ length: s.lvl.drehbuehne }, (_, i) => `<ellipse cx="${110 + i * 70}" cy="132" rx="30" ry="6" fill="none" stroke="rgba(255,255,255,.7)"/>`).join('');
-  const hoehe = 176 + reihen * 9 + 14;
-  const himmel = w ? ['#1d2b44', '#4a6283'] : regen ? ['#3b4552', '#6b7684'] : ['#2b3a67', '#f6a04d'];
-  const schnee = w ? Array.from({ length: 40 }, (_, i) => `<circle cx="${(i * 89) % 360}" cy="${(i * 53) % 120}" r="1.4" fill="#fff" opacity=".8"/>`).join('') : '';
-  const regenSvg = regen ? `<g class="regen" stroke="rgba(200,220,255,.6)" stroke-width="1">${Array.from({ length: 60 }, (_, i) => `<line x1="${(i * 37) % 370}" y1="${(i * 23) % hoehe}" x2="${(i * 37) % 370 - 4}" y2="${(i * 23) % hoehe + 12}" style="animation-delay:${(i % 7) * 0.1}s"/>`).join('')}</g>` : '';
-  const baeume = [20, 50, 310, 340].map((x, i) => `<circle cx="${x}" cy="${100 + (i % 2) * 14}" r="${22 + (i % 2) * 6}" fill="#1f3d2b"/>`).join('');
-  const titelText = st ? esc(st.p.name.length > 38 ? st.p.name.slice(0, 36) + '…' : st.p.name) : (w ? 'Winterpause' : 'Heute keine Vorstellung');
-  const svg = `<svg class="buehne-svg" viewBox="0 0 360 ${hoehe}" role="img" aria-label="Bühne und Tribüne">
-    <defs><linearGradient id="himmel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${himmel[0]}"/><stop offset="1" stop-color="${himmel[1]}"/></linearGradient></defs>
-    <rect width="360" height="${hoehe}" fill="url(#himmel)"/>${schnee}${baeume}
-    <rect x="60" y="62" width="240" height="70" fill="${farbe}" opacity="${w ? .35 : .9}"/>
-    <rect x="60" y="62" width="240" height="14" fill="rgba(0,0,0,.25)"/>
-    <text x="180" y="73" text-anchor="middle" font-size="9" fill="#fff" font-family="system-ui">${titelText}</text>
-    ${!w && st ? `<circle cx="140" cy="118" r="5" fill="#fff"/><rect x="136" y="122" width="8" height="10" fill="#fff"/><circle cx="220" cy="116" r="5" fill="#fff"/><rect x="216" y="120" width="8" height="12" fill="#fff"/>` : ''}
-    <rect x="40" y="132" width="280" height="12" fill="#6b4f35"/>${dreh}
-    ${!w ? `<path d="M60 40 L120 132 L80 132 Z" fill="rgba(255,240,180,.18)"/><path d="M300 40 L240 132 L280 132 Z" fill="rgba(255,240,180,.18)"/>` : ''}
-    <rect x="10" y="150" width="340" height="12" fill="#3d5c47"/>
-    ${dach}${seatsSvg}${regenSvg}
-  </svg>`;
-  return `<h2>Bühne</h2>${svg}
-    <div class="block">${w ? (s.weih && s.weih.gespielt ? `Die Tribüne ist leer – das Ensemble spielt das Weihnachtsmärchen „${esc(s.weih.p.name)}“ in der Stadthalle (${fmt(s.weih.zuschauer)} Gäste bisher).` : 'Winterpause: Die Tribüne ist leer, hinter den Kulissen wird geprobt und gebaut.')
-      : ls ? `Letzte Vorstellung: <b>${ls.zuschauer}</b> von ${sitze} Plätzen (${pct(anteil)})${ls.regen ? ', bei Regen' : ''}${ls.abbruch ? ', wegen Gewitter abgebrochen' : ''}.`
-      : 'Gleich beginnt die erste Vorstellung.'}
-      <div class="klein">${sitze} Plätze, ${Game.dachStufe(s) ? 'überdacht' : 'ohne Dach'}${s.lvl.drehbuehne ? `, Drehbühne Stufe ${s.lvl.drehbuehne}` : ''}. Jeder Sitz in der Grafik steht für etwa ${Math.max(1, Math.round(sitze / gesamt))} Plätze.</div></div>`;
+  const dx = e.offsetX - G.start.x, dy = e.offsetY - G.start.y;
+  if (Math.abs(dx) + Math.abs(dy) > 6) G.bewegt = true;
+  if (G.bewegt) { G.panX = G.start.px + dx; G.panY = G.start.py + dy; }
+}
+function gUp(e) {
+  if (!G.zeiger.has(e.pointerId)) return;
+  const tap = !G.bewegt && G.zeiger.size === 1 && e.type === 'pointerup';
+  G.zeiger.delete(e.pointerId); if (G.zeiger.size < 2) G.pinch = null;
+  if (G.zeiger.size === 1) { const [p] = [...G.zeiger.values()]; G.start = { x:p.x, y:p.y, px:G.panX, py:G.panY }; }
+  if (tap) {   // kleinstes Gebäude unter dem Finger gewinnt (große Flächen wie Tribüne überdecken sonst kleine Häuser)
+    const hit = G.hits.filter(h => e.offsetX >= h.x0 && e.offsetX <= h.x1 && e.offsetY >= h.y0 && e.offsetY <= h.y1).sort((a, b) => (a.x1 - a.x0) * (a.y1 - a.y0) - (b.x1 - b.x0) * (b.y1 - b.y0))[0];
+    if (hit) zeigeGebaeude(hit.key);
+  }
+}
+
+// --- Zeichnen ---
+function gFrame(now) {
+  if (!G.canvas || !document.body.contains(G.canvas) || ui.tab !== 'buehne' || !state) { G.laeuft = false; G.canvas = null; return; }
+  requestAnimationFrame(gFrame);
+  if (document.hidden || now - G.letzt < 33) return;           // höchstens ca. 30 Bilder pro Sekunde
+  const dt = Math.min(0.1, (now - G.letzt) / 1000); G.letzt = now; G.zeit += dt;
+  const r = G.canvas.getBoundingClientRect(); if (Math.abs(r.width - G.w) > 1 || Math.abs(r.height - G.h) > 1) gGroesse();
+  gZeichne();
+}
+function farbe(hex, f) {     // Farbe auf- oder abdunkeln (f < 1 dunkler)
+  const n = parseInt(hex.slice(1), 16), r = Math.min(255, Math.round((n >> 16) * f)), g = Math.min(255, Math.round(((n >> 8) & 255) * f)), b = Math.min(255, Math.round((n & 255) * f));
+  return `rgb(${r},${g},${b})`;
+}
+function raute(ctx, gx, gy, w, d, z, fill, stroke) {
+  const a = iso(gx, gy, z), b = iso(gx + w, gy, z), c = iso(gx + w, gy + d, z), e = iso(gx, gy + d, z);
+  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(e.x, e.y); ctx.closePath();
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.stroke(); }
+}
+function quader(ctx, gx, gy, w, d, z0, h, top, seite) {
+  const p = (x, y, z) => iso(x, y, z);
+  // rechte Seite (x = gx + w)
+  let a = p(gx + w, gy, z0), b = p(gx + w, gy + d, z0), c = p(gx + w, gy + d, z0 + h), e = p(gx + w, gy, z0 + h);
+  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(e.x, e.y); ctx.closePath(); ctx.fillStyle = farbe(seite, 0.78); ctx.fill();
+  // linke Seite (y = gy + d)
+  a = p(gx, gy + d, z0); b = p(gx + w, gy + d, z0); c = p(gx + w, gy + d, z0 + h); e = p(gx, gy + d, z0 + h);
+  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(e.x, e.y); ctx.closePath(); ctx.fillStyle = farbe(seite, 0.92); ctx.fill();
+  raute(ctx, gx, gy, w, d, z0 + h, top);
+}
+function satteldach(ctx, gx, gy, w, d, z, hoehe, col) {
+  const p = (x, y, zz) => iso(x, y, zz);
+  const f1 = p(gx, gy + d / 2, z + hoehe), f2 = p(gx + w, gy + d / 2, z + hoehe);
+  const a = p(gx, gy + d, z), b = p(gx + w, gy + d, z), c = p(gx + w, gy, z);
+  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(f2.x, f2.y); ctx.lineTo(f1.x, f1.y); ctx.closePath(); ctx.fillStyle = farbe(col, 1); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(f2.x, f2.y); ctx.closePath(); ctx.fillStyle = farbe(col, 0.75); ctx.fill();
+}
+function gZeichne() {
+  const ctx = G.ctx, s = state, w = s.phase === 'winter', t = G.zeit;
+  const tagAnteil = w ? 0 : Math.min(1, (s.sub + Math.min(1, (performance.now() - (ui.tickZeit || 0)) / 1000)) / CONFIG.SEC_PER_DAY);
+  const spielt = !w && (s.stuecke.kinder || s.stuecke.erw) && (!Game.istRuhetag(s, s.tag) || s.nachhol.length) && !s.verschoben[s.tag];
+  const regen = !w && s.wetterPlan[s.tag] && s.wetterPlan[s.tag].regen;
+  const abend = spielt ? Math.max(0, Math.min(1, (tagAnteil - 0.35) / 0.2)) * (tagAnteil < 0.9 ? 1 : 0) : 0;
+  const ziel = spielt ? Math.min(1, (s.lastShow ? s.lastShow.zuschauer : Game.seats(s) * 0.5) / Game.seats(s)) : 0;
+  const ankunft = spielt ? Math.max(0, Math.min(1, tagAnteil / 0.4)) * (tagAnteil > 0.9 ? Math.max(0, 1 - (tagAnteil - 0.9) / 0.1) : 1) : 0;
+  ctx.setTransform(G.dpr, 0, 0, G.dpr, 0, 0);
+  // Himmel / Hintergrund
+  const himmel = ctx.createLinearGradient(0, 0, 0, G.h);
+  if (w) { himmel.addColorStop(0, '#2a3b56'); himmel.addColorStop(1, '#8aa0bc'); }
+  else if (regen) { himmel.addColorStop(0, '#5d6874'); himmel.addColorStop(1, '#9aa5ae'); }
+  else { himmel.addColorStop(0, abend > 0.5 ? '#2b3a67' : '#7fb2e0'); himmel.addColorStop(1, abend > 0.5 ? '#f6a04d' : '#d8ecff'); }
+  ctx.fillStyle = himmel; ctx.fillRect(0, 0, G.w, G.h);
+  ctx.setTransform(G.dpr * G.zoom, 0, 0, G.dpr * G.zoom, G.dpr * (G.w / 2 + G.panX), G.dpr * (G.h / 2 + G.panY));
+  ctx.lineWidth = 1 / G.zoom;
+  // Boden
+  const gras = w ? '#e9eef2' : '#7fae5a';
+  raute(ctx, -1, -1, GRID + 2, GRID + 2, 0, w ? '#cfd8df' : '#5f8f45');
+  raute(ctx, 0, 0, GRID, GRID, 0, gras);
+  // Wege: Parkplatz → Kasse → Tribüne, Bühne → Häuser
+  const weg = w ? '#d7dde2' : '#cdbb94';
+  raute(ctx, 5, 14, 6, 1, 0.01, weg); raute(ctx, 8, 13, 1, 1, 0.01, weg); raute(ctx, 12, 9, 1, 5, 0.01, weg); raute(ctx, 4, 4, 10, 1, 0.01, weg);
+  // Bäume am Rand (Wald)
+  for (let gy = 0; gy < GRID; gy++) for (let gx = 0; gx < GRID; gx++) {
+    const rand = gx === 0 || gy === 0 || gx === GRID - 1 || gy === GRID - 1 || (gx === 17 - (gy % 2));
+    if (!rand || !baum(gx, gy) && !(gx === 0 || gy === 0)) continue;
+    const p = iso(gx + 0.5, gy + 0.5);
+    ctx.fillStyle = '#5a3d27'; ctx.fillRect(p.x - 2, p.y - 10, 4, 10);
+    ctx.fillStyle = w ? '#e8eef3' : ((gx + gy) % 2 ? '#2f6b3a' : '#3c7d44');
+    ctx.beginPath(); ctx.moveTo(p.x, p.y - 44); ctx.lineTo(p.x - 16, p.y - 8); ctx.lineTo(p.x + 16, p.y - 8); ctx.closePath(); ctx.fill();
+    if (w) { ctx.strokeStyle = '#9fb3c4'; ctx.stroke(); }
+  }
+  for (const [gx, gy] of WALD) { const p = iso(gx + 0.5, gy + 0.5); ctx.fillStyle = '#5a3d27'; ctx.fillRect(p.x - 2, p.y - 10, 4, 10); ctx.fillStyle = w ? '#e8eef3' : '#2f6b3a'; ctx.beginPath(); ctx.moveTo(p.x, p.y - 40); ctx.lineTo(p.x - 14, p.y - 8); ctx.lineTo(p.x + 14, p.y - 8); ctx.closePath(); ctx.fill(); }
+  G.hits.length = 0;
+  const lv = s.lvl;
+  // Reihenfolge: hinten nach vorne (gx + gy)
+  const sortiert = GELAENDE.slice().sort((a, b) => (a.gx + a.gy + a.w + a.d) - (b.gx + b.gy + b.w + b.d));
+  for (const b of sortiert) {
+    const gebaut = b.bau.some(k => lv[k] > 0) || b.key === 'buehne' || b.key === 'tribuene' || b.key === 'parkplatz';
+    const p0 = iso(b.gx, b.gy), p1 = iso(b.gx + b.w, b.gy), p2 = iso(b.gx + b.w, b.gy + b.d), p3 = iso(b.gx, b.gy + b.d);
+    const top = Math.min(p0.y, p1.y) - (b.hoch + 2.5) * G.TH;
+    if (!gebaut) {   // Baufläche
+      ctx.setLineDash([4 / G.zoom, 3 / G.zoom]); raute(ctx, b.gx + 0.1, b.gy + 0.1, b.w - 0.2, b.d - 0.2, 0.02, 'rgba(255,255,255,.25)', '#1a1a1a'); ctx.setLineDash([]);
+      const m = iso(b.gx + b.w / 2, b.gy + b.d / 2, 0.6); ctx.fillStyle = '#1a1a1a'; ctx.font = `${10}px system-ui`; ctx.textAlign = 'center'; ctx.fillText('+', m.x, m.y);
+    } else gebaeude(ctx, b, s, { abend, ziel: ziel * ankunft, regen, w, t, tagAnteil, spielt });
+    // Trefferfläche in Bildschirmkoordinaten
+    const sx = x => G.w / 2 + G.panX + x * G.zoom, sy = y => G.h / 2 + G.panY + y * G.zoom;
+    G.hits.push({ key:b.key, x0:sx(p3.x), x1:sx(p1.x), y0:sy(top), y1:sy(p2.y) });
+  }
+  // Autos auf dem Parkplatz
+  const autos = Math.round(24 * ziel * ankunft * (0.6 + 0.08 * lv.parkplatz));
+  const autoFarben = ['#c0392b', '#4a78b0', '#f39200', '#eeeeee', '#2e7d4f', '#555555'];
+  for (let i = 0; i < autos; i++) {
+    const gx = 1.2 + (i % 4) * 0.95, gy = 12.3 + Math.floor(i / 4) * 0.8;
+    quader(ctx, gx, gy, 0.5, 0.32, 0, 0.25, autoFarben[i % 6], autoFarben[i % 6]);
+  }
+  // Gäste laufen vom Parkplatz über die Kasse zur Tribüne (und nach der Vorstellung zurück)
+  if (spielt && (tagAnteil < 0.42 || tagAnteil > 0.88)) {
+    const n = Math.min(40, Math.round(ziel * 40)), zurueck = tagAnteil > 0.88;
+    for (let i = 0; i < n; i++) {
+      let f = ((t * 0.12 + i / n) % 1);
+      if (zurueck) f = 1 - f;
+      const pfad = f < 0.5 ? { gx: 4.5 + f * 2 * 3.5, gy: 14.5 } : { gx: 8.5, gy: 14.5 - (f - 0.5) * 2 * 1.5 };
+      const p = iso(pfad.gx + ((i * 37) % 10) / 25, pfad.gy + ((i * 53) % 10) / 25);
+      ctx.fillStyle = ['#1a1a1a', '#c0392b', '#4a78b0', '#f39200'][i % 4];
+      ctx.beginPath(); ctx.arc(p.x, p.y - 6, 2.4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillRect(p.x - 1.5, p.y - 4, 3, 5);
+    }
+  }
+  // Wetter: Regen bzw. Schnee (begrenzte Partikelzahl, ohne neue Objekte pro Bild)
+  ctx.setTransform(G.dpr, 0, 0, G.dpr, 0, 0);
+  if (regen || w) {
+    const n = w ? 60 : 90;
+    ctx.strokeStyle = w ? 'rgba(255,255,255,.9)' : 'rgba(210,225,255,.55)'; ctx.fillStyle = 'rgba(255,255,255,.9)';
+    for (let i = 0; i < n; i++) {
+      const x = ((i * 97.13) % G.w + (w ? Math.sin(t + i) * 8 : -t * 40)) % G.w, y = ((i * 53.7) % G.h + t * (w ? 25 : 260)) % G.h;
+      const xx = x < 0 ? x + G.w : x;
+      if (w) { ctx.beginPath(); ctx.arc(xx, y, 1.6, 0, Math.PI * 2); ctx.fill(); }
+      else { ctx.beginPath(); ctx.moveTo(xx, y); ctx.lineTo(xx - 3, y + 10); ctx.stroke(); }
+    }
+  }
+  if (abend > 0) { ctx.fillStyle = `rgba(20,25,60,${0.25 * abend})`; ctx.fillRect(0, 0, G.w, G.h); }
+}
+function fenster(ctx, b, z, licht) {
+  const m = iso(b.gx + b.w, b.gy + b.d * 0.5, z);
+  ctx.fillStyle = licht ? '#ffd27a' : '#5b6b7a';
+  ctx.fillRect(m.x - 10, m.y - 8, 6, 6); ctx.fillRect(m.x - 2, m.y - 12, 6, 6);
+}
+function gebaeude(ctx, b, s, o) {
+  const lv = s.lvl;
+  if (b.key === 'buehne') {
+    const tiefe = 3 + Math.min(1, lv.spielflaeche * 0.2);
+    quader(ctx, b.gx, b.gy, b.w, tiefe, 0, 0.5, '#8a6a4a', '#6b4f35');
+    // Drehbühnen
+    for (let i = 0; i < lv.drehbuehne; i++) {
+      const m = iso(b.gx + 0.9 + i * 1.1, b.gy + 1.8, 0.5);
+      ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.ellipse(m.x, m.y, 18, 9, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    // Bühnenrückwand mit Bühnenbild in der Genrefarbe
+    const st = s.stuecke.erw || s.stuecke.kinder;
+    const farbe2 = st ? ({ maerchen:'#8e6bbf', abenteuer:'#3f8f6b', tiere:'#7fae4e', fantasy:'#4a6fbf', kmusical:'#e0679a', komoedie:'#e5a43a', krimi:'#4d4d63', heimat:'#5f8a4a', ritter:'#8a5a3c', musical:'#c2414f', spektakel:'#d0602c' })[st.p.genre] : '#9a9a9a';
+    quader(ctx, b.gx, b.gy, b.w, 0.3, 0.5, 2.2, farbe2, farbe2);
+    // Darsteller während der Vorstellung
+    if (o.spielt && o.tagAnteil > 0.4 && o.tagAnteil < 0.88) for (let i = 0; i < 5; i++) {
+      const p = iso(b.gx + 0.7 + i * 0.65 + Math.sin(o.t * 1.5 + i) * 0.15, b.gy + 1.6 + (i % 2) * 0.5, 0.5);
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(p.x, p.y - 9, 3, 0, Math.PI * 2); ctx.fill(); ctx.fillRect(p.x - 2.5, p.y - 6, 5, 7);
+    }
+    // Scheinwerferkegel am Abend
+    if (o.abend > 0.3) {
+      const z = iso(b.gx + b.w / 2, b.gy + 1.6, 0.5);
+      ctx.fillStyle = `rgba(255,236,170,${0.25 * o.abend})`;
+      [-1, 1].forEach(sx => { const q = iso(b.gx + (sx < 0 ? -1 : b.w + 1), b.gy + 3, 3); ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(z.x - 26, z.y); ctx.lineTo(z.x + 26, z.y); ctx.closePath(); ctx.fill(); });
+    }
+    return;
+  }
+  if (b.key === 'licht') {
+    [[6, 5], [11, 5]].forEach(([gx, gy]) => {
+      quader(ctx, gx + 0.4, gy + 0.4, 0.2, 0.2, 0, 2.4, '#777', '#555');
+      for (let i = 0; i < Math.min(4, 1 + lv.licht); i++) { const p = iso(gx + 0.5, gy + 0.5, 2.4 - i * 0.25); ctx.fillStyle = o.abend > 0.3 ? '#fff3c4' : '#333'; ctx.fillRect(p.x - 4, p.y - 3, 8, 4); }
+    });
+    return;
+  }
+  if (b.key === 'tribuene') {
+    const breite = s.lvl.neubau ? 6 : 4, gx0 = s.lvl.neubau ? b.gx : b.gx + 1;
+    const reihen = Math.min(6, 2 + Math.ceil(s.lvl.tribuene / 3) + (s.lvl.neubau ? 2 : 0));
+    for (let r = 0; r < reihen; r++) {
+      const gy = b.gy + r * 0.9, z = r * 0.3;
+      quader(ctx, gx0, gy, breite, 0.9, 0, z + 0.15, '#bdbdbd', '#8d8d8d');
+      // Gäste auf den Sitzreihen
+      const plaetze = breite * 4;
+      for (let i = 0; i < plaetze; i++) {
+        const voll = (r * plaetze + i) / (reihen * plaetze) < o.ziel;
+        if (!voll) continue;
+        const p = iso(gx0 + 0.15 + i * (breite / plaetze), gy + 0.45, z + 0.15);
+        ctx.fillStyle = ['#c0392b', '#4a78b0', '#f39200', '#1a1a1a', '#2e7d4f'][(r * 7 + i) % 5];
+        ctx.beginPath(); ctx.arc(p.x, p.y - 4, 2.2, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    if (Game.dachStufe(s) > 0) {   // Dach: Pfosten + Dachfläche
+      const z = (reihen - 1) * 0.3 + 1.6;
+      ctx.globalAlpha = 0.55; raute(ctx, gx0 - 0.1, b.gy - 0.1, breite + 0.2, reihen * 0.9 + 0.2, z, Game.dachStufe(s) >= 3 ? '#f2f2f2' : '#dcdcdc', '#999'); ctx.globalAlpha = 1;
+    }
+    return;
+  }
+  if (b.key === 'biergarten') {
+    for (let i = 0; i < 2 + s.lvl.biergarten * 2; i++) {
+      const gx = b.gx + 0.3 + (i % 3) * 0.6, gy = b.gy + 0.3 + Math.floor(i / 3) * 0.7;
+      quader(ctx, gx, gy, 0.4, 0.25, 0, 0.25, '#a07850', '#7a5a3a');
+    }
+    const p = iso(b.gx + 1, b.gy + 1, 1.2); ctx.fillStyle = '#f39200'; ctx.beginPath(); ctx.arc(p.x, p.y, 10, Math.PI, 0); ctx.fill();
+    return;
+  }
+  if (b.key === 'parkplatz') {
+    raute(ctx, b.gx, b.gy, b.w, b.d, 0.01, o.w ? '#d0d6dc' : '#8e8e8e');
+    ctx.strokeStyle = 'rgba(255,255,255,.7)';
+    for (let i = 1; i < 4; i++) { const a = iso(b.gx + i * 0.95, b.gy, 0.02), c = iso(b.gx + i * 0.95, b.gy + b.d, 0.02); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(c.x, c.y); ctx.stroke(); }
+    return;
+  }
+  // normales Haus mit Satteldach
+  const wand = b.key === 'kasse' || b.key === 'merch' || b.key === 'kiosk' ? '#f4f4f4' : '#efe9e1';
+  const stufe = b.bau.reduce((n, k) => n + s.lvl[k], 0);
+  const hoch = b.hoch * (1 + Math.min(0.5, (stufe - 1) * 0.08));
+  quader(ctx, b.gx + 0.1, b.gy + 0.1, b.w - 0.2, b.d - 0.2, 0, hoch, wand, wand);
+  satteldach(ctx, b.gx + 0.05, b.gy + 0.05, b.w - 0.1, b.d - 0.1, hoch, 0.6, b.dach);
+  const arbeit = o.w && (b.key === 'werkstatt' || b.key === 'probenhaus');
+  fenster(ctx, b, hoch * 0.55, o.abend > 0.3 || arbeit);
+  if (arbeit) {   // Rauch aus dem Schornstein
+    for (let i = 0; i < 3; i++) { const f = (o.t * 0.4 + i / 3) % 1, p = iso(b.gx + 0.5, b.gy + 0.5, hoch + 0.8 + f * 1.5); ctx.fillStyle = `rgba(230,230,230,${0.7 * (1 - f)})`; ctx.beginPath(); ctx.arc(p.x + f * 8, p.y, 4 + f * 5, 0, Math.PI * 2); ctx.fill(); }
+  }
+}
+
+// --- Detail-Fenster ---
+const GEBAEUDE_INFO = {
+  werkstatt:{ text:'Hier entstehen Kulissen und Bühnenbilder.', team:['aufbau'] },
+  fundus:{ text:'Lager für Kostüme, Perücken und Requisiten. Macht die Ausstattung günstiger.', team:['fundus'] },
+  probenhaus:{ text:'Proben auch bei schlechtem Wetter: jedes Stück braucht 2 Probenwochen weniger.', team:[] },
+  spielerheim:{ text:'Treffpunkt des Vereins. Weniger Stress und Platz für mehr Mitglieder und Kinder.', team:[] },
+  buero:{ text:'Geschäftsstelle: Sponsoren, Förderanträge, Verwaltung.', team:[] },
+  buehne:{ text:'Die Spielfläche mit Bühnenbild. Größere Spielfläche und Drehbühne verbessern die Qualität.', team:['ensemble','regieass','choreo','tanzens','maske','kostuembild','naeh','requisite'] },
+  licht:{ text:'Scheinwerfermasten, Mischpult und Pyrotechnik.', team:['licht','ton','pyro'] },
+  tribuene:{ text:'Die Zuschauertribüne. Mehr Plätze, Dach gegen Regen, später der große Neubau.', team:['tribuene'] },
+  kiosk:{ text:'Getränke, Eis und Bockwurst – Bewirtungseinnahmen pro Gast.', team:['kiosk'] },
+  biergarten:{ text:'Sitzplätze vor und nach der Vorstellung, mehr Bewirtung (braucht mehr Service-Leute).', team:['kiosk'] },
+  kasse:{ text:'Ticketverkauf und Abholung reservierter Karten. Mehr Eintritt pro Gast.', team:['kiosk'] },
+  merch:{ text:'Programmhefte, Tassen und T-Shirts.', team:[] },
+  parkplatz:{ text:'Schotterparkplatz für Autos und Busse. Mehr Stellplätze, mehr Nachfrage.', team:['parkplatz'] },
+};
+function zeigeGebaeude(key) {
+  const s = state, b = GELAENDE.find(x => x.key === key), info = GEBAEUDE_INFO[key], vt = Game.verteilung(s), w = s.phase === 'winter';
+  const teams = vt.teams.filter(x => info.team.some(id => x.t.id === id));
+  let extra = '';
+  if (key === 'tribuene') extra = `<tr><td>Plätze</td><td class="n">${Game.seats(s)} (nutzbar ${Game.nutzbarePlaetze(s, vt)})</td></tr><tr><td>Dach</td><td class="n">${Game.dachStufe(s) >= 3 ? 'komplett' : Game.dachStufe(s) ? 'Stufe ' + Game.dachStufe(s) : 'keins'}</td></tr>${s.lastShow ? `<tr><td>Letzte Vorstellung</td><td class="n">${s.lastShow.zuschauer} Gäste</td></tr>` : ''}`;
+  if (key === 'buehne') extra = ['kinder','erw'].filter(k => s.stuecke[k]).map(k => `<tr><td>${KAT[k]}<div class="klein">${esc(s.stuecke[k].p.name)}</div></td><td class="n">×${Game.qualitaet(s, k, vt).toFixed(2)}</td></tr>`).join('');
+  if (key === 'spielerheim') extra = `<tr><td>Platz für Mitglieder</td><td class="n">${Game.mitgliederCap(s)}</td></tr><tr><td>Platz für Kinder</td><td class="n">${Game.jugendCap(s)}</td></tr><tr><td>Stimmung</td><td class="n">${Math.round(s.stimmung)} %</td></tr>`;
+  if (key === 'buero') extra = `<tr><td>Vorstand</td><td class="n">${Game.vorstandZahl(s)} von ${Object.keys(VORSTAND).length} Ämtern</td></tr><tr><td>Chance Förderantrag</td><td class="n">${pct(Game.foerderChance(s))}</td></tr>`;
+  if (key === 'kiosk' || key === 'biergarten' || key === 'kasse' || key === 'merch') extra = s.lastShow ? `<tr><td>Bewirtung & Verkauf (letzte Vorstellung)</td><td class="n">${eur(s.lastShow.bewirtung)}</td></tr>` : '';
+  if (key === 'probenhaus' && s.lvl.probenhaus) extra = '<tr><td>Probenzeit</td><td class="n">−2 Wochen pro Stück</td></tr>';
+  const bauen = b.bau.map(k => {
+    const B = BAUTEN[k], max = s.lvl[k] >= B.max, c = Game.baukosten(s, k), sperre = Game.bauSperre(s, k);
+    return aktion(`${B.name}`, `Stufe ${s.lvl[k]} von ${B.max}${sperre && !max ? '. ' + sperre : ''}${!w && !max ? '. Gebaut wird im Winter' : ''}`, max ? 'Fertig' : eur(c),
+      !w || max || !!sperre || s.geld < c, `dispatch({type:'bau',key:'${k}'});zeigeGebaeude('${key}')`);
+  }).join('');
+  zeigeModal(`<h2>${b.name}</h2><p>${info.text}</p>
+    ${teams.length || extra ? `<table>${extra}${teams.map(x => `<tr><td>${x.t.name}${x.kat ? `<div class="klein">${KAT[x.kat] || 'Weihnachtsmärchen'}</div>` : ''}</td><td class="n ${x.quote < 0.75 ? 'rot' : ''}">${x.besetzt}/${x.bedarf}</td></tr>`).join('')}</table>` : ''}
+    <h3>Ausbau</h3>${bauen}
+    <div class="pillen"><button class="pille haupt" onclick="schliesseModal()">Schließen</button></div>`);
 }
 
 // ---------- Bilanz ----------
@@ -2019,9 +2317,10 @@ function render() {
   const vt = Game.verteilung(state);
   if (ui.tab === 'test' && !CONFIG.DEBUG) ui.tab = 'uebersicht';
   renderHud(vt); renderTabs(vt);
-  const views = { uebersicht:renderUebersicht, stuecke:renderStuecke, verein:renderVerein, bauen:renderBauen, buehne:renderBuehne, bilanz:renderBilanz, test:renderTest };
+  const views = { uebersicht:renderUebersicht, stuecke:renderStuecke, verein:renderVerein, bauen:renderBauen, buehne:gelaendeHtml, bilanz:renderBilanz, test:renderTest };
   const html = views[ui.tab](vt);
   if (html !== ui.lastHtml) { ui.lastHtml = html; $('inhalt').innerHTML = html; }
+  if (ui.tab === 'buehne') { gelaendeStart(); gelaendeInfo(); }
   if (state.ereignis && !state.autopilot && !(ui.modal && ui.modal.sperrt)) zeigeEreignis();
 }
 
@@ -2033,6 +2332,7 @@ function ff(sec) {
   if (!state || state.ereignis) return;
   const vorher = state.phase + state.woche + '/' + state.tag;
   state = Game.tick(state, Math.max(1, sec));
+  ui.tickZeit = performance.now();
   verarbeiteFx();
   if (sec > 1 || vorher !== state.phase + state.woche + '/' + state.tag || state.ereignis) speichern();
   render();
