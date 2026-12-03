@@ -2,6 +2,8 @@
 <!--
   Bühnenzauber – Vereinsleben auf der Freilichtbühne (Idle-/Aufbauspiel, alle Namen erfunden)
   Änderungsprotokoll:
+  v1.4.1 – Teams arbeiten nur in ihrer Phase (Kostüme, Nähen, Kulissen, Requisite im Winter; Maske und Service im Sommer), dadurch kein
+           Überlastungsberg durch das Weihnachtsmärchen; verschobene Vorstellungen werden an Nachholtagen vor der JHV gespielt
   v1.4.0 – Spätspiel: Zustand und Sanierung aller Bauten, Brandschutz-Auflage ab 1.000 Plätzen; 3 Saisonziele pro Jahr; Wettbewerb in 3 Ebenen
            (Landespreis → Bundespreis → Europäisches Festival) mit Auf- und Abstieg; Uraufführungen (Stufe 6), Theaterfestival, Studiobühne mit
            Kammerspiel, Tournee; Krisen ab Jahr 12; kritischeres Publikum ab Jahr 15, mehr Stress in großen Vereinen, mitwachsende Konkurrenz;
@@ -230,7 +232,7 @@
 // ===== 1. CONFIG =====
 const CONFIG = {
   DEBUG: false,                          // true = Tab „Test“ mit Szenarien und Vorspulen
-  VERSION: '1.4.0', SAVE_VERSION: 4, SAVE_SLOTS: 3, SAVE_PREFIX: 'buehnenzauber_slot_', SETTINGS_KEY: 'buehnenzauber_settings',
+  VERSION: '1.4.1', SAVE_VERSION: 4, SAVE_SLOTS: 3, SAVE_PREFIX: 'buehnenzauber_slot_', SETTINGS_KEY: 'buehnenzauber_settings',
   VEREINSALTER_START: 46,                // Verein ist im Jahr 1 schon 47 Jahre alt → Jubiläen in den Jahren 4, 14, 24 …
   EHRUNGEN: [25, 50], EHRUNG_STIMMUNG: 2,
   EREIGNIS_CHANCE_SOMMER: 0.1, EREIGNIS_CHANCE_WINTER: 0.12,
@@ -318,27 +320,28 @@ const RESSORTS = {
 // Teams je Ressort. scope 'kat' = je Stück (Kinder/Erwachsene) eigenes Team, 'global' = eins für den Verein.
 // wirkung: ensemble (muss voll besetzt sein), quali (Stückqualität), parken (Nachfrage), einlass (nutzbare Plätze), kasse (Bewirtung),
 // festival (Theaterfestival), kammer (Studiobühne)
+// phase: 'winter' = nur in der Vorbereitung, 'sommer' = nur während der Spielzeit, ohne = ganzjährig
 const TEAMS = [
   { id:'ensemble',  ressort:'schauspiel',  name:'Ensemble',                        scope:'kat',    wirkung:'ensemble', bedarf:(p) => p.rollen },
   { id:'regieass',  ressort:'schauspiel',  name:'Regie- & Spielleitungsassistenz', scope:'kat',    wirkung:'quali',    bedarf:() => 1 },
   { id:'choreo',    ressort:'tanz',        name:'Choreografie',                    scope:'kat',    wirkung:'quali',    bedarf:(p) => p.tanz ? 1 : 0 },
   { id:'tanzens',   ressort:'tanz',        name:'Tanz- & Gesangsensemble',         scope:'kat',    wirkung:'quali',    bedarf:(p) => p.tanz },
-  { id:'maske',     ressort:'maske',       name:'Schminken, Frisuren & Perücken',  scope:'kat',    wirkung:'quali',    bedarf:(p) => Math.ceil(p.rollen / 4) },
-  { id:'kostuembild',ressort:'kostueme',   name:'Kostümbild',                      scope:'kat',    wirkung:'quali',    bedarf:(p) => Math.ceil(p.rollen / 8) },
+  { id:'maske',     ressort:'maske',       name:'Schminken, Frisuren & Perücken', phase:'sommer',  scope:'kat',    wirkung:'quali',    bedarf:(p) => Math.ceil(p.rollen / 4) },
+  { id:'kostuembild',ressort:'kostueme',   name:'Kostümbild', phase:'winter',                      scope:'kat',    wirkung:'quali',    bedarf:(p) => Math.ceil(p.rollen / 8) },
   { id:'fundus',    ressort:'kostueme',    name:'Fundus',                          scope:'global', wirkung:'quali',    bedarf:(s) => 1 + Math.floor(s.lvl.fundus / 2) },
-  { id:'naeh',      ressort:'schneiderei', name:'Nähteam (Kinder: inkl. Statisterie)', scope:'kat', wirkung:'quali',   bedarf:(p) => Math.ceil(p.rollen / 8) + (p.kat === 'kinder' ? 1 : 0) },
-  { id:'aufbau',    ressort:'kulissen',    name:'Kulissenaufbau & Drehbühnen',     scope:'kat',    wirkung:'quali',
+  { id:'naeh',      ressort:'schneiderei', name:'Nähteam (Kinder: inkl. Statisterie)', phase:'winter', scope:'kat', wirkung:'quali',   bedarf:(p) => Math.ceil(p.rollen / 8) + (p.kat === 'kinder' ? 1 : 0) },
+  { id:'aufbau',    ressort:'kulissen',    name:'Kulissenaufbau & Drehbühnen', phase:'winter',     scope:'kat',    wirkung:'quali',
     bedarf:(p, ext) => { const k = 1 + 2 * p.aufwand; return ext.includes('buehnenbild') ? Math.round(k * CONFIG.EXTERN.buehnenbild.kulissenBedarf) : k; } },
-  { id:'requisite', ressort:'requisite',   name:'Beschaffen, Bauen & Platzieren',  scope:'kat',    wirkung:'quali',    bedarf:(p) => 1 + Math.floor(p.rollen / 10) },
+  { id:'requisite', ressort:'requisite',   name:'Beschaffen, Bauen & Platzieren', phase:'winter',  scope:'kat',    wirkung:'quali',    bedarf:(p) => 1 + Math.floor(p.rollen / 10) },
   { id:'licht',     ressort:'technik',     name:'Lichttechnik',                    scope:'kat',    wirkung:'quali',    bedarf:() => 1 },
   { id:'ton',       ressort:'technik',     name:'Tontechnik (Mikrofone, Mix)',     scope:'kat',    wirkung:'quali',    bedarf:(p) => 1 + Math.ceil(p.rollen / 10) },
   { id:'pyro',      ressort:'technik',     name:'Pyrotechnik',                     scope:'kat',    wirkung:'quali',    bedarf:(p) => p.aufwand >= 3 ? 1 : 0 },
-  { id:'parkplatz', ressort:'service',     name:'Parkplatz',                       scope:'global', wirkung:'parken',   bedarf:(s) => 1 + Math.ceil(seatsOf(s) / 150) + s.lvl.parkplatz },
-  { id:'tribuene',  ressort:'service',     name:'Tribüne & Einlass',               scope:'global', wirkung:'einlass',  bedarf:(s) => 2 + Math.ceil(seatsOf(s) / 100) },
-  { id:'kiosk',     ressort:'service',     name:'Kiosk & Ticketverkauf',           scope:'global', wirkung:'kasse',    bedarf:(s) => 1 + Math.ceil(seatsOf(s) / 150) + s.lvl.biergarten * 2 },
-  { id:'festival',  ressort:'service',     name:'Festivalbetreuung (Gastbühnen)',  scope:'global', wirkung:'festival',
-    bedarf:(s) => s.festival && s.festival.jahr === s.jahr && s.phase === 'sommer' ? CONFIG.FESTIVAL.service + Math.ceil(seatsOf(s) / CONFIG.FESTIVAL.servicePro) : 0 },
-  { id:'kammer',    ressort:'schauspiel',  name:'Kammerspiel-Ensemble (Studiobühne)', scope:'global', wirkung:'kammer',
+  { id:'parkplatz', ressort:'service',     name:'Parkplatz', phase:'sommer',                       scope:'global', wirkung:'parken',   bedarf:(s) => 1 + Math.ceil(seatsOf(s) / 150) + s.lvl.parkplatz },
+  { id:'tribuene',  ressort:'service',     name:'Tribüne & Einlass', phase:'sommer',               scope:'global', wirkung:'einlass',  bedarf:(s) => 2 + Math.ceil(seatsOf(s) / 100) },
+  { id:'kiosk',     ressort:'service',     name:'Kiosk & Ticketverkauf', phase:'sommer',           scope:'global', wirkung:'kasse',    bedarf:(s) => 1 + Math.ceil(seatsOf(s) / 150) + s.lvl.biergarten * 2 },
+  { id:'festival',  ressort:'service',     name:'Festivalbetreuung (Gastbühnen)', phase:'sommer',  scope:'global', wirkung:'festival',
+    bedarf:(s) => s.festival && s.festival.jahr === s.jahr ? CONFIG.FESTIVAL.service + Math.ceil(seatsOf(s) / CONFIG.FESTIVAL.servicePro) : 0 },
+  { id:'kammer',    ressort:'schauspiel',  name:'Kammerspiel-Ensemble (Studiobühne)', phase:'sommer', scope:'global', wirkung:'kammer',
     bedarf:(s) => s.lvl.studio && s.kammerAn !== false ? CONFIG.STUDIO.ensemble + s.lvl.studio : 0 },
 ];
 // Zustand der Bauten: unter 50 % halbe Wirkung, unter 25 % nur noch ein Viertel (Teile gesperrt)
@@ -840,6 +843,7 @@ const Game = (() => {
   function teams(s, stuecke = s.stuecke) {
     const out = [];
     TEAMS.forEach(t => {
+      if (t.phase && t.phase !== s.phase) return;   // Team arbeitet nur in Vorbereitung oder Spielzeit
       if (t.scope === 'global') { const b = t.bedarf(s); if (b > 0) out.push({ key:t.id, t, kat:null, bedarf:b }); return; }
       ['kinder','erw','weih'].forEach(kat => {
         const st = kat === 'weih' ? (s.phase === 'winter' && stuecke === s.stuecke ? s.weih : null) : stuecke[kat]; if (!st) return;
@@ -894,8 +898,10 @@ const Game = (() => {
   function lastNach(s, id, extern = []) {
     const p = play(s, id);
     const t = { ...s, stuecke: { ...s.stuecke, [p.kat]: { id, extern, p } } };
-    return verteilung(t).last;
+    return Math.max(verteilung(t).last, lastSommer(t));   // die stärker belastete Phase zählt
   }
+  // Ehrenamts-Last, wie sie in der Spielzeit sein wird (ohne Weihnachtsmärchen, mit Service-Teams)
+  const lastSommer = s => s.phase === 'sommer' ? verteilung(s).last : verteilung({ ...s, phase:'sommer', weih:null }).last;
 
   // --- Qualität & Nachfrage ---
   function probenFaktor(st, s) {
@@ -908,6 +914,8 @@ const Game = (() => {
     if (!stueckVon(s, kat)) return 0;
     let sum = 0, w = 0;
     vt.teams.filter(x => x.t.wirkung === 'quali' && (x.kat === kat || x.kat === null)).forEach(x => { sum += x.bedarf * (0.4 + 0.6 * x.quote); w += x.bedarf; });
+    // Im Sommer zählt die Arbeit der Winter-Teams so, wie sie zur Premiere besetzt waren
+    if (s.phase === 'sommer') (stueckVon(s, kat).vorb || []).forEach(x => { sum += x.b * (0.4 + 0.6 * x.q); w += x.b; });
     return w ? sum / w : 1;
   }
   function qualitaet(s, kat, vt) {
@@ -1149,7 +1157,7 @@ const Game = (() => {
         if (a.tag < s.tag || a.tag >= s.tag + CONFIG.WETTER_VORSCHAU || a.tag >= CONFIG.SEASON_DAYS) return fail('Verschieben geht nur für die nächsten Tage');
         if (istRuhetag(s, a.tag)) return fail('An diesem Tag wird ohnehin nicht gespielt');
         if (s.verschoben[a.tag]) { delete s.verschoben[a.tag]; log(s, `Spieltag ${a.tag + 1}: wird doch gespielt`); break; }
-        s.verschoben[a.tag] = true; log(s, `Spieltag ${a.tag + 1}: Vorstellung wird auf den nächsten spielfreien Tag verschoben`);
+        s.verschoben[a.tag] = true; log(s, `Spieltag ${a.tag + 1}: Vorstellung wird verschoben (nächster spielfreier Tag oder Nachholtag vor der JHV)`);
         break;
       }
       case 'besetze': {
@@ -1349,6 +1357,11 @@ const Game = (() => {
     if (!s.stuecke[kat]) kat = kat === 'kinder' ? 'erw' : 'kinder';
     // Theaterfestival: Gastbühnen spielen statt der eigenen Stücke
     if (festivalTag(s, t)) { festivalAbend(s, vt, t, wt); return; }
+    if (t >= CONFIG.SEASON_DAYS) {   // Nachholtag nach dem regulären Spielplan
+      kat = s.nachhol.find(k => s.stuecke[k]);
+      s.nachhol.splice(s.nachhol.indexOf(kat), 1);
+      log(s, `Nachholtag: „${s.stuecke[kat].p.name}“ wird vor der Jahreshauptversammlung nachgeholt`);
+    } else
     // Spielfreier Tag: Nachholvorstellung, Kammerspiel auf der Studiobühne oder Erholung
     if (istRuhetag(s, t)) {
       const nk = s.nachhol.find(k => s.stuecke[k]);
@@ -1441,7 +1454,7 @@ const Game = (() => {
     return out;
   }
   function saisonEnde(s) {
-    if (s.nachhol.length) { log(s, `${s.nachhol.length} verschobene Vorstellung(en) konnten nicht nachgeholt werden`, true); s.season.abgesagt += s.nachhol.length; s.nachhol = []; }
+    s.nachhol = [];
     const tagebuch = s.tagebuch.slice();
     const se = s.season, presse = s.vorstand.presse ? 1.2 : 1;
     const beitraege = s.mitglieder * CONFIG.BEITRAG;
@@ -1598,6 +1611,8 @@ const Game = (() => {
       if (s.weih) s.weih.wochen++;
       if (s.woche >= CONFIG.WINTER_WEEKS) {
         if (s.weih) { s.weihChronik = s.weihChronik || []; s.weihChronik.push({ jahr:s.jahr, name:s.weih.p.name, zuschauer:s.weih.zuschauer, einnahmen:s.weih.einnahmen }); s.weihLetzt = { name:s.weih.p.name, zuschauer:s.weih.zuschauer, einnahmen:s.weih.einnahmen }; s.weih = null; }
+        const vtWinter = verteilung(s);   // Besetzung der Winter-Teams zur Premiere festhalten
+        ['kinder','erw'].forEach(k => { if (s.stuecke[k]) s.stuecke[k].vorb = vtWinter.teams.filter(x => x.kat === k && x.t.phase === 'winter' && x.t.wirkung === 'quali').map(x => ({ b:x.bedarf, q:x.quote })); });
         s.phase = 'sommer'; s.tag = 0; s.ereignisTag = -1; wetterPlanen(s); s.verschoben = {}; s.nachhol = []; s.tagebuch = [];
         log(s, `☀ Spielzeit ${s.jahr} beginnt – Premiere!`);
         ['kinder','erw'].forEach(k => {
@@ -1616,7 +1631,7 @@ const Game = (() => {
       }
       s.sub = 0; vorstellung(s); s.tag++;
       if (s.autopilot && s.stimmung < 60 && !s.aktionen.fest) Object.assign(s, act(s, { type:'fest' }));
-      if (s.tag >= CONFIG.SEASON_DAYS) saisonEnde(s);
+      if (s.tag >= CONFIG.SEASON_DAYS && !s.nachhol.some(k => s.stuecke[k])) saisonEnde(s);   // offene Vorstellungen: erst Nachholtage
     }
   }
   function rekord(s, key, wert, name = '') {
@@ -1688,7 +1703,7 @@ const Game = (() => {
     stueckKosten, engpaesse, nutzbarePlaetze, foerderChance, vorsitzDa, verteilung, lastNach, jugendInRollen,
     qualitaet, ressortFaktor, nachfrage, kannWaehlen, probenWochen, wiederholt, genreFaktor, neuesAngebot, person, setzeMitglieder,
     zusageChance, wochentag, istRuhetag, rollenKandidaten, beliebtFaktor, weihKosten, migriere, ereignisOptionen, teens,
-    vereinsalter, jubilaeumMoeglich, jubilaeumKosten, dachStufe, zustand:zustandVon, sanierKosten, sanierbar, platzLimit,
+    vereinsalter, lastSommer, jubilaeumMoeglich, jubilaeumKosten, dachStufe, zustand:zustandVon, sanierKosten, sanierbar, platzLimit,
     zielStand, zielGeld, festivalKosten, tourneeStueck, tourneeGage, kammerPlaetze };
 })();
 if (typeof module !== 'undefined') module.exports = { Game, CONFIG, GENRES, TIERS, BAUTEN, RESSORTS, TEAMS, VORSTAND, EHRENAEMTER, WINTER_EVENTS, EREIGNISSE, ERFOLGE };
@@ -1717,7 +1732,7 @@ const BAU_GRUPPEN = [
 ];
 const restPhase = s => s.phase === 'winter'
   ? (CONFIG.WINTER_WEEKS - s.woche) * CONFIG.SEC_PER_WEEK - s.sub
-  : (CONFIG.SEASON_DAYS - s.tag) * CONFIG.SEC_PER_DAY - s.sub;
+  : Math.max(CONFIG.SEASON_DAYS - s.tag, s.nachhol.length, 1) * CONFIG.SEC_PER_DAY - s.sub;
 const schritt = s => (s.phase === 'winter' ? CONFIG.SEC_PER_WEEK : CONFIG.SEC_PER_DAY) - s.sub;
 const personName = id => { const p = id && Game.person(state, id); return p ? p.n : ''; };
 const personInfo = id => { const p = id && Game.person(state, id); return p ? `, ${p.alter} J., ${state.jahr - p.seit} J. im Verein` : ''; };
@@ -1728,7 +1743,7 @@ const genreTag = (s, p) => { const n = Game.wiederholt(s, p); return n ? `<span 
 // ---------- Kopf ----------
 function renderHud(vt) {
   const s = state, w = s.phase === 'winter';
-  const pos = w ? s.woche : CONFIG.WINTER_WEEKS + s.tag;
+  const pos = w ? s.woche : CONFIG.WINTER_WEEKS + Math.min(s.tag, CONFIG.SEASON_DAYS - 1);
   let leiste = '';
   for (let i = 0; i < CONFIG.WINTER_WEEKS + CONFIG.SEASON_DAYS; i++)
     leiste += `<i class="${(i < CONFIG.WINTER_WEEKS ? 'w' : 's') + (i < pos ? ' done' : '') + (i === pos ? ' jetzt' : '')}"></i>`;
@@ -1749,7 +1764,7 @@ function renderHud(vt) {
       <div>Jahr<b>${s.jahr}</b></div>
     </div>
     <div class="zeitleiste" aria-hidden="true">${leiste}</div>
-    <div class="zeit-labels"><span>Winter: proben & bauen</span><span>${w ? 'Spielzeit ab Woche 13' : CONFIG.WOCHENTAGE[Game.wochentag(s, s.tag)] + ', Spieltag ' + (s.tag + 1) + ' von ' + CONFIG.SEASON_DAYS}</span><span>Jahreshauptversammlung</span></div>`;
+    <div class="zeit-labels"><span>Winter: proben & bauen</span><span>${w ? 'Spielzeit ab Woche 13' : CONFIG.WOCHENTAGE[Game.wochentag(s, s.tag)] + (s.tag >= CONFIG.SEASON_DAYS ? ', Nachholtag' : ', Spieltag ' + (s.tag + 1) + ' von ' + CONFIG.SEASON_DAYS)}</span><span>Jahreshauptversammlung</span></div>`;
   if (html !== ui.hudHtml) { ui.hudHtml = html; $('hudInnen').innerHTML = html; }
   const text = w
     ? `Winter ${s.jahr} – Woche ${s.woche + 1} von ${CONFIG.WINTER_WEEKS} → Stücke wählen und proben → `
@@ -1808,7 +1823,7 @@ function todos(vt) {
     else add('ok', `Stimmung im Verein: ${Math.round(s.stimmung)} %`);
     const eng = Game.engpaesse(vt);
     add(eng.length ? 'warn' : 'ok', eng.length ? `${eng.length} Teams unterbesetzt – kostet Qualität und Einnahmen` : 'Alle Teams sind besetzt', eng.length ? `<button onclick="gehe('verein')">Ressorts</button>` : '');
-    add('', `Noch ${CONFIG.SEASON_DAYS - s.tag} Spieltage bis zur Jahreshauptversammlung`);
+    add('', s.tag >= CONFIG.SEASON_DAYS ? `Nachholtage: noch ${s.nachhol.length} verschobene Vorstellung(en) vor der Jahreshauptversammlung` : `Noch ${CONFIG.SEASON_DAYS - s.tag} Spieltage bis zur Jahreshauptversammlung${s.nachhol.length ? ` (+${s.nachhol.length} nachzuholen)` : ''}`);
   }
   return liste;
 }
@@ -1847,7 +1862,7 @@ function wetterHtml() {
     const wt = Game.wochentag(s, d), frei = Game.istRuhetag(s, d), pr = s.wetterPlan[d].prognose, vs = s.verschoben[d];
     const symbol = pr >= 60 ? '🌧' : pr >= 30 ? '⛅' : '☀';
     return aktion(`${symbol} ${CONFIG.WOCHENTAGE[wt]}, Spieltag ${d + 1}${d === s.tag ? ' (heute)' : ''}`,
-      frei ? `Regenrisiko ${pr} %, spielfrei${s.nachhol.length ? ' – Nachholtermin' : ''}` : `Regenrisiko ${pr} %${vs ? ', verschoben auf den nächsten spielfreien Tag' : ''}`,
+      frei ? `Regenrisiko ${pr} %, spielfrei${s.nachhol.length ? ' – Nachholtermin' : ''}` : `Regenrisiko ${pr} %${vs ? ', verschoben auf den nächsten freien Tag oder einen Nachholtag' : ''}`,
       frei ? 'Frei' : vs ? 'Doch spielen' : 'Verschieben', frei, `dispatch({type:'verschiebe',tag:${d}})`, vs);
   }).join('')}${s.nachhol.length ? `<div class="klein">${s.nachhol.length} Vorstellung(en) warten auf einen Nachholtermin.</div>` : ''}`;
 }
@@ -1892,7 +1907,7 @@ function stueckKarte(p) {
       <span class="tag">${p.verdeckt ? 'Anziehung: zeigt sich bei der Premiere (×0,7 bis ×1,5)' : 'Anziehung ×' + p.appeal.toFixed(2)}</span>
       ${p.eigen ? '<span class="tag">Keine Aufführungsrechte</span>' : ''}
       ${p.urauf ? '<span class="tag">Uraufführung mit eigener Komposition</span>' : ''}${genreTag(s, p)}</div>
-    ${gesperrt ? '' : `<div class="klein ${last > 1 ? 'rot' : ''}">Ehrenamts-Last danach: ${pct(last)}</div><div class="meter ${last > 1 ? 'rot' : ''}"><div style="width:${Math.min(1, last) * 100}%"></div></div>`}
+    ${gesperrt ? '' : `<div class="klein ${last > 1 ? 'rot' : ''}">Ehrenamts-Last danach (stärkere Phase): ${pct(last)}</div><div class="meter ${last > 1 ? 'rot' : ''}"><div style="width:${Math.min(1, last) * 100}%"></div></div>`}
     <div class="stueck-fuss"><span class="preis">${eur(kosten)}</span>
       <button class="pille haupt" ${err || zuTeuer ? 'disabled' : ''} onclick="dispatch({type:'waehle',id:'${p.id}',ausst:'${ui.ausst}',extern:${extJson}})">Wählen</button></div>
     ${err && !gesperrt && !s.stuecke[p.kat] ? `<div class="klein rot">${esc(err)}</div>` : zuTeuer ? '<div class="klein rot">Zu wenig Geld, auch mit Überziehungsrahmen</div>' : minus ? '<div class="klein rot">Die Kasse geht damit ins Minus (Überziehungsrahmen)</div>' : ''}
@@ -1976,6 +1991,7 @@ function renderVerein(vt) {
   let html = `<h2>Verein</h2><table>
     <tr><td>Aktive Mitglieder</td><td class="n">${s.mitglieder} von max. ${Game.mitgliederCap(s)}</td></tr>
     <tr><td>Ehrenamts-Last</td><td class="n ${vt.last > 1 ? 'rot' : ''}">${pct(vt.last)}${vt.reserve ? `, ${vt.reserve} in Reserve` : ''}</td></tr>
+    ${w ? (ls => `<tr><td>Last in der Spielzeit (Vorschau)</td><td class="n ${ls > 1 ? 'rot' : ''}">${pct(ls)}<div class="klein">mit Maske und Service, ohne Winter-Teams</div></td></tr>`)(Game.lastSommer(s)) : ''}
     <tr><td>Stimmung</td><td class="n ${s.stimmung < 50 ? 'rot' : ''}">${Math.round(s.stimmung)} %</td></tr>
     <tr><td>Ehrenmitglieder</td><td class="n">${s.ehrenmitglieder.length}<div class="klein">ab ${CONFIG.EHRENMITGLIED_AB} Jahren, helfen nicht mehr mit</div></td></tr>
     <tr><td>Kinder- & Jugendgruppe</td><td class="n">${s.jugend}, davon ${Game.teens(s)} ab ${CONFIG.JUGEND_HELFER_AB}<div class="klein">ab ${CONFIG.JUGEND_HELFER_AB} helfen mit halber Kraft, unter ${CONFIG.STATISTEN_BIS} als Statisten; ${Game.jugendInRollen(s)} Rollen im Kinderstück übernehmen Kinder</div></td></tr>
@@ -1986,11 +2002,12 @@ function renderVerein(vt) {
       const x = vt.ressort[r], warn = x.bedarf && x.quote < 0.75;
       return `<button class="${warn ? 'warn' : ''} ${R === r ? 'offen' : ''}" onclick="ui.ressort=ui.ressort==='${r}'?null:'${r}';render()">${name}<b>${x.besetzt}/${x.bedarf}</b></button>`;
     }).join('')}</div></div>
-    <div class="klein">Mitglieder verteilen sich automatisch. Rot umrandet = unter 75 % besetzt. Tippe ein Ressort an, um die Teams zu sehen.</div>`;
+    <div class="klein">Mitglieder verteilen sich automatisch. Rot umrandet = unter 75 % besetzt. Tippe ein Ressort an, um die Teams zu sehen. Kostüme, Nähen, Kulissen und Requisite arbeiten nur im Winter, Maske und Service nur im Sommer.</div>`;
   if (R) {
     const ts = vt.teams.filter(x => x.t.ressort === R);
     html += `<h3>${RESSORTS[R]}</h3><table>${ts.length ? ts.map(x => `<tr><td>${x.t.name}${x.kat ? `<div class="klein">${KAT[x.kat]}</div>` : ''}</td>
       <td class="n ${x.quote < 0.75 ? 'rot' : ''}">${x.besetzt}/${x.bedarf}</td></tr>`).join('') : '<tr><td class="klein">Gerade kein Bedarf</td></tr>'}</table>
+      ${(n => n.length ? `<div class="klein">${w ? 'Erst in der Spielzeit gefragt' : 'Nur in der Vorbereitung gefragt (zählt mit der Besetzung zur Premiere)'}: ${n.join(', ')}</div>` : '')([...new Set(TEAMS.filter(t => t.ressort === R && t.phase && t.phase !== s.phase).map(t => t.name))])}
       ${R === 'schauspiel' ? '<div class="klein">Das Ensemble wird immer zuerst besetzt.</div>'
         : `<div class="pillen"><button class="pille ${s.prio[R] ? 'an' : ''}" onclick="dispatch({type:'prio',key:'${R}'})">${s.prio[R] ? 'Hat Vorrang' : 'Vorrang geben'}</button></div><div class="klein">Ressorts mit Vorrang werden direkt nach dem Ensemble voll besetzt.</div>`}`;
   }
@@ -2454,7 +2471,7 @@ function verlaufSvg() {
 }
 function tagebuchSvg(tb) {
   if (!tb || !tb.length) return '<div class="klein">Noch keine Vorstellungen.</div>';
-  const W = 340, H = 120, B = 18, T = 8, n = CONFIG.SEASON_DAYS, bw = (W - 4) / n;
+  const W = 340, H = 120, B = 18, T = 8, n = Math.max(CONFIG.SEASON_DAYS, ...tb.map(d => d.tag + 1)), bw = (W - 4) / n;
   const max = Math.max(1, ...tb.map(d => d.zuschauer || 0));
   const bars = tb.map(d => {
     const x = 2 + d.tag * bw, mitte = x + bw / 2;

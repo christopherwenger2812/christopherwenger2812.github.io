@@ -48,6 +48,10 @@ Ein Vereinsjahr dauert in Echtzeit etwa vier Minuten. Das Spiel läuft nur, sola
 - **Weihnachtsmärchen:** Jeden Winter gibt es zwei Kinderstücke zur Auswahl (Wahl bis Woche 7). In den Wochen 9–12 laufen je drei Vorstellungen in der Stadthalle (300 Plätze, 9 € pro Karte, 400 € Hallenmiete pro Woche). Es bindet Mitglieder, solange es läuft.
 - Der Förderverein (ab 5 Prestige) bringt Fördermitglieder und Patenschaften.
 
+**Phasen der Teams:** Kostümbild, Nähteam, Kulissenbau und Requisite arbeiten nur im Winter; ihre Besetzung zur Premiere zählt die ganze Spielzeit für die Qualität. Maske, Parkplatz, Einlass, Kiosk, Festival und Kammerspiel arbeiten nur im Sommer. Beim Stückwählen zählt die stärker belastete Phase.
+
+**Verschieben:** Eine verschobene Vorstellung wird am nächsten spielfreien Tag nachgeholt. Kommt keiner mehr, gibt es nach Spieltag 40 Nachholtage vor der JHV.
+
 ## Ereignisse
 
 Etwa drei bis fünf Mal pro Saison passiert etwas, zum Beispiel: die Hauptrolle ist krank, ein Gewitter zieht auf, ein Reisebus fragt nach Plätzen, das Mischpult fällt aus, ein Sponsor stellt Bedingungen oder eine Nachbarbühne lädt zum Gastspiel ein (ab 5 Prestige: Gage und +1 Prestige, die Vorstellung zu Hause fällt aus). Das Spiel hält an, bis du entschieden hast. Mit dem Vorstand-Autopilot entscheidet der Vorstand selbst (er wählt Stücke und entscheidet Ereignisse, besetzt aber keine Ämter).
@@ -150,7 +154,7 @@ buehne/
 ## Update einspielen
 
 1. Auf GitHub den Ordner `buehne/` öffnen.
-2. **Add file → Upload files**, die geänderten Dateien hochladen, dann **Commit changes**. Bei einem Update von `index.html` in `sw.js` den Cache-Namen hochzählen (zum Beispiel `buehnenzauber-v6`) und `sw.js` mit hochladen.
+2. **Add file → Upload files**, die geänderten Dateien hochladen, dann **Commit changes**. Bei einem Update von `index.html` in `sw.js` den Cache-Namen hochzählen (zum Beispiel `buehnenzauber-v7`) und `sw.js` mit hochladen.
 3. Nach ein bis zwei Minuten ist die Version online. Die installierte App einmal schließen und wieder öffnen. Die Versionsnummer steht im Hauptmenü.
 
 ## Hinweise
@@ -162,6 +166,7 @@ buehne/
 
 | Version | Neu |
 |---|---|
+| 1.4.1 | Teams arbeiten nur in ihrer Phase (Kostüme, Nähen, Kulissen, Requisite im Winter; Maske und Service im Sommer), Weihnachtsmärchen überlastet nicht mehr; verschobene Vorstellungen werden an Nachholtagen vor der JHV gespielt |
 | 1.4.0 | Spätspiel: Zustand und Sanierung, Brandschutz-Auflage, Saisonziele, Wettbewerb in 3 Ebenen mit Auf- und Abstieg, Uraufführungen, Theaterfestival, Studiobühne, Tournee, Krisen ab Jahr 12, steigender Anspruch; strengere Prüfung beim Import; Spielstand-Format 4 |
 | 1.3.0 | Tab „Bühne“ als isometrisches Gelände: verschieben, zoomen, Gebäude antippen für Details und Ausbau; Gäste, Autos, Abendlicht, Regen und Schnee |
 | 1.2.0 | Vorstände können zurücktreten und austreten, nicht jedes Mitglied nimmt ein Amt an, der Autopilot besetzt keine Ämter mehr; Erwachsene mit Alter (Ruhestand ab 70, Ehrenmitglied ab 75); Kinder ab 4 als Statisten; Alter und Vereinsjahre überall sichtbar; Spielstand-Format 3 |
