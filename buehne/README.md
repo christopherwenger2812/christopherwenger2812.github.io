@@ -12,7 +12,7 @@ Gespielt wird im Hochformat. In Chrome auf Android lässt sich das Spiel über �
 |---|---|---|
 | Winter | 12 Wochen (je 4 s) | Stücke wählen und proben, Vorstand besetzen, bauen, Winterveranstaltungen, Förderantrag |
 | Sommer | 40 Spieltage (je 5 s) | eine Abendvorstellung pro Tag, Kinder- und Erwachsenenstück im Wechsel, vormittags Schulvorstellungen |
-| Jahreshauptversammlung | am Saisonende | Sterne, Prestige, Jahresabschluss, Ehrungen, Landespreis |
+| Jahreshauptversammlung | am Saisonende | Sterne, Prestige, Jahresabschluss, Ehrungen, Saisonziele, Wettbewerb |
 
 Ein Vereinsjahr dauert in Echtzeit etwa vier Minuten. Das Spiel läuft nur, solange es geöffnet ist. Es gibt keinen Offline-Fortschritt.
 
@@ -73,25 +73,42 @@ Der Tab zeigt das ganze Gelände in isometrischer Ansicht: Bühne mit Bühnenbil
 
 ## Bauen
 
-Gebaut wird im Winter: Tribüne, Dach, Parkplatz, Licht & Ton, Spielfläche, Werkstatt, Fundus, Spielerheim, Büro, Theaterkasse, Kiosk, Biergarten und Merchandising.
+Gebaut und saniert wird im Winter: Tribüne, Dach, Brandschutz, Parkplatz, Licht & Ton, Spielfläche, Werkstatt, Fundus, Spielerheim, Büro, Theaterkasse, Kiosk, Biergarten und Merchandising.
 
 | Großprojekt | Kosten | Wirkung |
 |---|---|---|
 | Drehbühne | 150.000 / 300.000 / 600.000 € | +10 % Qualität je Stufe |
 | Probenhaus | 250.000 € | jedes Stück braucht 2 Probenwochen weniger |
 | Tribünen-Neubau | 800.000 € | +600 Plätze, komplett überdacht, braucht Tribüne Stufe 8 |
+| Studiobühne | 120.000 € (×1,8 je Stufe, max. 3) | Kammerspiel an spielfreien Tagen |
 | Vereinsjubiläum | 50.000 € + 1.000 € je Prestige | alle 10 Vereinsjahre: +5 Prestige, Stimmung, Publikum und neue Mitglieder |
 
-## Jahreshauptversammlung und Landespreis
+**Zustand und Sanierung:** Jedes Gebäude verliert pro Jahr 6–10 % Zustand. Unter 50 % wirkt es nur halb, unter 25 % sind Teile gesperrt (zum Beispiel Tribünenplätze). Sanieren kostet 30 % der bisherigen Bausumme mal den Schaden. Eine neue Ausbaustufe hebt den Zustand anteilig.
+
+**Brandschutz-Auflage:** Über 1.000 Plätze braucht es je 1.000 Plätze eine Stufe „Brandschutz & Fluchtwege“. Ältere Spielstände bekommen die nötigen Stufen beim Laden geschenkt (Bestandsschutz).
+
+## Jahreshauptversammlung, Saisonziele und Wettbewerb
 
 - Bis zu 5 Sterne für Auslastung, Qualität, Schuldenfreiheit, Stimmung und Mitgliederentwicklung. Die Sterne zählen als Prestige.
 - Titel: Dorfbühne, Heimatbühne (10), Regionalbühne (25), Landesweit bekannt (50), Festspielbühne (80), Legende (120).
-- Beim Landespreis tritt der Verein gegen acht erfundene Nachbarbühnen an. Platz 1 bis 3 bringen Preisgeld und Prestige.
+- **Saisonziele:** Zu Winterbeginn kommen 3 zufällige Ziele, passend zur Vereinsgröße (Gäste, Sterne, Kritiken, Ergebnis, Mitglieder, ausverkaufte Abende, Zustand der Bauten …). Jedes bringt Geld und +1 Prestige, alle drei noch einmal Geld, +1 Prestige und Stimmung +5.
+- **Wettbewerb in drei Ebenen:** Landespreis → Bundespreis → Europäisches Festival, je 9 Bühnen. Platz 1 steigt auf, die letzten beiden steigen ab. Höhere Ebenen bringen mehr Preisgeld und Publikum (+10 % / +20 %). Die Konkurrenz wird ab 50 Prestige schneller stärker.
 - Die Bilanz zeigt ein Kurzfazit, erklärt die Sterne mit Tipps und stellt Einnahmen und Ausgaben als Balken dar. Aufklappbar sind Jahresvergleich, Vorstellungs-Tagebuch, Kritiken und Mitgliederbewegung, Landespreis, Vereinschronik, Rekorde, Erfolge und das Protokoll mit Filter.
+
+## Spätspiel
+
+| Inhalt | Wann | Wirkung |
+|---|---|---|
+| Uraufführungen (Stufe 6) | ab 90 Prestige | sehr große Stücke mit eigener Komposition, Anziehung ×4 |
+| Theaterfestival | ab 60 Prestige, im Winter planen | Spieltage 28–30: Gastbühnen statt eigener Stücke, 22 € je Karte, +2 Prestige; braucht viel Service-Personal |
+| Studiobühne | nach dem Bau | Kammerspiel an spielfreien Tagen, eigenes kleines Ensemble |
+| Tournee | ab 40 Prestige, Winterwochen 1–4 | 5 Gastspiele mit einem Stück der letzten Saison, Gage je nach Kritik, +2 Prestige, Stimmung −12 |
+| Krisen | ab Jahr 12, etwa eine pro Jahr | Generationenwechsel, behördliche Auflage, Hauptsponsor springt ab, neue Konkurrenz – je zwei Entscheidungen |
+| Steigender Anspruch | ab Jahr 15 | Anspruch +0,02 pro Jahr, Genres werden 3 Jahre lang „gemerkt“; ab 120 Mitgliedern +1 % Stress je Mitglied |
 
 ## Erfolge
 
-28 Erfolge mit je +1 Prestige, zum Beispiel „Ausverkauft!“, „Hymne im Kreisanzeiger“, „Seriensieger“, „Eigener Hit“, „Auf Tournee“, „Goldene Ehrennadel“ und „Legende“. Die Liste steht in der Bilanz.
+37 Erfolge mit je +1 Prestige, zum Beispiel „Ausverkauft!“, „Hymne im Kreisanzeiger“, „Seriensieger“, „Eigener Hit“, „Auf Tournee“, „Goldene Ehrennadel“ und „Legende“. Die Liste steht in der Bilanz.
 
 ## Bedienung
 
@@ -109,8 +126,8 @@ Gebaut wird im Winter: Tribüne, Dach, Parkplatz, Licht & Ton, Spielfläche, Wer
 
 - Drei Speicherplätze. Der Vereinsname ist frei wählbar und lässt sich in den Einstellungen ändern.
 - Das Spiel speichert nach jeder Aktion, nach jeder Woche bzw. jedem Spieltag und wenn die App in den Hintergrund geht.
-- Spielstände tragen eine Formatnummer (aktuell 3), damit neue Versionen alte Spielstände übernehmen können. Spielstände aus älteren Versionen werden beim Laden automatisch umgewandelt.
-- Im Pausemenü sicherst du den Spielstand mit „Als Datei sichern“. Im Hauptmenü holst du ihn mit „Datei importieren“ auf einen Speicherplatz zurück, auch auf einem anderen Gerät. Das Spiel prüft die Datei vorher und lehnt beschädigte, fremde oder zu große Dateien (über 3 MB) ab.
+- Spielstände tragen eine Formatnummer (aktuell 4), damit neue Versionen alte Spielstände übernehmen können. Spielstände aus älteren Versionen werden beim Laden automatisch umgewandelt.
+- Im Pausemenü sicherst du den Spielstand mit „Als Datei sichern“. Im Hauptmenü holst du ihn mit „Datei importieren“ auf einen Speicherplatz zurück, auch auf einem anderen Gerät. Das Spiel prüft die Datei vorher und lehnt beschädigte, fremde, manipulierte oder zu große Dateien (über 3 MB) ab. Alle Werte, die später auf Knöpfen landen, werden streng geprüft.
 - Ein nicht lesbarer Spielstand wird nicht automatisch gelöscht. Löschen und Überschreiben gehen nur mit Sicherheitsabfrage.
 - Der Spielstand liegt im Browser des Geräts (localStorage), nicht auf GitHub. Wer die Browserdaten löscht, löscht den Spielstand.
 
@@ -133,7 +150,7 @@ buehne/
 ## Update einspielen
 
 1. Auf GitHub den Ordner `buehne/` öffnen.
-2. **Add file → Upload files**, die geänderten Dateien hochladen, dann **Commit changes**. Bei einem Update von `index.html` in `sw.js` den Cache-Namen hochzählen (zum Beispiel `buehnenzauber-v5`) und `sw.js` mit hochladen.
+2. **Add file → Upload files**, die geänderten Dateien hochladen, dann **Commit changes**. Bei einem Update von `index.html` in `sw.js` den Cache-Namen hochzählen (zum Beispiel `buehnenzauber-v6`) und `sw.js` mit hochladen.
 3. Nach ein bis zwei Minuten ist die Version online. Die installierte App einmal schließen und wieder öffnen. Die Versionsnummer steht im Hauptmenü.
 
 ## Hinweise
@@ -145,6 +162,7 @@ buehne/
 
 | Version | Neu |
 |---|---|
+| 1.4.0 | Spätspiel: Zustand und Sanierung, Brandschutz-Auflage, Saisonziele, Wettbewerb in 3 Ebenen mit Auf- und Abstieg, Uraufführungen, Theaterfestival, Studiobühne, Tournee, Krisen ab Jahr 12, steigender Anspruch; strengere Prüfung beim Import; Spielstand-Format 4 |
 | 1.3.0 | Tab „Bühne“ als isometrisches Gelände: verschieben, zoomen, Gebäude antippen für Details und Ausbau; Gäste, Autos, Abendlicht, Regen und Schnee |
 | 1.2.0 | Vorstände können zurücktreten und austreten, nicht jedes Mitglied nimmt ein Amt an, der Autopilot besetzt keine Ämter mehr; Erwachsene mit Alter (Ruhestand ab 70, Ehrenmitglied ab 75); Kinder ab 4 als Statisten; Alter und Vereinsjahre überall sichtbar; Spielstand-Format 3 |
 | 1.1.0 | Jugendgruppe mit Namen und Alter (ab 13 halbe Kraft), Wochentage und spielfreie Tage, Ticketpreise, Wetterbericht mit Verschieben, Hauptrollen mit Beliebtheit und Rollenwünschen, Gastspiele, Vereinsausflug, Weihnachtsmärchen, 28 Erfolge, Spielstand als Datei, neue Bilanz mit Diagrammen; Spielstand-Format 2 |
