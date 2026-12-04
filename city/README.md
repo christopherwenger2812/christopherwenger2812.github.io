@@ -75,12 +75,46 @@ Gebäude steigen nur auf, wenn sie zufrieden sind. Für Stufe 2 und 3 braucht es
 - Die Ansicht „Verkehr“ färbt die Straßen von grün (frei) bis rot (Stau). Gegen Stau helfen Alleen, Einbahnstraßen und Buslinien.
 - Mit „Aufwerten“ im Straßenmenü wird eine bestehende Straße zur Allee oder Einbahnstraße. Ragt die breitere Straße in Grundstücke, warnt das erste Antippen, wie viele Gebäude weichen müssen; erst das zweite Antippen baut um. Eine Einbahnstraße erneut antippen dreht ihre Richtung.
 
-## Buslinien
+## Buslinien und Straßenbahn
 
-- Ab „Kleinstadt“. Im Werkzeug „Busse“ setzt du Haltestellen der Reihe nach entlang der Straßen und schließt die Linie ab. Busse fahren die Linie im Kreis.
+- Ab „Kleinstadt“. Im Werkzeug „ÖPNV“ setzt du Haltestellen der Reihe nach entlang der Straßen und schließt die Linie ab. Busse fahren die Linie im Kreis.
 - Haltestelle 600 ₵, jeder Bus 450 ₵ im Monat. Fahrgäste bringen Fahrkarten-Einnahmen.
 - Gebäude in der Nähe einer Haltestelle sind zufriedener, und je mehr Gebäude angebunden sind, desto weniger Autos fahren.
 - Höchstens 8 Linien mit je 12 Haltestellen.
+- Ab „Großstadt“ gibt es die Straßenbahn. Sie fährt nur über Alleen (Gleise im Mittelstreifen), alle Haltestellen müssen auf Alleen liegen und im Kreis verbunden sein. Haltestelle 1.500 ₵, jede Bahn 900 ₵ im Monat. Sie erreicht mehr Gebäude, ersetzt mehr Autofahrten und bringt mehr Fahrkarten-Einnahmen. Höchstens 4 Linien.
+
+## Müllabfuhr
+
+- Ab „Dorf“ fällt Müll an. Ohne Abholung sammeln sich Müllsäcke vor den Häusern, nach einigen Tagen sinkt die Zufriedenheit deutlich.
+- Die Mülldeponie (ab „Dorf“) ist günstig, verschmutzt die Umgebung und füllt sich. Eine volle Deponie nimmt nichts mehr an, dann muss eine neue oder eine Müllverbrennung her. Den Füllstand zeigt das Info-Fenster.
+- Die Müllverbrennung (ab „Stadt“) ist teurer, füllt sich nicht und erzeugt 6 MW Strom.
+- Beide wirken über die Wegstrecke im Straßennetz. Müllwagen fahren sichtbar ihre Touren.
+
+## Bezirke, Kreisverkehre und Ampeln
+
+- Werkzeug „Stadt“, ab „Dorf“. Lege bis zu 8 Bezirke an und male sie auf die Zellen neben Straßen.
+- Richtlinien je Bezirk: Tempo 30 (Autos langsamer, Wohnen zufriedener), Rauchverbot (Industrie verschmutzt halb so viel, bringt aber 20 % weniger Steuern), Hochhausverbot (Wohnen und Gewerbe höchstens Stufe 2, Wohnen etwas zufriedener).
+- Kreuzungen mit drei oder mehr Straßen bremsen den Verkehr, weil querende Autos nacheinander fahren. Ein Kreisverkehr (1.800 ₵) lässt sie fast ohne Halt durch. Eine Ampel (900 ₵) gibt gegenüberliegenden Straßen gleichzeitig grün.
+
+## Bildung und Wahrzeichen
+
+- Gymnasium (ab „Stadt“) und Universität (ab „Großstadt“, einmal pro Stadt) erhöhen die Zufriedenheit. Büros und Industrie erreichen Stufe 3 erst, wenn mindestens 35 % der Einwohner ein Gymnasium oder die Uni in Reichweite haben. Industrie auf Stufe 3 ist Hightech und verschmutzt halb so viel.
+- Wahrzeichen gibt es je einmal: Rathaus (Kleinstadt), Museum (Stadt), Stadion (Großstadt), Fernsehturm (Metropole). Sie machen Bewohner in großer Reichweite zufriedener und bringen Tourismus-Einnahmen.
+
+## Statistik und Stadtfunk
+
+- „Statistik“ oben zeigt Einwohner, Kontostand und Zufriedenheit der letzten 10 Jahre (ein Wert pro Monat). Antippen zeigt den genauen Wert.
+- Der Stadtfunk meldet sich regelmäßig mit kurzen Bürgerstimmen zu dem, was gerade am meisten stört oder gefällt. Alle Meldungen stehen unter „Statistik“.
+
+## Jahreszeiten, Wetter, Tag und Nacht
+
+- Das Wetter wechselt nach Jahreszeit: Regen macht den Verkehr etwas langsamer, Schnee deutlich, Gewitter im Sommer erhöhen die Brandgefahr. Das Symbol neben dem Datum zeigt das aktuelle Wetter.
+- Tag und Nacht wechseln in Echtzeit (alle 2,5 Minuten). Nachts leuchten Fenster, Straßenlaternen und Scheinwerfer.
+- Tag/Nacht und Wetter-Effekte lassen sich unter „Einstellungen“ abschalten. Die Wirkung des Wetters auf das Spiel bleibt.
+
+## Herausforderungen
+
+Bei „Neues Spiel“ wählst du ein freies Spiel oder eine Herausforderung: Schnelles Wachstum, Ohne Schulden, Grüne Stadt oder Knappe Kasse. Den Fortschritt zeigt „Statistik“. Danach spielst du frei weiter.
 
 ## Brände
 
@@ -96,11 +130,11 @@ Das Werkzeug „Ansichten“ färbt die Karte nach Verkehr, Zufriedenheit, Strom
 | Meilenstein | Einwohner | Bonus | Freigeschaltet |
 |---|---|---|---|
 | Siedlung | 0 | kein | Kleine Straße, Kraftwerk, Windrad, Wasserpumpe, Park |
-| Dorf | 300 | 15.000 ₵ | Allee, Polizei, Feuerwehr |
-| Kleinstadt | 800 | 25.000 ₵ | Einbahnstraße, Klinik, Schule, Buslinien |
-| Stadt | 2.000 | 40.000 ₵ | Gebäude-Stufe 3 |
-| Großstadt | 5.000 | 75.000 ₵ | nichts |
-| Metropole | 10.000 | 120.000 ₵ | nichts |
+| Dorf | 300 | 15.000 ₵ | Allee, Polizei, Feuerwehr, Mülldeponie, Bezirke und Kreuzungen |
+| Kleinstadt | 800 | 25.000 ₵ | Einbahnstraße, Klinik, Schule, Buslinien, Rathaus |
+| Stadt | 2.000 | 40.000 ₵ | Gebäude-Stufe 3, Müllverbrennung, Gymnasium, Museum |
+| Großstadt | 5.000 | 75.000 ₵ | Universität, Stadion, Straßenbahn |
+| Metropole | 10.000 | 120.000 ₵ | Fernsehturm |
 
 ## Budget
 
@@ -163,6 +197,7 @@ city/
 
 | Version | Neu |
 |---|---|
+| 0.7.0 | Detailgrafik mit Fassaden, Gärten und neuen Versorgungs- und Dienstgebäuden, realistischere Autos; Müllabfuhr; Statistik und Stadtfunk; Bezirke mit Richtlinien; Kreisverkehre und Ampeln; Straßenbahn; Wahrzeichen; Gymnasium und Uni; Wetter, Jahreszeiten, Tag und Nacht; Herausforderungen |
 | 0.6.0 | Buslinien, Brände, Info-Ansichten, Straßen aufwerten, Spielstand als Datei sichern und importieren; Strombedarf sinkt mit der Gebäudestufe, Steuereinnahmen gesenkt; neue Grafik mit weichem Boden, Strand, Schatten und Zebrastreifen |
 | 0.5.2 | Ruckler beim Wachsen der Stadt behoben |
 | 0.5.1 | Testszene für Leistungsmessung unter `?bench=1` |
