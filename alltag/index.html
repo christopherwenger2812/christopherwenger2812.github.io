@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="app-version" content="2026.12.01-1">
+    <meta name="app-version" content="2026.12.04-1">
     <meta name="theme-color" content="#f4f6fb">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -4850,6 +4850,11 @@
            Anmeldung und Datenbank, und die App bleibt eine Datei ohne 300 KB
            Fremdcode. Der Preis: keine Live-Benachrichtigungen vom Server, es
            wird in kurzen Abständen nachgefragt. */
+        /* Eigenes Firebase-Projekt als Voreinstellung, damit nicht jedes Gerät das
+           abtippen muss. Kein Geheimnis: Ein Web-API-Schlüssel steht bei jeder
+           Firebase-Web-App öffentlich im Code. Geschützt sind die Daten durch
+           Anmeldung, Firestore-Regeln und die eigene Verschlüsselung. */
+        const FB_STANDARD = { apiKey: 'AIzaSyDf3zC4Om5-rhxwKpfsGYfI7zyi_RW3Fx4', projectId: 'alltag-840e0' };
         const FB_AUTH = 'https://identitytoolkit.googleapis.com/v1/accounts:';
         const FB_TOKEN = 'https://securetoken.googleapis.com/v1/token';
         /* Pfad der Dokumente eines Nutzers, einmal als Adresse und einmal als
@@ -7029,6 +7034,9 @@ function reply_(p) {
                     if (sc && typeof sc === 'object') this.syncCfg = { ...this.syncCfg, ...sc };
                     const fc = readJSON('organizer_fbcfg', null);
                     if (fc && typeof fc === 'object') this.fbCfg = { ...this.fbCfg, ...fc };
+                    /* Leere Felder (ältere Geräte, nie ausgefüllt) mit dem eigenen Projekt füllen */
+                    if (!String(this.fbCfg.apiKey || '').trim()) this.fbCfg.apiKey = FB_STANDARD.apiKey;
+                    if (!String(this.fbCfg.projectId || '').trim()) this.fbCfg.projectId = FB_STANDARD.projectId;
                     const tc = readJSON('organizer_teilcfg', null);
                     if (tc && typeof tc === 'object') this.teilCfg = { ...this.teilCfg, ...tc };
                     this.syncRoomInput = this.syncCfg.room || localStorage.getItem('organizer_sync_room') || '';
@@ -7423,7 +7431,7 @@ function reply_(p) {
                    Kennungen und Zeitstempel. Die Zusammenführung übernimmt
                    dieselbe Mechanik wie beim Script: ein Eintrag je Schlüssel,
                    der jüngere gewinnt, Gelöschtes bleibt als Grabstein stehen. */
-                fbCfg: { on: false, apiKey: '', projectId: '', email: '', uid: '', refresh: '', keyB64: '', lastU: 0, v: 1 },
+                fbCfg: { on: false, apiKey: FB_STANDARD.apiKey, projectId: FB_STANDARD.projectId, email: '', uid: '', refresh: '', keyB64: '', lastU: 0, v: 1 },
                 fbBusy: false, fbMsg: '', fbPass: '', fbState: '', fbLast: 0,
                 _fbTok: '', _fbTokBis: 0, _fbKey: null, _fbMarkerOk: false,
 
