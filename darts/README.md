@@ -166,7 +166,7 @@ darts/
 ## Update einspielen
 
 1. Auf GitHub den Ordner `darts/` öffnen.
-2. **Add file → Upload files**, die geänderten Dateien hochladen (meist `index.html` und `sw.js`), dann **Commit changes**.
+2. **Add file → Upload files**, die geänderten Dateien hochladen (meist nur `index.html`; `sw.js` muss seit Version 37 nicht mehr geändert werden), dann **Commit changes**.
 3. Nach ein bis zwei Minuten ist die Version online. Die App einmal schließen und neu öffnen. Nach dem Update zeigt das Spiel „Neu in Version …“.
 
 Die `index.html` für GitHub muss oben die Manifest- und Icon-Links enthalten. Die Versionen für GitHub haben sie schon drin.
@@ -180,6 +180,15 @@ Im Ordner `audio/caller/` liegt je Ansage eine MP3-Datei:
 
 Eigene Aufnahmen ersetzen einfach die Dateien mit gleichem Namen. `index.json` listet alle vorhandenen Dateien. GitHub lädt höchstens 100 Dateien pro Upload hoch und entpackt keine ZIPs, darum in mehreren Durchgängen hochladen. Ob alles da ist, zeigen die Einstellungen mit „Sprachdateien gefunden“.
 
+## Debug-Modus
+
+https://christopherwenger2812.github.io/darts/?debug=1 zeigt oben links FPS, die Dauer der letzten Aktion und des letzten Speicherns sowie die Größe des Spielstands. Dauerhaft: `CONFIG.DEBUG` oben im Script auf `true` setzen. Balancing-Werte stehen im selben `CONFIG`-Block: `DIFF` (Schwierigkeit), `SIGMA` (KI-Streuung), `AIM` (Zielen, Timing-Ring), `CAREER` (XP, Level, Frische, Verletzungen, Einkommen) und `SIM` (Gegner-Simulation, Karriereende der KI-Spieler). Die Turniere selbst (Feldgröße, Preisgeld, Startgeld) stehen als Tabellen im Abschnitt „Spielwelt-Daten“.
+
+## Aufbau des Scripts
+
+Das Script ist nach Themen geordnet, ein Inhaltsverzeichnis steht am Anfang:
+1 Konfiguration, Version, Fehlerprotokoll · 2 Kern (Board, Wurf, Checkout) · 3 Spielwelt-Daten · 4 Spielzustand & Hilfsfunktionen · 5 Karriere · 6 Match · 7 Oberfläche · 8 Speichern, Laden, Cloud · 9 Eingabe & Aktionen · 10 Debug & Start
+
 ## Hinweise
 
 - Alle Spieler-, Turnier-, Verbands- und Markennamen sind **erfunden**. Städte sind echt.
@@ -192,6 +201,8 @@ Eigene Aufnahmen ersetzen einfach die Dateien mit gleichem Namen. `index.json` l
 
 | Version | Neu |
 |---|---|
+| 38 | Code nach Themen geordnet statt nach Versionen, Balancing-Werte für Karriere und Simulation im CONFIG; Spielverhalten unverändert |
+| 37 | Wochen überspringen ~11× schneller, Fix: Schnelles Spiel gegen den gewählten Gegner, Querformat-Hinweis im Match, CONFIG mit Balancing-Werten, Debug-Anzeige (`?debug=1`), Offline-Cache folgt automatisch der Version |
 | 36.1 | Cloud-Abgleich: weiter fortgeschrittener Stand gewinnt, keine Überschreibung mit älteren Ständen |
 | 36 | Einstellungen in Kategorien, mehrere Karrieren, Cloud mit allen Karrieren und „Immer neuesten Stand“, Vereinsliga auf der Startseite, Tipps im Statistik-Center |
 | 35.1 | Oche-Stars-Firebase-Projekt fest eingetragen |

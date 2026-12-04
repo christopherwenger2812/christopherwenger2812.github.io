@@ -1,5 +1,8 @@
-/* Oche Stars: Offline-Speicher. Das Spiel wird beim ersten Öffnen gespeichert und läuft danach auch ohne Internet. */
-const CACHE = 'oche-stars-v36b';
+/* Oche Stars: Offline-Speicher. Das Spiel wird beim ersten Öffnen gespeichert und läuft danach auch ohne Internet.
+   v37: Der Cache-Name folgt automatisch der Spielversion (index.html registriert sw.js?v=VERSION).
+   Bei Updates muss diese Datei nicht mehr geändert werden. */
+const VER = new URL(self.location.href).searchParams.get('v') || '0';
+const CACHE = 'oche-stars-' + VER;
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {
