@@ -1,6 +1,6 @@
-/* Bühnenzauber: Offline-Speicher. Das Spiel wird beim ersten Öffnen gespeichert und läuft danach auch ohne Internet.
+/* Applaus im Grünen (früher Bühnenzauber): Offline-Speicher. Das Spiel wird beim ersten Öffnen gespeichert und läuft danach auch ohne Internet.
    Bei jedem Update den Cache-Namen hochzählen. */
-const CACHE = 'buehnenzauber-v9';
+const CACHE = 'buehnenzauber-v11';   // Präfix bleibt, damit alte Caches aufgeräumt werden
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {

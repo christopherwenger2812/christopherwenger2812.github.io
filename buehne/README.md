@@ -1,4 +1,6 @@
-# Bühnenzauber · Vereinsleben auf der Freilichtbühne
+# Applaus im Grünen · Vereinsleben auf der Freilichtbühne
+
+(bis Version 1.6 hieß das Spiel „Bühnenzauber“; Adresse und Spielstände bleiben gleich)
 
 Idle- und Aufbauspiel fürs Handy: Du führst einen Theaterverein, der jeden Sommer ein Kinder- und ein Erwachsenenstück unter freiem Himmel spielt. Im Winter wählst du Stücke, probst, baust und besetzt den Vorstand, im Sommer läuft jeden Tag eine Vorstellung. Am Ende jeder Spielzeit bewertet die Jahreshauptversammlung das Jahr. Das ganze Spiel steckt in einer einzigen HTML-Datei und läuft direkt im Browser, ohne Server und ohne Anmeldung.
 
@@ -21,7 +23,8 @@ Ein Vereinsjahr dauert in Echtzeit etwa vier Minuten. Das Spiel läuft nur, sola
 - Spieltag 1 ist ein Samstag. Am Wochenende kommen mehr Gäste (Sa ×1,25, So ×1,15, Fr ×1,0), unter der Woche weniger (Mo–Mi ×0,8, Do ×0,85).
 - Bis zu drei Wochentage lassen sich als spielfrei markieren (am Start: Montag). Ein freier Tag schont die Stimmung und dient als Nachholtermin.
 - Ticketpreise gibt es in vier Stufen pro Sparte: Günstig (×0,8 Preis, +15 % Gäste), Normal, Gehoben (×1,2, −12 %) und Premium (×1,4, −25 %).
-- Der Wetterbericht zeigt das Regenrisiko für die nächsten drei Spieltage. Eine verschobene Vorstellung wird am nächsten spielfreien Tag nachgeholt. Was bis Saisonende nicht nachgeholt ist, fällt aus.
+- Der Wetterbericht zeigt das Regenrisiko für die nächsten drei Spieltage (mit Wetterstation fünf, ab Stufe 2 genauer). Eine verschobene Vorstellung wird am nächsten spielfreien Tag nachgeholt. Was bis Saisonende nicht nachgeholt ist, fällt aus.
+- **Regencapes** (ab 2.0): pro Spieltag bereitlegen, 300 €, auch ohne Regen fällig. Bei Regen halbe Absage-Gefahr, 10 % mehr Gäste bleiben, und rund ein Drittel kauft ein Cape (3 €).
 - Kita- und Schulvorstellungen laufen vormittags an Werktagen, bei 1× pro Woche mittwochs, bei 2× dienstags und donnerstags.
 
 ## Stücke
@@ -30,7 +33,6 @@ Ein Vereinsjahr dauert in Echtzeit etwa vier Minuten. Das Spiel läuft nur, sola
 - Die Stücke werden aus elf Genres erzeugt, zum Beispiel Märchen, Abenteuer, Krimi, Komödie, Musical und Ritterstück. Alle Titel sind erfunden.
 - Größere Stücke ziehen mehr Publikum, brauchen aber mehr Mitglieder, Probenwochen und Geld.
 - Gleiches Genre wie im Vorjahr in derselben Sparte kostet 15 % Publikum.
-- „Neue Angebote anfordern“ geht einmal pro Winter für 500 €.
 - **Eigenproduktion:** keine Aufführungsrechte, zwei Wochen längere Probe. Die Zugkraft liegt zwischen ×0,7 und ×1,5 und zeigt sich erst bei der Premiere.
 - **Premierenkritik:** Nach jeder Premiere schreibt der Kreisanzeiger eine Kritik mit 1 bis 5 Sternen. Jeder Stern über bzw. unter 3 verändert die Nachfrage für den Rest der Spielzeit um 8 %.
 - Ausstattung (sparsam, normal, prächtig) und externe Kreative (Regie, Komponist, Bühnenbildner) verbessern die Qualität.
@@ -45,7 +47,7 @@ Ein Vereinsjahr dauert in Echtzeit etwa vier Minuten. Das Spiel läuft nur, sola
 - Die Kinder- und Jugendgruppe startet mit 24 Kindern. Alle haben einen Namen, ein Alter (4–17) und Vereinsjahre und werden jedes Jahr älter. Kinder unter 13 spielen im Kinderstück mit (bis zur Hälfte der Rollen), die 4- und 5-Jährigen als Statisten mit halber Kraft. Ab 13 helfen sie in allen Teams mit halber Kraft. Mit 18 wechseln sie zu den Erwachsenen: Bei 100 % Stimmung bleiben 95 %, bei 0 % nur 40 %.
 - **Hauptrollen mit Namen:** Jedes Stück hat je nach Größe 2–4 Hauptrollen. Sie werden automatisch besetzt und lassen sich im Winter umbesetzen, auch mit Jugendlichen ab 13. Beliebte Darsteller ziehen bis zu 30 % mehr Publikum. Ein erfüllter Rollenwunsch hebt bei der Premiere die Stimmung.
 - **Vereinsausflug:** in den Winterwochen 1–4, 25 € pro Mitglied, Stimmung +20, halb so viele Austritte bei der nächsten Jahreshauptversammlung.
-- **Weihnachtsmärchen:** Jeden Winter gibt es zwei Kinderstücke zur Auswahl (Wahl bis Woche 7). In den Wochen 9–12 laufen je drei Vorstellungen in der Stadthalle (300 Plätze, 9 € pro Karte, 400 € Hallenmiete pro Woche). Es bindet Mitglieder, solange es läuft.
+- **Wintermärchen:** Jeden Winter gibt es zwei Kinderstücke zur Auswahl (Wahl bis Woche 7). In den Wochen 9–12 laufen je drei Vorstellungen in der Stadthalle (300 Plätze, 9 € pro Karte, 400 € Hallenmiete pro Woche). Es bindet Mitglieder, solange es läuft.
 - Der Förderverein (ab 5 Prestige) bringt Fördermitglieder und Patenschaften.
 
 **Phasen der Teams:** Kostümbild, Nähteam, Kulissenbau und Requisite arbeiten nur im Winter; ihre Besetzung zur Premiere zählt die ganze Spielzeit für die Qualität. Maske, Parkplatz, Einlass, Kiosk, Festival und Kammerspiel arbeiten nur im Sommer. Beim Stückwählen zählt die stärker belastete Phase.
@@ -54,14 +56,12 @@ Ein Vereinsjahr dauert in Echtzeit etwa vier Minuten. Das Spiel läuft nur, sola
 
 ## Ereignisse
 
-Etwa drei bis fünf Mal pro Saison passiert etwas, zum Beispiel: die Hauptrolle ist krank, ein Gewitter zieht auf, ein Reisebus fragt nach Plätzen, das Mischpult fällt aus, ein Sponsor stellt Bedingungen oder eine Nachbarbühne lädt zum Gastspiel ein (ab 5 Prestige: Gage und +1 Prestige, die Vorstellung zu Hause fällt aus). Das Spiel hält an, bis du entschieden hast. Mit dem Vorstand-Autopilot entscheidet der Vorstand selbst (er wählt Stücke und entscheidet Ereignisse, besetzt aber keine Ämter).
+Etwa drei bis fünf Mal pro Saison passiert etwas, zum Beispiel: die Hauptrolle ist krank, ein Gewitter zieht auf, ein Reisebus fragt nach Plätzen, das Mischpult fällt aus, ein Sponsor stellt Bedingungen oder eine Nachbarbühne fragt eine Tournee an (ab 5 Prestige: Zusage erlaubt im nächsten Winter eine Tournee auch unter 40 Prestige, Gage +25 %; fällt sie aus, −1 Prestige). Das Spiel hält an, bis du entschieden hast. Mit dem Vorstand-Autopilot entscheidet der Vorstand selbst (er wählt Stücke und entscheidet Ereignisse, besetzt aber keine Ämter).
 
 ## Winterveranstaltungen
 
 | Veranstaltung | Wirkung |
 |---|---|
-| Kostümverkauf | Einnahmen, mehr mit ausgebautem Fundus |
-| Weihnachtsmarkt-Stand | Einnahmen, +3 % Publikum |
 | Konzert auf der Bühne | Einnahmen abhängig vom Stammpublikum, kostet 1.500 € |
 | Silvester-Gala | ab 15 Prestige, kostet 3.000 €, hohe Einnahmen, neue Fördermitglieder |
 
@@ -79,7 +79,7 @@ Der Tab zeigt das Gelände (26 × 26 Felder) in isometrischer Ansicht, aufgebaut
 
 ## Bauen
 
-Gebaut und saniert wird im Winter: Tribüne, Dach, Brandschutz, Parkplatz, Licht & Ton, Spielfläche, Werkstatt, Fundus, Spielerheim, Büro, Theaterkasse, Kiosk, Biergarten und Merchandising.
+Gebaut und saniert wird im Winter: Tribüne, Dach, Brandschutz, Parkplatz, Licht & Ton, Spielfläche, Werkstatt, Fundus, Spielerheim, Büro, Theaterkasse, Kiosk & Fanartikel (bis Stufe 6, +1,20 € pro Gast), Biergarten und Wetterstation.
 
 | Großprojekt | Kosten | Wirkung |
 |---|---|---|
@@ -108,7 +108,7 @@ Gebaut und saniert wird im Winter: Tribüne, Dach, Brandschutz, Parkplatz, Licht
 | Uraufführungen (Stufe 6) | ab 90 Prestige | sehr große Stücke mit eigener Komposition, Anziehung ×4 |
 | Theaterfestival | ab 60 Prestige, im Winter planen | Spieltage 28–30: Gastbühnen statt eigener Stücke, 22 € je Karte, +2 Prestige; braucht viel Service-Personal |
 | Studiobühne | nach dem Bau | Kammerspiel an spielfreien Tagen, eigenes kleines Ensemble |
-| Tournee | ab 40 Prestige, Winterwochen 1–4 | 5 Gastspiele mit einem Stück der letzten Saison, Gage je nach Kritik, +2 Prestige, Stimmung −12 |
+| Tournee | ab 40 Prestige oder nach einer Tournee-Anfrage, Winterwochen 1–4 | 5 Gastspiele mit einem Stück der letzten Saison, Gage je nach Kritik, +2 Prestige, Stimmung −12 |
 | Krisen | ab Jahr 12, etwa eine pro Jahr | Generationenwechsel, behördliche Auflage, Hauptsponsor springt ab, neue Konkurrenz – je zwei Entscheidungen |
 | Steigender Anspruch | ab Jahr 15 | Anspruch +0,02 pro Jahr, Genres werden 3 Jahre lang „gemerkt“; ab 120 Mitgliedern +1 % Stress je Mitglied |
 
@@ -121,13 +121,15 @@ Gebaut und saniert wird im Winter: Tribüne, Dach, Brandschutz, Parkplatz, Licht
 - **Spendenkampagne:** Für Großprojekte (1.000 €) sammeln Gäste und Fördermitglieder bis zu 50 % der Baukosten.
 - **Kosten:** Versicherung & Verwaltung (40 € je Mitglied, 8 € je Platz, 300 € je Ausbaustufe). Hauptamtliche Kräfte ab 40 Prestige: Geschäftsführung, Bühnenmeister/in, Theaterpädagogik, Marketing.
 - **Rücklagen:** Erlaubt sind 2 × laufende Jahresausgaben ohne Bauprojekte (mind. 50.000 €), eine Baurücklage und der Überschuss des Jahres (muss bis zur nächsten JHV verwendet werden). Darüber: Mahnung, im Jahr darauf Verlust der Gemeinnützigkeit (keine Spenden, Förderung, Fördervereinsbeiträge, Kampagnen).
-- **Prestigeprojekte:** Bühnenturm (+6 % Qualität), Winterhalle (Weihnachtsmärchen ohne Miete, Winterveranstaltungen +50 %), Kostümwerkstatt (Ausstattung −15 %, Nähteam −30 %), Vereinsmuseum (+1 Prestige pro Jahr, Nachfrage +3 %).
+- **Prestigeprojekte:** Bühnenturm (+6 % Qualität), Winterhalle (Wintermärchen ohne Miete, Winterveranstaltungen +50 %), Kostümwerkstatt (Ausstattung −15 %, Nähteam −30 %), Vereinsmuseum (+1 Prestige pro Jahr, Nachfrage +3 %).
 - **Festspielpreise und Zusatzvorstellungen:** Preisstufe „Festspiel“ (×1,8, Nachfrage ×0,6) ab 150 Prestige; ab 100 Prestige samstags und sonntags zusätzlich eine Nachmittagsvorstellung (70 % der Abendnachfrage, kostet Kraft).
+- **Große Vereine (ab 1.6):** Spielerheim bis Stufe 8 (bis 350 Mitglieder, 110 Jugendliche). Zweitbesetzung je Stück (Hauptrollen + 25 % der Rollen; keine Krankheitsausfälle, 15 % weniger Stress). Zusatzvorstellungen brauchen ein eigenes Service- und Technik-Team. Tournee-Ensemble ab 60 Prestige: spielt samstags auswärts (12 Schauspiel, 4 Technik), nach 4 Gastspielen +2 Prestige. Zweite Kammer-Produktion ab Studiobühne Stufe 2, zusätzlich sonntags nachmittags.
+- **Neu in 2.0:** Jeder Verein besteht im Jahr 1 seit 0 Jahren (auch ältere Spielstände). Jubiläum alle 10 Jahre, alle 25 Jahre als große Jubiläumssaison (doppelte Kosten, Festschrift +3 Prestige, Nachfrage +10 % im Sommer). Kulturförderung ab 30 Prestige, je einmal pro Winter: Schultheater (15.000 € + 150 € je Prestige, +1 Prestige, bis 3 Kinder, Publikum +2 %), Nachbarbühne (40.000 € + 400 € je Prestige, +2 Prestige, Stimmung +5), Kulturpreis ab 80 Prestige (100.000 € + 1.000 € je Prestige, +3 Prestige, Publikum +3 %). Mehr Prestige heißt auch höhere Erwartungen.
 - **Präsentation:** Premierenabend als Animation (abschaltbar), Kreisanzeiger-Titelseite, Fotoalbum und Vereinsstatistik in der Bilanz, Hinweise beim ersten Mal (abschaltbar).
 
 ## Erfolge
 
-41 Erfolge mit je +1 Prestige, zum Beispiel „Ausverkauft!“, „Hymne im Kreisanzeiger“, „Seriensieger“, „Eigener Hit“, „Auf Tournee“, „Goldene Ehrennadel“ und „Legende“. Die Liste steht in der Bilanz.
+46 Erfolge mit je +1 Prestige, zum Beispiel „Ausverkauft!“, „Hymne im Kreisanzeiger“, „Seriensieger“, „Eigener Hit“, „Auf Tournee“, „Goldene Ehrennadel“ und „Legende“. Die Liste steht in der Bilanz.
 
 ## Bedienung
 
@@ -145,7 +147,7 @@ Gebaut und saniert wird im Winter: Tribüne, Dach, Brandschutz, Parkplatz, Licht
 
 - Drei Speicherplätze. Der Vereinsname ist frei wählbar und lässt sich in den Einstellungen ändern.
 - Das Spiel speichert nach jeder Aktion, nach jeder Woche bzw. jedem Spieltag und wenn die App in den Hintergrund geht.
-- Spielstände tragen eine Formatnummer (aktuell 6), damit neue Versionen alte Spielstände übernehmen können. Spielstände aus älteren Versionen werden beim Laden automatisch umgewandelt.
+- Spielstände tragen eine Formatnummer (aktuell 8), damit neue Versionen alte Spielstände übernehmen können. Spielstände aus älteren Versionen werden beim Laden automatisch umgewandelt.
 - Im Pausemenü sicherst du den Spielstand mit „Als Datei sichern“. Im Hauptmenü holst du ihn mit „Datei importieren“ auf einen Speicherplatz zurück, auch auf einem anderen Gerät. Das Spiel prüft die Datei vorher und lehnt beschädigte, fremde, manipulierte oder zu große Dateien (über 3 MB) ab. Alle Werte, die später auf Knöpfen landen, werden streng geprüft.
 - Ein nicht lesbarer Spielstand wird nicht automatisch gelöscht. Löschen und Überschreiben gehen nur mit Sicherheitsabfrage.
 - Der Spielstand liegt im Browser des Geräts (localStorage), nicht auf GitHub. Wer die Browserdaten löscht, löscht den Spielstand.
@@ -169,7 +171,7 @@ buehne/
 ## Update einspielen
 
 1. Auf GitHub den Ordner `buehne/` öffnen.
-2. **Add file → Upload files**, die geänderten Dateien hochladen, dann **Commit changes**. Bei einem Update von `index.html` in `sw.js` den Cache-Namen hochzählen (zum Beispiel `buehnenzauber-v10`) und `sw.js` mit hochladen.
+2. **Add file → Upload files**, die geänderten Dateien hochladen, dann **Commit changes**. Bei einem Update von `index.html` in `sw.js` den Cache-Namen hochzählen (zum Beispiel `buehnenzauber-v12`) und `sw.js` mit hochladen.
 3. Nach ein bis zwei Minuten ist die Version online. Die installierte App einmal schließen und wieder öffnen. Die Versionsnummer steht im Hauptmenü.
 
 ## Hinweise
@@ -181,12 +183,14 @@ buehne/
 
 | Version | Neu |
 |---|---|
+| 2.0.0 | Neuer Name „Applaus im Grünen“, eigenes Logo und eigener SVG-Icon-Satz statt Emojis, verfeinerter Stil; Vereinsalter ab 0 mit großer Jubiläumssaison alle 25 Jahre, Regencapes, Wetterstation, Kulturförderung; Gastspiel-Ereignis wird Tournee-Anfrage, Merchandising geht im Kiosk auf, „Neue Angebote anfordern“, Kostümverkauf und Weihnachtsmarkt-Stand entfallen; strengere Prüfung aller Aktionen und Importe; Spielstand-Format 8 |
+| 1.6.0 | „Wintermärchen“ statt „Weihnachtsmärchen“, Spielerheim bis Stufe 8, Zweitbesetzung, Zusatzvorstellungen mit eigenem Team, Tournee-Ensemble, zweite Kammer-Produktion, Handy-Ansicht ohne abgeschnittene Tabellen; Spielstand-Format 7 |
 | 1.5.1 | Balancing: Rücklagen ohne Bauprojekte, Festspiel-Preise, Zusatzvorstellungen, Talentförderung einmal pro Kind (max. 95), Ausflug/Helferfest schwächer in großen Vereinen, realistisches Gäste-Ziel; Fixes: Gäste je Stück, Ehrenmitglieder im hohen Alter; Spielstand-Format 6 |
 | 1.5.0 | Casting mit Talent, Probenkalender, Nachwuchsstars, Anträge, Spendenkampagnen, Verwaltungskosten und hauptamtliche Kräfte, Rücklagen und Gemeinnützigkeit, vier Prestigeprojekte, Premierenabend, Kreisanzeiger, Fotoalbum, Vereinsstatistik, Hinweise, größeres Gelände; Spielstand-Format 5 |
 | 1.4.2 | Gelände komplett neu: realistischer Aufbau mit Tribüne am Hang, eigene Bauform je Gebäude, Symbole und Namensschilder, Wald, Wege, Laternen, Schatten und Abendlicht |
-| 1.4.1 | Teams arbeiten nur in ihrer Phase (Kostüme, Nähen, Kulissen, Requisite im Winter; Maske und Service im Sommer), Weihnachtsmärchen überlastet nicht mehr; verschobene Vorstellungen werden an Nachholtagen vor der JHV gespielt |
+| 1.4.1 | Teams arbeiten nur in ihrer Phase (Kostüme, Nähen, Kulissen, Requisite im Winter; Maske und Service im Sommer), Wintermärchen überlastet nicht mehr; verschobene Vorstellungen werden an Nachholtagen vor der JHV gespielt |
 | 1.4.0 | Spätspiel: Zustand und Sanierung, Brandschutz-Auflage, Saisonziele, Wettbewerb in 3 Ebenen mit Auf- und Abstieg, Uraufführungen, Theaterfestival, Studiobühne, Tournee, Krisen ab Jahr 12, steigender Anspruch; strengere Prüfung beim Import; Spielstand-Format 4 |
 | 1.3.0 | Tab „Bühne“ als isometrisches Gelände: verschieben, zoomen, Gebäude antippen für Details und Ausbau; Gäste, Autos, Abendlicht, Regen und Schnee |
 | 1.2.0 | Vorstände können zurücktreten und austreten, nicht jedes Mitglied nimmt ein Amt an, der Autopilot besetzt keine Ämter mehr; Erwachsene mit Alter (Ruhestand ab 70, Ehrenmitglied ab 75); Kinder ab 4 als Statisten; Alter und Vereinsjahre überall sichtbar; Spielstand-Format 3 |
-| 1.1.0 | Jugendgruppe mit Namen und Alter (ab 13 halbe Kraft), Wochentage und spielfreie Tage, Ticketpreise, Wetterbericht mit Verschieben, Hauptrollen mit Beliebtheit und Rollenwünschen, Gastspiele, Vereinsausflug, Weihnachtsmärchen, 28 Erfolge, Spielstand als Datei, neue Bilanz mit Diagrammen; Spielstand-Format 2 |
+| 1.1.0 | Jugendgruppe mit Namen und Alter (ab 13 halbe Kraft), Wochentage und spielfreie Tage, Ticketpreise, Wetterbericht mit Verschieben, Hauptrollen mit Beliebtheit und Rollenwünschen, Gastspiele, Vereinsausflug, Wintermärchen, 28 Erfolge, Spielstand als Datei, neue Bilanz mit Diagrammen; Spielstand-Format 2 |
 | 1.0.0 | Erste fertige Version: Hauptmenü, drei Speicherplätze, Einstellungen, Anleitung, Sounds, Tab „Bühne“, Ereignisse, Premierenkritik, Eigenproduktion, Winterveranstaltungen, Großprojekte, Mitglieder mit Namen und Ehrungen, Landespreis |

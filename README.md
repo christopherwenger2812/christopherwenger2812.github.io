@@ -8,7 +8,7 @@ Meine persönlichen Web-Apps, gehostet auf GitHub Pages. Jede App liegt in einem
 | **Oche Stars** | Darts-Karrierespiel | https://christopherwenger2812.github.io/darts/ | [darts/README.md](darts/README.md) |
 | **Horizont City** | Städtesimulation | https://christopherwenger2812.github.io/city/ | [city/README.md](city/README.md) |
 | **Kickoff Club Manager** | Fußball-Manager im Stil von Top Eleven | https://christopherwenger2812.github.io/kickoff/ | [kickoff/README.md](kickoff/README.md) |
-| **Bühnenzauber** | Idle-Spiel über das Vereinsleben auf der Freilichtbühne | https://christopherwenger2812.github.io/buehne/ | [buehne/README.md](buehne/README.md) |
+| **Applaus im Grünen** | Idle-Spiel über das Vereinsleben auf der Freilichtbühne | https://christopherwenger2812.github.io/buehne/ | [buehne/README.md](buehne/README.md) |
 
 Die Startseite https://christopherwenger2812.github.io/ verlinkt auf alle Apps.
 
@@ -47,7 +47,7 @@ Die Startseite https://christopherwenger2812.github.io/ verlinkt auf alle Apps.
 │   ├── icon-192.png, icon-512.png
 │   └── README.md
 │
-└── buehne/                 Bühnenzauber
+└── buehne/                 Applaus im Grünen
     ├── index.html          das komplette Spiel in einer Datei
     ├── manifest.webmanifest
     ├── sw.js               Offline-Cache, Name wird bei jedem Update hochgezählt
