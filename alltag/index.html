@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="app-version" content="2026.11.30-1">
+    <meta name="app-version" content="2026.12.01-1">
     <meta name="theme-color" content="#f4f6fb">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -94,7 +94,7 @@
     <link rel="stylesheet" href="lib/fonts.css"
           onerror="this.onerror=null; this.href='https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Lora:wght@400;500;600;700&family=Atkinson+Hyperlegible:wght@400;700&display=swap'">
     <script defer src="lib/alpine.js"
-            onerror="const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js'; s.defer = true; document.head.appendChild(s)"></script>
+            onerror="const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js'; s.integrity = 'sha384-X9kJyAubVxnP0hcA+AMMs21U445qsnqhnUF8EBlEpP3a42Kh/JwWjlv2ZcvGfphb'; s.crossOrigin = 'anonymous'; s.defer = true; document.head.appendChild(s)"></script>
     <style>
         [x-cloak] { display: none !important; }
 
@@ -2380,7 +2380,7 @@
                             <p class="text-[11px] muted leading-relaxed">Deine Daten liegen in deiner eigenen Firebase-Datenbank und werden zwischen allen Geräten abgeglichen – verschlüsselt, bevor sie das Gerät verlassen. Auf dem Gerät bleibt eine Kopie, damit die App ohne Netz nicht leer ist.</p>
 
                             <!-- Einrichtung -->
-                            <details class="inner p-3" :open="!fbBereit">
+                            <details class="inner p-3" :open="!fbBereit || fbNeuAnmelden">
                                 <summary class="text-[12px] font-bold cursor-pointer">Einrichten – einmalig, etwa zehn Minuten</summary>
                                 <ol class="text-[11px] muted leading-relaxed list-decimal pl-5 space-y-1 mt-2">
                                     <li>Auf <b>console.firebase.google.com</b> ein Projekt anlegen (Google Analytics kannst du abwählen).</li>
@@ -2406,15 +2406,16 @@
                                     <input type="text" class="field mt-1" x-model="fbCfg.apiKey" @change="fbSpeichern()" placeholder="AIza…" autocomplete="off" spellcheck="false" aria-label="Firebase-API-Schlüssel"></label>
                             </div>
 
-                            <template x-if="!fbBereit">
+                            <template x-if="!fbBereit || fbNeuAnmelden">
                                 <div class="space-y-2">
+                                    <p x-show="fbNeuAnmelden" class="inner p-3 text-[11px] font-semibold text-amber-400">Einmal neu anmelden, bitte: Der Schlüssel für deine Daten wurde sicherer gemacht. Mit deinem bisherigen Passwort geht es weiter.</p>
                                     <div class="grid sm:grid-cols-2 gap-2">
                                         <label class="block"><span class="label !text-[10px]">E-Mail</span>
                                             <input type="email" class="field mt-1" x-model="fbCfg.email" autocomplete="username" aria-label="E-Mail für Firebase"></label>
                                         <label class="block"><span class="label !text-[10px]">Passwort</span>
                                             <input type="password" class="field mt-1" x-model="fbPass" autocomplete="current-password" @keydown.enter="fbAnmelden(false)" aria-label="Passwort für Firebase"></label>
                                     </div>
-                                    <p class="text-[11px] muted leading-relaxed">Aus diesem Passwort entsteht auch der Schlüssel für deine Daten. Auf dem zweiten Gerät dieselbe E-Mail und dasselbe Passwort – sonst kommst du an die Daten nicht heran. Mindestens sechs Zeichen, besser zwölf.</p>
+                                    <p class="text-[11px] muted leading-relaxed">Aus diesem Passwort entsteht auch der Schlüssel für deine Daten. Auf dem zweiten Gerät dieselbe E-Mail und dasselbe Passwort – sonst kommst du an die Daten nicht heran. Google bekommt nur einen daraus abgeleiteten Wert, nie das Passwort selbst. Mindestens zehn Zeichen, besser zwölf.</p>
                                     <div class="flex flex-wrap gap-2">
                                         <button type="button" class="btn btn-primary" :disabled="fbBusy" @click="fbAnmelden(false)"><i class="fa-solid fa-right-to-bracket"></i>Anmelden</button>
                                         <button type="button" class="btn btn-soft" :disabled="fbBusy" @click="fbAnmelden(true)"><i class="fa-solid fa-user-plus"></i>Erstmalig registrieren</button>
@@ -2422,7 +2423,7 @@
                                 </div>
                             </template>
 
-                            <template x-if="fbBereit">
+                            <template x-if="fbBereit && !fbNeuAnmelden">
                                 <div class="space-y-2">
                                     <div class="inner p-3 text-[11px] font-semibold space-y-1">
                                         <p><span class="muted">Angemeldet als:</span> <span x-text="fbCfg.email"></span></p>
@@ -2877,6 +2878,7 @@
                         <div class="flex flex-wrap gap-3">
                             <button @click="exportData()" class="btn btn-soft"><i class="fa-solid fa-download"></i>Exportieren</button>
                             <label class="btn btn-soft"><i class="fa-solid fa-upload"></i>Importieren<input type="file" @change="importData($event)" accept=".json,application/json" class="hidden" aria-label="Sicherungsdatei auswählen"></label>
+                            <button x-show="vorImportDa" @click="vorImportHolen()" class="btn btn-soft"><i class="fa-solid fa-clock-rotate-left"></i>Stand vor dem Import</button>
                         </div>
                         <p class="text-[11px] muted">Der Tresor wird im Backup nur verschlüsselt gespeichert – ohne Master-Passwort ist er nicht lesbar.</p>
                     </div>
@@ -4443,11 +4445,11 @@
             remindTime: '09:00', newOnTop: true, showDone: true,
             shopGroup: true,
             showUpcoming: true, upcomingCount: 5,
-            vaultLockMin: 5, clipboardClear: 30, showLogos: true, genLength: 20,
+            vaultLockMin: 5, clipboardClear: 30, showLogos: false, genLength: 20,
             appName: 'Alltag', recipeView: 'grid', startOrder: null, startOrderPhone: null, morningMail: false, morningHour: 7, pushOn: false, weekMail: false, mailPush: false, mailPushDetail: true, pushWays: ['mail'], pushTgToken: '', pushTgChat: '', wxMood: true, weather: false, weatherPlace: null, weatherPlaces: [], weatherAuto: true, weatherUnit: 'c', fontSize: 'normal', reduceMotion: false, radius: 'soft', cardStyle: 'solid', font: 'default', bgStyle: 'plain',
             defaultEventColor: '#6366f1', todoSortDefault: 'created', hideDoneDays: 0,
             todayEvents: true, todayTodos: true, todayMail: true, todayShop: true,
-            autoBackup: false, backupEvery: 7, showRecent: true, lockOnHide: false, quietOn: false, quietFrom: '22:00', quietTo: '07:00',
+            autoBackup: false, backupEvery: 7, showRecent: true, lockOnHide: true, sicherStufe: 0, quietOn: false, quietFrom: '22:00', quietTo: '07:00',
             views: { todos: 'list', shopping: 'tiles', vault: 'grid' }
         };
         const DEFAULT_FOLDERS = ['Privat', 'Arbeit', 'Finanzen', 'Sonstiges'];
@@ -4862,10 +4864,22 @@
 
         /* Ein Schlüssel, der sich ausleiten und wieder einlesen lässt – nötig,
            damit „angemeldet bleiben“ ohne erneute Passworteingabe geht. */
-        async function fbSchluessel(passwort, uid) {
+        /* Stufe 1 ist das alte Verfahren: derselbe Text, der auch als Passwort an
+           Google ging. Stufe 2 nutzt ein eigenes Salz und gehört zum abgeleiteten
+           Anmeldewert unten – Google sieht das Passwort dann nie mehr. */
+        async function fbSchluessel(passwort, uid, stufe = 2) {
             const base = await crypto.subtle.importKey('raw', te.encode(passwort), 'PBKDF2', false, ['deriveKey']);
-            return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: te.encode('firebase|' + uid), iterations: 250000, hash: 'SHA-256' },
+            const salz = stufe >= 2 ? 'alltag-schluessel-2|' : 'firebase|';
+            return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: te.encode(salz + uid), iterations: 250000, hash: 'SHA-256' },
                 base, { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+        }
+        /* Was Firebase als Passwort bekommt: ein aus dem echten Passwort
+           abgeleiteter Wert mit anderem Salz. Daraus lässt sich der Schlüssel
+           nicht zurückrechnen – auch nicht von Google. */
+        async function fbAnmeldewert(passwort, mail) {
+            const base = await crypto.subtle.importKey('raw', te.encode(passwort), 'PBKDF2', false, ['deriveBits']);
+            const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: te.encode('alltag-anmeldung|' + String(mail).trim().toLowerCase()), iterations: 250000, hash: 'SHA-256' }, base, 256);
+            return [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, '0')).join('');
         }
         async function fbSchluesselText(key) { return toB64(await crypto.subtle.exportKey('raw', key)); }
         async function fbSchluesselAus(text) {
@@ -4972,7 +4986,21 @@
         let syncMeta = {};                                  // pro Eintrag: { u: Änderungszeit, h: Hash } bzw. { u, d: 1 } für Gelöschtes
         let syncKeyCache = { tag: '', key: null };          // abgeleiteter Schlüssel (nur im Speicher)
         const syncRt = { gen: 0, peer: null, conns: new Map(), retryTimer: null, sendTimer: null, fbTimer: null, fbPoll: null };
-        const PEER_LIB = 'https://cdn.jsdelivr.net/npm/peerjs@1.5/dist/peerjs.min.js';
+        /* Feste Version mit Prüfsumme: Fremdcode läuft hier mit Zugriff auf alle
+           Daten. Ändert sich die Datei auf dem CDN, lädt der Browser sie nicht.
+           Bei einem Versionswechsel die Prüfsumme neu rechnen (sha384 der Datei). */
+        const PEER_LIB = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';
+        const PEER_SRI = 'sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu';
+        const PDFJS_BASE = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/';
+        const PDFJS_SRI = 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e';
+        const PDFJS_WORKER_SRI = 'sha384-SnzOobpRMLXZ52iJvZm/C0fYw0OQemTXzTjIsdsfMcrCtCEe9qgzxTd3RSklO5x2';
+        /* Lädt ein Skript nur, wenn es Bit für Bit der erwarteten Datei entspricht */
+        const ladeGeprueft = (src, sri) => new Promise((ok, no) => {
+            const sc = document.createElement('script');
+            sc.src = src; sc.integrity = sri; sc.crossOrigin = 'anonymous';
+            sc.onload = ok; sc.onerror = () => no(new Error('Laden fehlgeschlagen'));
+            document.head.appendChild(sc);
+        });
         const SYNC_SCRIPT = `/**
  * Christophers Space – Sync-Script
  * Speichert die (bereits in der App verschlüsselten) Abgleich-Daten in deinem Google Drive.
@@ -5035,14 +5063,35 @@ function sigOk_(room, p) {
   var ist = String(p.sig || '');
   if (!/^[a-f0-9]{32}$/.test(ist)) return false;
   var soll = props.getProperty('SIG_' + room) || '';
-  if (!soll) { props.setProperty('SIG_' + room, ist); return true; }
-  return gleich_(soll, ist);
+  if (soll) return gleich_(soll, ist);
+  /* Neue Räume (Abgleich, geteilte Listen) gibt es nur eine Handvoll. Die
+     Obergrenze verhindert, dass jemand mit der URL beliebig viele anlegt. */
+  var alle = props.getProperties(), n = 0;
+  for (var k in alle) if (k.indexOf('SIG_') === 0) n++;
+  if (n >= 12) return false;
+  props.setProperty('SIG_' + room, ist);
+  return true;
+}
+
+/* Morgenmail, Wochenmail, Erinnerungen und Telegram gelten für das ganze
+   Script. Wer die URL kennt, könnte sich sonst einen eigenen Raum anlegen und
+   Empfänger oder Bot auf sich umstellen. Deshalb darf das nur ein Raum: der,
+   der die Morgenmail schon nutzt, sonst der erste, der danach fragt.
+   Die Mails gehen immer an das eigene Google-Konto, nie an eine Adresse von außen. */
+var NUR_BESITZER_ = { agenda: 1, mailon: 1, mailoff: 1, mailtest: 1, mailstat: 1, wochenon: 1, wochenoff: 1,
+  wochentest: 1, wochenstat: 1, pushon: 1, pushoff: 1, tgchat: 1, pushtest: 1, pushstat: 1 };
+function besitzerOk_(room) {
+  var props = PropertiesService.getScriptProperties();
+  var b = props.getProperty('BESITZER_ROOM');
+  if (!b) { b = props.getProperty('AGENDA_ROOM') || room; props.setProperty('BESITZER_ROOM', b); }
+  return b === room;
 }
 
 /* Im Editor ausführen, wenn das Sync-Passwort gewechselt hat. */
 function zugangZuruecksetzen() {
   var props = PropertiesService.getScriptProperties(), alle = props.getProperties(), n = 0;
   for (var k in alle) if (k.indexOf('SIG_') === 0) { props.deleteProperty(k); n++; }
+  props.deleteProperty('BESITZER_ROOM');
   return n + ' gemerkte Zugangsschlüssel gelöscht. Das nächste Gerät, das sich meldet, setzt den neuen.';
 }
 
@@ -5050,6 +5099,7 @@ function handle2_(p) {
   var room = String(p.room || '');
   if (!/^[a-f0-9]{32}$/.test(room)) return out_({ ok: false, error: 'Ungültiger Raum' });
   if (!sigOk_(room, p)) return out_({ ok: false, error: 'Falscher Zugangsschlüssel. Stimmt das Sync-Passwort? Nach einem neuen Passwort im Script-Editor einmal die Funktion zugangZuruecksetzen ausführen.' });
+  if (NUR_BESITZER_[p.action] && !besitzerOk_(room)) return out_({ ok: false, error: 'Morgenmail und Erinnerungen sind in diesem Script schon an einen anderen Abgleich gebunden. Zum Umstellen im Script-Editor die Funktion zugangZuruecksetzen ausführen.' });
   if (p.action === 'fetchurl') return fetchUrl_(String(p.url || ''));
   if (p.action === 'agenda') return agendaPut_(room, p);
   if (p.action === 'mailon') return mailOn_(room, p);
@@ -5127,7 +5177,6 @@ function agendaPut_(room, p) {
   var it = DriveApp.getFilesByName(name);
   if (it.hasNext()) it.next().setContent(txt); else DriveApp.createFile(name, txt, MimeType.PLAIN_TEXT);
   PropertiesService.getScriptProperties().setProperty('AGENDA_ROOM', room);
-  if (p.to) PropertiesService.getScriptProperties().setProperty('AGENDA_TO', String(p.to).slice(0, 120));
   return out_({ ok: true });
 }
 
@@ -5139,8 +5188,7 @@ function mailOn_(room, p) {
   var props = PropertiesService.getScriptProperties();
   props.setProperty('AGENDA_ROOM', room);
   props.setProperty('AGENDA_HOUR', String(std));
-  if (p.to) props.setProperty('AGENDA_TO', String(p.to).slice(0, 120));
-  return out_({ ok: true, hour: std, to: props.getProperty('AGENDA_TO') || Session.getEffectiveUser().getEmail() });
+  return out_({ ok: true, hour: std, to: Session.getEffectiveUser().getEmail() });
 }
 
 function mailOff_() {
@@ -5213,7 +5261,7 @@ function mailStat_(room) {
     fehlendeFreigabe: fehlt,
     ausloeser: ausloeser,
     stunde: Number(props.getProperty('AGENDA_HOUR') || 0),
-    an: props.getProperty('AGENDA_TO') || Session.getEffectiveUser().getEmail(),
+    an: Session.getEffectiveUser().getEmail(),
     zeitzone: Session.getScriptTimeZone(),
     datei: datei,
     dateiAlterStd: alter,
@@ -5281,7 +5329,7 @@ function mailSend_(test) {
   }
   if (alter > 2) zeilen.push('(Hinweis: Die Übersicht ist ' + Math.round(alter) + ' Tage alt – die App war länger nicht offen.)');
 
-  var an = props.getProperty('AGENDA_TO') || Session.getEffectiveUser().getEmail();
+  var an = Session.getEffectiveUser().getEmail();
   var betreff = (test ? '[Test] ' : '') + 'Dein Tag: ' + (heutigeTermine.length ? heutigeTermine.length + ' Termin' + (heutigeTermine.length > 1 ? 'e' : '') : 'keine Termine')
               + (offen.length ? ', ' + offen.length + ' offen' : '');
 
@@ -5438,7 +5486,7 @@ function wochenSend_(test) {
     z.push('');
   }
 
-  var an = props.getProperty('AGENDA_TO') || Session.getEffectiveUser().getEmail();
+  var an = Session.getEffectiveUser().getEmail();
   var betreff = (test ? '[Test] ' : '') + 'Deine Woche: ' + w.erledigt + ' erledigt, ' + w.termine + ' kommen';
 
   var h = '';
@@ -5480,7 +5528,6 @@ function wochenOn_(room, p) {
   ScriptApp.newTrigger('wochenmail').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(18).create();
   var props = PropertiesService.getScriptProperties();
   props.setProperty('AGENDA_ROOM', room);
-  if (p && p.to) props.setProperty('AGENDA_TO', String(p.to).slice(0, 120));
   return out_({ ok: true });
 }
 
@@ -5617,7 +5664,7 @@ function neuePost_() {
    Google selbst – deshalb der verlässlichste Weg, den wir hier haben. */
 function pushMail_(titel, text) {
   var props = PropertiesService.getScriptProperties();
-  var an = props.getProperty('AGENDA_TO') || Session.getEffectiveUser().getEmail();
+  var an = Session.getEffectiveUser().getEmail();
   try {
     var h = hZeile_('', text.split('\\n')[0], text.split('\\n').slice(1).join(' · '));
     MailApp.sendEmail({ to: an, subject: titel, body: text + '\\n\\n– Alltag',
@@ -6828,7 +6875,7 @@ function reply_(p) {
                     { cat: 'vault', k: 'lockOnHide', type: 'toggle', label: 'Sofort sperren, wenn die App im Hintergrund ist', desc: 'Beim Wechsel in einen anderen Tab oder eine andere App' },
                     { cat: 'vault', k: 'clipboardClear', type: 'select', label: 'Zwischenablage leeren nach', desc: 'Nach dem Kopieren eines Passworts', o: [[0, 'Nie'], [15, '15 Sekunden'], [30, '30 Sekunden'], [60, '60 Sekunden']] },
                     { cat: 'vault', k: 'genLength', type: 'select', label: 'Länge generierter Passwörter', o: [[12, '12'], [16, '16'], [20, '20'], [24, '24'], [32, '32']] },
-                    { cat: 'vault', k: 'showLogos', type: 'toggle', label: 'Website-Logos anzeigen', desc: 'Lädt Icons über den Google-Favicon-Dienst – dabei wird nur die Domain übermittelt' },
+                    { cat: 'vault', k: 'showLogos', type: 'toggle', label: 'Website-Logos anzeigen', desc: 'Lädt Icons über den Google-Favicon-Dienst – Google erfährt dabei, für welche Seiten du Zugänge hast' },
                     { cat: 'notify', k: 'notifications', type: 'toggle', label: 'Browser-Benachrichtigungen', desc: 'Erinnerungen zusätzlich als Systemhinweis (nur bei geöffnetem Tab)' },
                     { cat: 'notify', k: 'quietOn', type: 'toggle', label: 'Ruhezeiten', desc: 'In dieser Zeit gibt es keine Systemhinweise (Hinweise in der App bleiben)' },
                     { cat: 'notify', k: 'quietFrom', type: 'time', label: 'Ruhezeit von', if: 'quietOn' },
@@ -6949,6 +6996,13 @@ function reply_(p) {
                 init() {
                     const saved = readJSON('organizer_cfg', {});
                     this.cfg = { ...DEFAULT_CFG, ...saved, views: { ...DEFAULT_CFG.views, ...(saved.views || {}) } };
+                    /* Einmalig sicherere Voreinstellungen auch für bestehende Geräte:
+                       Logos verrieten Google die Domains aus dem Tresor, und ein offener
+                       Tresor blieb beim App-Wechsel offen. Danach frei änderbar. */
+                    if (!this.cfg.sicherStufe) {
+                        this.cfg.showLogos = false; this.cfg.lockOnHide = true; this.cfg.sicherStufe = 1;
+                        this.persistCfg();
+                    }
                     const oldState = localStorage.getItem('organizer_state');
                     if (!saved.state && STATES.some(s => s[0] === oldState)) this.cfg.state = oldState;
                     this.applyCfg();
@@ -7294,7 +7348,7 @@ function reply_(p) {
                     if (!this.online) return 'Offline – Änderungen werden später abgeglichen';
                     if (!this.syncActive) return this.syncStatus;
                     const p = [];
-                    if (this.fbBereit) p.push(this.fbState === 'fehler' ? 'Firebase ⚠' : this.fbBusy ? 'Firebase …' : this.fbLast ? 'Firebase ✓' : 'Firebase');
+                    if (this.fbBereit) p.push(this.fbState === 'fehler' || this.fbNeuAnmelden ? 'Firebase ⚠' : this.fbBusy ? 'Firebase …' : this.fbLast ? 'Firebase ✓' : 'Firebase');
                     if (this.syncCfg.p2p) p.push({ connected: 'P2P ✓', waiting: 'P2P wartet', connecting: 'P2P …', error: 'P2P ⚠' }[this.p2p.status] || 'P2P');
                     return 'Abgleich: ' + p.join(' · ');
                 },
@@ -7369,11 +7423,14 @@ function reply_(p) {
                    Kennungen und Zeitstempel. Die Zusammenführung übernimmt
                    dieselbe Mechanik wie beim Script: ein Eintrag je Schlüssel,
                    der jüngere gewinnt, Gelöschtes bleibt als Grabstein stehen. */
-                fbCfg: { on: false, apiKey: '', projectId: '', email: '', uid: '', refresh: '', keyB64: '', lastU: 0 },
+                fbCfg: { on: false, apiKey: '', projectId: '', email: '', uid: '', refresh: '', keyB64: '', lastU: 0, v: 1 },
                 fbBusy: false, fbMsg: '', fbPass: '', fbState: '', fbLast: 0,
-                _fbTok: '', _fbTokBis: 0, _fbKey: null,
+                _fbTok: '', _fbTokBis: 0, _fbKey: null, _fbMarkerOk: false,
 
                 get fbBereit() { return !!(this.fbCfg.on && this.fbCfg.apiKey && this.fbCfg.projectId && this.fbCfg.uid && this.fbCfg.refresh); },
+                /* Angemeldet, aber noch mit dem alten Schlüssel – oder ein anderes Gerät hat
+                   ihn gewechselt. Dann ruht der Abgleich, bis hier neu angemeldet wurde. */
+                get fbNeuAnmelden() { return this.fbBereit && ((Number(this.fbCfg.v) || 1) < 2 || !this.fbCfg.keyB64); },
 
                 fbSpeichern() { try { localStorage.setItem('organizer_fbcfg', JSON.stringify(this.fbCfg)); } catch (e) {} },
 
@@ -7419,33 +7476,96 @@ function reply_(p) {
                     const mail = (this.fbCfg.email || '').trim(), pass = this.fbPass;
                     if (!this.fbCfg.apiKey.trim() || !this.fbCfg.projectId.trim()) return this.fbMsg = 'Bitte zuerst Projekt-Kennung und Web-API-Schlüssel eintragen.';
                     if (!mail || !pass) return this.fbMsg = 'E-Mail und Passwort fehlen.';
+                    /* Firebase prüft die Länge nicht mehr selbst – es sieht ja nur den
+                       abgeleiteten Wert. Also hier: Das Passwort ist der Schlüssel. */
+                    if (neu && pass.length < 10) return this.fbMsg = 'Bitte mindestens 10 Zeichen – das Passwort ist zugleich der Schlüssel deiner Daten.';
                     this.fbBusy = true; this.fbMsg = '';
+                    const apiKey = encodeURIComponent(this.fbCfg.apiKey.trim());
+                    const rufe = async (art, body) => {
+                        const res = await fetch(FB_AUTH + art + '?key=' + apiKey, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, returnSecureToken: true }) });
+                        return { ok: res.ok, d: await res.json().catch(() => ({})) };
+                    };
+                    let umstellen = false;
                     try {
-                        const res = await fetch(FB_AUTH + (neu ? 'signUp' : 'signInWithPassword') + '?key=' + encodeURIComponent(this.fbCfg.apiKey.trim()), {
-                            method: 'POST', headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ email: mail, password: pass, returnSecureToken: true })
-                        });
-                        const d = await res.json();
-                        if (!res.ok) throw new Error(this.fbFehler(d) || 'Anmeldung fehlgeschlagen');
+                        const wert = await fbAnmeldewert(pass, mail);
+                        let r = await rufe(neu ? 'signUp' : 'signInWithPassword', { email: mail, password: wert });
+                        /* Konto von vor der Umstellung: Dort ist noch das echte Passwort
+                           hinterlegt. Einmal damit anmelden und gleich umstellen. */
+                        if (!r.ok && !neu && /^(INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD)/.test(String(r.d.error && r.d.error.message))) {
+                            const alt = await rufe('signInWithPassword', { email: mail, password: pass });
+                            if (alt.ok) { r = alt; umstellen = true; }
+                        }
+                        if (!r.ok) throw new Error(this.fbFehler(r.d) || 'Anmeldung fehlgeschlagen');
+                        const d = r.d;
                         this.fbCfg.uid = d.localId; this.fbCfg.refresh = d.refreshToken; this.fbCfg.email = mail;
                         this._fbTok = d.idToken; this._fbTokBis = Date.now() + (Number(d.expiresIn) || 3600) * 1000;
+                        this._fbMarkerOk = false;
+                        if (umstellen) {
+                            /* 1. Alles mit dem alten Schlüssel holen, damit nichts verloren geht. */
+                            this.fbMsg = 'Sicherheits-Umstellung: hole Daten …';
+                            this._fbKey = await fbSchluessel(pass, d.localId, 1);
+                            this.fbCfg.lastU = 0;
+                            const rein = await this.fbPull();
+                            if (rein) this.saveAllData();
+                            /* 2. Bei Firebase nur noch den abgeleiteten Wert hinterlegen. */
+                            const neuR = await rufe('update', { idToken: d.idToken, password: wert });
+                            if (!neuR.ok) throw new Error(this.fbFehler(neuR.d) || 'Umstellung fehlgeschlagen – an den Daten hat sich nichts geändert.');
+                            this.fbCfg.refresh = neuR.d.refreshToken || this.fbCfg.refresh;
+                            if (neuR.d.idToken) { this._fbTok = neuR.d.idToken; this._fbTokBis = Date.now() + (Number(neuR.d.expiresIn) || 3600) * 1000; }
+                        }
                         /* Der Schlüssel entsteht aus dem Passwort und der Nutzerkennung –
                            damit kommt jedes Gerät mit denselben Angaben an dieselben Daten. */
-                        this._fbKey = await fbSchluessel(pass, d.localId);
+                        this._fbKey = await fbSchluessel(pass, d.localId, 2);
                         this.fbCfg.keyB64 = await fbSchluesselText(this._fbKey);
+                        this.fbCfg.v = 2;
                         this.fbCfg.on = true; this.fbPass = '';
                         this.fbSpeichern();
-                        this.fbMsg = neu ? 'Konto angelegt und angemeldet.' : 'Angemeldet.';
+                        /* 3. Mit neuem Schlüssel alles neu hochladen (passiert in
+                           fbMarkerPruefen, weil dort noch kein Prüfeintrag liegt). */
+                        await this.fbMarkerPruefen();
+                        this.fbMsg = umstellen ? 'Angemeldet und auf den neuen Schlüssel umgestellt. Andere Geräte bitte einmal neu anmelden.' : neu ? 'Konto angelegt und angemeldet.' : 'Angemeldet.';
                     } catch (e) { this.fbMsg = e.message; this.merkeFehler('Firebase', e.message); }
                     finally { this.fbBusy = false; }
                     /* Der erste Abgleich läuft erst nach dem Anmelden – sonst stolpert
                        er über die eigene „läuft gerade“-Sperre und täte nichts. */
-                    if (this.fbBereit) await this.fbSync(true);
+                    if (this.fbBereit && !this.fbNeuAnmelden) await this.fbSync(true);
+                    /* Der Abgleich schreibt seine eigene Meldung – der Hinweis auf die
+                       anderen Geräte ist aber der wichtigere. */
+                    if (umstellen && this.fbState !== 'fehler') this.fbMsg = 'Auf den neuen Schlüssel umgestellt. Andere Geräte bitte einmal neu anmelden.';
+                },
+
+                /* Prüfeintrag unter nutzer/{uid}/meta/schluessel: verschlüsselt mit dem
+                   aktuellen Schlüssel. Passt er nicht, hat ein anderes Gerät den Schlüssel
+                   gewechselt – dann darf dieses Gerät nichts mehr hochladen, sonst lägen
+                   Daten mit zwei Schlüsseln nebeneinander. Fehlt er, ist dies das erste
+                   Gerät mit dem neuen Schlüssel: alles einmal neu hochladen. */
+                async fbMarkerPruefen() {
+                    if (this._fbMarkerOk) return;
+                    if ((Number(this.fbCfg.v) || 1) < 2) throw new Error('Sicherheits-Umstellung: Bitte einmal mit deinem Passwort neu anmelden.');
+                    const key = await this.fbGetKey();
+                    const name = fbBasis(this.fbCfg.projectId.trim()) + '/nutzer/' + this.fbCfg.uid + '/meta/schluessel';
+                    const res = await fetch(FB_API + name, { headers: { Authorization: 'Bearer ' + await this.fbToken() } });
+                    if (res.status === 404) {
+                        this.fbCfg.lastU = 0; this.fbSpeichern();
+                        this.stampChanges();
+                        await this.fbPush();
+                        const probe = JSON.stringify(await encryptJSON(key, { ok: 'alltag' }));
+                        await this.fbRuf(':commit', { writes: [{ update: { name, fields: { v: { integerValue: '2' }, probe: { stringValue: probe } } } }] });
+                        this._fbMarkerOk = true;
+                        return;
+                    }
+                    const d = await res.json().catch(() => ({}));
+                    if (!res.ok) throw new Error(this.fbFehler(d) || ('Firestore antwortet ' + res.status));
+                    const f = d.fields || {};
+                    let passt = Number(f.v && f.v.integerValue) === 2;
+                    if (passt) { try { passt = (await decryptJSON(key, JSON.parse(f.probe.stringValue))).ok === 'alltag'; } catch (e) { passt = false; } }
+                    if (!passt) { this._fbKey = null; this.fbCfg.keyB64 = ''; this.fbSpeichern(); throw new Error('Der Firebase-Schlüssel wurde auf einem anderen Gerät geändert – bitte hier einmal neu anmelden.'); }
+                    this._fbMarkerOk = true;
                 },
 
                 fbAbmelden() {
                     this.fbCfg = { ...this.fbCfg, on: false, uid: '', refresh: '', keyB64: '', lastU: 0 };
-                    this._fbTok = ''; this._fbKey = null; this.fbSpeichern();
+                    this._fbTok = ''; this._fbKey = null; this._fbMarkerOk = false; this.fbSpeichern();
                     this.fbMsg = 'Abgemeldet. Die Daten bleiben in Firebase liegen.';
                 },
 
@@ -7518,7 +7638,7 @@ function reply_(p) {
                             if (u > hoechste) hoechste = u;
                             if (f.d && f.d.booleanValue) { items[k] = { u, d: 1 }; geholt++; continue; }
                             try { items[k] = { u, v: await decryptJSON(key, JSON.parse(f.j.stringValue)) }; geholt++; }
-                            catch (e) { /* mit einem anderen Passwort verschlüsselt – überspringen */ }
+                            catch (e) { this._fbMarkerOk = false; /* anderer Schlüssel – überspringen, beim nächsten Mal Prüfeintrag ansehen */ }
                         }
                         if (zeilen.length < 300) break;
                         ab = hoechste;
@@ -7536,12 +7656,16 @@ function reply_(p) {
                    nicht einfach das Gerät, das zuletzt gespeichert hat, sondern die
                    jüngere Änderung je Eintrag. */
                 async fbSync(sofort) {
-                    if (!this.fbBereit || this.fbBusy) return;
+                    if (!this.fbBereit || this.fbNeuAnmelden || this.fbBusy) return;
                     if (!sofort && Date.now() - this.fbLast < 4000) return;
                     this.fbBusy = true; this.fbState = 'läuft';
                     try {
+                        await this.fbMarkerPruefen();
                         const rein = await this.fbPull();
                         this.stampChanges();
+                        /* Hat der Abruf Einträge mit fremdem Schlüssel gesehen, erst
+                           nachsehen, bevor dieses Gerät etwas hochlädt. */
+                        await this.fbMarkerPruefen();
                         const raus = await this.fbPush();
                         /* „lastU“ wandert nur mit dem, was wirklich vom Server kam.
                            Würde hier der eigene Stand zählen, bliebe eine fremde
@@ -7562,7 +7686,7 @@ function reply_(p) {
                     this.fbCfg.lastU = 0; this.fbSpeichern();
                     this.stampChanges();
                     this.fbBusy = true; this.fbMsg = '';
-                    try { const n = await this.fbPush(); this.fbMsg = n + ' Einträge hochgeladen.'; }
+                    try { await this.fbMarkerPruefen(); const n = await this.fbPush(); this.fbMsg = n + ' Einträge hochgeladen.'; }
                     catch (e) { this.fbMsg = e.message; }
                     finally { this.fbBusy = false; }
                 },
@@ -7571,7 +7695,7 @@ function reply_(p) {
                 async fbAllesRunter() {
                     this.fbCfg.lastU = 0; this.fbSpeichern();
                     this.fbBusy = true; this.fbMsg = '';
-                    try { const n = await this.fbPull(true); this.saveAllData(); this.fbMsg = n + ' Einträge geholt.'; }
+                    try { await this.fbMarkerPruefen(); const n = await this.fbPull(true); this.saveAllData(); this.fbMsg = n + ' Einträge geholt.'; }
                     catch (e) { this.fbMsg = e.message; }
                     finally { this.fbBusy = false; }
                 },
@@ -7774,9 +7898,9 @@ function reply_(p) {
                     const room = await this.roomHash('google'), sig = await this.roomHash('sig');
                     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 25000);
                     try {
-                        const res = payload.action === 'get'
-                            ? await fetch(`${url}?action=get&room=${room}&sig=${sig}`, { signal: ctl.signal, cache: 'no-store' })
-                            : await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...payload, room, sig }), signal: ctl.signal });
+                        /* Auch das Abholen per POST: In einer GET-Adresse stünde der
+                           Zugangsschlüssel in Verläufen und Protokollen. */
+                        const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...payload, room, sig }), signal: ctl.signal, cache: 'no-store' });
                         if (!res.ok) throw new Error('Das Script antwortet mit Fehler ' + res.status);
                         let daten;
                         try { daten = await res.json(); } catch (e) { throw new Error('Unerwartete Antwort – ist die Web-App für „Jeder“ freigegeben und neu bereitgestellt?'); }
@@ -7888,9 +8012,7 @@ function reply_(p) {
                 loadPeerLib() {
                     return new Promise((res, rej) => {
                         if (window.Peer) return res();
-                        const sc = document.createElement('script'); sc.src = PEER_LIB;
-                        sc.onload = res; sc.onerror = () => rej(new Error('PeerJS konnte nicht geladen werden (offline?)'));
-                        document.head.appendChild(sc);
+                        ladeGeprueft(PEER_LIB, PEER_SRI).then(res, () => rej(new Error('PeerJS konnte nicht geladen werden (offline?)')));
                     });
                 },
                 async startP2P() {
@@ -8588,9 +8710,9 @@ function reply_(p) {
                     const sig = (await sha256Hex('sig|' + this.teilCfg.room + '|' + this.teilCfg.pass)).slice(0, 32);
                     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 25000);
                     try {
-                        const res = payload.action === 'get'
-                            ? await fetch(`${url}?action=get&room=${room}&sig=${sig}`, { signal: ctl.signal, cache: 'no-store' })
-                            : await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...payload, room, sig }), signal: ctl.signal });
+                        /* Auch das Abholen per POST: In einer GET-Adresse stünde der
+                           Zugangsschlüssel in Verläufen und Protokollen. */
+                        const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...payload, room, sig }), signal: ctl.signal, cache: 'no-store' });
                         const d = await res.json();
                         if (d && d.ok === false && !d.conflict) throw new Error(d.error || 'Das Script meldet einen Fehler');
                         return d;
@@ -10528,18 +10650,17 @@ function reply_(p) {
                 loadPdfJs() {
                     if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
                     if (this._pdfjs) return this._pdfjs;
-                    const base = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
-                    this._pdfjs = new Promise((ok, no) => {
-                        const s = document.createElement('script');
-                        s.src = base + 'pdf.min.js';
-                        s.onload = () => {
-                            if (!window.pdfjsLib) return no(new Error('pdf.js fehlt'));
-                            window.pdfjsLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js';
-                            ok(window.pdfjsLib);
-                        };
-                        s.onerror = () => { this._pdfjs = null; no(new Error('pdf.js konnte nicht geladen werden')); };
-                        document.head.appendChild(s);
-                    });
+                    /* Der Worker kommt als geprüftes Skript in die Seite statt als eigener
+                       Worker vom CDN – einen fremden Worker kann der Browser nicht per
+                       Prüfsumme absichern. pdf.js erkennt den geladenen Worker und rechnet
+                       dann im Hauptfaden; für ein paar Rezeptseiten reicht das. */
+                    this._pdfjs = ladeGeprueft(PDFJS_BASE + 'pdf.min.js', PDFJS_SRI)
+                        .then(() => ladeGeprueft(PDFJS_BASE + 'pdf.worker.min.js', PDFJS_WORKER_SRI))
+                        .then(() => {
+                            if (!window.pdfjsLib) throw new Error('pdf.js fehlt');
+                            return window.pdfjsLib;
+                        })
+                        .catch(e => { this._pdfjs = null; throw new Error('pdf.js konnte nicht geladen werden'); });
                     return this._pdfjs;
                 },
 
@@ -11218,8 +11339,10 @@ function reply_(p) {
                         if (!('serviceWorker' in navigator)) { this.swState = 'nicht möglich'; return; }
                         const reg = await navigator.serviceWorker.getRegistration();
                         if (!reg) { this.swState = location.protocol === 'https:' ? 'fehlt' : 'nur über https'; this.swFiles = 0; return; }
-                        const c = await caches.open('space-cache-v1');
-                        this.swFiles = (await c.keys()).length;
+                        /* Den Namen bestimmt sw.js (space-cache-vN). Nur nachsehen, nicht
+                           öffnen – caches.open legte sonst einen leeren Speicher an. */
+                        const namen = (await caches.keys()).filter(k => k.startsWith('space-cache-')).sort((a, b) => (parseInt(b.slice(13)) || 0) - (parseInt(a.slice(13)) || 0));
+                        this.swFiles = namen.length ? (await (await caches.open(namen[0])).keys()).length : 0;
                         this.swState = navigator.serviceWorker.controller ? (this.swFiles > 2 ? 'bereit' : 'teilweise') : 'startet';
                     } catch (e) { this.swState = 'Fehler: ' + (e.message || e); }
                 },
@@ -11227,8 +11350,10 @@ function reply_(p) {
                 async fillOffline() {
                     this.swState = 'lädt';
                     try {
-                        const urls = [...document.querySelectorAll('script[src], link[rel="stylesheet"][href]')].map(e => e.src || e.href).filter(u => /^https?:/.test(u));
-                        await Promise.all(urls.map(u => fetch(u, { mode: 'no-cors', cache: 'reload' }).catch(() => {})));
+                        /* Geprüfte Skripte (mit integrity) im CORS-Modus holen – sonst landet eine
+                           undurchsichtige Antwort im Speicher, die der Browser später ablehnt. */
+                        const els = [...document.querySelectorAll('script[src], link[rel="stylesheet"][href]')].filter(e => /^https?:/.test(e.src || e.href));
+                        await Promise.all(els.map(e => fetch(e.src || e.href, { mode: e.integrity ? 'cors' : 'no-cors', cache: 'reload' }).catch(() => {})));
                         await fetch(location.pathname, { cache: 'reload' }).catch(() => {});
                     } catch (e) {}
                     await new Promise(r => setTimeout(r, 600));
@@ -12001,66 +12126,112 @@ function reply_(p) {
                     this.touchSync();
                 },
                 exportData() {
-                    const data = { version: 3, events: this.events.filter(e => !e.isGoogle), todos: this.todos, todoLists: this.todoLists, shoppingItems: this.shoppingItems, shopLists: this.shopLists, cfg: this.cfg, notes: this.notes, recipes: this.recipes, meters: this.meters, readings: this.readings, mealPlan: this.mealPlan,
-                        /* Routinen, Vorrat und Papierkorb wandern auch im Abgleich mit –
-                           ohne sie wäre eine Sicherung kein vollständiger Stand. */
-                        routinen: this.routinen, vorrat: this.vorrat, papierkorb: this.papierkorb, vault: readJSON(VAULT_KEY, null),
-                        vaults: this.vaults, vaultRecords: Object.fromEntries(this.vaults.filter(v => v.id !== 'main').map(v => [v.id, readJSON(vaultStoreKey(v.id), null)]).filter(([, r]) => validVaultRecord(r))) };
+                    const data = this.sicherungsDaten();
                     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
                     const a = Object.assign(document.createElement('a'), { href: url, download: `backup-${fmt(new Date())}.json` });
                     document.body.appendChild(a); a.click(); a.remove();
                     setTimeout(() => URL.revokeObjectURL(url), 1000);
+                },
+                /* Der komplette Stand als Objekt – für die Sicherungsdatei und für den
+                   automatischen Stand vor einem Import. */
+                sicherungsDaten() {
+                    return { version: 3, events: this.events.filter(e => !e.isGoogle), todos: this.todos, todoLists: this.todoLists, shoppingItems: this.shoppingItems, shopLists: this.shopLists, cfg: this.cfg, notes: this.notes, recipes: this.recipes, meters: this.meters, readings: this.readings, mealPlan: this.mealPlan,
+                        /* Routinen, Vorrat und Papierkorb wandern auch im Abgleich mit –
+                           ohne sie wäre eine Sicherung kein vollständiger Stand. */
+                        routinen: this.routinen, vorrat: this.vorrat, papierkorb: this.papierkorb, vault: readJSON(VAULT_KEY, null),
+                        vaults: this.vaults, vaultRecords: Object.fromEntries(this.vaults.filter(v => v.id !== 'main').map(v => [v.id, readJSON(vaultStoreKey(v.id), null)]).filter(([, r]) => validVaultRecord(r))) };
                 },
                 importData(e) {
                     const input = e.target, file = input.files[0];
                     if (!file) return;
                     const reader = new FileReader();
                     reader.onload = async (evt) => {
-                        try {
-                            const data = JSON.parse(evt.target.result);
-                            if (Array.isArray(data.events)) this.events = [...this.events.filter(x => x.isGoogle), ...data.events.map(normEvent).filter(x => x.startDate)];
-                            if (Array.isArray(data.todos)) this.loadTodoData(data.todos, data.todoLists, data.todoLists ? null : data.todoGroups);
-                            if (Array.isArray(data.shoppingItems)) this.shoppingItems = data.shoppingItems.filter(i => i && i.name).map(normShop);
-                            if (Array.isArray(data.shopLists)) this.shopLists = data.shopLists.filter(l => l && l.id).map(l => this.normIncoming('sl', l));
-                            if (Array.isArray(data.notes)) this.notes = data.notes.filter(n => n && (n.title || n.text)).map(normNote);
-                            if (Array.isArray(data.recipes)) this.recipes = data.recipes.filter(r => r && r.title).map(normRecipe);
-                            if (Array.isArray(data.meters)) this.meters = data.meters.filter(m => m && m.id).map(normMeter);
-                            if (Array.isArray(data.readings)) this.readings = data.readings.filter(r => r && r.meter).map(normReading);
-                            /* Wie beim Laden: auch Einträge nur mit Text („Reste“) behalten */
-                            if (Array.isArray(data.mealPlan)) this.mealPlan = data.mealPlan.filter(m => m && m.date && (m.recipe || m.title)).map(normPlan);
-                            /* Ältere Sicherungen haben diese Felder nicht – dann bleibt der
-                               Stand am Gerät, wie er ist. */
-                            if (Array.isArray(data.routinen)) this.routinen = data.routinen.filter(r => r && typeof r === 'object').map(normRoutine);
-                            if (Array.isArray(data.vorrat)) this.vorrat = data.vorrat.filter(x => x && x.name).map(normVorrat);
-                            if (Array.isArray(data.papierkorb)) { this.papierkorb = data.papierkorb.filter(x => x && x.id).map(normPk); this.pkAufraeumen(); }
-                            if (data.cfg && typeof data.cfg === 'object') { this.cfg = { ...DEFAULT_CFG, ...data.cfg, views: { ...DEFAULT_CFG.views, ...(data.cfg.views || {}) } }; this.saveCfg(); this.applyCfg(); this.calendarView = this.cfg.calView; }
-                            this.saveAllData();
-
-                            let note = '';
-                            const recs = Object.entries(data.vaultRecords || {}).filter(([, r]) => validVaultRecord(r));
-                            if (validVaultRecord(data.vault) || recs.length) {
-                                                if (this.vaultState === 'none' || await this.askBox('Die Sicherung enthält Tresore. Danach gelten die Master-Passwörter aus der Sicherung.', { title: 'Tresore ersetzen?', ok: 'Ersetzen' })) {
-                                    this.lockVault(false, true);
-                                    if (Array.isArray(data.vaults)) { this.vaults = normVaults(data.vaults); this.persistVaults(); }
-                                    if (validVaultRecord(data.vault)) localStorage.setItem(VAULT_KEY, JSON.stringify(data.vault));
-                                    for (const [vid, r] of recs) if (this.vaults.some(v => v.id === vid)) localStorage.setItem(vaultStoreKey(vid), JSON.stringify(r));
-                                    if (!this.vaults.some(v => v.id === this.vaultId)) this.vaultId = 'main';
-                                    this.vaultState = this.vaultExists(this.vaultId) ? 'locked' : 'none'; this.touchSync();
-                                    note = ' Tresore importiert – mit dem Master-Passwort des Backups entsperren.';
-                                }
-                            } else if (Array.isArray(data.passwords) && data.passwords.length) {
-                                if (this.vaultState === 'unlocked') {
-                                    data.passwords.forEach((p, i) => this.passwords.push(this.normPw({ ...p, id: undefined, folder: p.folder || 'Privat' }, i)));
-                                    await this.persistVault();
-                                    note = ' Alte Tresor-Einträge wurden verschlüsselt übernommen.';
-                                } else note = ' Alte Tresor-Einträge wurden NICHT importiert – bitte Tresor entsperren und erneut importieren.';
-                            }
-                            this.toast('Import erfolgreich.' + note);
-                        } catch (err) { this.toast('Fehler beim Import – ungültige Datei'); }
+                        let data;
+                        try { data = JSON.parse(evt.target.result); } catch (err) { this.toast('Fehler beim Import – ungültige Datei'); return; }
+                        /* Nur echte Sicherungen annehmen. Eine Rezept-Datei mit „recipes“ hätte
+                           sonst alle Rezepte durch eine leere Liste ersetzt – und der Abgleich
+                           hätte das auf alle Geräte verteilt. */
+                        if (!data || typeof data !== 'object' || Array.isArray(data) || !(Number(data.version) >= 1)) {
+                            const rezepte = data && (Array.isArray(data) || data.rezepte || data.recipes || data.gerichte);
+                            this.toast(rezepte ? 'Das ist keine Sicherung, sondern eine Rezept-Datei – bitte unter Rezepte → Einlesen öffnen.' : 'Das ist keine Alltag-Sicherung.');
+                            return;
+                        }
+                        if (!await this.askBox('Alle Daten auf diesem Gerät werden durch die Sicherung ersetzt – und per Abgleich auch auf deinen anderen Geräten. Der jetzige Stand wird vorher aufbewahrt und lässt sich zurückholen.', { title: 'Sicherung einspielen?', ok: 'Einspielen' })) return;
+                        if (!this.vorImportMerken()) {
+                            if (!await this.askBox('Der jetzige Stand passt nicht in den Gerätespeicher. Lade ihn vorher als Datei herunter, wenn du ihn behalten willst.', { title: 'Ohne Rückweg einspielen?', ok: 'Trotzdem einspielen' })) return;
+                        }
+                        try { await this.sicherungEinspielen(data); } catch (err) { this.toast('Fehler beim Import – ungültige Datei'); }
                     };
                     reader.readAsText(file);
                     input.value = '';
-                }
+                },
+                /* Stand vor dem letzten Import – liegt nur auf diesem Gerät und wandert
+                   nicht in den Abgleich. */
+                vorImportDa: !!localStorage.getItem('organizer_vorImport'),
+                vorImportMerken() {
+                    try { localStorage.setItem('organizer_vorImport', JSON.stringify({ am: new Date().toISOString(), daten: this.sicherungsDaten() })); this.vorImportDa = true; return true; }
+                    catch (e) { return false; }
+                },
+                async vorImportHolen() {
+                    const v = readJSON('organizer_vorImport', null);
+                    if (!v || !v.daten) { this.vorImportDa = false; return; }
+                    const am = new Date(v.am).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
+                    if (!await this.askBox('Der Stand vom ' + am + ' ersetzt alle jetzigen Daten.', { title: 'Vorherigen Stand zurückholen?', ok: 'Zurückholen' })) return;
+                    try { await this.sicherungEinspielen(v.daten); } catch (err) { this.toast('Zurückholen hat nicht geklappt.'); }
+                },
+                /* Nur Einstellungen übernehmen, die es gibt und deren Art passt –
+                   Fremdes oder Kaputtes aus einer Datei soll die App nicht lahmlegen. */
+                cfgAusDatei(c) {
+                    const o = {};
+                    for (const [k, v] of Object.entries(c || {})) {
+                        if (!Object.prototype.hasOwnProperty.call(DEFAULT_CFG, k) || k === 'views') continue;
+                        const d = DEFAULT_CFG[k];
+                        if (d === null ? (v === null || Array.isArray(v)) : (typeof v === typeof d && Array.isArray(v) === Array.isArray(d))) o[k] = v;
+                    }
+                    const views = {};
+                    if (c && c.views && typeof c.views === 'object') for (const k of Object.keys(DEFAULT_CFG.views)) if (typeof c.views[k] === 'string') views[k] = c.views[k];
+                    return { ...o, views };
+                },
+                async sicherungEinspielen(data) {
+                    if (Array.isArray(data.events)) this.events = [...this.events.filter(x => x.isGoogle), ...data.events.map(normEvent).filter(x => x.startDate)];
+                    if (Array.isArray(data.todos)) this.loadTodoData(data.todos, data.todoLists, data.todoLists ? null : data.todoGroups);
+                    if (Array.isArray(data.shoppingItems)) this.shoppingItems = data.shoppingItems.filter(i => i && i.name).map(normShop);
+                    if (Array.isArray(data.shopLists)) this.shopLists = data.shopLists.filter(l => l && l.id).map(l => this.normIncoming('sl', l));
+                    if (Array.isArray(data.notes)) this.notes = data.notes.filter(n => n && (n.title || n.text)).map(normNote);
+                    if (Array.isArray(data.recipes)) this.recipes = data.recipes.filter(r => r && r.title).map(normRecipe);
+                    if (Array.isArray(data.meters)) this.meters = data.meters.filter(m => m && m.id).map(normMeter);
+                    if (Array.isArray(data.readings)) this.readings = data.readings.filter(r => r && r.meter).map(normReading);
+                    /* Wie beim Laden: auch Einträge nur mit Text („Reste“) behalten */
+                    if (Array.isArray(data.mealPlan)) this.mealPlan = data.mealPlan.filter(m => m && m.date && (m.recipe || m.title)).map(normPlan);
+                    /* Ältere Sicherungen haben diese Felder nicht – dann bleibt der
+                       Stand am Gerät, wie er ist. */
+                    if (Array.isArray(data.routinen)) this.routinen = data.routinen.filter(r => r && typeof r === 'object').map(normRoutine);
+                    if (Array.isArray(data.vorrat)) this.vorrat = data.vorrat.filter(x => x && x.name).map(normVorrat);
+                    if (Array.isArray(data.papierkorb)) { this.papierkorb = data.papierkorb.filter(x => x && x.id).map(normPk); this.pkAufraeumen(); }
+                    if (data.cfg && typeof data.cfg === 'object' && !Array.isArray(data.cfg)) { const c = this.cfgAusDatei(data.cfg); this.cfg = { ...DEFAULT_CFG, ...c, views: { ...DEFAULT_CFG.views, ...c.views } }; this.saveCfg(); this.applyCfg(); this.calendarView = this.cfg.calView; }
+                    this.saveAllData();
+
+                    let note = '';
+                    const recs = Object.entries(data.vaultRecords || {}).filter(([, r]) => validVaultRecord(r));
+                    if (validVaultRecord(data.vault) || recs.length) {
+                                        if (this.vaultState === 'none' || await this.askBox('Die Sicherung enthält Tresore. Danach gelten die Master-Passwörter aus der Sicherung.', { title: 'Tresore ersetzen?', ok: 'Ersetzen' })) {
+                            this.lockVault(false, true);
+                            if (Array.isArray(data.vaults)) { this.vaults = normVaults(data.vaults); this.persistVaults(); }
+                            if (validVaultRecord(data.vault)) localStorage.setItem(VAULT_KEY, JSON.stringify(data.vault));
+                            for (const [vid, r] of recs) if (this.vaults.some(v => v.id === vid)) localStorage.setItem(vaultStoreKey(vid), JSON.stringify(r));
+                            if (!this.vaults.some(v => v.id === this.vaultId)) this.vaultId = 'main';
+                            this.vaultState = this.vaultExists(this.vaultId) ? 'locked' : 'none'; this.touchSync();
+                            note = ' Tresore importiert – mit dem Master-Passwort des Backups entsperren.';
+                        }
+                    } else if (Array.isArray(data.passwords) && data.passwords.length) {
+                        if (this.vaultState === 'unlocked') {
+                            data.passwords.forEach((p, i) => this.passwords.push(this.normPw({ ...p, id: undefined, folder: p.folder || 'Privat' }, i)));
+                            await this.persistVault();
+                            note = ' Alte Tresor-Einträge wurden verschlüsselt übernommen.';
+                        } else note = ' Alte Tresor-Einträge wurden NICHT importiert – bitte Tresor entsperren und erneut importieren.';
+                    }
+                    this.toast('Import erfolgreich.' + note);
+                },
             };
         }
     </script>

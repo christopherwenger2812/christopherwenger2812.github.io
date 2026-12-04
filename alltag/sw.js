@@ -9,10 +9,11 @@
  * v3: Umzug in den Ordner alltag/. Der Service Worker gilt damit nur noch für
  * /alltag/ und nicht mehr für andere Seiten im Repo (z. B. /darts/).
  *
+ * v5: PeerJS und pdf.js mit fester Version und Prüfsumme (pdf.js jetzt von jsDelivr).
  * v4: lib/tailwind.css neu erzeugt. Bibliotheken kommen zuerst aus dem Speicher,
  * ohne neuen Cache-Namen sähe man die neue Datei erst beim übernächsten Start.
  */
-const CACHE = 'space-cache-v4';
+const CACHE = 'space-cache-v5';
 const APP_URLS = [
     './', './index.html',
     './manifest.webmanifest', './icon-192.png', './icon-512.png',
@@ -26,7 +27,6 @@ const APP_URLS = [
 const EXTERN = [
     /^https:\/\/cdn\.tailwindcss\.com\//,
     /^https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/font-awesome\//,
-    /^https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/pdf\.js\//,
     /^https:\/\/cdn\.jsdelivr\.net\/npm\//,
     /^https:\/\/fonts\.googleapis\.com\//,
     /^https:\/\/fonts\.gstatic\.com\//
@@ -82,7 +82,10 @@ async function netzZuerst(req) {
 /* Bibliotheken und Schriften: aus dem Speicher anzeigen und im Hintergrund auffrischen */
 async function speicherZuerst(req) {
     const c = await caches.open(CACHE);
-    const hit = await c.match(req, { ignoreVary: true });
+    let hit = await c.match(req, { ignoreVary: true });
+    /* Skripte mit Prüfsumme kommen im CORS-Modus. Eine früher ohne CORS
+       gespeicherte (undurchsichtige) Antwort würde der Browser dann ablehnen. */
+    if (hit && hit.type === 'opaque' && req.mode === 'cors') hit = null;
     const netz = fetch(req).then(res => {
         if (res && (res.ok || res.type === 'opaque')) c.put(req, res.clone()).catch(() => {});
         return res;
