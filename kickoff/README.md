@@ -2,7 +2,7 @@
 
 Ein Fußball-Manager im Stil von Top Eleven als einzelne HTML-Datei. Du gründest einen Verein in der Kreisliga A und führst ihn bis in die Bundesliga und den Europapokal.
 
-**Version:** 1.2.0
+**Version:** 2.0.0
 
 ## Spielen
 
@@ -12,21 +12,15 @@ Ein Fußball-Manager im Stil von Top Eleven als einzelne HTML-Datei. Du gründes
 
 ## Features
 
-- 9 Ligen mit je 18 Vereinen (Kreisliga A bis Bundesliga), Auf- und Abstieg, Relegation
-- Pokal (Kreis-, Verbands-, DFB-Pokal), Sommer-Cup, Europapokal mit Gruppenphase und K.-o.-Runden
-- Live-Spiel mit 2D-Spielfeld, Highlight-Szenen, Liveticker, Taktik, Wechseln, Halbzeitansprache und Elfmeterschießen
-- Live-Konferenz mit Live-Tabelle während der Ligaspiele
-- Aufstellung per Antippen, 6 Formationen, Mentalität, Pressing, Spielweise, Einzelanweisungen, Kapitän und Elfmeterschütze
-- Teamchemie: Neuzugänge brauchen Zeit, bis sie eingespielt sind
-- Transfermarkt mit Scouting, Verhandlungen, Leihen, Angeboten anderer Vereine und Vertragsverlängerung
-- Training, Jugendakademie, Trainerstab, Trainingslager und Spielerpersönlichkeiten
-- Saisonziele für Leistungsträger, Kooperationsverein für Leihspieler, Herausforderung der Woche
-- Finanzen, Ticketpreise, Sponsoren, Stadionname und Ausbau der Anlagen
-- Vorstand und Fans (Entlassung möglich), Pressekonferenzen, Derbys, Wetter und Kunstrasen
-- Trikot-Editor, Managerlevel mit Boni, Erfolge, Trophäen, Rekorde, Vereinshistorie und Statistik-Seite mit Diagrammen
-- 3 Spielstände, Backup per Text sowie optionaler Cloud-Spielstand über Firebase
+- **Ganz Deutschland:** 795 Ligen mit 14.310 erfundenen Vereinen aus echten Orten – von der Kreisliga A über Bezirks-, Landes- und Verbandsliga, 14 Oberligen und 5 Regionalligen bis zur Bundesliga. Gegner kommen aus deiner Region (Liganamen angelehnt, nicht amtlich).
+- **Pokale:** Kreispokal (ab Liga 5), Verbandspokal (Liga 3–4 + Kreispokalsieger), Deutschlandpokal (Profis + Verbandspokalsieger), dazu Sommer-Cup und Europapokal
+- **Matchday:** 2D-Spielfeld mit Szenen passend zu jedem Ereignis, Live-Konferenz mit Live-Tabelle, Gegneranalyse mit Taktik-Tipp, Halbzeitansprache, Wechsel, Elfmeterschießen
+- **Team:** Formationen, Taktik, Einzelanweisungen, Mannschaftsrollen (Kapitän, Vize, Elfmeter, Freistoß, Ecken, Spielmacher, Zielspieler), Teamchemie, Training, Medizin, Jugend
+- **Transfers:** Markt mit Scouting, Spielersuche, Beobachtungsliste, Transfer- und Leihliste, Angebote, Kooperationsverein
+- **Verein:** Finanzen, Stadion und Anlagen, Personal, Sponsoren, Wappen-Editor mit Vorlagen, Upload eigener Logos und Trikots
+- **Drumherum:** Zeitung im Stil eines Sportteils, Saisonkalender, Vereinsprofile, Rivalitäten, Spielerziele, Wochen-Herausforderungen, Statistik, Erfolge, Historie
 
-Alle Vereine, Spieler und Wettbewerbe sind erfunden.
+Alle Vereine und Spieler sind erfunden.
 
 ## Bedienung
 
@@ -68,6 +62,6 @@ Die Plugins für Haptik, Benachrichtigungen, Statusleiste, App und Preferences s
 |---|---|
 | `index.html` | Das komplette Spiel |
 | `manifest.json` | Web-App-Manifest (Name, Farben, Icons) |
-| `sw.js` | Offline-Cache; bei jedem Update den Cache-Namen hochzählen |
+| `sw.js` | Offline-Cache (`kickoff-v2`); bei jedem Update den Cache-Namen hochzählen |
 | `icon-192.png`, `icon-512.png` | App-Icons |
 | `README.md` | Diese Anleitung |

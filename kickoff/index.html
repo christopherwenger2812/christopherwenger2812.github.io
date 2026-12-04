@@ -1,6 +1,15 @@
 <!DOCTYPE html>
 <!--
   Kickoff Club Manager – Änderungsprotokoll
+  2.0.0 (01.12.2026)
+   - Neu: bundesweites Ligasystem (795 Ligen, 14.310 Vereine aus echten Orten, 22 Verbände, 262 Kreise), regionale Gegner
+   - Neu: Kreispokal (ab Liga 5), Verbandspokal (Liga 3–4 + Kreispokalsieger), Deutschlandpokal
+   - Neu: Wappen-Editor mit Vorlagen, Upload eigener Logos und Trikots
+   - Neu: Matchday-Szenen passend zu jedem Ereignis, Gegneranalyse mit Taktik-Tipp
+   - Neu: Mannschaftsrollen, medizinische Abteilung
+   - Neu: Transfer-/Leihliste, Spielersuche, Beobachtungsliste, Vereinsprofile, Rivalitäten
+   - Neu: Zeitung im Stil eines Sportteils, Saisonkalender, Kurzanleitung, neue Menüs (Zahnrad oben)
+   - Spielstände 1.x werden übernommen (Verein wird in die passende Liga seiner Stadt einsortiert)
   1.2.0 (30.11.2026)
    - Neu: Live-Konferenz mit Live-Tabelle im Ligaspiel
    - Neu: Teamchemie (Neuzugänge brauchen Zeit) und Einzelanweisungen pro Spieler
@@ -143,6 +152,7 @@ label{display:block;font-weight:600;margin:12px 0 6px}
 .upd{background:var(--acc);color:#1a1400;border-radius:14px;padding:12px 14px;margin-bottom:14px;display:flex;gap:10px;align-items:center}.upd a{color:#1a1400;font-weight:700}
 .press button{width:100%;text-align:left;margin-top:8px;padding:10px 14px;min-height:48px;font-weight:600}
 @media(max-width:600px){table{font-size:14px}.hide-s{display:none}}
+span.clk{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
 label.row{flex-wrap:nowrap;align-items:center}label.row input[type=checkbox]{flex:none}
 </style>
 </head>
@@ -154,8 +164,8 @@ label.row{flex-wrap:nowrap;align-items:center}label.row input[type=checkbox]{fle
 "use strict";
 // ===== CONFIG: alle Balancing-Werte =====
 const CONFIG={
- VERSION:'1.2.0',
- SAVE_VERSION:3,
+ VERSION:'2.0.0',
+ SAVE_VERSION:4,
  DEBUG:/[?&]debug=1/.test(location.search),
  START_BUDGET:25000,
  SQUAD:{MAX:32,MIN_SELL:16},
@@ -175,7 +185,16 @@ const CONFIG={
  GOALS:{COUNT:3,ST_GOALS:10,MF_GOALS:5,APPS:24,NOTE:3.0,NOTE_MIN_APPS:15,MOR_OK:15,MOR_FAIL:-20}, // Spielerziele pro Saison
  COOP:{REPORT_WEEKS:8,GROW_P:.7,GROW_ATTR:2},   // Kooperationsverein: Bericht alle X Wochen, Entwicklungschance
  CHAL:{MONEY_X:3,XP:15,POSS:55,U21:2},          // Wochen-Herausforderung: Belohnung = MONEY_X × Ligaprämie
- HL:{MS:1400,CHANCE:.5}                         // Highlights: Dauer einer Szene, Anteil gezeigter Großchancen
+ HL:{MS:1400,CHANCE:.5},                        // (alt) Highlights
+ ROLES:{PM:.02,TS:.03,FK_SCH:80,CORNER_PAS:120},   // Spielmacher +Mittelfeld, Zielspieler +Angriff bei langen Bällen, Schütze-Einfluss
+ MED:{EARLY_COND:70,FRAGILE_WEEKS:4,FRAGILE_X:3}, // früher zurück: Kondition, Wochen mit erhöhtem Risiko, Risikofaktor
+ LIST:{SELL_P:.35,LOAN_P:.3,SUMMER_P:.5},          // Wochen-Chance auf Angebot für Spieler auf Transfer-/Leihliste
+ RIV:{THRESH:8,DECAY:.7},                            // Rivalität entsteht ab diesem Punktestand (knappe Duelle, Karten)
+ SEARCH:{RESULTS:6},
+ SCENE:{goal:1700,save:1000,miss:1000,corner:1900,pen:1900,fk:1500,card:800,inj:800,MIN_X:.35}, // Szenen-Dauer in ms bei Normaltempo
+ CUPS:{KP_W:[2,6,11,15,20,26],VP_W:[4,8,12,17,23,28],DFB_W:[1,7,13,19,25,31], // Spielwochen der Pokalrunden
+  PRIZE:{kp:300,vp:4000,dfb:150000},PRIZE_STEP:.6, // Prämie pro gewonnener Runde, steigt je Runde
+  KP_LVL:4,VP_LVL:[2,3],DFB_SIZE:64}              // Kreispokal ab Liga 5 (Index 4), Verbandspokal direkt für Liga 3+4
 };
 function boardGain(v){if(v<=0)return v;const B=CONFIG.BOARD,skip=Math.max(0,(S.board.conf-B.DAMP_FROM)/B.DAMP_RANGE);let g=0;for(let i=0;i<v;i++)if(Math.random()>=skip)g++;return g}
 
@@ -253,6 +272,88 @@ const ACH=[
  ['releg','Nervenstark','Gewinne eine Relegation'],['summer','Sommerkönig','Gewinne den Sommer-Cup'],
  ['derby','Stadtmeister','Gewinne ein Derby'],['fans','Kultklub','Bringe die Fanstimmung auf 90'],['nat','Titelschmiede','Ein Spieler deines Vereins gewinnt mit Deutschland ein Turnier']];
 
+// ===== GEO: Verbände, Kreise und Orte (an die echte Einteilung angelehnt, nicht amtlich) =====
+// Format je Verband: 'Name|Oberliga-Index|Kreis:Ort,Ort,...;Kreis:...'  (erster Ort = größter Ort des Kreises)
+const OBERLIGEN=['Förde-Liga','Hansa-Oberliga','Weser-Oberliga','Oberliga Heide & Harz','Oberliga Ostsee-Mark','Oberliga Mitteldeutschland','Oberliga Rhein-Ruhr','Oberliga Rhein-Eifel','Oberliga Westfalenland','Oberliga Pfalz-Saar-Mosel','Oberliga Hessenland','Oberliga Schwaben-Baden','Oberliga Franken','Oberliga Altbayern'];
+const REGIONALLIGEN=[['Regionalliga Küste',[0,1,2,3]],['Regionalliga Ost',[4,5]],['Regionalliga Rhein-Westfalen',[6,7,8]],['Regionalliga Südwestdeutschland',[9,10,11]],['Regionalliga Freistaat',[12,13]]];
+const GEO=[
+'Schleswig-Holstein|0|Kiel:Kiel,Kronshagen,Altenholz,Mönkeberg,Heikendorf,Laboe;Lübeck:Lübeck,Travemünde,Bad Schwartau,Stockelsdorf,Ratekau,Timmendorfer Strand;Flensburg:Flensburg,Harrislee,Glücksburg,Handewitt,Tarp,Schleswig;Nordfriesland:Husum,Niebüll,Bredstedt,Leck,Tönning,Sankt Peter-Ording;Dithmarschen:Heide,Meldorf,Brunsbüttel,Büsum,Wesselburen,Marne;Rendsburg-Eckernförde:Rendsburg,Eckernförde,Büdelsdorf,Nortorf,Hohenwestedt,Gettorf;Plön-Ostholstein:Plön,Preetz,Eutin,Neustadt in Holstein,Oldenburg in Holstein,Lütjenburg;Segeberg:Bad Segeberg,Norderstedt,Kaltenkirchen,Henstedt-Ulzburg,Bad Bramstedt,Wahlstedt;Pinneberg-Steinburg:Pinneberg,Elmshorn,Wedel,Itzehoe,Glückstadt,Uetersen;Stormarn-Lauenburg:Ahrensburg,Bad Oldesloe,Reinbek,Geesthacht,Mölln,Ratzeburg',
+'Hamburg|1|Hamburg-Mitte:Hamm,St. Georg,Billstedt,Horn,Wilhelmsburg,Veddel;Hamburg-Nord:Barmbek,Winterhude,Eppendorf,Langenhorn,Fuhlsbüttel,Ohlsdorf;Hamburg-West:Altona,Ottensen,Blankenese,Lurup,Eidelstedt,Stellingen;Hamburg-Ost:Wandsbek,Rahlstedt,Bramfeld,Bergedorf,Lohbrügge,Farmsen;Hamburg-Süd:Harburg,Neugraben,Heimfeld,Wilstorf,Finkenwerder,Moorburg',
+'Bremen|2|Bremen-Stadt:Bremen,Vegesack,Hemelingen,Huchting,Findorff,Walle,Osterholz,Horn;Bremerhaven:Bremerhaven,Lehe,Geestemünde,Leherheide,Wulsdorf,Mitte',
+'Niedersachsen|3|Hannover:Hannover,Langenhagen,Laatzen,Garbsen,Lehrte,Burgdorf,Wunstorf;Hannover-Land:Neustadt am Rübenberge,Barsinghausen,Springe,Hemmingen,Pattensen,Gehrden;Braunschweig:Braunschweig,Wolfenbüttel,Cremlingen,Schöppenstedt,Vechelde,Lehre;Wolfsburg-Gifhorn:Wolfsburg,Gifhorn,Wittingen,Meinersen,Sassenburg,Isenbüttel;Salzgitter-Peine:Salzgitter,Peine,Ilsede,Lengede,Vechelde-Süd,Edemissen;Goslar-Harz:Goslar,Bad Harzburg,Seesen,Clausthal-Zellerfeld,Langelsheim,Braunlage;Göttingen:Göttingen,Hann. Münden,Duderstadt,Osterode am Harz,Herzberg,Bovenden;Northeim:Northeim,Einbeck,Uslar,Bad Gandersheim,Moringen,Dassel;Hildesheim:Hildesheim,Sarstedt,Alfeld,Bad Salzdetfurth,Gronau,Elze;Hameln-Pyrmont:Hameln,Bad Pyrmont,Bad Münder,Aerzen,Emmerthal,Coppenbrügge;Holzminden-Schaumburg:Holzminden,Stadthagen,Rinteln,Bückeburg,Obernkirchen,Bad Nenndorf;Celle:Celle,Bergen,Wietze,Lachendorf,Faßberg,Winsen (Aller);Uelzen-Lüchow:Uelzen,Lüchow,Dannenberg,Bad Bevensen,Ebstorf,Wustrow;Lüneburg:Lüneburg,Adendorf,Bleckede,Reppenstedt,Dahlenburg,Amelinghausen;Harburg-Land:Winsen (Luhe),Buchholz,Seevetal,Tostedt,Neu Wulmstorf,Hollenstedt;Heidekreis:Soltau,Walsrode,Munster,Schneverdingen,Bad Fallingbostel,Bispingen;Stade:Stade,Buxtehude,Harsefeld,Jork,Drochtersen,Himmelpforten;Cuxhaven:Cuxhaven,Otterndorf,Hemmoor,Geestland,Loxstedt,Hagen im Bremischen;Rotenburg-Verden:Rotenburg (Wümme),Verden,Achim,Zeven,Bremervörde,Sottrum;Osterholz-Diepholz:Osterholz-Scharmbeck,Diepholz,Syke,Weyhe,Stuhr,Sulingen;Nienburg:Nienburg,Hoya,Stolzenau,Rehburg-Loccum,Steyerberg,Liebenau;Oldenburg:Oldenburg,Bad Zwischenahn,Edewecht,Rastede,Wardenburg,Hude;Delmenhorst-Wesermarsch:Delmenhorst,Ganderkesee,Brake,Nordenham,Elsfleth,Lemwerder;Vechta-Cloppenburg:Vechta,Cloppenburg,Lohne,Damme,Friesoythe,Löningen;Osnabrück:Osnabrück,Georgsmarienhütte,Melle,Bramsche,Quakenbrück,Bad Iburg;Emsland:Lingen,Meppen,Papenburg,Haren,Sögel,Werlte;Grafschaft Bentheim:Nordhorn,Bad Bentheim,Schüttorf,Neuenhaus,Emlichheim,Uelsen;Ostfriesland:Emden,Aurich,Leer,Norden,Weener,Wiesmoor;Friesland-Wilhelmshaven:Wilhelmshaven,Jever,Varel,Schortens,Sande,Zetel',
+'Mecklenburg-Vorpommern|4|Rostock:Rostock,Warnemünde,Bad Doberan,Kühlungsborn,Sanitz,Graal-Müritz;Schwerin:Schwerin,Crivitz,Lübstorf,Pampow,Leezen,Plate;Nordwestmecklenburg:Wismar,Grevesmühlen,Gadebusch,Rehna,Neukloster,Boltenhagen;Ludwigslust-Parchim:Ludwigslust,Parchim,Hagenow,Boizenburg,Lübz,Sternberg;Güstrow:Güstrow,Teterow,Bützow,Krakow am See,Laage,Schwaan;Mecklenburgische Seenplatte:Neubrandenburg,Waren,Neustrelitz,Demmin,Malchin,Röbel;Vorpommern-Greifswald:Greifswald,Anklam,Pasewalk,Wolgast,Ueckermünde,Torgelow;Vorpommern-Rügen:Stralsund,Bergen auf Rügen,Grimmen,Ribnitz-Damgarten,Barth,Sassnitz',
+'Brandenburg|4|Potsdam:Potsdam,Werder,Teltow,Kleinmachnow,Stahnsdorf,Michendorf;Havelland:Brandenburg an der Havel,Rathenow,Falkensee,Nauen,Premnitz,Ketzin;Oberhavel:Oranienburg,Hennigsdorf,Velten,Gransee,Zehdenick,Hohen Neuendorf;Prignitz-Ruppin:Neuruppin,Wittenberge,Perleberg,Kyritz,Pritzwalk,Wittstock;Uckermark-Barnim:Eberswalde,Bernau,Prenzlau,Schwedt,Angermünde,Templin;Märkisch-Oderland:Strausberg,Seelow,Neuenhagen,Bad Freienwalde,Müncheberg,Altlandsberg;Oder-Spree:Frankfurt (Oder),Fürstenwalde,Eisenhüttenstadt,Erkner,Beeskow,Schöneiche;Dahme-Spreewald:Königs Wusterhausen,Lübben,Luckau,Zeuthen,Wildau,Schönefeld;Teltow-Fläming:Luckenwalde,Ludwigsfelde,Zossen,Jüterbog,Blankenfelde,Rangsdorf;Cottbus-Lausitz:Cottbus,Senftenberg,Spremberg,Forst,Guben,Finsterwalde',
+'Berlin|4|Berlin-Mitte:Mitte,Wedding,Tiergarten,Moabit,Gesundbrunnen,Prenzlauer Berg;Berlin-Nord:Reinickendorf,Pankow,Weißensee,Tegel,Hermsdorf,Frohnau;Berlin-West:Charlottenburg,Spandau,Wilmersdorf,Zehlendorf,Steglitz,Schöneberg;Berlin-Süd:Neukölln,Tempelhof,Kreuzberg,Mariendorf,Britz,Lichtenrade;Berlin-Ost:Lichtenberg,Marzahn,Hellersdorf,Köpenick,Treptow,Friedrichshain',
+'Sachsen|5|Dresden:Dresden,Radebeul,Freital,Pirna,Heidenau,Coswig;Leipzig:Leipzig,Markkleeberg,Taucha,Schkeuditz,Markranstädt,Borna;Chemnitz:Chemnitz,Limbach-Oberfrohna,Frankenberg,Flöha,Hohenstein-Ernstthal,Burgstädt;Zwickau:Zwickau,Crimmitschau,Werdau,Glauchau,Meerane,Wilkau-Haßlau;Vogtland:Plauen,Reichenbach,Auerbach,Oelsnitz,Falkenstein,Markneukirchen;Erzgebirge:Annaberg-Buchholz,Aue,Schwarzenberg,Stollberg,Marienberg,Olbernhau;Mittelsachsen:Freiberg,Döbeln,Mittweida,Rochlitz,Hainichen,Brand-Erbisdorf;Nordsachsen:Torgau,Delitzsch,Oschatz,Eilenburg,Bad Düben,Dommitzsch;Meißen:Meißen,Riesa,Großenhain,Radeburg,Nossen,Gröditz;Bautzen:Bautzen,Hoyerswerda,Kamenz,Bischofswerda,Radeberg,Wilthen;Görlitz:Görlitz,Zittau,Löbau,Weißwasser,Niesky,Ebersbach;Sächsische Schweiz:Sebnitz,Neustadt in Sachsen,Bad Schandau,Dippoldiswalde,Altenberg,Glashütte',
+'Sachsen-Anhalt|5|Magdeburg:Magdeburg,Schönebeck,Barleben,Wolmirstedt,Biederitz,Gommern;Halle:Halle,Merseburg,Bad Dürrenberg,Teutschenthal,Landsberg,Querfurt;Börde:Haldensleben,Oschersleben,Wanzleben,Burg,Genthin,Möckern;Harz:Halberstadt,Wernigerode,Quedlinburg,Thale,Blankenburg,Ilsenburg;Salzland:Bernburg,Staßfurt,Aschersleben,Calbe,Egeln,Könnern;Altmark:Stendal,Salzwedel,Gardelegen,Tangermünde,Osterburg,Klötze;Anhalt-Wittenberg:Dessau-Roßlau,Wittenberg,Köthen,Zerbst,Bitterfeld-Wolfen,Jessen;Mansfeld-Südharz:Sangerhausen,Eisleben,Hettstedt,Mansfeld,Allstedt,Südharz;Burgenland:Naumburg,Weißenfels,Zeitz,Hohenmölsen,Nebra,Bad Kösen',
+'Thüringen|5|Erfurt:Erfurt,Arnstadt,Sömmerda,Kölleda,Ilmenau,Stadtilm;Jena:Jena,Stadtroda,Hermsdorf,Eisenberg,Kahla,Dornburg;Gera:Gera,Schmölln,Altenburg,Greiz,Zeulenroda,Ronneburg;Weimar:Weimar,Apolda,Bad Berka,Blankenhain,Kranichfeld,Bad Sulza;Gotha:Gotha,Waltershausen,Ohrdruf,Friedrichroda,Bad Tabarz,Tambach-Dietharz;Eisenach-Wartburg:Eisenach,Bad Salzungen,Ruhla,Gerstungen,Vacha,Treffurt;Nordhausen-Kyffhäuser:Nordhausen,Sondershausen,Artern,Bad Frankenhausen,Heldrungen,Ellrich;Unstrut-Hainich:Mühlhausen,Bad Langensalza,Leinefelde-Worbis,Heiligenstadt,Dingelstädt,Schlotheim;Saalfeld-Rudolstadt:Saalfeld,Rudolstadt,Pößneck,Bad Blankenburg,Neustadt an der Orla,Schleiz;Südthüringen:Suhl,Meiningen,Schmalkalden,Zella-Mehlis,Hildburghausen,Sonneberg',
+'Niederrhein|6|Düsseldorf:Düsseldorf,Benrath,Gerresheim,Eller,Rath,Oberkassel;Duisburg:Duisburg,Hamborn,Rheinhausen,Walsum,Homberg,Meiderich;Essen:Essen,Steele,Kray,Altenessen,Borbeck,Kettwig;Oberhausen-Mülheim:Oberhausen,Mülheim an der Ruhr,Sterkrade,Osterfeld,Styrum,Saarn;Krefeld:Krefeld,Uerdingen,Fischeln,Hüls,Tönisvorst,Willich;Mönchengladbach:Mönchengladbach,Rheydt,Viersen,Korschenbroich,Schwalmtal,Nettetal;Neuss:Neuss,Grevenbroich,Dormagen,Kaarst,Meerbusch,Jüchen;Mettmann:Mettmann,Ratingen,Velbert,Hilden,Langenfeld,Erkrath;Wuppertal-Niederberg:Wuppertal,Elberfeld,Barmen,Vohwinkel,Ronsdorf,Heiligenhaus;Solingen-Remscheid:Solingen,Remscheid,Haan,Wermelskirchen,Radevormwald,Hückeswagen;Wesel:Wesel,Moers,Dinslaken,Kamp-Lintfort,Voerde,Hamminkeln;Kleve:Kleve,Goch,Emmerich,Geldern,Kevelaer,Straelen',
+'Mittelrhein|7|Köln:Köln,Porz,Mülheim (Köln),Chorweiler,Nippes,Ehrenfeld;Bonn:Bonn,Bad Godesberg,Beuel,Siegburg,Troisdorf,Sankt Augustin;Rhein-Erft:Bergheim,Kerpen,Hürth,Frechen,Pulheim,Brühl;Aachen:Aachen,Stolberg,Eschweiler,Herzogenrath,Würselen,Alsdorf;Düren-Heinsberg:Düren,Jülich,Heinsberg,Erkelenz,Geilenkirchen,Hückelhoven;Euskirchen:Euskirchen,Mechernich,Zülpich,Bad Münstereifel,Schleiden,Weilerswist;Rhein-Berg-Oberberg:Bergisch Gladbach,Gummersbach,Leverkusen,Wipperfürth,Wiehl,Overath',
+'Westfalen|8|Siegerland:Siegen,Kreuztal,Netphen,Hilchenbach,Freudenberg,Wilnsdorf,Burbach;Wittgenstein:Bad Berleburg,Bad Laasphe,Erndtebrück,Feudingen,Arfeld,Banfe;Olpe:Olpe,Attendorn,Lennestadt,Finnentrop,Wenden,Drolshagen,Kirchhundem;Hochsauerland:Arnsberg,Meschede,Sundern,Schmallenberg,Brilon,Winterberg,Marsberg;Märkischer Kreis:Lüdenscheid,Iserlohn,Menden,Plettenberg,Altena,Hemer,Werdohl;Hagen-Ennepe:Hagen,Witten,Hattingen,Schwelm,Gevelsberg,Ennepetal,Sprockhövel;Dortmund:Dortmund,Hörde,Aplerbeck,Brackel,Huckarde,Lütgendortmund,Mengede;Bochum:Bochum,Wattenscheid,Langendreer,Gerthe,Linden,Weitmar;Gelsenkirchen:Gelsenkirchen,Buer,Horst,Erle,Resse,Ückendorf;Herne-Castrop:Herne,Castrop-Rauxel,Wanne-Eickel,Holsterhausen,Sodingen,Habinghorst;Recklinghausen:Recklinghausen,Marl,Dorsten,Gladbeck,Datteln,Herten,Haltern;Unna:Unna,Lünen,Kamen,Bergkamen,Schwerte,Holzwickede,Werne;Hamm:Hamm,Bockum-Hövel,Heessen,Pelkum,Rhynern,Uentrop;Soest:Soest,Lippstadt,Werl,Erwitte,Geseke,Warstein,Rüthen;Münster:Münster,Hiltrup,Wolbeck,Roxel,Kinderhaus,Gievenbeck;Warendorf:Warendorf,Ahlen,Oelde,Beckum,Telgte,Sendenhorst;Steinfurt:Rheine,Steinfurt,Ibbenbüren,Emsdetten,Greven,Ochtrup,Lengerich;Borken:Bocholt,Borken,Gronau,Ahaus,Stadtlohn,Vreden,Rhede;Coesfeld:Coesfeld,Dülmen,Lüdinghausen,Nottuln,Billerbeck,Olfen;Bielefeld:Bielefeld,Brackwede,Sennestadt,Heepen,Jöllenbeck,Schildesche;Gütersloh:Gütersloh,Rheda-Wiedenbrück,Verl,Halle (Westf.),Harsewinkel,Rietberg;Herford:Herford,Bünde,Löhne,Enger,Spenge,Vlotho;Minden-Lübbecke:Minden,Lübbecke,Bad Oeynhausen,Porta Westfalica,Espelkamp,Petershagen;Lippe:Detmold,Lemgo,Bad Salzuflen,Lage,Blomberg,Horn-Bad Meinberg;Paderborn:Paderborn,Delbrück,Salzkotten,Büren,Bad Lippspringe,Altenbeken;Höxter:Höxter,Warburg,Brakel,Bad Driburg,Steinheim,Beverungen',
+'Rheinland|9|Koblenz:Koblenz,Lahnstein,Vallendar,Bendorf,Neuwied,Andernach;Mayen-Cochem:Mayen,Cochem,Mendig,Polch,Münstermaifeld,Kaisersesch;Trier:Trier,Konz,Schweich,Hermeskeil,Saarburg,Trier-Ehrang;Eifel:Bitburg,Prüm,Daun,Gerolstein,Hillesheim,Wittlich;Hunsrück-Mosel:Simmern,Bernkastel-Kues,Traben-Trarbach,Kirchberg,Boppard,Emmelshausen;Westerwald:Montabaur,Westerburg,Ransbach-Baumbach,Höhr-Grenzhausen,Wirges,Bad Marienberg;Rhein-Lahn:Bad Ems,Nassau,Diez,Nastätten,Lahnstein-Süd,Katzenelnbogen;Altenkirchen:Altenkirchen,Betzdorf,Wissen,Kirchen,Hamm (Sieg),Daaden;Ahrweiler:Bad Neuenahr-Ahrweiler,Remagen,Sinzig,Adenau,Bad Breisig,Grafschaft;Nahe:Bad Kreuznach,Idar-Oberstein,Kirn,Birkenfeld,Bad Sobernheim,Baumholder',
+'Südwest|9|Kaiserslautern:Kaiserslautern,Landstuhl,Ramstein-Miesenbach,Otterberg,Kusel,Enkenbach-Alsenborn;Ludwigshafen:Ludwigshafen,Frankenthal,Schifferstadt,Limburgerhof,Mutterstadt,Bobenheim-Roxheim;Mainz:Mainz,Ingelheim,Bingen,Nieder-Olm,Budenheim,Bodenheim;Worms-Alzey:Worms,Alzey,Osthofen,Wörrstadt,Flonheim,Monsheim;Neustadt-Speyer:Neustadt an der Weinstraße,Speyer,Haßloch,Bad Dürkheim,Grünstadt,Deidesheim;Südpfalz:Landau,Germersheim,Wörth am Rhein,Bad Bergzabern,Kandel,Edenkoben;Pirmasens-Zweibrücken:Pirmasens,Zweibrücken,Dahn,Rodalben,Waldfischbach,Hauenstein;Donnersberg:Kirchheimbolanden,Rockenhausen,Eisenberg (Pfalz),Winnweiler,Göllheim,Alsenz',
+'Saarland|9|Saarbrücken:Saarbrücken,Völklingen,Sulzbach,Püttlingen,Friedrichsthal,Riegelsberg;Neunkirchen:Neunkirchen,Ottweiler,Illingen,Spiesen-Elversberg,Schiffweiler,Eppelborn;Saarlouis:Saarlouis,Dillingen,Lebach,Wadgassen,Saarwellingen,Schwalbach;Merzig-Wadern:Merzig,Wadern,Losheim,Mettlach,Beckingen,Perl;St. Wendel:St. Wendel,Tholey,Marpingen,Nohfelden,Freisen,Oberthal;Saarpfalz:Homburg,St. Ingbert,Blieskastel,Bexbach,Kirkel,Mandelbachtal',
+'Hessen|10|Frankfurt:Frankfurt,Höchst,Bornheim,Sachsenhausen,Fechenheim,Nieder-Eschbach;Offenbach:Offenbach,Dreieich,Neu-Isenburg,Rodgau,Langen,Dietzenbach;Wiesbaden:Wiesbaden,Biebrich,Taunusstein,Idstein,Eltville,Bad Schwalbach;Main-Taunus:Hofheim,Bad Soden,Eschborn,Hattersheim,Kelkheim,Flörsheim;Hochtaunus:Bad Homburg,Oberursel,Friedrichsdorf,Usingen,Königstein,Neu-Anspach;Darmstadt:Darmstadt,Griesheim,Weiterstadt,Pfungstadt,Ober-Ramstadt,Dieburg;Groß-Gerau:Rüsselsheim,Groß-Gerau,Mörfelden-Walldorf,Raunheim,Kelsterbach,Ginsheim-Gustavsburg;Bergstraße:Bensheim,Heppenheim,Viernheim,Lampertheim,Lorsch,Bürstadt;Odenwald:Erbach,Michelstadt,Höchst im Odenwald,Bad König,Reichelsheim,Breuberg;Hanau:Hanau,Maintal,Bruchköbel,Großkrotzenburg,Erlensee,Langenselbold;Gelnhausen-Schlüchtern:Gelnhausen,Schlüchtern,Wächtersbach,Bad Orb,Steinau,Bad Soden-Salmünster;Wetterau:Friedberg,Bad Vilbel,Bad Nauheim,Butzbach,Büdingen,Karben;Gießen:Gießen,Wettenberg,Lich,Pohlheim,Grünberg,Laubach;Wetzlar:Wetzlar,Herborn,Dillenburg,Haiger,Solms,Braunfels;Limburg-Weilburg:Limburg,Weilburg,Hadamar,Bad Camberg,Runkel,Elz;Marburg:Marburg,Stadtallendorf,Kirchhain,Biedenkopf,Gladenbach,Wetter;Vogelsberg:Lauterbach,Alsfeld,Schotten,Homberg (Ohm),Romrod,Herbstein;Fulda:Fulda,Hünfeld,Petersberg,Künzell,Neuhof,Eichenzell;Hersfeld-Rotenburg:Bad Hersfeld,Rotenburg an der Fulda,Bebra,Heringen,Niederaula,Philippsthal;Kassel:Kassel,Baunatal,Vellmar,Hofgeismar,Wolfhagen,Fuldabrück;Schwalm-Eder:Homberg (Efze),Schwalmstadt,Melsungen,Fritzlar,Borken (Hessen),Felsberg;Waldeck-Frankenberg:Korbach,Frankenberg (Eder),Bad Arolsen,Bad Wildungen,Willingen,Battenberg;Werra-Meißner:Eschwege,Witzenhausen,Hessisch Lichtenau,Sontra,Bad Sooden-Allendorf,Großalmerode',
+'Baden|11|Mannheim:Mannheim,Neckarau,Feudenheim,Käfertal,Sandhofen,Seckenheim;Heidelberg:Heidelberg,Wiesloch,Leimen,Sinsheim,Eppelheim,Neckargemünd;Rhein-Neckar:Weinheim,Schwetzingen,Hockenheim,Walldorf,Ladenburg,Hemsbach;Karlsruhe:Karlsruhe,Durlach,Ettlingen,Rheinstetten,Stutensee,Pfinztal;Bruchsal:Bruchsal,Bretten,Philippsburg,Graben-Neudorf,Waghäusel,Bad Schönborn;Pforzheim:Pforzheim,Mühlacker,Neuenbürg,Königsbach-Stein,Keltern,Birkenfeld (Enz);Buchen-Mosbach:Mosbach,Buchen,Walldürn,Hardheim,Osterburken,Adelsheim;Tauberbischofsheim:Tauberbischofsheim,Wertheim,Lauda-Königshofen,Boxberg,Külsheim,Grünsfeld',
+'Südbaden|11|Freiburg:Freiburg,Emmendingen,Waldkirch,Breisach,Denzlingen,Kirchzarten;Offenburg:Offenburg,Lahr,Kehl,Achern,Oberkirch,Gengenbach;Baden-Baden:Baden-Baden,Rastatt,Bühl,Gaggenau,Gernsbach,Sinzheim;Lörrach:Lörrach,Weil am Rhein,Rheinfelden,Schopfheim,Grenzach-Wyhlen,Kandern;Waldshut:Waldshut-Tiengen,Bad Säckingen,Laufenburg,Wehr,Jestetten,Stühlingen;Hochschwarzwald:Titisee-Neustadt,Donaueschingen,Hinterzarten,Lenzkirch,Löffingen,Bräunlingen;Villingen-Schwenningen:Villingen-Schwenningen,St. Georgen,Furtwangen,Bad Dürrheim,Triberg,Schonach;Konstanz:Konstanz,Singen,Radolfzell,Engen,Stockach,Allensbach',
+'Württemberg|11|Stuttgart:Stuttgart,Bad Cannstatt,Feuerbach,Degerloch,Zuffenhausen,Vaihingen;Esslingen:Esslingen,Nürtingen,Filderstadt,Kirchheim unter Teck,Ostfildern,Leinfelden-Echterdingen;Böblingen:Böblingen,Sindelfingen,Herrenberg,Leonberg,Weil der Stadt,Holzgerlingen;Ludwigsburg:Ludwigsburg,Bietigheim-Bissingen,Kornwestheim,Vaihingen an der Enz,Ditzingen,Remseck;Rems-Murr:Waiblingen,Schorndorf,Fellbach,Backnang,Winnenden,Weinstadt;Göppingen:Göppingen,Geislingen,Eislingen,Donzdorf,Ebersbach an der Fils,Uhingen;Heilbronn:Heilbronn,Neckarsulm,Bad Rappenau,Eppingen,Lauffen,Weinsberg;Hohenlohe:Öhringen,Künzelsau,Schwäbisch Hall,Crailsheim,Gaildorf,Kupferzell;Ostalb:Aalen,Schwäbisch Gmünd,Ellwangen,Bopfingen,Heubach,Lorch;Heidenheim:Heidenheim,Giengen,Herbrechtingen,Niederstotzingen,Gerstetten,Steinheim am Albuch;Ulm-Alb-Donau:Ulm,Ehingen,Blaubeuren,Laichingen,Langenau,Dornstadt;Reutlingen:Reutlingen,Metzingen,Pfullingen,Eningen,Münsingen,Dettingen an der Erms;Tübingen-Zollernalb:Tübingen,Rottenburg,Mössingen,Balingen,Albstadt,Hechingen;Calw-Freudenstadt:Calw,Nagold,Freudenstadt,Horb,Altensteig,Bad Wildbad;Rottweil-Tuttlingen:Rottweil,Tuttlingen,Schramberg,Oberndorf,Spaichingen,Trossingen;Oberschwaben:Ravensburg,Friedrichshafen,Biberach,Weingarten,Wangen,Sigmaringen',
+'Bayern Nord|12|Nürnberg:Nürnberg,Langwasser,Eibach,Gostenhof,Ziegelstein,Katzwang;Fürth-Erlangen:Fürth,Erlangen,Herzogenaurach,Zirndorf,Stein,Oberasbach;Nürnberger Land:Lauf an der Pegnitz,Hersbruck,Altdorf,Röthenbach,Schwarzenbruck,Feucht;Schwabach-Roth:Schwabach,Roth,Hilpoltstein,Wendelstein,Georgensgmünd,Greding;Ansbach:Ansbach,Feuchtwangen,Dinkelsbühl,Rothenburg ob der Tauber,Herrieden,Heilsbronn;Neumarkt-Amberg:Neumarkt,Amberg,Sulzbach-Rosenberg,Parsberg,Hirschau,Freystadt;Weiden-Neustadt:Weiden,Neustadt an der Waldnaab,Vohenstrauß,Eschenbach,Grafenwöhr,Pressath;Regensburg:Regensburg,Neutraubling,Regenstauf,Lappersdorf,Kelheim,Neustadt an der Donau;Schwandorf-Cham:Schwandorf,Burglengenfeld,Nabburg,Cham,Roding,Furth im Wald;Bamberg:Bamberg,Forchheim,Hallstadt,Hirschaid,Ebermannstadt,Scheßlitz;Bayreuth:Bayreuth,Pegnitz,Kulmbach,Hollfeld,Bad Berneck,Creußen;Hof-Wunsiedel:Hof,Selb,Marktredwitz,Wunsiedel,Rehau,Naila;Coburg-Kronach:Coburg,Kronach,Lichtenfels,Neustadt bei Coburg,Rödental,Bad Staffelstein;Würzburg:Würzburg,Ochsenfurt,Kitzingen,Höchberg,Veitshöchheim,Marktbreit;Schweinfurt:Schweinfurt,Gerolzhofen,Haßfurt,Bad Kissingen,Hammelburg,Werneck;Rhön-Grabfeld:Bad Neustadt,Mellrichstadt,Bad Königshofen,Bischofsheim,Ostheim,Fladungen;Aschaffenburg:Aschaffenburg,Alzenau,Goldbach,Großostheim,Hösbach,Kahl am Main;Miltenberg-Main-Spessart:Miltenberg,Obernburg,Erlenbach am Main,Lohr am Main,Karlstadt,Marktheidenfeld',
+'Bayern Süd|13|München-Stadt:München,Schwabing,Giesing,Pasing,Sendling,Haidhausen;München-Land:Unterschleißheim,Garching,Unterhaching,Ottobrunn,Germering,Gräfelfing;Dachau-Fürstenfeldbruck:Dachau,Fürstenfeldbruck,Olching,Gröbenzell,Puchheim,Karlsfeld;Freising-Erding:Freising,Erding,Moosburg,Neufahrn,Dorfen,Taufkirchen (Vils);Ebersberg-Rosenheim:Rosenheim,Ebersberg,Grafing,Kolbermoor,Bad Aibling,Wasserburg;Starnberg-Weilheim:Starnberg,Weilheim,Penzberg,Herrsching,Tutzing,Peißenberg;Garmisch-Bad Tölz:Garmisch-Partenkirchen,Bad Tölz,Murnau,Geretsried,Wolfratshausen,Holzkirchen;Miesbach-Traunstein:Miesbach,Traunstein,Traunreut,Trostberg,Prien am Chiemsee,Hausham;Berchtesgadener Land:Bad Reichenhall,Freilassing,Berchtesgaden,Laufen,Piding,Bischofswiesen;Altötting-Mühldorf:Altötting,Mühldorf,Burghausen,Waldkraiburg,Neuötting,Töging;Landshut:Landshut,Vilsbiburg,Ergolding,Rottenburg an der Laaber,Essenbach,Ergoldsbach;Straubing-Dingolfing:Straubing,Dingolfing,Bogen,Landau an der Isar,Mallersdorf,Geiselhöring;Passau:Passau,Vilshofen,Pocking,Bad Griesbach,Tittling,Hauzenberg;Deggendorf-Regen:Deggendorf,Plattling,Regen,Zwiesel,Viechtach,Freyung;Ingolstadt:Ingolstadt,Neuburg an der Donau,Pfaffenhofen,Eichstätt,Gaimersheim,Manching;Augsburg:Augsburg,Königsbrunn,Gersthofen,Friedberg (Bayern),Neusäß,Stadtbergen;Schwaben-Nord:Nördlingen,Donauwörth,Dillingen an der Donau,Günzburg,Lauingen,Wertingen;Neu-Ulm-Memmingen:Neu-Ulm,Memmingen,Senden,Illertissen,Weißenhorn,Babenhausen;Allgäu:Kempten,Kaufbeuren,Füssen,Marktoberdorf,Sonthofen,Immenstadt;Lindau-Landsberg:Lindau,Lindenberg,Landsberg am Lech,Schongau,Buchloe,Mindelheim'
+];
+// ===== Welt: Ligabaum und Vereine, aus einer festen Zufallszahl (Seed) erzeugt =====
+// Gespeichert werden nur Ligazugehörigkeit (S.w.t), Stärken (S.w.s) und Änderungen (S.w.o).
+const rngOf=seed=>{let a=seed>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}};
+const hash=(...n)=>{let h=2166136261;for(const x of n){h^=x&0xffffffff;h=Math.imul(h,16777619)}return h>>>0};
+const YEARS=['08','09','1900','1912','1919','1920','1921','1928','1946','1949','1957','1964','1970','1990','2000'];
+let KREISE=[],VERB=[];
+function buildTree(){const L=[];const add=(lvl,name,ex)=>{const o={id:L.length,lvl,name,parent:-1,kids:[],kr:[],teams:[],v:null,...ex};L.push(o);return o};
+ const link=(p,c)=>{p.kids.push(c.id);c.parent=p.id};const chunk=(a,n)=>{const r=[];for(let i=0;i<a.length;i+=n)r.push(a.slice(i,i+n));return r};
+ const bl=add(0,'Bundesliga'),b2=add(1,'2. Bundesliga'),l3=add(2,'3. Liga');link(bl,b2);link(b2,l3);
+ const rl=REGIONALLIGEN.map(([n])=>{const o=add(3,n);link(l3,o);return o});
+ const ol=OBERLIGEN.map((n,i)=>{const o=add(4,n);link(rl[REGIONALLIGEN.findIndex(r=>r[1].includes(i))],o);return o});
+ KREISE=[];VERB=[];
+ GEO.forEach((row,vi)=>{const[vn,oi,ks]=row.split('|');const kr=ks.split(';').map(k=>{const[n,t]=k.split(':');const o={id:KREISE.length,n,towns:t.split(','),v:vi};KREISE.push(o);return o});VERB.push({n:vn,ol:+oi,kr:kr.map(k=>k.id)});
+  const bz=chunk(kr,2).map(g=>{const o=add(7,'Bezirksliga '+g.map(k=>k.n).join('/'),{v:vi});g.forEach(k=>{for(let j=1;j<=2;j++)link(o,add(8,`Kreisliga A ${k.n} ${j}`,{kr:[k.id],v:vi}))});return o});
+  const ll=chunk(bz,2).map((g,i,a)=>{const o=add(6,`Landesliga ${vn}${a.length>1?' '+(i+1):''}`,{v:vi});g.forEach(x=>link(o,x));return o});
+  chunk(ll,2).forEach((g,i,a)=>{const o=add(5,`Verbandsliga ${vn}${a.length>1?' '+(i+1):''}`,{v:vi});g.forEach(x=>link(o,x));link(ol[+oi],o)})});
+ const krOf=o=>o.kids.length?(o.kr=[...new Set(o.kids.flatMap(k=>krOf(L[k])))]):o.kr;krOf(bl);return L}
+function genWorld(seed){const L=buildTree(),T=[],rnd=rngOf(seed),used=new Set(),ri=n=>Math.floor(rnd()*n),BIGS=new Set(BIG);
+ const krW=L.map(()=>null);
+ for(const lg of L){const ks=lg.kr;let w=null;if(lg.lvl<=2){w=ks.map(k=>BIGS.has(KREISE[k].towns[0])?6:1)}
+  const tmax=[1,1,1,1,2,3,4,99,99][lg.lvl];
+  for(let i=0;i<NT;i++){let k;if(w){let x=rnd()*w.reduce((a,b)=>a+b,0);k=ks[ks.length-1];for(let j=0;j<ks.length;j++){x-=w[j];if(x<=0){k=ks[j];break}}}else k=ks[ri(ks.length)];
+   const K=KREISE[k],town=K.towns[ri(Math.min(tmax,K.towns.length))];let name='';
+   for(let a=0;a<40;a++){const yr=lg.lvl>=5&&rnd()<.5||a>3?' '+YEARS[ri(YEARS.length)]:'';name=PRE[ri(PRE.length)]+' '+town+yr+(a>20?' '+(a-18):'');const lo=name.toLowerCase();if(!used.has(name)&&!REAL.some(r=>lo.includes(r)||r.includes(lo)))break}
+   used.add(name);const id=T.length;T.push({id,name,town,k,color:COLS[ri(COLS.length)],turf:lg.lvl>=5&&rnd()<.3,str:LV.center[lg.lvl]+ri(11)-5,lvl:lg.lvl,lg:lg.id,st:[NN[ri(NN.length)],NN[ri(NN.length)],NN[ri(NN.length)]]});lg.teams.push(id)}}
+ EURO.forEach(n=>{const id=T.length;T.push({id,name:n,town:'',k:-1,color:COLS[ri(COLS.length)],turf:false,str:77+ri(14),lvl:-1,lg:-1,st:[NN[ri(NN.length)],NN[ri(NN.length)],NN[ri(NN.length)]]})});
+ return{L,T}}
+const hide=(o,k,v)=>Object.defineProperty(o,k,{value:v,writable:true,configurable:true,enumerable:false});
+const encIds=a=>a.map(x=>x.toString(36).padStart(3,'0')).join('');
+const decIds=s=>{const r=[];for(let i=0;i<s.length;i+=3)r.push(parseInt(s.substr(i,3),36));return r};
+function initWorld(fresh){const{L,T}=genWorld(S.w.seed);
+ if(!fresh&&S.w.t){L.forEach((l,i)=>{l.teams=decIds(S.w.t[i]);l.teams.forEach(id=>{T[id].lg=i;T[id].lvl=l.lvl})});if(S.w.s)for(let i=0;i<T.length&&i<S.w.s.length;i++)T[i].str=S.w.s.charCodeAt(i)-48}
+ for(const id in S.w.o)if(T[id])Object.assign(T[id],S.w.o[id]);hide(S,'teams',T);hide(S,'lg',L);simCache.clear()}
+function packWorld(){if(!S.lg)return;S.w.t=S.lg.map(l=>encIds(l.teams));S.w.s=S.teams.map(t=>String.fromCharCode(clamp(Math.round(t.str),1,120)+48)).join('');const u=team(S.uid);S.w.o[S.uid]={name:u.name,color:u.color,town:u.town,turf:false,k:u.k}}
+// Regionale Nachbarschaft der eigenen Liga: d<0 eine Ebene höher, 0 gleiche Ebene, d>0 eine Ebene tiefer
+function regionLeagues(d){const ML=S.lg[team(S.uid).lg],P=ML.parent>=0?S.lg[ML.parent]:null;if(d<0)return[P||ML];if(d>0)return ML.kids.length?ML.kids.map(k=>S.lg[k]):P?P.kids.map(k=>S.lg[k]):[ML];return P?P.kids.map(k=>S.lg[k]):[ML]}
+const regionTeams=d=>{const r=regionLeagues(d).flatMap(L=>L.teams).filter(t=>t!==S.uid);return r.length?r:S.lg[team(S.uid).lg].teams.filter(t=>t!==S.uid)};
+const curL=()=>{const L=S.lg[team(S.uid).lg],C=S.cur||{fix:[],tab:{},last:[]};return{...L,fix:C.fix,tab:C.tab,last:C.last}};
+// Deterministische Simulation fremder Ligen (gleiche Ergebnisse bei jedem Aufruf)
+const simCache=new Map();
+const poissonR=(l,r)=>{let L=Math.exp(-l),k=0,p=1;do{k++;p*=r()}while(p>L);return k-1};
+function fastScoreR(h,a,r){const sh=team(h).str,sa=team(a).str,X=CONFIG.SIM;return[poissonR(X.XG_HOME*Math.pow(sh/sa,X.EXP)*X.HOME,r),poissonR(X.XG_AWAY*Math.pow(sa/sh,X.EXP),r)]}
+function scheduleR(ids,r){ids=[...ids];for(let i=ids.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[ids[i],ids[j]]=[ids[j],ids[i]]}const n=ids.length,out=[];for(let k=0;k<n-1;k++){const m=[];for(let i=0;i<n/2;i++){const a=ids[i],b=ids[n-1-i];m.push(k%2?[b,a]:[a,b])}out.push(m);ids.splice(1,0,ids.pop())}return out.concat(out.map(m=>m.map(([a,b])=>[b,a])))}
+function simTab(i,weeks){const key=S.season+'|'+weeks+'|'+i;if(simCache.has(key))return simCache.get(key);const L=S.lg[i],tab=emptyTab(L.teams);
+ if(weeks){const r=rngOf(hash(S.w.seed,S.season,i+1)),fx=scheduleR(L.teams,r);for(let w=0;w<weeks;w++)for(const[h,a]of fx[w]){const[x,y]=fastScoreR(h,a,r);addRes(tab,h,a,x,y)}}
+ if(simCache.size>300)simCache.clear();simCache.set(key,tab);return tab}
+const getTab=i=>i===team(S.uid).lg?S.cur.tab:simTab(i,S.phase==='season'?S.week:S.phase==='summer'?0:WEEKS);
+const upN=L=>L.parent<0?0:(S.lg[L.parent].kids.length<=2?2:1);
+const downN=L=>L.kids.reduce((a,k)=>a+upN(S.lg[k]),0);
+const hasPO=L=>L.lvl<=1&&L.kids.length===1;
+function zoneL(L,rank){if(!L)return'';if(rank<=upN(L))return'up';if(L.parent>=0&&hasPO(S.lg[L.parent])&&rank===3)return'rel';const d=downN(L);if(hasPO(L)&&rank===NT-d)return'rel';if(d&&rank>NT-d)return'dn';return''}
+function finalOrders(){const my=team(S.uid).lg;return S.lg.map((L,i)=>i===my?sorted(S.cur.tab):sorted(simTab(i,WEEKS)))}
+function relPairs(O){const out=[];for(const P of S.lg)if(hasPO(P)){const K=S.lg[P.kids[0]];out.push({upper:O[P.id][NT-downN(P)-1],lower:O[K.id][2],l:P.lvl,P:P.id,K:K.id})}return out}
+
 // ===== Spieler =====
 const ovrOf=p=>{const w=W[p.pos];let s=0;for(const k in w)s+=p.a[k]*w[k];return Math.round(s)};
 const val=p=>{const age=p.age<21?1.6:p.age<24?1.35:p.age<28?1:p.age<31?.7:.4;const pot=1+Math.max(0,(p.pot-p.ovr))/60;return Math.max(500,Math.round(2000*Math.exp((p.ovr-30)*.14)*age*pot/500)*500)};
@@ -270,7 +371,26 @@ function face(p,size=44){const[sk,hs,hc,bd]=p.f||[1,1,1,0];const SK=['#f6d3b3','
  const hair=['<path d="M14 22 Q14 8 30 8 Q46 8 46 22 Q42 14 30 14 Q18 14 14 22Z"/>','<path d="M13 24 Q12 6 30 6 Q48 6 47 24 L44 18 Q30 10 16 18Z"/>','<path d="M15 20 Q16 10 30 10 Q44 10 45 20 Q38 16 30 16 Q22 16 15 20Z"/>','<path d="M12 28 Q10 6 30 5 Q50 6 48 28 Q46 14 30 13 Q14 14 12 28Z"/>','',' <circle cx="30" cy="10" r="9"/><path d="M15 21 Q30 8 45 21 Q38 15 30 15 Q22 15 15 21Z"/>','<path d="M16 20 L18 10 L24 14 L30 7 L36 14 L42 10 L44 20 Q30 13 16 20Z"/>'][hs];
  const beard=bd===1?'<path d="M18 34 Q30 52 42 34 Q42 46 30 48 Q18 46 18 34Z" fill="'+HC+'" opacity=".85"/>':bd===2?'<path d="M24 41 Q30 44 36 41 Q34 46 30 46 Q26 46 24 41Z" fill="'+HC+'"/>':bd===3?'<path d="M18 33 Q30 47 42 33 L42 36 Q30 52 18 36Z" fill="'+HC+'" opacity=".5"/>':'';
  return `<svg class="av" width="${size}" height="${size}" viewBox="0 0 60 60" aria-hidden="true"><rect width="60" height="60" fill="#cfe0d4"/><path d="M8 60 Q10 46 30 46 Q50 46 52 60Z" fill="${p.loan==='in'?'#888':esc(S&&S.kit?S.kit.c1:'#c8323b')}"/><rect x="25" y="38" width="10" height="10" fill="${SK}"/><ellipse cx="30" cy="27" rx="15" ry="18" fill="${SK}"/><circle cx="24" cy="27" r="1.8" fill="#222"/><circle cx="36" cy="27" r="1.8" fill="#222"/><path d="M25 36 Q30 39 35 36" stroke="#7a3b2a" stroke-width="1.6" fill="none"/><g fill="${HC}">${hair}</g>${beard}</svg>`}
-function crest(color,name,size=72){const ini=initials(name);return `<svg width="${size}" height="${Math.round(size*1.15)}" viewBox="0 0 100 115" aria-hidden="true"><path d="M50 4 L93 17 V55 C93 84 72 101 50 111 C28 101 7 84 7 55 V17 Z" fill="rgba(0,0,0,.25)" transform="translate(0 4)"/><path d="M50 4 L93 17 V55 C93 84 72 101 50 111 C28 101 7 84 7 55 V17 Z" fill="${esc(color)}" stroke="#fff" stroke-width="5"/><path d="M50 4 L93 17 V40 H7 V17 Z" fill="rgba(255,255,255,.18)"/><text x="50" y="72" text-anchor="middle" font-family="Barlow Condensed,Roboto Condensed,sans-serif-condensed,Arial Narrow,sans-serif" font-weight="800" font-size="${ini.length>2?28:34}" fill="#fff">${esc(ini)}</text></svg>`}
+// ===== Wappen-Editor & eigene Bilder =====
+const CR_SHAPES=['<path d="M50 4 L93 17 V55 C93 84 72 101 50 111 C28 101 7 84 7 55 V17 Z"/>','<circle cx="50" cy="58" r="48"/>','<path d="M8 8 H92 V60 C92 88 70 104 50 111 C30 104 8 88 8 60 Z"/>','<path d="M50 4 L94 30 V85 L50 111 L6 85 V30 Z"/>','<path d="M50 4 L96 58 L50 111 L4 58 Z"/>'];
+const CR_SHAPEN=['Klassisch','Rund','Flach','Sechseck','Raute'];
+const CR_PATN=['Uni','Streifen','Halb/Halb','Schärpe','Geviertelt','Querbalken','Sparren'];
+const CR_PATS=[c=>'',c=>[30,50,70].map(x=>`<rect x="${x-5}" y="0" width="10" height="115" fill="${c}"/>`).join(''),c=>`<rect x="50" y="0" width="50" height="115" fill="${c}"/>`,c=>`<path d="M0 20 L20 0 L100 95 L80 115Z" fill="${c}"/>`,c=>`<rect x="50" y="0" width="50" height="57" fill="${c}"/><rect x="0" y="57" width="50" height="58" fill="${c}"/>`,c=>`<rect x="0" y="44" width="100" height="26" fill="${c}"/>`,c=>`<path d="M0 70 L50 35 L100 70 V88 L50 53 L0 88Z" fill="${c}"/>`];
+const CR_SYMN=['Nur Text','Ball','Stern','Krone','Turm','Blatt','Blitz','Anker'];
+const CR_SYMS=[c=>'',c=>`<circle cx="50" cy="66" r="18" fill="#fff" stroke="#111" stroke-width="3"/><path d="M50 56 l9 6.5 -3.4 10.5 h-11.2 l-3.4-10.5z" fill="#111"/>`,c=>`<path d="M50 44 l6.5 13.5 15 2 -11 10.5 2.7 14.8 -13.2-7.1 -13.2 7.1 2.7-14.8 -11-10.5 15-2z" fill="${c}"/>`,c=>`<path d="M30 80 L27 52 L40 64 L50 46 L60 64 L73 52 L70 80Z" fill="${c}"/><rect x="30" y="82" width="40" height="6" fill="${c}"/>`,c=>`<path d="M34 86 V58 H30 V48 H38 V54 H44 V48 H56 V54 H62 V48 H70 V58 H66 V86Z" fill="${c}"/><rect x="46" y="72" width="8" height="14" fill="rgba(0,0,0,.35)"/>`,c=>`<path d="M50 44 C70 52 72 76 50 88 C28 76 30 52 50 44Z" fill="${c}"/><path d="M50 50 V86" stroke="rgba(0,0,0,.3)" stroke-width="2"/>`,c=>`<path d="M56 42 L36 70 H50 L44 90 L66 60 H52Z" fill="${c}"/>`,c=>`<path d="M50 46 V84 M38 56 H62 M32 72 C34 86 66 86 68 72" stroke="${c}" stroke-width="6" fill="none" stroke-linecap="round"/><circle cx="50" cy="45" r="5" fill="none" stroke="${c}" stroke-width="4"/>`];
+const IMG_RE=/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+const okImg=u=>typeof u==='string'&&u.length<200000&&IMG_RE.test(u);
+function defLogo(){return{shape:0,pat:0,sym:0,c1:S.kit.c1,c2:'#ffffff',c3:'#ffffff',txt:'',img:''}}
+function logoSvg(L,name,size){const id='cr'+Math.random().toString(36).slice(2,7),ini=(L.txt||initials(name)).slice(0,4),sh=CR_SHAPES[L.shape]||CR_SHAPES[0];
+ const txt=L.sym?`<text x="50" y="38" text-anchor="middle" font-family="Barlow Condensed,Roboto Condensed,sans-serif-condensed,Arial Narrow,sans-serif" font-weight="800" font-size="${ini.length>3?16:19}" fill="${esc(L.c3)}" stroke="rgba(0,0,0,.35)" stroke-width=".8">${esc(ini)}</text>`:`<text x="50" y="72" text-anchor="middle" font-family="Barlow Condensed,Roboto Condensed,sans-serif-condensed,Arial Narrow,sans-serif" font-weight="800" font-size="${ini.length>3?24:ini.length>2?28:34}" fill="${esc(L.c3)}" stroke="rgba(0,0,0,.35)" stroke-width="1">${esc(ini)}</text>`;
+ return `<svg width="${size}" height="${Math.round(size*1.15)}" viewBox="0 0 100 115" aria-hidden="true"><defs><clipPath id="${id}">${sh}</clipPath></defs><g transform="translate(0 4)" fill="rgba(0,0,0,.25)">${sh}</g><g clip-path="url(#${id})"><rect width="100" height="115" fill="${esc(L.c1)}"/>${(CR_PATS[L.pat]||CR_PATS[0])(esc(L.c2))}</g><g fill="none" stroke="#fff" stroke-width="5">${sh}</g>${(CR_SYMS[L.sym]||CR_SYMS[0])(esc(L.c3))}${txt}</svg>`}
+function myCrest(size){const L=S.logo;if(L.img&&okImg(L.img))return `<img src="${L.img}" width="${size}" height="${Math.round(size*1.15)}" alt="" style="object-fit:contain;display:inline-block;vertical-align:middle">`;return logoSvg(L,team(S.uid).name,size)}
+// Bild sicher einlesen: nur Rasterbilder bis 5 MB, über Canvas neu kodiert (entfernt Metadaten), max. Kantenlänge
+function readImg(file,max,cb){const ok=['image/png','image/jpeg','image/webp','image/gif'];if(!file||!ok.includes(file.type))return toast('Bitte ein PNG-, JPG-, WebP- oder GIF-Bild wählen.');if(file.size>5e6)return toast('Bild ist zu groß (max. 5 MB).');
+ const url=URL.createObjectURL(file),img=new Image();img.onload=()=>{const sc=Math.min(1,max/Math.max(img.width,img.height)),w=Math.max(1,Math.round(img.width*sc)),h=Math.max(1,Math.round(img.height*sc)),c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);URL.revokeObjectURL(url);
+  let d=c.toDataURL('image/webp',.85);if(!d.startsWith('data:image/webp'))d=c.toDataURL('image/png');if(!okImg(d))return toast('Bild konnte nicht verarbeitet werden.');cb(d)};img.onerror=()=>{URL.revokeObjectURL(url);toast('Bild konnte nicht gelesen werden.')};img.src=url}
+function kitView(which,size){const u=S.kitImg&&S.kitImg[which];if(u&&okImg(u))return `<img src="${u}" width="${size}" height="${size}" alt="" style="object-fit:contain">`;const K=S.kit;return which==='home'?shirt(K,size,10):shirt({c1:K.a1,c2:K.a2,pat:K.apat},size,10)}
+function crest(color,name,size=72){if(S&&S.logo&&S.teams&&name===team(S.uid).name)return myCrest(size);const ini=initials(name);return `<svg width="${size}" height="${Math.round(size*1.15)}" viewBox="0 0 100 115" aria-hidden="true"><path d="M50 4 L93 17 V55 C93 84 72 101 50 111 C28 101 7 84 7 55 V17 Z" fill="rgba(0,0,0,.25)" transform="translate(0 4)"/><path d="M50 4 L93 17 V55 C93 84 72 101 50 111 C28 101 7 84 7 55 V17 Z" fill="${esc(color)}" stroke="#fff" stroke-width="5"/><path d="M50 4 L93 17 V40 H7 V17 Z" fill="rgba(255,255,255,.18)"/><text x="50" y="72" text-anchor="middle" font-family="Barlow Condensed,Roboto Condensed,sans-serif-condensed,Arial Narrow,sans-serif" font-weight="800" font-size="${ini.length>2?28:34}" fill="#fff">${esc(ini)}</text></svg>`}
 function initials(n){const w=String(n).replace(/[^A-Za-zÄÖÜäöüß0-9 .-]/g,'').split(/[ -]/).filter(Boolean);const pre=['FC','SV','TSV','VfB','VfL','SC','TuS','SpVgg','FSV','SG','DJK','1.'];const core=w.filter(x=>!pre.includes(x));const pf=w.find(x=>pre.includes(x)&&x!=='1.');return((pf?pf[0]:'')+(core.map(x=>x[0]).join(''))).slice(0,3).toUpperCase()||'FC'}
 
 // ===== Zugriff =====
@@ -292,7 +412,7 @@ function schedule(ids){ids=shuffle([...ids]);const n=ids.length,r=[];for(let k=0
 function emptyTab(ids){const t={};ids.forEach(i=>t[i]={sp:0,s:0,u:0,n:0,tf:0,ta:0,p:0});return t}
 function addRes(tab,h,a,hg,ag){const H=tab[h],A=tab[a];if(!H||!A)return;H.sp++;A.sp++;H.tf+=hg;H.ta+=ag;A.tf+=ag;A.ta+=hg;if(hg>ag){H.s++;H.p+=3;A.n++}else if(hg<ag){A.s++;A.p+=3;H.n++}else{H.u++;A.u++;H.p++;A.p++}}
 function sorted(tab){return Object.keys(tab).map(Number).sort((x,y)=>{const a=tab[x],b=tab[y];return b.p-a.p||(b.tf-b.ta)-(a.tf-a.ta)||b.tf-a.tf||x-y})}
-const myRank=()=>sorted(S.lg[ul()].tab).indexOf(S.uid)+1;
+const myRank=()=>sorted(S.cur.tab).indexOf(S.uid)+1;
 const zone=(l,rank)=>rank<=2&&l>0?'up':rank===3&&l>0?'rel':rank===16&&l<8?'rel':rank>=17&&l<8?'dn':'';
 
 // ===== Neues Spiel =====
@@ -300,27 +420,24 @@ function teamName(used,town){for(let i=0;i<60;i++){const n=pick(PRE)+' '+town;if
 function townsByLevel(){const big=BIG.flatMap((t,i)=>TWO.includes(t)?[[t,i],[t,i+25]]:[[t,i]]),mid=shuffle([...MID]).map((t,i)=>[t,BIG.length+20+i]);
  const all=big.concat(mid).map(([t,i])=>[t,i+R(0,45)]).sort((a,b)=>a[1]-b[1]).map(x=>x[0]);return all.slice(0,9*NT-1)}
 function newGame(name,color,slot,town){town=town||'Neustadt';
- S={v:CONFIG.SAVE_VERSION,slot,nid:1,season:1,week:0,phase:'summer',uid:0,teams:[],lg:[],players:[],youth:[],loaned:[],lu:[],form:'4-4-2',tac:{m:1,p:1,s:0},cap:null,pk:null,
+ S={v:CONFIG.SAVE_VERSION,slot,nid:1,season:1,week:0,phase:'summer',uid:0,w:{seed:(Math.random()*2147483647)|0,o:{}},cur:null,players:[],youth:[],loaned:[],lu:[],form:'4-4-2',tac:{m:1,p:1,s:0},cap:null,pk:null,
   budget:CONFIG.START_BUDGET,ticket:LV.ticket[8],fac:{stadium:1,training:1,clinic:1,academy:1,scout:1},sponsor:null,offers:[],board:{conf:CONFIG.BOARD.START,target:9,text:''},cup:null,euro:null,euroNext:false,
   market:[],inbox:[],scorers:{},trophies:[],ach:{},hist:[],records:{},legends:[],mgr:{xp:0},news:[],fin:{weeks:[],season:{},wk:{i:0,e:0}},
   my:[],done:[],releg:null,summer:null,scoutLeft:1,train:3,clean:0,set:{sound:true,haptic:true,remind:false,remindAt:'19:00',fb:{key:'',pid:'',id:'',auto:false}},
   fans:CONFIG.FANS.START,staff:{co:0,gk:0,fit:0,youth:0},kit:{c1:color,c2:'#ffffff',pat:0,a1:'#ffffff',a2:color,apat:0},stad:null,stadOffers:[],camp:null,tourn:[],inst:{},press:null,pressDone:'',cond:{}};
- const used=new Set([name]);
- const towns=townsByLevel().filter(t=>t!==town);towns.splice(8*NT,0,'');let ti=0;
- for(let l=0;l<9;l++){const ids=[];for(let i=0;i<NT;i++){const id=S.teams.length;const tw=towns[ti++]||pick(MID);S.teams.push({id,name:teamName(used,tw),town:tw,turf:l>=5&&Math.random()<.3,color:pick(COLS),str:LV.center[l]+R(-5,5),lvl:l,st:[pick(NN),pick(NN),pick(NN)]});ids.push(id)}S.lg.push({teams:ids,fix:[],tab:{},last:[]})}
- // Nutzer ersetzt ein Team der Kreisliga A
- const uid=S.lg[8].teams[0];S.uid=uid;Object.assign(team(uid),{name,color,town,turf:false,str:LV.center[8]});
- // Derby-Gegner aus der Heimatstadt in die Kreisliga holen
- const riv=team(S.lg[8].teams[1]);riv.town=town;riv.name=teamName(used,town);news(`Lokalrivale: ${riv.name} spielt ebenfalls in der Kreisliga A – Derbyzeit!`);
- EURO.forEach(n=>{const id=S.teams.length;S.teams.push({id,name:n,color:pick(COLS),str:R(77,90),lvl:-1,st:[pick(NN),pick(NN),pick(NN)]})});
+ const[kid,tw]=String(town).includes('|')?String(town).split('|'):[null,town];town=tw;initWorld(true);
+ const K=KREISE[kid!=null?+kid:Math.max(0,KREISE.findIndex(k=>k.towns.includes(town)))];
+ const HL=S.lg.find(l=>l.lvl===8&&l.kr[0]===K.id);const uid=HL.teams[0];S.uid=uid;Object.assign(team(uid),{name,color,town,turf:false,str:LV.center[8],k:K.id});
+ let riv=HL.teams.map(team).find(t=>t.id!==uid&&t.town===town);if(!riv){riv=team(HL.teams[1]);riv.town=town;riv.name=pick(PRE)+' '+town+' '+pick(YEARS);S.w.o[riv.id]={name:riv.name,town}}
+ news(`Lokalrivale: ${riv.name} spielt ebenfalls in der ${HL.name} – Derbyzeit!`);
  buildSquad(LV.center[8]-1);summerStart(true);save();}
 function buildSquad(t){S.players=[];[['TW',3],['AB',8],['MF',8],['ST',5]].forEach(([p,n])=>{for(let i=0;i<n;i++){const pl=mkPlayer(p,t+(i<2?4:R(-4,1)));pl.con=R(2,4);pl.wk=CONFIG.CHEM.FULL_WEEKS;S.players.push(pl)}});S.cap=null;S.pk=null;autoLineup()}
 
 // ===== Sommerpause =====
 function summerStart(first){
- S.phase='summer';S.week=0;S.my=[];S.done=[];S.cup=null;S.releg=null;S.camp=null;S.cond={};if(!first)tournament();
- for(let l=0;l<9;l++){const L=S.lg[l];L.fix=schedule(L.teams);L.tab=emptyTab(L.teams);L.last=[]}
- S.scorers={};S.clean=0;S.fin.season={};S.players.forEach(p=>{p.g=0;p.ap=0;p.yc=0;p.sus=0;p.ns=0;p.nc=0});assignGoals();S.coopOffers=[];
+ S.phase='summer';S.week=0;S.my=[];S.done=[];S.cups=[];S.releg=null;S.camp=null;S.cond={};if(!first)tournament();
+ {const L=S.lg[team(S.uid).lg];S.cur={fix:schedule(L.teams),tab:emptyTab(L.teams),last:[]};simCache.clear()}
+ S.scorers={};S.clean=0;S.fin.season={};if(S.riv)for(const k in S.riv){if(S.riv[k]<CONFIG.RIV.THRESH)S.riv[k]*=CONFIG.RIV.DECAY;if(S.riv[k]<1)delete S.riv[k]}S.players.forEach(p=>{p.g=0;p.ap=0;p.yc=0;p.sus=0;p.ns=0;p.nc=0});assignGoals();S.coopOffers=[];
  const l=ul();
  // Jugend
  const n=1+Math.ceil(S.fac.academy/2);for(let i=0;i<n;i++){const y=mkPlayer(pick(['TW','AB','AB','MF','MF','ST','ST']),R(16,27),R(15,16));y.pot=clamp(R(38,55+S.fac.academy*8)+4*S.staff.youth,30,96);y.wage=0;y.con=0;S.youth.push(y)}
@@ -337,21 +454,21 @@ function summerStart(first){
  if(l===0&&tg>4&&tg<=8)S.board.text='Obere Tabellenhälfte';if(tg>=12)S.board.text='Klassenerhalt';
  S.board.conf=clamp(Math.max(S.board.conf,CONFIG.BOARD.SUMMER_MIN)+(hasBonus(9)?10:0),0,100);
  // Sommer-Cup
- const opp=shuffle(S.lg[l].teams.filter(t=>t!==S.uid)).slice(0,3);
+ const opp=shuffle(curL().teams.filter(t=>t!==S.uid)).slice(0,3);
  S.summer={tests:0,cup:{teams:[S.uid,...opp],round:0,alive:true,res:[]}};
  S.market=marketGen();S.scoutLeft=scoutMax();S.train=trainMax();
  for(let i=0;i<R(0,2);i++)makeOffer();
  if(!S.stad||S.stad.until<S.season){if(S.stad&&S.stad.until<S.season){news(`Der Namensvertrag für die ${S.stad.name} ist ausgelaufen.`);S.stad=null}const tw=team(S.uid).town;S.stadOffers=[0,1].map(()=>({name:pick(['Hansa','Volks','Energie','Sparda','Merkur','Brauhaus','TechNova','Nordlicht','Alpen','Rhein'])+'-'+pick(['Arena','Park','Stadion','Sportpark']),wk:Math.round(LV.spons[l]*RF(.25,.45)),yrs:R(2,4)}))}
- news(`Sommerpause vor Saison ${S.season}: ${LEAGUES[l]}. Ziel des Vorstands: ${S.board.text}.`);}
+ news(`Sommerpause vor Saison ${S.season}: ${curL().name}. Ziel des Vorstands: ${S.board.text}.`);}
 const CHALS=[['win','Gewinne dein Ligaspiel'],['clean','Spiele im Ligaspiel zu null'],['goals3','Schieße im Ligaspiel mindestens 3 Tore'],['u21',`Gewinne mit mindestens ${CONFIG.CHAL.U21} Spielern unter 21 in der Startelf`],['poss',`Gewinne mit mindestens ${CONFIG.CHAL.POSS} % Ballbesitz`],['young','Ein Spieler unter 23 trifft im Ligaspiel'],['away','Gewinne dein Auswärtsspiel']];
-function newChal(){if(S.phase!=='season'||S.week>=WEEKS){S.chal=null;return}const f=S.lg[ul()].fix[S.week].find(x=>x.includes(S.uid));
+function newChal(){if(S.phase!=='season'||S.week>=WEEKS){S.chal=null;return}const f=S.cur.fix[S.week].find(x=>x.includes(S.uid));
  const ok=CHALS.filter(([k])=>k==='u21'?S.players.filter(p=>p.age<21&&avail(p)).length>=CONFIG.CHAL.U21:k==='away'?f&&f[1]===S.uid:k==='young'?S.players.some(p=>p.age<23&&avail(p)):true);
  const c=pick(ok);S.chal={k:c[0],t:c[1],w:S.week,s:S.season,state:'open',rew:Math.round(LV.prize[ul()]*CONFIG.CHAL.MONEY_X)}}
 function checkChal(m,mine){const c=S.chal;if(!c||c.state!=='open'||m.it.k!=='liga')return;const win=mine[0]>mine[1],us=m.us;
  const starters=Object.keys(m.played).filter(id=>m.played[id]===0).map(id=>byId(+id)).filter(Boolean);
  const ok={win,clean:mine[1]===0,goals3:mine[0]>=3,u21:win&&starters.filter(p=>p.age<21).length>=CONFIG.CHAL.U21,poss:win&&m.st.poss[us]/(m.st.poss[0]+m.st.poss[1]||1)*100>=CONFIG.CHAL.POSS,young:Object.keys(m.gl).some(id=>m.gl[id].g&&byId(+id)&&byId(+id).age<23),away:win&&m.us===1}[c.k];
  c.state=ok?'done':'fail';if(ok){money('Prämien',c.rew);xp(CONFIG.CHAL.XP);news(`Herausforderung geschafft: ${c.t} (+${eur(c.rew)}, +${CONFIG.CHAL.XP} XP).`);toast('Herausforderung geschafft!')}}
-function coopOffers(){const l=ul(),pool=[];for(const k of [l+1,l+2])if(k<=8)pool.push(...S.lg[k].teams);if(!pool.length)pool.push(...S.lg[8].teams.filter(t=>t!==S.uid));return shuffle(pool.filter(t=>t!==S.uid)).slice(0,3)}
+function coopOffers(){return shuffle([...new Set(regionTeams(1))]).slice(0,3)}
 function coopWeek(){if(!S.coop||S.week%CONFIG.COOP.REPORT_WEEKS)return;for(const p of S.loaned){if(p.coop!==S.coop)continue;const n=R(5,8);p.lapps=(p.lapps||0)+n;
  if(p.ovr<p.pot&&Math.random()<CONFIG.COOP.GROW_P){const ks=Object.keys(W[p.pos]);for(let i=0;i<CONFIG.COOP.GROW_ATTR*2;i++){const k=pick(ks);p.a[k]=clamp(p.a[k]+1,5,99)}p.ovr=Math.min(p.pot,ovrOf(p))}
  news(`Bericht von ${team(S.coop).name}: ${p.n} – ${n} Spiele, Note ${note(RF(2,4))}, Stärke jetzt ${p.ovr}.`)}}
@@ -361,17 +478,34 @@ function assignGoals(){const G=CONFIG.GOALS;S.players.forEach(p=>delete p.goal);
 const goalTxt=g=>g.t==='g'?`${g.v} Pflichtspieltore`:g.t==='ap'?`${g.v} Pflichtspiele`:`Notenschnitt ${note(g.v)} oder besser (ab ${CONFIG.GOALS.NOTE_MIN_APPS} Spielen)`;
 const goalProg=p=>{const g=p.goal;return g.t==='g'?`${p.g}/${g.v}`:g.t==='ap'?`${p.ap}/${g.v}`:p.nc?`Ø ${note(p.ns/p.nc)}, ${p.nc} Sp.`:'–'};
 function checkGoals(){for(const p of S.players){const g=p.goal;if(!g||g.done)continue;if((g.t==='g'&&p.g>=g.v)||(g.t==='ap'&&p.ap>=g.v)){g.done=true;p.mor=clamp(p.mor+CONFIG.GOALS.MOR_OK,0,100);news(`${p.n} hat sein Saisonziel erreicht: ${goalTxt(g)}.`)}}}
-function expectedRank(){const L=S.lg[ul()];team(S.uid).str=myStrength();return [...L.teams].sort((a,b)=>team(b).str-team(a).str).indexOf(S.uid)+1}
+function expectedRank(){const L=curL();team(S.uid).str=myStrength();return [...L.teams].sort((a,b)=>team(b).str-team(a).str).indexOf(S.uid)+1}
 function startSeason(){
  if(!S.sponsor)S.sponsor=S.offers[0];
  S.phase='season';S.week=0;S.done=[];
  // Pokal
- const l=ul(),pool=[];for(let k=Math.max(0,l-2);k<=Math.min(8,l+2);k++)pool.push(...S.lg[k].teams.filter(t=>t!==S.uid));
- const cupT=[S.uid,...shuffle(pool).slice(0,31)];
- S.cup={name:l<=3?'DFB-Pokal':l>=7?'Kreispokal':'Verbandspokal',round:0,alive:true,teams:cupT,pairs:drawCup(cupT),last:[],winner:null,res:[]};
+ buildCups();
  // Europapokal
  if(S.euroNext){const e=shuffle(S.teams.filter(t=>t.lvl===-1).map(t=>t.id)).slice(0,3),g=[S.uid,...e];S.euro={stage:'group',grp:g,fix:schedule(g),tab:emptyTab(g),ko:0,alive:true,opp:null,res:[]};ach('euro');news('Europapokal! Die Gruppenauslosung ist erfolgt.')}else S.euro=null;
  newChal();S.euroNext=false;news(`Saison ${S.season} beginnt. ${S.sponsor.name} ist neuer Hauptsponsor.`);save()}
+// ===== Pokale: Kreis-, Verbands- und Deutschlandpokal =====
+const CUPKEYS=['kp','vp','dfb'],isCup=k=>CUPKEYS.includes(k),cupBy=k=>(S.cups||[]).find(c=>c.key===k);
+const pow2=n=>{let b=1;while(b*2<=n)b*=2;return b};
+function cupRound(C,r){const left=C.size>>r;return left===2?'Finale':left===4?'Halbfinale':left===8?'Viertelfinale':left===16?'Achtelfinale':(r+1)+'. Runde'}
+function wPick(ids){if(!ids.length)return null;let x=Math.random()*sum(ids.map(id=>Math.pow(team(id).str,3)));for(const id of ids){x-=Math.pow(team(id).str,3);if(x<=0)return id}return ids[0]}
+function mkCup(key,name,field,weeks){field=[...new Set(field)];const size=Math.max(2,pow2(field.length));const others=shuffle(field.filter(t=>t!==S.uid)).slice(0,size-1);const ids=[S.uid,...others];
+ return{key,name,size,round:0,alive:true,teams:ids,pairs:drawCup(ids),last:[],winner:null,weeks:weeks.slice(-Math.log2(size))}}
+function cupPlan(){const u=team(S.uid),l=u.lvl,v=KREISE[u.k].v,q=S.qual||{};return{kp:l>=CONFIG.CUPS.KP_LVL,vp:CONFIG.CUPS.VP_LVL.includes(l)||!!q.vp,dfb:l<=1||!!q.dfb,v}}
+function buildCups(){const C=CONFIG.CUPS,u=team(S.uid),P=cupPlan(),T=S.teams,out=[];
+ if(P.kp)out.push(mkCup('kp','Kreispokal '+KREISE[u.k].n,T.filter(t=>t.lvl>=C.KP_LVL&&t.k===u.k).map(t=>t.id),C.KP_W));
+ if(P.vp){const kw=VERB[P.v].kr.filter(k=>k!==u.k||!S.qual?.vp).map(k=>wPick(T.filter(t=>t.lvl>=C.KP_LVL&&t.k===k).map(t=>t.id))).filter(x=>x!=null);
+  let f=[...T.filter(t=>C.VP_LVL.includes(t.lvl)&&t.k>=0&&KREISE[t.k].v===P.v).map(t=>t.id),...kw,S.uid];if(f.length<8)f.push(...T.filter(t=>t.lvl===C.KP_LVL&&t.k>=0&&KREISE[t.k].v===P.v).sort((a,b)=>b.str-a.str).slice(0,8).map(t=>t.id));
+  out.push(mkCup('vp','Verbandspokal '+VERB[P.v].n,f,C.VP_W))}
+ if(P.dfb){const f=[...T.filter(t=>t.lvl===0||t.lvl===1).map(t=>t.id),S.uid];VERB.forEach((vb,vi)=>{if(vi===P.v&&S.qual?.dfb)return;const w=wPick(T.filter(t=>t.k>=0&&KREISE[t.k].v===vi&&t.lvl>=2&&t.lvl<=4).map(t=>t.id));if(w!=null)f.push(w)});
+  f.push(...T.filter(t=>t.lvl===2&&!f.includes(t.id)).sort((a,b)=>b.str-a.str).map(t=>t.id));out.push(mkCup('dfb','Deutschlandpokal',f.slice(0,C.DFB_SIZE),C.DFB_W))}
+ S.cups=out;S.qual={vp:false,dfb:false}}
+function cupWeek(C,w){C.last=[];const win=[];for(const[h,a]of C.pairs){let hg,ag,pen='';const my=h===S.uid||a===S.uid;if(my){const r=S.my.find(x=>x.k===C.key&&x.w===w&&x.season===S.season);hg=r?r.hg:0;ag=r?r.ag:1;pen=r&&r.pen||''}else{[hg,ag]=fastScore(h,a);if(hg===ag){const x=R(3,5);pen=Math.random()<.5?`${x}:${x-1}`:`${x-1}:${x}`}}
+  let wn=hg>ag?h:ag>hg?a:null;if(wn===null){const[x,y]=pen.split(':').map(Number);wn=x>y?h:a}win.push(wn);C.last.push([h,a,hg,ag,pen]);if(my&&wn!==S.uid){C.alive=false;C.out=C.round}}
+ C.round++;C.teams=win;if(win.length===1){C.winner=win[0];if(win[0]===S.uid){S.trophies.push({s:S.season,t:C.name});ach('cup');xp(120);if(C.key==='kp')S.qual.vp=true;if(C.key==='vp')S.qual.dfb=true;news(`POKALSIEG! ${C.name} gewonnen!${C.key==='kp'?' Nächste Saison spielst du im Verbandspokal.':C.key==='vp'?' Nächste Saison spielst du im Deutschlandpokal.':''}`)}else news(`${team(win[0]).name} gewinnt den ${C.name}.`)}else C.pairs=drawCup(win)}
 function drawCup(ids){const s=shuffle([...ids]),p=[];for(let i=0;i<s.length;i+=2){let[h,a]=[s[i],s[i+1]];if(team(a).lvl>team(h).lvl)[h,a]=[a,h];p.push([h,a])}return p}
 
 // ===== Wochenablauf =====
@@ -381,18 +515,16 @@ function agenda(){const out=[],w=S.week;
  const E=S.euro;
  if(E&&E.alive){if(E.stage==='group'){const i=EUROW.indexOf(w);if(i>=0){const f=E.fix[i].find(x=>x.includes(S.uid));out.push({k:'euro',comp:'Europapokal',sub:`Gruppe, ${i+1}. Spieltag`,h:f[0],a:f[1]})}}
   else if(EUROKO[E.ko]===w)out.push({k:'euro',comp:'Europapokal',sub:EUROR[E.ko],h:E.home??S.uid,a:E.opp,ko:true,fix:1})}
- if(S.cup&&S.cup.alive&&CUPW[S.cup.round]===w){const f=S.cup.pairs.find(x=>x.includes(S.uid));out.push({k:'cup',comp:S.cup.name,sub:CUPR[S.cup.round],h:f[0],a:f[1],ko:true})}
- const f=S.lg[ul()].fix[w].find(x=>x.includes(S.uid));out.push({k:'liga',comp:LEAGUES[ul()],sub:`${w+1}. Spieltag`,h:f[0],a:f[1]});
+ for(const C of S.cups||[])if(C.alive&&C.weeks[C.round]===w){const f=C.pairs.find(x=>x.includes(S.uid));if(f)out.push({k:C.key,comp:C.name,sub:cupRound(C,C.round),h:f[0],a:f[1],ko:true})}
+ const f=S.cur.fix[w].find(x=>x.includes(S.uid));out.push({k:'liga',comp:curL().name,sub:`${w+1}. Spieltag`,h:f[0],a:f[1]});
  return out.filter(x=>!S.done.includes(x.k))}
 function fastScore(h,a,neutral){const sh=team(h).str,sa=team(a).str;const X=CONFIG.SIM;return[poisson(X.XG_HOME*Math.pow(sh/sa,X.EXP)*(neutral?1:X.HOME)),poisson(X.XG_AWAY*Math.pow(sa/sh,X.EXP))]}
 function scorerAI(tid,lg){const t=team(tid),r=Math.random(),n=r<.45?t.st[0]:r<.75?t.st[1]:t.st[2];if(lg){const k=tid+'|'+n;S.scorers[k]=S.scorers[k]||{n,t:tid,g:0};S.scorers[k].g++}return n}
 function endWeek(){const w=S.week,l=ul();
  // Ligen
- for(let k=0;k<9;k++){const L=S.lg[k];L.last=[];for(const[h,a]of L.fix[w]){let r;if(h===S.uid||a===S.uid){r=S.my.find(x=>x.k==='liga'&&x.w===w&&x.season===S.season);r=r?[r.hg,r.ag]:[0,0];addRes(L.tab,h,a,r[0],r[1])}else{const cr=k===l&&S.confRes&&S.confRes.season===S.season&&S.confRes.week===w&&S.confRes.res.find(x=>x[0]===h&&x[1]===a);r=cr?[cr[2],cr[3]]:fastScore(h,a);if(k===l){for(let i=0;i<r[0];i++)scorerAI(h,1);for(let i=0;i<r[1];i++)scorerAI(a,1)}addRes(L.tab,h,a,r[0],r[1])}L.last.push([h,a,r[0],r[1]])}}
- // Pokal
- const C=S.cup;if(C&&CUPW[C.round]===w){C.last=[];const win=[];for(const[h,a]of C.pairs){let hg,ag,pen='';const my=h===S.uid||a===S.uid;if(my){const r=S.my.find(x=>x.k==='cup'&&x.w===w&&x.season===S.season);hg=r.hg;ag=r.ag;pen=r.pen||''}else{[hg,ag]=fastScore(h,a);if(hg===ag){const x=R(3,5);pen=Math.random()<.5?`${x}:${x-1}`:`${x-1}:${x}`}}
-  let wn=hg>ag?h:ag>hg?a:null;if(wn===null){const[x,y]=pen.split(':').map(Number);wn=x>y?h:a}win.push(wn);C.last.push([h,a,hg,ag,pen]);if(my&&wn!==S.uid){C.alive=false;C.out=C.round}}
-  C.round++;C.teams=win;if(C.round>=CUPR.length){C.winner=win[0];if(win[0]===S.uid){S.trophies.push({s:S.season,t:C.name});ach('cup');news(`POKALSIEG! ${C.name} gewonnen!`);xp(120)}else news(`${team(win[0]).name} gewinnt den ${C.name}.`)}else C.pairs=drawCup(win)}
+ {const L=S.cur;L.last=[];for(const[h,a]of L.fix[w]){let r;if(h===S.uid||a===S.uid){r=S.my.find(x=>x.k==='liga'&&x.w===w&&x.season===S.season);r=r?[r.hg,r.ag]:[0,0];addRes(L.tab,h,a,r[0],r[1])}else{const cr=S.confRes&&S.confRes.season===S.season&&S.confRes.week===w&&S.confRes.res.find(x=>x[0]===h&&x[1]===a);r=cr?[cr[2],cr[3]]:fastScore(h,a);for(let i=0;i<r[0];i++)scorerAI(h,1);for(let i=0;i<r[1];i++)scorerAI(a,1);addRes(L.tab,h,a,r[0],r[1])}L.last.push([h,a,r[0],r[1]])}}
+ // Pokale
+ for(const C of S.cups||[])if(C.winner==null&&C.weeks[C.round]===w)cupWeek(C,w);
  // Europa
  const E=S.euro;if(E){const gi=EUROW.indexOf(w);if(E.stage==='group'&&gi>=0){for(const[h,a]of E.fix[gi]){if(h===S.uid||a===S.uid){const r=S.my.find(x=>x.k==='euro'&&x.w===w&&x.season===S.season);addRes(E.tab,h,a,r.hg,r.ag)}else{const[hg,ag]=fastScore(h,a);addRes(E.tab,h,a,hg,ag)}}
   if(gi===5){const rk=sorted(E.tab).indexOf(S.uid);if(rk<2){E.stage='ko';E.opp=pick(S.teams.filter(t=>t.lvl===-1&&!E.grp.includes(t.id))).id;news('Europapokal: Gruppenphase überstanden!');money('Prämien',LV.prize[0]*2)}else{E.alive=false;news('Europapokal: Aus in der Gruppenphase.')}}}
@@ -408,13 +540,13 @@ function endWeek(){const w=S.week,l=ul();
  if(S.budget>=1e6)ach('million');
  // Spieler
  const regen=CONFIG.WEEK.REGEN+CONFIG.WEEK.REGEN_CLINIC*(S.fac.clinic-1)+CONFIG.WEEK.REGEN_FIT*S.staff.fit;
- for(const p of S.players){p.wk=(p.wk||0)+1;p.cond=Math.min(100,p.cond+regen);if(p.inj>0){p.inj--;if(!p.inj)news(`${p.n} ist wieder fit.`)}}
+ for(const p of S.players){p.wk=(p.wk||0)+1;p.cond=Math.min(100,p.cond+regen);if(p.fragile)p.fragile--;if(p.inj>0){p.inj--;if(!p.inj){news(`${p.n} ist wieder fit.`);delete p.injType}}}
  // Vorstand
  const rk=myRank();if(w>=CONFIG.BOARD.FROM_WEEK){if(rk>S.board.target+CONFIG.BOARD.BAD_MARGIN)S.board.conf+=CONFIG.BOARD.WEEK_BAD;else if(rk<=S.board.target)S.board.conf+=boardGain(CONFIG.BOARD.WEEK_GOOD)}S.board.conf=clamp(S.board.conf,0,100);
  // Markt & Postfach
  S.inbox=S.inbox.filter(m=>m.type!=='offer'||m.exp>w);
- if(WIN(w+1)&&Math.random()<.3)makeOffer();
- const keep=S.market.filter(p=>p.sc);S.market=keep.concat(marketGen().slice(0,10-keep.length));
+ if(WIN(w+1)&&Math.random()<.3)makeOffer();if(WIN(w+1))listedWeek();
+ const keep=S.market.filter(p=>p.sc||(S.watch||[]).includes(p.id));S.market=keep.concat(marketGen().slice(0,Math.max(0,10-keep.length)));S.watch=(S.watch||[]).filter(id=>S.market.some(p=>p.id===id));
  if(w===24){const ex=S.players.filter(p=>p.con<=1&&p.loan!=='in');if(ex.length)news(`${ex.length} Verträge laufen im Sommer aus: ${ex.slice(0,4).map(p=>p.n).join(', ')}${ex.length>4?' …':''}`)}
  S.scoutLeft=scoutMax();S.train=trainMax();S.done=[];S.week++;newChal();coopWeek();
  if(S.board.conf<=0)return fired();
@@ -426,33 +558,41 @@ function weeklyPeople(){const c=LV.center[ul()];let lead=S.lu.map(byId).some(p=>
   if(p.pers==='ehrgeiz'&&p.ovr>c+8)p.mor=clamp(p.mor-2,0,100);
   if(!p.req&&p.mor<30&&p.ovr>=c&&p.loan!=='in'){p.req=true;news(`${p.n} ist unzufrieden und bittet um einen Wechsel.`);S.inbox.unshift({id:Date.now()+R(0,999),type:'msg',text:`${p.n} möchte den Verein verlassen. Mehr Spielzeit oder Erfolge stimmen ihn vielleicht um.`})}
   else if(p.req&&p.mor>55){p.req=false;news(`${p.n} hat seinen Wechselwunsch zurückgezogen.`)}}}
-function migrate(s){s.fans??=CONFIG.FANS.START;s.staff??={co:0,gk:0,fit:0,youth:0};const c=s.teams[s.uid].color;s.kit??={c1:c,c2:'#ffffff',pat:0,a1:'#ffffff',a2:c,apat:0};s.stadOffers??=[];s.tourn??=[];s.cond??={};s.set.haptic??=true;s.set.remind??=false;s.set.remindAt??='19:00';
- s.teams.forEach(t=>{if(t.lvl>=0&&!t.town){t.town=t.name.split(' ').slice(1).join(' ');t.turf=t.lvl>=5&&Math.random()<.3}});
+function migrate(s){S=s;const legacy=!s.w&&Array.isArray(s.teams),ou=legacy?s.teams[s.uid]:null;s.fans??=CONFIG.FANS.START;s.staff??={co:0,gk:0,fit:0,youth:0};const c=legacy?ou.color:(s.w.o[s.uid]||{}).color||'#c8323b';s.kit??={c1:c,c2:'#ffffff',pat:0,a1:'#ffffff',a2:c,apat:0};s.stadOffers??=[];s.tourn??=[];s.cond??={};s.set.haptic??=true;s.set.remind??=false;s.set.remindAt??='19:00';
  const all=[...s.players,...s.youth,...s.loaned];if(s.euro&&s.euro.stage==='ko'&&s.euro.home==null)s.euro.home=s.euro.ko===2&&Math.random()<.5?s.euro.opp:s.uid;
- s.inst??={};s.coop??=null;s.coopOffers??=[];s.chal??=null;all.forEach(p=>{p.wk??=CONFIG.CHEM.FULL_WEEKS;p.pers??=persPick();p.caps??=0;p.st??={pa:0,pc:0,tk:0,sh:0};p.form??=[]});s.market.forEach(p=>{p.pers??='normal';p.st??={pa:0,pc:0,tk:0,sh:0};p.form??=[]});s.v=CONFIG.SAVE_VERSION;return s}
+ s.inst??={};s.watch??=[];s.riv??={};s.h2h??={};s.roles??={};s.logo??=null;s.kitImg??={};if(s.logo&&s.logo.img&&!okImg(s.logo.img))s.logo.img='';for(const k in s.kitImg)if(!okImg(s.kitImg[k]))delete s.kitImg[k];s.cups??=[];s.qual??={vp:false,dfb:false};if(s.cup){delete s.cup}s.coop??=null;s.coopOffers??=[];s.chal??=null;all.forEach(p=>{p.wk??=CONFIG.CHEM.FULL_WEEKS;p.pers??=persPick();p.caps??=0;p.st??={pa:0,pc:0,tk:0,sh:0};p.form??=[]});s.market.forEach(p=>{p.pers??='normal';p.st??={pa:0,pc:0,tk:0,sh:0};p.form??=[]});
+ if(legacy)migrateWorld(s,ou);else initWorld(false);s.v=CONFIG.SAVE_VERSION;return s}
+// v3 → v4: Verein ins bundesweite Ligasystem einsortieren (Kader, Geld, Erfolge bleiben)
+function migrateWorld(s,ou){const lvl=Math.max(0,ou.lvl);delete s.teams;delete s.lg;delete s.endTabs;delete s.relegAI;s.w={seed:(Math.random()*2147483647)|0,o:{}};initWorld(true);
+ const town=ou.town||'Siegen';let K=KREISE.find(k=>k.towns.includes(town))||KREISE.find(k=>k.n===town)||KREISE.find(k=>k.towns.includes('Siegen'));
+ let L=S.lg.find(l=>l.lvl===8&&l.kr[0]===K.id);while(L.lvl>lvl&&L.parent>=0)L=S.lg[L.parent];
+ const uid=L.teams[0];s.uid=uid;Object.assign(team(uid),{name:ou.name,color:ou.color,town,turf:false,str:ou.str,k:K.id});
+ s.my=(s.my||[]).filter(m=>m.season!==s.season);s.euro=null;s.coop=null;s.coopOffers=[];s.confRes=null;s.rankHist=null;s.chal=null;s.scorers={};
+ if(s.phase!=='fired')summerStart(true);news(`Neues Ligasystem: ${ou.name} spielt jetzt in der ${L.name}. Die laufende Saison startet neu aus der Sommerpause – Kader, Geld und Erfolge bleiben.`)}
 function autoFix(){FORM[S.form].forEach((sl,i)=>{const p=byId(S.lu[i]);if(!avail(p))S.lu[i]=null});if(S.lu.some(x=>x==null))fillLineup()}
 
 // ===== Saisonende =====
 function seasonEnd(){
- const tabs=S.lg.map(L=>sorted(L.tab));S.endTabs=tabs;
- const rel=[];for(let l=0;l<8;l++)rel.push({upper:tabs[l][15],lower:tabs[l+1][2],l});
+ const rel=relPairs(finalOrders());
  const mine=rel.find(r=>r.upper===S.uid||r.lower===S.uid);
- S.relegAI=rel.filter(r=>r!==mine);
  if(mine){S.phase='releg';S.releg={...mine,legs:[]};news(`Relegation! ${team(mine.lower).name} gegen ${team(mine.upper).name}.`);save();return}
  finalizeSeason()}
 function finalizeSeason(){
- const tabs=S.endTabs,l=ul(),rank=tabs[l].indexOf(S.uid)+1,old=S.season;
- const moves={};for(let k=0;k<9;k++)S.lg[k].teams.forEach(t=>moves[t]=k);
- for(let k=0;k<8;k++){[16,17].forEach(i=>moves[tabs[k][i]]=k+1);[0,1].forEach(i=>moves[tabs[k+1][i]]=k)}
- const relOut=[];
- for(const r of S.relegAI){const a=fastScore(r.lower,r.upper),b=fastScore(r.upper,r.lower);let lw=a[0]+b[1],uw=a[1]+b[0];const lowWins=lw>uw||(lw===uw&&Math.random()<.45);if(lowWins){moves[r.lower]=r.l;moves[r.upper]=r.l+1}relOut.push(`${team(r.lower).name} – ${team(r.upper).name}: ${lowWins?'Aufstieg':'Klassenerhalt'}`)}
- if(S.releg&&S.releg.res){const r=S.releg;if(r.lowWins){moves[r.lower]=r.l;moves[r.upper]=r.l+1}}
+ const O=finalOrders(),my=team(S.uid).lg,ML=S.lg[my],l=ML.lvl,rank=O[my].indexOf(S.uid)+1,old=S.season,rr=rngOf(hash(S.w.seed,S.season,7777));
+ const ups=S.lg.map(L=>O[L.id].slice(0,upN(L))),downs=S.lg.map(L=>{const d=downN(L);return d?O[L.id].slice(NT-d):[]}),relOut=[];
+ for(const r of relPairs(O)){let lowWins;if(S.releg&&S.releg.res&&(r.upper===S.uid||r.lower===S.uid))lowWins=S.releg.lowWins;else{const a=fastScoreR(r.lower,r.upper,rr),b=fastScoreR(r.upper,r.lower,rr),lw=a[0]+b[1],uw=a[1]+b[0];lowWins=lw>uw||(lw===uw&&rr()<.45);relOut.push(`${team(r.lower).name} – ${team(r.upper).name}: ${lowWins?'Aufstieg':'Klassenerhalt'}`)}
+  if(lowWins){ups[r.K].push(r.lower);downs[r.P].push(r.upper)}}
+ const nt=S.lg.map(L=>L.teams.filter(id=>!ups[L.id].includes(id)&&!downs[L.id].includes(id)));
+ S.lg.forEach(L=>{if(L.parent>=0)nt[L.parent].push(...ups[L.id])});
+ S.lg.forEach(P=>{if(!P.kids.length||!downs[P.id].length)return;const cap={};P.kids.forEach(k=>cap[k]=ups[k].length);
+  for(const id of [...downs[P.id]].sort((a,b)=>(b===S.uid)-(a===S.uid))){const t=team(id);let k=P.kids.find(k=>cap[k]>0&&S.lg[k].kr.includes(t.k));if(k==null)k=P.kids.reduce((a,b)=>cap[b]>cap[a]?b:a);cap[k]--;nt[k].push(id)}});
+ const nlg=nt.findIndex(a=>a.includes(S.uid)),NL=S.lg[nlg];
  // Bilanz Nutzer
- const nl=moves[S.uid],champ=team(tabs[l][0]).name;let txt=[];
+ const nl=NL.lvl,champ=team(O[my][0]).name;let txt=[];
  const prize=Math.round((NT+1-rank)*LV.prize[l]);money('Prämien',prize);
- if(rank===1){S.trophies.push({s:old,t:'Meister '+LEAGUES[l]});ach('champ');xp(150);txt.push('Meister!')}
- if(nl<l){ach('up');xp(100);txt.push('Aufstieg in die '+LEAGUES[nl]+'!');money('Prämien',LV.prize[nl]*6);if(nl<=2)ach('pro');if(nl===0)ach('bl')}
- if(nl>l)txt.push('Abstieg in die '+LEAGUES[nl]+'.');
+ if(rank===1){S.trophies.push({s:old,t:'Meister '+ML.name});ach('champ');xp(150);txt.push('Meister!')}
+ if(nl<l){ach('up');xp(100);txt.push('Aufstieg in die '+NL.name+'!');money('Prämien',LV.prize[nl]*6);if(nl<=2)ach('pro');if(nl===0)ach('bl')}
+ if(nl>l)txt.push('Abstieg in die '+NL.name+'.');
  if(S.my.filter(m=>m.k==='liga'&&m.season===old).every(m=>(m.h===S.uid?m.hg>=m.ag:m.ag>=m.hg)))ach('unbeaten');
  // Sponsor-Bonus
  const sp=S.sponsor;let spTxt='';if(sp&&sp.goal){const reached=sp.goal.t==='pos'?rank<=sp.goal.v:cupReached()>=sp.goal.v;if(reached){money('Sponsor',sp.goal.bonus);spTxt=`Sponsorbonus erhalten: ${eur(sp.goal.bonus)}`}else spTxt='Sponsorziel verpasst.'}
@@ -460,7 +600,7 @@ function finalizeSeason(){
  const tg=S.board.target;S.fans=clamp(S.fans+(nl<l?15:nl>l?-15:rank<=tg?5:-5),0,100);if(rank<=tg||nl<l)S.board.conf+=boardGain(CONFIG.BOARD.SEASON_OK);else S.board.conf-=Math.min(CONFIG.BOARD.SEASON_MISS_MAX,CONFIG.BOARD.SEASON_MISS*(rank-tg));S.board.conf=clamp(S.board.conf,0,100);
  // Europa-Quali
  S.euroNext=nl===0&&l===0&&rank<=4;
- S.hist.unshift({s:old,l,rank,champ,bud:Math.round(S.budget),cup:S.cup?cupText():'',up:nl<l,dn:nl>l});
+ S.hist.unshift({s:old,l,ln:ML.name,rank,champ,bud:Math.round(S.budget),cup:cupText(),up:nl<l,dn:nl>l});
  // Spielerentwicklung
  for(const p of S.players){const g=p.goal;if(!g)continue;if(g.t==='nt'&&!g.done&&p.nc>=CONFIG.GOALS.NOTE_MIN_APPS&&p.ns/p.nc<=g.v){g.done=true;p.mor=clamp(p.mor+CONFIG.GOALS.MOR_OK,0,100);news(`${p.n} hat sein Saisonziel erreicht: ${goalTxt(g)}.`)}if(!g.done){p.mor=clamp(p.mor+CONFIG.GOALS.MOR_FAIL,15,100);news(`${p.n} hat sein Saisonziel verfehlt und ist enttäuscht.`)}}
  const gone=[];
@@ -474,15 +614,14 @@ function finalizeSeason(){
  for(const p of S.loaned){p.age++;develop(p,25);delete p.coop;delete p.lapps;p.con=Math.max(1,p.con-1);S.players.push(p);news(`${p.n} kehrt von der Leihe zurück (${p.ovr}).`)}S.loaned=[];
  for(const y of S.youth){y.age++;develop(y,20)}S.youth=S.youth.filter(y=>y.age<=19||(news(`Jugendspieler ${y.n} verlässt den Verein.`),false));
  // Teams verschieben
- for(let k=0;k<9;k++)S.lg[k].teams=[];
- for(const t of S.teams){if(t.lvl<0)continue;const k=moves[t.id];if(t.id!==S.uid&&k!==t.lvl)t.str=Math.round((t.str+LV.center[k])/2)+R(-1,2);else if(t.id!==S.uid)t.str=clamp(t.str+R(-3,3),LV.center[k]-8,LV.center[k]+8);t.lvl=k;S.lg[k].teams.push(t.id)}
+ S.lg.forEach((L,i)=>{L.teams=nt[i];const k=L.lvl;for(const id of nt[i]){const t=team(id);if(t.id!==S.uid){if(t.lvl!==k)t.str=Math.round((t.str+LV.center[k])/2)+R(-1,2);else t.str=clamp(t.str+R(-3,3),LV.center[k]-8,LV.center[k]+8)}t.lvl=k;t.lg=i}});simCache.clear();
  S.teams.filter(t=>t.lvl<0).forEach(t=>t.str=clamp(t.str+R(-2,2),76,91));
- const rep={old,rank,l,nl,champ,prize,txt,spTxt,gone,relOut:relOut.slice(Math.max(0,nl-1),nl+1)};
+ const rep={old,rank,l,nl,ln:ML.name,nln:NL.name,champ,prize,txt,spTxt,gone,relOut:relOut.slice(0,4)};
  S.season++;S.board.conf>0?summerStart():0;S.lastReport=rep;autoLineup();
  if(S.board.conf<=0){fired();return}
  save();modalSeason(rep)}
-function cupReached(){const C=S.cup;if(!C)return 0;if(C.winner===S.uid)return 5;return C.alive?C.round:(C.out??C.round)}
-function cupText(){const C=S.cup;if(C.winner===S.uid)return C.name+': Sieger';return C.name+': '+(C.alive?'–':'Aus, '+CUPR[C.out??0])}
+function cupReached(){let b=0;for(const C of S.cups||[]){const R_=Math.log2(C.size),r=C.winner===S.uid?5:(C.alive?C.round:(C.out??C.round))-(R_-5);b=Math.max(b,r)}return b}
+function cupText(){return(S.cups||[]).map(C=>C.winner===S.uid?C.name+': Sieger':C.name+': '+(C.alive?'–':'Aus, '+cupRound(C,C.out??0))).join(' · ')}
 function develop(p,apps){const k=Object.keys(W[p.pos]);const bump=n=>{for(let i=0;i<n*2;i++){const kk=pick(k);p.a[kk]=clamp(p.a[kk]+1,5,99)}};
  if(p.age<=23){const g=R(1,4)+(apps>12?1:0);let t=0;while(ovrOf(p)<Math.min(p.pot,p.ovr+g)&&t++<40)bump(1)}
  else if(p.age<=28){if(Math.random()<.4&&p.ovr<p.pot)bump(1)}
@@ -500,10 +639,20 @@ function takeOver(tid){const old=team(S.uid);S.kit={...S.kit,c1:team(tid).color,
 const eff=(p,c)=>p.ovr*(.55+.45*(c??p.cond)/100)*(.92+.16*p.mor/100)*(p.req?.95:1);
 function autoLineup(){const used=new Set();S.lu=FORM[S.form].map(([pos])=>{const c=S.players.filter(p=>!used.has(p.id)&&avail(p)).sort((a,b)=>(b.pos===pos)-(a.pos===pos)||eff(b)-eff(a))[0];if(c){used.add(c.id);return c.id}return null});
  if(!S.cap||!S.lu.includes(S.cap))S.cap=S.lu.map(byId).filter(Boolean).sort((a,b)=>(b.sk.includes('fuehrung')-a.sk.includes('fuehrung'))||b.age-a.age)[0]?.id??null;
- if(!S.pk||!S.lu.includes(S.pk))S.pk=S.lu.map(byId).filter(Boolean).sort((a,b)=>(b.sk.includes('elf')-a.sk.includes('elf'))||b.a.sch-a.a.sch)[0]?.id??null}
+ if(!S.pk||!S.lu.includes(S.pk))S.pk=S.lu.map(byId).filter(Boolean).sort((a,b)=>(b.sk.includes('elf')-a.sk.includes('elf'))||b.a.sch-a.a.sch)[0]?.id??null;autoRoles()}
 function fillLineup(){const used=new Set(S.lu.filter(x=>x!=null));FORM[S.form].forEach(([pos],i)=>{if(S.lu[i]!=null)return;const c=S.players.filter(p=>!used.has(p.id)&&avail(p)).sort((a,b)=>(b.pos===pos)-(a.pos===pos)||eff(b)-eff(a))[0];if(c){used.add(c.id);S.lu[i]=c.id}})}
 function rate(lu,form,conds){const a=[],d=[],mid=[];let gk=20;FORM[form].forEach((sl,i)=>{const p=lu[i]!=null&&byId(lu[i]);let e=0;if(p)e=eff(p,conds?conds[p.id]:undefined)*(p.pos===sl[0]?1:CONFIG.MATCH.WRONG_POS);if(sl[0]==='TW'){gk=e||15;d.push(e,e)}else{if(sl[0]!=='AB')a.push(e);d.push(e);if(sl[0]==='MF')mid.push(e)}if(p&&p.sk.includes('wand')&&sl[0]==='AB')d.push(e+4)});
- let cap=lu.includes(S.cap)&&(byId(S.cap)?.sk.includes('fuehrung')||byId(S.cap)?.pers==='leader')?1.02:1.01;cap*=1+.01*S.staff.co;cap*=chemMul(lu);const im=instMul(lu);return{att:avg(a)*cap*im.a,def:avg(d)*cap*im.d,mid:avg(mid)*cap,gk:gk*(1+.02*S.staff.gk)}}
+ const capId=lu.includes(S.cap)?S.cap:lu.includes(S.roles?.vc)?S.roles.vc:null;let cap=capId!=null&&(byId(capId)?.sk.includes('fuehrung')||byId(capId)?.pers==='leader')?1.02:capId!=null?1.01:1;const RL=CONFIG.ROLES,pmP=lu.includes(S.roles?.pm)&&byId(S.roles.pm),tsP=lu.includes(S.roles?.ts)&&byId(S.roles.ts);cap*=1+.01*S.staff.co;cap*=chemMul(lu);const im=instMul(lu);return{att:avg(a)*cap*im.a*(tsP&&tsP.pos==='ST'&&S.tac.s===3?1+RL.TS:1),def:avg(d)*cap*im.d,mid:avg(mid)*cap*(pmP&&pmP.pos==='MF'?1+RL.PM:1),gk:gk*(1+.02*S.staff.gk)}}
+const ROLES=[['cap','Kapitän','Führungsspieler stärken das Team'],['vc','Vize-Kapitän','Übernimmt, wenn der Kapitän fehlt'],['pk','Elfmeterschütze','Elfmeter-Spezialisten treffen sicherer'],['fk','Freistoß direkt','Schusskraft erhöht die Torgefahr bei Freistößen'],['cl','Ecken links','Passstärke erhöht die Gefahr bei Ecken'],['cr','Ecken rechts','Passstärke erhöht die Gefahr bei Ecken'],['pm','Spielmacher','Mittelfeldspieler: +2 % Mittelfeld'],['ts','Zielspieler','Stürmer: +3 % Angriff bei langen Bällen']];
+const roleOf=k=>k==='cap'?S.cap:k==='pk'?S.pk:(S.roles||{})[k];
+function setRole(k,id){if(k==='cap')S.cap=id;else if(k==='pk')S.pk=id;else{S.roles=S.roles||{};S.roles[k]=id}}
+function autoRoles(){S.roles=S.roles||{};const ps=S.lu.map(byId).filter(Boolean),best=(f,flt=()=>true)=>ps.filter(flt).sort((a,b)=>f(b)-f(a))[0]?.id??null,inLu=id=>id!=null&&S.lu.includes(id);
+ if(!inLu(S.roles.vc)||S.roles.vc===S.cap)S.roles.vc=best(p=>(p.sk.includes('fuehrung')?50:0)+p.age,p=>p.id!==S.cap);
+ if(!inLu(S.roles.fk))S.roles.fk=best(p=>p.a.sch+(p.sk.includes('fk')?30:0),p=>p.pos!=='TW');
+ for(const k of['cl','cr'])if(!inLu(S.roles[k]))S.roles[k]=best(p=>p.a.pas+(p.sk.includes('fk')?10:0),p=>p.pos!=='TW');
+ if(!inLu(S.roles.pm))S.roles.pm=best(p=>p.a.pas,p=>p.pos==='MF');
+ if(!inLu(S.roles.ts))S.roles.ts=best(p=>p.a.phy+p.a.sch/2,p=>p.pos==='ST')}
+const INJT=['','Prellung','Zerrung','Muskelfaserriss','Bänderdehnung','Bänderriss','Knöchelbruch'];
 function chemOf(lu){const ps=lu.map(id=>id!=null&&byId(id)).filter(Boolean);if(!ps.length)return 1;const F=CONFIG.CHEM.FULL_WEEKS;return avg(ps.map(p=>Math.min(1,(p.wk??F)/F)))}
 function chemMul(lu){const C=CONFIG.CHEM;return C.MIN+(C.MAX-C.MIN)*chemOf(lu)}
 function instMul(lu){const I=CONFIG.INST;let a=1,d=1;for(const id of lu){const v=id!=null&&S.inst&&S.inst[id];if(!v)continue;if(v==='o'){a*=1+I.ATT;d*=1-I.DEF}else{a*=1-I.ATT;d*=1+I.DEF}}return{a,d}}
@@ -515,10 +664,17 @@ function marketGen(){const l=ul(),c=LV.center[l],out=[];
  for(let i=0;i<10;i++){const type=i<7?'buy':i<9?'loan':'free';const pos=pick(['TW','AB','AB','AB','MF','MF','MF','ST','ST']);
   const age=type==='loan'?R(18,22):type==='free'?R(28,34):R(18,31);const p=mkPlayer(pos,c+R(-6,type==='loan'?12:9),age);
   p.type=type;p.ask=type==='free'?0:type==='loan'?Math.round(val(p)*.08/500)*500:Math.round(val(p)*RF(1.05,1.35)/500)*500;p.min=Math.round(p.ask*RF(.8,.95));p.sc=false;p.att=0;
-  const rng=Math.max(1,9-2*S.fac.scout);p.so=R(-rng,rng);p.rng=rng;p.club=type==='free'?'vereinslos':team(pick(S.lg[clamp(l+R(-1,1),0,8)].teams)).name;
+  const rng=Math.max(1,9-2*S.fac.scout);p.so=R(-rng,rng);p.rng=rng;p.club=type==='free'?'vereinslos':team(pick(regionTeams(R(-1,1)))).name;
   p.unw=(p.ovr>c+15||(p.pers==='ehrgeiz'&&p.ovr>c+8))&&type!=='loan';p.demand=Math.round(wageFor(p)*(type==='free'?1.4:1.1)*(p.pers==='diva'?1.25:1)/5)*5;out.push(p)}return out}
-function makeOffer(){const c=S.players.filter(p=>p.loan!=='in'&&p.ovr>=LV.center[ul()]-3);if(!c.length)return;const p=pick(c);const club=team(pick(S.lg[clamp(ul()-R(0,2),0,8)].teams.filter(t=>t!==S.uid))).name;
+function doSearch(){const f=S.sf||{};if(S.scoutLeft<=0)return toast('Keine Scout-Aufträge mehr diese Woche.');S.scoutLeft--;const res=[];let g=0;
+ while(res.length<CONFIG.SEARCH.RESULTS&&g++<200){const p=marketGen()[0];if(f.pos&&p.pos!==f.pos)continue;if(f.age&&p.age>f.age)continue;if(f.ovr&&p.ovr+p.so<f.ovr)continue;if(f.price&&p.ask>f.price)continue;p.found=true;res.push(p)}
+ S.market=S.market.filter(p=>!p.found||p.sc||(S.watch||[]).includes(p.id)).concat(res);toast(res.length?`${res.length} Spieler gefunden`:'Niemand gefunden – Filter lockern');save();render()}
+function makeOffer(){const c=S.players.filter(p=>p.loan!=='in'&&p.ovr>=LV.center[ul()]-3);if(!c.length)return;const p=pick(c);const club=team(pick(regionTeams(-R(0,1)))).name;
  S.inbox.unshift({id:Date.now()+R(0,999),type:'offer',pid:p.id,club,amount:Math.round(val(p)*RF(.9,1.6)/500)*500,exp:S.week+2});news(`${club} bietet für ${p.n}.`)}
+function listedOffer(p){const club=team(pick(regionTeams(-R(0,1)))).name;if(p.tl){const amt=Math.round(Math.min(p.tl,val(p)*1.4)*RF(.75,1.05)/500)*500;S.inbox.unshift({id:Date.now()+R(0,99999),type:'offer',pid:p.id,club,amount:amt,exp:S.week+2});news(`${club} bietet ${eur(amt)} für ${p.n} (Transferliste).`)}
+ else if(p.ll){const fee=Math.round(val(p)*RF(.03,.08)/100)*100;S.inbox.unshift({id:Date.now()+R(0,99999),type:'offer',loan:true,pid:p.id,club,amount:fee,exp:S.week+2});news(`${club} möchte ${p.n} ausleihen.`)}}
+function listedWeek(chanceX=1){for(const p of S.players){if(S.inbox.some(m=>m.pid===p.id))continue;if(p.tl&&Math.random()<CONFIG.LIST.SELL_P*chanceX)listedOffer(p);else if(p.ll&&Math.random()<CONFIG.LIST.LOAN_P*chanceX)listedOffer(p)}}
+function loanOut(p,fee,club){S.players=S.players.filter(x=>x!==p);if(S.coop)p.coop=S.coop;delete p.ll;delete p.tl;S.loaned.push(p);const i=S.lu.indexOf(p.id);if(i>=0){S.lu[i]=null;fillLineup()}if(fee)money('Transfers',fee);news(`${p.n} wird ${club?'an '+club+' ':''}verliehen${fee?' ('+eur(fee)+')':''}.`)}
 function sellPlayer(id,amount,to){const p=byId(id);if(!p)return;S.players=S.players.filter(x=>x.id!==id);money('Transfers',amount);const i=S.lu.indexOf(id);if(i>=0){S.lu[i]=null;fillLineup()}if(S.cap===id||S.pk===id)autoLineup();news(`${p.n} wechselt für ${eur(amount)} zu ${to}.`);S.inbox=S.inbox.filter(m=>m.pid!==id)}
 
 // ===== Spiel-Engine =====
@@ -526,7 +682,7 @@ const MF_=[.72,1,1.28];
 function makeMatch(it){const m={it,h:it.h,a:it.a,hg:0,ag:0,min:0,ev:[],ball:50,st:{poss:[0,0],sh:[0,0],sot:[0,0],cor:[0,0],yc:[0,0],rc:[0,0]},
  us:it.h===S.uid?0:1,cond:S.cond[condKey(it)]||conditions(it),derby:derby(it.h,it.a),talk:{att:1,def:1,mid:1},lu:[...S.lu],form:S.form,mc:{},out:[],subs:CONFIG.MATCH.SUBS,red:[],ycm:{},gl:{},played:{},inj:[],aiStyle:R(0,3),aiRed:0,pen:null,susBefore:S.players.filter(p=>p.sus>0).map(p=>p.id)};
  m.lu.forEach(id=>{const p=byId(id);if(p){m.mc[id]=p.cond;m.played[id]=0}});
- if(it.k==='liga'&&S.phase==='season'){m.conf=S.lg[ul()].fix[S.week].filter(x=>!x.includes(S.uid)).map(([h,a])=>{const[fh,fa]=fastScore(h,a),gm=[];for(let i=0;i<fh;i++)gm.push([R(1,90),0]);for(let i=0;i<fa;i++)gm.push([R(1,90),1]);return{h,a,fh,fa,hg:0,ag:0,gm}})}
+ if(it.k==='liga'&&S.phase==='season'){m.conf=S.cur.fix[S.week].filter(x=>!x.includes(S.uid)).map(([h,a])=>{const[fh,fa]=fastScore(h,a),gm=[];for(let i=0;i<fh;i++)gm.push([R(1,90),0]);for(let i=0;i<fa;i++)gm.push([R(1,90),1]);return{h,a,fh,fa,hg:0,ag:0,gm}})}
  if(m.derby)evt(m,`Derby in ${team(m.h).town}! Die Stimmung kocht.`,'goal');evt(m,`${WX[m.cond.wx]}, ${m.cond.temp} °C${m.cond.turf?', Kunstrasen':''}.`);return m}
 const condKey=it=>S.season+'|'+S.week+'|'+it.k+'|'+it.h+'|'+it.a;
 function wxEff(m){const k=m.cond.wx;return{shot:k==='schnee'?.85:k==='nebel'?.94:1,conv:k==='regen'?1.1:1,tgt:k==='wind'?-.04:0,fat:k==='hitze'?1.35:k==='schnee'?1.12:1,inj:m.cond.turf?1.5:1}}
@@ -541,35 +697,44 @@ function rat(m,side){const t=tidOf(m,side);
  r.F=MF_[S.tac.m];return r}
 function wpick(list,wf){const w=list.map(wf);let x=Math.random()*sum(w);for(let i=0;i<list.length;i++){x-=w[i];if(x<=0)return list[i]}return list[0]}
 function evt(m,t,cls){m.ev.push({min:m.min,t,c:cls||''})}
-function goal(m,side,how){side?m.ag++:m.hg++;m.ball=side?4:96;const t=team(tidOf(m,side));let n;
+function goal(m,side,how){scene(m,{corner:'corner',fk:'fk',pen:'pen'}[how]||'goal',side,{g:1});side?m.ag++:m.hg++;m.ball=50;m.by=.5;const t=team(tidOf(m,side));let n;
  if(tidOf(m,side)===S.uid){const ps=onPitch(m);const sc=how==='pen'?(ps.find(p=>p.id===S.pk)||ps.sort((a,b)=>b.a.sch-a.a.sch)[0]):wpick(ps,p=>({ST:6,MF:3,AB:1,TW:0}[p.pos])*(p.sk.includes('jaeger')?1.6:1)*(p.sk.includes('kopf')&&how==='corner'?2.5:1)*(p.sk.includes('fk')&&how==='fk'?4:1));
   n=sc.n;(m.gl[sc.id]=m.gl[sc.id]||{g:0,a:0}).g++;if(!how&&Math.random()<.7){const o=ps.filter(p=>p!==sc);if(o.length){const as=wpick(o,p=>({ST:2,MF:4,AB:1,TW:.1}[p.pos]));(m.gl[as.id]=m.gl[as.id]||{g:0,a:0}).a++;n+=` (Vorlage ${as.n.split(' ')[1]})`}}}
  else n=scorerAI(tidOf(m,side),m.it.k==='liga');
  const w={pen:'per Elfmeter',fk:'per Freistoß',corner:'nach einer Ecke'}[how]||'';
- hlSet(m,side,1);evt(m,`TOR für ${t.name}! ${n} trifft ${w} zum ${m.hg}:${m.ag}.`.replace('  ',' '),'goal');sfx('goal');if(tidOf(m,side)===S.uid&&live&&!live.fastEnd)haptic('goal')}
-function hlSet(m,side,g){if(!live||live.m!==m||live.fastEnd||S.set.hl===false||matchMedia('(prefers-reduced-motion: reduce)').matches)return;if(!g&&Math.random()>=CONFIG.HL.CHANCE)return;live.hl={t0:performance.now(),side,g,y:Math.random()<.5?.25:.75,e:.5+RF(-.06,.06)*(g?1:0)+(g?0:(Math.random()<.5?-.16:.16))}}
+ evt(m,`TOR für ${t.name}! ${n} trifft ${w} zum ${m.hg}:${m.ag}.`.replace('  ',' '),'goal');sfx('goal');if(tidOf(m,side)===S.uid&&live&&!live.fastEnd)haptic('goal')}
+function scene(m,type,s,o={}){if(!live||live.m!==m||live.fastEnd||S.set.hl===false||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const dir=s===0?1:-1,gx=s===0?.985:.015,box=s===0?.82:.18,bx=m.ball/100,by=m.by??.5,ry=()=>RF(.3,.7);let pts,pre='',post='',col='#ffd23f';
+ if(type==='goal'){pts=[[bx,by],[box,ry()],[gx,RF(.45,.55)]];post='TOR!'}
+ else if(type==='save'){pts=[[bx,by],[box,ry()],[s===0?.94:.06,RF(.46,.54)]];post='Gehalten!';col='#fff'}
+ else if(type==='miss'){pts=[[bx,by],[box,ry()],[gx,Math.random()<.5?.36:.64]];post='Vorbei!';col='#fff'}
+ else if(type==='corner'){const cy=Math.random()<.5?.03:.97;pts=[[bx,by],[s===0?.99:.01,cy],[s===0?.99:.01,cy],[box+dir*.07,RF(.42,.58)],[gx,RF(.45,.55)]];pre='Ecke';post='TOR!'}
+ else if(type==='pen'){const sp=[s===0?.88:.12,.5];pts=[sp,sp,sp,o.g?[gx,Math.random()<.5?.44:.56]:[s===0?.95:.05,.5]];pre='Elfmeter';post=o.g?'TOR!':'Gehalten!';col=o.g?'#ffd23f':'#fff'}
+ else if(type==='fk'){const st=[box-dir*.12,ry()];pts=[st,st,[gx,RF(.43,.57)]];pre='Freistoß';post='TOR!'}
+ else{pts=[[bx,by]];post=type==='card'?(o.red?'Rote Karte':'Gelbe Karte'):'Verletzung';col=type==='card'?(o.red?'#d64545':'#ffd23f'):'#fff'}
+ live.scQ.push({type,pts,pre,post,col,dur:CONFIG.SCENE[type]||900,ev:m.ev.length,sc:[m.hg,m.ag],min:m.min,card:type==='card',team:team(tidOf(m,s)).name})}
 function step(m){m.min++;const A=rat(m,0),B=rat(m,1),Rt=[A,B],WE=wxEff(m);
- let p0=clamp(50+(A.mid-B.mid)*CONFIG.MATCH.POSS_SPREAD,25,75);m.st.poss[0]+=p0;m.st.poss[1]+=100-p0;const P=[p0,100-p0];
+ let p0=clamp(50+(A.mid-B.mid)*CONFIG.MATCH.POSS_SPREAD,25,75);{const pz=Math.random()*100<p0?0:1;m.ball=pz?R(52,84):R(16,48);m.by=RF(.18,.82)}m.st.poss[0]+=p0;m.st.poss[1]+=100-p0;const P=[p0,100-p0];
  for(const s of[0,1]){const me=Rt[s],op=Rt[1-s],ps=P[s];
   const shotP=WE.shot*CONFIG.MATCH.SHOT*Math.pow(me.att/op.def,CONFIG.MATCH.SHOT_EXP)*me.F*(op.F>1?1.12:op.F<1?.85:1)*(s===0&&!m.it.neutral?CONFIG.MATCH.HOME:1)*Math.sqrt(ps/50);
   if(Math.random()<shotP){m.st.sh[s]++;const jg=tidOf(m,s)===S.uid&&onPitch(m).some(p=>p.sk.includes('jaeger'))?.04:0;
-   if(Math.random()<CONFIG.MATCH.ON_TARGET+jg+WE.tgt){m.st.sot[s]++;if(Math.random()<clamp(CONFIG.MATCH.CONV*WE.conv*Math.pow(me.att/op.gk,CONFIG.MATCH.CONV_EXP),CONFIG.MATCH.CONV_MIN,CONFIG.MATCH.CONV_MAX))goal(m,s);else if(Math.random()<.5)evt(m,`${pick(['Starke Parade','Glanztat des Keepers','Gehalten','Schuss aufs Tor, aber gehalten'])} – ${team(tidOf(m,1-s)).name} rettet.`);m.ball=s?18:82}
-   else if(Math.random()<.25){hlSet(m,s,0);evt(m,`${pick(['Knapp vorbei','Pfostentreffer','Über das Tor','Abgefälscht ins Aus'])} – ${team(tidOf(m,s)).name}.`);m.ball=s?15:85}}
-  if(Math.random()<CONFIG.MATCH.CORNER*(ps/50)){m.st.cor[s]++;const kopf=tidOf(m,s)===S.uid&&onPitch(m).some(p=>p.sk.includes('kopf'))?1.8:1;if(Math.random()<CONFIG.MATCH.CORNER_GOAL*kopf)goal(m,s,'corner')}
+   if(Math.random()<CONFIG.MATCH.ON_TARGET+jg+WE.tgt){m.st.sot[s]++;if(Math.random()<clamp(CONFIG.MATCH.CONV*WE.conv*Math.pow(me.att/op.gk,CONFIG.MATCH.CONV_EXP),CONFIG.MATCH.CONV_MIN,CONFIG.MATCH.CONV_MAX))goal(m,s);else if(Math.random()<.5){scene(m,'save',s);evt(m,`${pick(['Starke Parade','Glanztat des Keepers','Gehalten','Schuss aufs Tor, aber gehalten'])} – ${team(tidOf(m,1-s)).name} rettet.`)}m.ball=s?18:82;m.by=.5}
+   else if(Math.random()<.25){scene(m,'miss',s);evt(m,`${pick(['Knapp vorbei','Pfostentreffer','Über das Tor','Abgefälscht ins Aus'])} – ${team(tidOf(m,s)).name}.`);m.ball=s?15:85}}
+  if(Math.random()<CONFIG.MATCH.CORNER*(ps/50)){m.st.cor[s]++;let kopf=1;if(tidOf(m,s)===S.uid){kopf=onPitch(m).some(p=>p.sk.includes('kopf'))?1.8:1;const tk=onPitch(m).find(p=>p.id===(Math.random()<.5?S.roles?.cl:S.roles?.cr));kopf*=tk?Math.max(.6,tk.a.pas/CONFIG.ROLES.CORNER_PAS+.4):.8}if(Math.random()<CONFIG.MATCH.CORNER_GOAL*kopf)goal(m,s,'corner')}
   if(Math.random()<CONFIG.MATCH.PEN*(me.att/op.def)){const mine=tidOf(m,s)===S.uid,their=tidOf(m,1-s)===S.uid;let pr=CONFIG.MATCH.PEN_CONV;if(mine){const sh=onPitch(m).find(p=>p.id===S.pk);if(sh&&sh.sk.includes('elf'))pr+=.1}if(their&&onPitch(m).some(p=>p.pos==='TW'&&p.sk.includes('killer')))pr-=.12;
-   evt(m,`Elfmeter für ${team(tidOf(m,s)).name}!`);if(Math.random()<pr)goal(m,s,'pen');else evt(m,'Verschossen! Der Torwart hält.')}
-  const fkb=tidOf(m,s)===S.uid&&onPitch(m).some(p=>p.sk.includes('fk'))?2.5:1;if(Math.random()<CONFIG.MATCH.FK_GOAL*fkb)goal(m,s,'fk');
+   evt(m,`Elfmeter für ${team(tidOf(m,s)).name}!`);if(Math.random()<pr)goal(m,s,'pen');else{scene(m,'pen',s,{g:0});evt(m,'Verschossen! Der Torwart hält.')}}
+  let fkb=1;if(tidOf(m,s)===S.uid){const tk=onPitch(m).find(p=>p.id===S.roles?.fk);fkb=tk?(tk.sk.includes('fk')?2.5:1)*Math.max(.5,tk.a.sch/CONFIG.ROLES.FK_SCH):.8}if(Math.random()<CONFIG.MATCH.FK_GOAL*fkb)goal(m,s,'fk');
   // Karten
-  if(Math.random()<CONFIG.MATCH.YELLOW){if(tidOf(m,s)===S.uid){const ps=onPitch(m).filter(p=>p.pos!=='TW');if(ps.length){const p=wpick(ps,x=>x.pos==='AB'?3:x.pos==='MF'?2:1);m.st.yc[s]++;if(m.ycm[p.id]){redCard(m,p,true)}else{m.ycm[p.id]=1;if(m.it.k==='liga')p.yc++;evt(m,`Gelbe Karte: ${p.n}.`,'yc');sfx('card')}}}
-   else{m.st.yc[s]++;evt(m,`Gelbe Karte für ${team(tidOf(m,s)).name}.`,'yc')}}
-  if(Math.random()<CONFIG.MATCH.RED){m.st.rc[s]++;if(tidOf(m,s)===S.uid){const ps=onPitch(m).filter(p=>p.pos!=='TW');if(ps.length)redCard(m,pick(ps),false)}else{m.aiRed++;evt(m,`Rote Karte für ${team(tidOf(m,s)).name}!`,'yc')}}}
+  if(Math.random()<CONFIG.MATCH.YELLOW){if(tidOf(m,s)===S.uid){const ps=onPitch(m).filter(p=>p.pos!=='TW');if(ps.length){const p=wpick(ps,x=>x.pos==='AB'?3:x.pos==='MF'?2:1);m.st.yc[s]++;if(m.ycm[p.id]){redCard(m,p,true)}else{m.ycm[p.id]=1;if(m.it.k==='liga')p.yc++;scene(m,'card',s);evt(m,`Gelbe Karte: ${p.n}.`,'yc');sfx('card')}}}
+   else{m.st.yc[s]++;scene(m,'card',s);evt(m,`Gelbe Karte für ${team(tidOf(m,s)).name}.`,'yc')}}
+  if(Math.random()<CONFIG.MATCH.RED){m.st.rc[s]++;if(tidOf(m,s)===S.uid){const ps=onPitch(m).filter(p=>p.pos!=='TW');if(ps.length)redCard(m,pick(ps),false)}else{m.aiRed++;scene(m,'card',s,{red:1});evt(m,`Rote Karte für ${team(tidOf(m,s)).name}!`,'yc')}}}
  // Verletzungen & Ermüdung
- if(Math.random()<CONFIG.MATCH.INJURY*WE.inj*(1-.1*S.staff.fit)){const ps=onPitch(m);if(ps.length){const p=pick(ps);const w=Math.max(1,Math.ceil(R(1,5)*(1-.15*(S.fac.clinic-1))));m.inj.push({id:p.id,w});evt(m,`${p.n} verletzt sich (ca. ${w} Woche${w>1?'n':''}).`,'yc');const b=bench(m).filter(x=>x.pos===p.pos).sort((a,b)=>eff(b)-eff(a))[0]||bench(m).sort((a,b)=>eff(b)-eff(a))[0];if(m.subs>0&&b)doSub(m,p.id,b.id);else m.lu[m.lu.indexOf(p.id)]=null}}
+ if(Math.random()<CONFIG.MATCH.INJURY*WE.inj*(1-.1*S.staff.fit)){const ps=onPitch(m);if(ps.length){const p=wpick(ps,x=>(x.fragile?CONFIG.MED.FRAGILE_X:1)*((m.mc[x.id]??x.cond)<50?2:1));const raw=R(1,6);const w=Math.max(1,Math.ceil(raw*(1-.15*(S.fac.clinic-1))));p.injType=INJT[raw];m.inj.push({id:p.id,w});scene(m,'inj',m.us);evt(m,`${p.n} verletzt sich (ca. ${w} Woche${w>1?'n':''}).`,'yc');const b=bench(m).filter(x=>x.pos===p.pos).sort((a,b)=>eff(b)-eff(a))[0]||bench(m).sort((a,b)=>eff(b)-eff(a))[0];if(m.subs>0&&b)doSub(m,p.id,b.id);else m.lu[m.lu.indexOf(p.id)]=null}}
  const dr=[.75,1,1.4][S.tac.p];for(const p of onPitch(m))m.mc[p.id]=Math.max(10,m.mc[p.id]-CONFIG.MATCH.FATIGUE*WE.fat*(1-.06*S.staff.fit)*dr*(p.sk.includes('lauf')?.6:1)*(S.inst[p.id]?CONFIG.INST.FATIGUE:1)*(p.age>30?1.15:1));
- m.ball=clamp(m.ball+R(-16,16)+(p0-50)/6,8,92);
+
  if(m.conf)for(const c of m.conf)for(const g of c.gm)if(g[0]===m.min){if(g[1])c.ag++;else c.hg++}
  if(m.min===45){evt(m,`Halbzeit: ${m.hg}:${m.ag}`);sfx('whistle')}if(m.min===90){evt(m,`Abpfiff! ${m.hg}:${m.ag}`);sfx('whistle');finishCheck(m)}}
-function redCard(m,p,second){m.red.push({id:p.id,second});const i=m.lu.indexOf(p.id);if(i>=0)m.lu[i]=null;evt(m,`${second?'Gelb-Rot':'Rote Karte'}: ${p.n} muss vom Platz!`,'yc');sfx('card')}
+function redCard(m,p,second){scene(m,'card',m.us,{red:1});m.red.push({id:p.id,second});const i=m.lu.indexOf(p.id);if(i>=0)m.lu[i]=null;evt(m,`${second?'Gelb-Rot':'Rote Karte'}: ${p.n} muss vom Platz!`,'yc');sfx('card')}
 const bench=m=>S.players.filter(p=>avail(p)&&!m.lu.includes(p.id)&&!m.out.includes(p.id)&&!m.red.some(r=>r.id===p.id)&&!m.inj.some(x=>x.id===p.id));
 function doSub(m,o,i){const idx=m.lu.indexOf(o);if(idx<0||m.subs<=0)return;const pi=byId(i);m.lu[idx]=i;m.out.push(o);m.subs--;m.mc[i]=pi.cond;m.played[i]=m.min;evt(m,`Wechsel: ${pi.n} kommt für ${byId(o).n}.`)}
 function finishCheck(m){const it=m.it;let need=false;
@@ -582,7 +747,7 @@ function attendance(dby){const l=ul(),rk=S.phase==='season'?myRank():9;let d=LV.
 function applyMatch(m){const it=m.it,comp=!['test','scup'].includes(it.k),mine=m.us===0?[m.hg,m.ag]:[m.ag,m.hg];
  const penWin=m.pen?(m.us===0?m.pen.h>m.pen.a:m.pen.a>m.pen.h):false;const won=mine[0]>mine[1]||(mine[0]===mine[1]&&penWin&&it.k!=='rel1');
  const res=mine[0]>mine[1]?'S':mine[0]<mine[1]?'N':'U';
- const rec={k:it.k,comp:it.comp,sub:it.sub||'',w:S.week,season:S.season,h:m.h,a:m.a,hg:m.hg,ag:m.ag,pen:m.pen?`${m.pen.h}:${m.pen.a}`:'',penWin,res};
+ const rec={k:it.k,comp:it.comp,sub:it.sub||'',w:S.week,season:S.season,h:m.h,a:m.a,hg:m.hg,ag:m.ag,pen:m.pen?`${m.pen.h}:${m.pen.a}`:'',penWin,res,sc:Object.keys(m.gl).filter(id=>m.gl[id].g).map(id=>{const p=byId(+id);return p?p.n.split(' ').slice(-1)[0]+(m.gl[id].g>1?' ('+m.gl[id].g+')':''):''}).filter(Boolean)};
  // Noten
  const notes=[];for(const id in m.played){const p=byId(+id);if(!p)continue;const mins=90-m.played[id];const g=m.gl[id]||{g:0,a:0};let n=3.6-(mine[0]-mine[1])*.15-g.g*.9-g.a*.5+RF(-.5,.5);
   if(p.pos==='TW'||p.pos==='AB'){n+=Math.max(0,mine[1]-1)*.3;if(mine[1]===0)n-=p.pos==='TW'?.8:.4}if(m.red.some(r=>r.id===p.id))n+=1.5;if(mins<30)n=3.5+(n-3.5)*.4;n=clamp(Math.round(n*2)/2,1,6);notes.push({id:p.id,n});
@@ -598,12 +763,14 @@ function applyMatch(m){const it=m.it,comp=!['test','scup'].includes(it.k),mine=m
  for(const x of m.inj){const p=byId(x.id);if(p)p.inj=x.w}
  for(const p of S.players)p.mor=clamp(p.mor+(res==='S'?6:res==='N'?-6:0)+(S.cap&&byId(S.cap)?.sk.includes('fuehrung')&&res==='N'?3:0),20,100);
  // Zuschauer
- if(m.h===S.uid&&it.k!=='test'&&!it.neutral){const att=attendance(m.derby);if(S.ticket>LV.ticket[ul()]*1.3)S.fans=clamp(S.fans-1,0,100);else if(S.ticket<LV.ticket[ul()]*.8)S.fans=clamp(S.fans+1,0,100);rec.att=att;money('Zuschauer',att*S.ticket*(it.k==='cup'?1.2:1))}
- checkGoals();checkChal(m,mine);if(m.conf)S.confRes={season:S.season,week:S.week,res:m.conf.map(c=>[c.h,c.a,c.fh,c.fa])};
+ if(m.h===S.uid&&it.k!=='test'&&!it.neutral){const att=attendance(m.derby);if(S.ticket>LV.ticket[ul()]*1.3)S.fans=clamp(S.fans-1,0,100);else if(S.ticket<LV.ticket[ul()]*.8)S.fans=clamp(S.fans+1,0,100);rec.att=att;money('Zuschauer',att*S.ticket*(isCup(it.k)?1.2:1))}
+ checkGoals();checkChal(m,mine);if(comp){const op=m.us?m.h:m.a,H=(S.h2h=S.h2h||{})[op]=(S.h2h[op]||{s:0,u:0,n:0,tf:0,ta:0});H[res.toLowerCase()]++;H.tf+=mine[0];H.ta+=mine[1];
+  const t2=team(op),near=t2.lg===team(S.uid).lg||regionTeams(0).includes(op);if(near&&t2.town!==team(S.uid).town){S.riv=S.riv||{};const before=S.riv[op]||0;S.riv[op]=before+(Math.abs(mine[0]-mine[1])<=1?2:1)+m.st.rc[0]+m.st.rc[1]+(m.it.ko?1:0);if(before<CONFIG.RIV.THRESH&&S.riv[op]>=CONFIG.RIV.THRESH)news(`Neue Rivalität: Die Duelle mit ${t2.name} werden zum Derby!`)}}
+ if(m.conf)S.confRes={season:S.season,week:S.week,res:m.conf.map(c=>[c.h,c.a,c.fh,c.fa])};
  if(comp){S.my.push(rec);S.my=S.my.slice(-140);
   if(won||res==='S')ach('win');if(mine[0]>=5)ach('five');if(it.k==='liga'&&mine[1]===0){S.clean++;if(S.clean>=5)ach('clean')}
   xp(res==='S'?10:res==='U'?4:1);if(it.k==='liga')S.board.conf=clamp(S.board.conf+(res==='S'?boardGain(CONFIG.BOARD.WIN):res==='N'?CONFIG.BOARD.LOSS:0),0,100);
-  if(it.k==='cup'&&!won)S.board.conf=clamp(S.board.conf+CONFIG.BOARD.CUP_OUT,0,100);if(it.k==='cup'&&won){xp(15);money('Prämien',Math.round(LV.prize[ul()]*(2+S.cup.round)))}
+  const opp_=team(m.us?m.h:m.a);if(isCup(it.k)&&!won&&opp_.lvl>=ul())S.board.conf=clamp(S.board.conf+CONFIG.BOARD.CUP_OUT,0,100);if(isCup(it.k)&&won){const C=cupBy(it.k);xp(15);money('Prämien',Math.round(CONFIG.CUPS.PRIZE[it.k]*(1+CONFIG.CUPS.PRIZE_STEP*C.round)))}
   const mg=mine[0]-mine[1],br=S.records.bigWin;if(mg>0&&(!br||mg>br.gf-br.ga||(mg===br.gf-br.ga&&mine[0]>br.gf)))S.records.bigWin={gf:mine[0],ga:mine[1],opp:team(m.us?m.h:m.a).name,s:S.season}}
  if(it.k==='rel0'||it.k==='rel1'){S.releg.legs.push(rec);if(it.k==='rel1'){const r=S.releg,l0=r.legs[0];const low=l0.hg+m.ag,up=l0.ag+m.hg;r.lowWins=low>up||(low===up&&m.pen&&m.pen.a>m.pen.h);r.res=true;const userLow=r.lower===S.uid;if(userLow===r.lowWins){ach('releg');news('Relegation gewonnen!')}else news('Relegation verloren.')}}
  else if(it.k==='test'){S.summer.tests++;S.players.forEach(p=>{if(m.played[p.id]!==undefined)p.xp+=10})}
@@ -639,7 +806,7 @@ const persPick=()=>wpick(['normal','normal','normal','profi','profi','leader','d
 const WX={sonne:'Sonnig',regen:'Regen',schnee:'Schnee',wind:'Stürmisch',hitze:'Hitze',nebel:'Nebel'};
 function conditions(it){const w=S.phase==='summer'?0:S.week;const winter=w>=12&&w<=22;let k=wpick(Object.keys(WX),x=>({sonne:5,regen:3,schnee:winter?2.5:0,wind:1.5,hitze:(w<=4||w>=30||S.phase==='summer')?1.5:0,nebel:winter?1:.3})[x]);
  const home=team(it.h);return{wx:k,turf:!!home.turf,temp:k==='schnee'?R(-6,1):k==='hitze'?R(29,35):winter?R(0,9):R(10,24)}}
-const derby=(a,b)=>team(a).town&&team(a).town===team(b).town;
+const derby=(a,b)=>(team(a).town&&team(a).town===team(b).town)||(S&&S.riv&&((a===S.uid&&S.riv[b]>=CONFIG.RIV.THRESH)||(b===S.uid&&S.riv[a]>=CONFIG.RIV.THRESH)));
 
 // ===== Pressekonferenz =====
 const PRESSQ=[
@@ -709,55 +876,59 @@ function pitchTargets(){const v=live.cv,m=live.m;if(!v)return;const W2=v.W,H2=v.
  const side=(f,home,kit,ids)=>f.forEach(([pos,x,y],i)=>{if(ids&&ids[i]==null)return;let X=(100-y)/100*.5;X+=(bx-.5)*(pos==='TW'?.08:.42);X=home?X:1-X;let Y=x/100;Y+=Math.sin(m.min*1.7+i)*.03;out.push({x:clamp(X,.03,.97)*W2,y:clamp(Y,.06,.94)*H2,c:kit.c1,c2:kit.c2,tw:pos==='TW'})});
  const myKit=S.kit,awayKit=S.kit.a1?{c1:S.kit.a1,c2:S.kit.a2}:{c1:'#ffffff',c2:S.kit.c1};const oppT=team(usHome?m.a:m.h);let oppKit={c1:oppT.color,c2:'#ffffff'};let mk=usHome?myKit:(clash(myKit.c1,oppT.color)?awayKit:myKit);if(clash(mk.c1,oppKit.c1))oppKit={c1:'#f2f2f2',c2:oppT.color};
  side(uf,usHome,mk,m.lu);side(af,!usHome,oppKit,null);
- out.push({ball:1,x:clamp(bx,.02,.98)*W2,y:(.5+Math.sin(m.min*2.3)*.28)*H2});v.tgt=out}
+ out.push({ball:1,x:clamp(bx,.02,.98)*W2,y:clamp(m.by??.5,.04,.96)*H2});v.tgt=out}
 function pitchLoop(){const v=live&&live.cv;if(!v||!document.body.contains(v.cv)){if(v)v.raf=0;return}const{ctx,W:W2,H:H2}=v;const k=matchMedia('(prefers-reduced-motion: reduce)').matches?1:.12;
  if(v.pos.length!==v.tgt.length)v.pos=v.tgt.map(p=>({...p}));v.pos.forEach((p,i)=>{p.x+=(v.tgt[i].x-p.x)*k;p.y+=(v.tgt[i].y-p.y)*k;p.c=v.tgt[i].c;p.c2=v.tgt[i].c2;p.tw=v.tgt[i].tw;p.ball=v.tgt[i].ball});
  ctx.clearRect(0,0,W2,H2);for(let i=0;i<10;i++){ctx.fillStyle=i%2?'#1b7a43':'#177039';ctx.fillRect(i*W2/10,0,W2/10+1,H2)}
  ctx.strokeStyle='rgba(255,255,255,.6)';ctx.lineWidth=1.5;ctx.strokeRect(4,4,W2-8,H2-8);ctx.beginPath();ctx.moveTo(W2/2,4);ctx.lineTo(W2/2,H2-4);ctx.stroke();ctx.beginPath();ctx.arc(W2/2,H2/2,H2*.16,0,7);ctx.stroke();
  ctx.strokeRect(4,H2*.25,W2*.13,H2*.5);ctx.strokeRect(W2-4-W2*.13,H2*.25,W2*.13,H2*.5);ctx.fillStyle='rgba(255,255,255,.85)';ctx.fillRect(0,H2*.42,4,H2*.16);ctx.fillRect(W2-4,H2*.42,4,H2*.16);
  const r=Math.max(4,Math.min(7,W2/60));for(const p of v.pos){if(p.ball)continue;ctx.beginPath();ctx.arc(p.x,p.y+1.5,r,0,7);ctx.fillStyle='rgba(0,0,0,.3)';ctx.fill();ctx.beginPath();ctx.arc(p.x,p.y,r,0,7);ctx.fillStyle=p.tw?'#e0a100':p.c;ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=p.tw?'#222':p.c2;ctx.stroke()}
- const b=v.pos.find(p=>p.ball);const h=live.hl;if(b&&h&&!live.fastEnd){const t=Math.min(1,(performance.now()-h.t0)/CONFIG.HL.MS),dir=h.side===0?1:-1,P=[[.5+dir*.08,.5],[.5+dir*.33,h.y],[dir>0?.985:.015,h.e]];const seg=t<.5?0:1,u=seg?(t-.5)/.5:t/.5,A=P[seg],B2=P[seg+1];b.x=(A[0]+(B2[0]-A[0])*u)*W2;b.y=(A[1]+(B2[1]-A[1])*u)*H2;v.tgt.find(p=>p.ball)&&Object.assign(v.tgt.find(p=>p.ball),{x:b.x,y:b.y});
-  if(t>.75){ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillRect(W2/2-70,H2/2-22,140,44);ctx.fillStyle=h.g?'#ffd23f':'#fff';ctx.font='800 28px '+getComputedStyle(document.documentElement).getPropertyValue('--fc');ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(h.g?'TOR!':'Knapp!',W2/2,H2/2);ctx.textAlign='start';ctx.textBaseline='alphabetic'}}
+ const b=v.pos.find(p=>p.ball),q=live.scQ;if(b&&q.length&&!live.fastEnd){const sc=q[0],now=performance.now();if(!sc.t0)sc.t0=now;const dur=sc.dur*Math.max(CONFIG.SCENE.MIN_X,live.speed/CONFIG.MATCH.TICK_MS),t=Math.min(1,(now-sc.t0)/dur),P=sc.pts;
+  let X=P[0][0],Y=P[0][1];if(P.length>1){const f=t*(P.length-1),i=Math.min(P.length-2,Math.floor(f)),u=f-i,e=u<.5?2*u*u:1-2*(1-u)*(1-u);X=P[i][0]+(P[i+1][0]-P[i][0])*e;Y=P[i][1]+(P[i+1][1]-P[i][1])*e}
+  b.x=X*W2;b.y=Y*H2;const bt=v.tgt.find(p=>p.ball);if(bt){bt.x=b.x;bt.y=b.y}
+  const lab=sc.pre&&t<.7?sc.pre:t>=.7||!sc.pre?sc.post:'';if(lab){ctx.font='800 26px '+getComputedStyle(document.documentElement).getPropertyValue('--fc');const tw=ctx.measureText(lab).width+(sc.card?34:24);ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(W2/2-tw/2,H2/2-22,tw,44);if(sc.card){ctx.fillStyle=sc.col;ctx.fillRect(W2/2-tw/2+10,H2/2-11,12,18)}ctx.fillStyle=sc.pre&&t<.7?'#fff':sc.col;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(lab,W2/2+(sc.card?10:0),H2/2);ctx.font='600 12px sans-serif';ctx.fillStyle='#e6efe9';ctx.fillText(sc.team,W2/2,H2/2+32);ctx.textAlign='start';ctx.textBaseline='alphabetic'}
+  if(t>=1){q.shift();drawMatch()}}
  if(b){ctx.beginPath();ctx.arc(b.x,b.y,r*.6,0,7);ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=1;ctx.stroke()}
  if(CONFIG.DEBUG){const t=performance.now();v.fps=v.lt?(v.fps||60)*.9+100/(t-v.lt):60;v.lt=t;ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(6,6,64,18);ctx.fillStyle='#ffd23f';ctx.font='12px monospace';ctx.fillText(Math.round(v.fps)+' FPS',10,19)}
  v.raf=requestAnimationFrame(pitchLoop)}
 
 // ===== Speichern =====
 const SK=n=>'kcm2_s'+n,MK=n=>'kcm2_m'+n;
-function save(){if(!S)return;const js=JSON.stringify(S),mt=JSON.stringify({name:team(S.uid).name,color:team(S.uid).color,season:S.season,lg:LEAGUES[ul()],t:Date.now()});try{localStorage.setItem(SK(S.slot),js);localStorage.setItem(MK(S.slot),mt);localStorage.setItem('kcm2_last',S.slot)}catch(e){}nativeSave(SK(S.slot),js);nativeSave(MK(S.slot),mt);nativeSave('kcm2_last',String(S.slot));
+function save(){if(!S)return;packWorld();const js=JSON.stringify(S),mt=JSON.stringify({name:team(S.uid).name,color:team(S.uid).color,season:S.season,lg:curL().name,t:Date.now()});try{localStorage.setItem(SK(S.slot),js);localStorage.setItem(MK(S.slot),mt);localStorage.setItem('kcm2_last',S.slot)}catch(e){}nativeSave(SK(S.slot),js);nativeSave(MK(S.slot),mt);nativeSave('kcm2_last',String(S.slot));
  if(S.set.fb.auto&&S.set.fb.key&&S.phase!=='summer'&&S.week%5===0)cloudSave(true)}
-function exportData(){const c=JSON.parse(JSON.stringify(S));if(c.set&&c.set.fb)c.set.fb={...c.set.fb,key:''};return c}
+function exportData(){packWorld();const c=JSON.parse(JSON.stringify(S));if(c.set&&c.set.fb)c.set.fb={...c.set.fb,key:''};return c}
 function loadSlot(n){try{const t=localStorage.getItem(SK(n));if(t){S=migrate(JSON.parse(t));S.slot=n;return true}}catch(e){}return false}
 const meta=n=>{try{return JSON.parse(localStorage.getItem(MK(n))||'null')}catch(e){return null}};
 // ===== Cloud (Firestore REST) =====
 function fbUrl(){const f=S.set.fb;return`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(f.pid)}/databases/(default)/documents/kickoff/${encodeURIComponent(f.id||'spielstand')}?key=${encodeURIComponent(f.key)}`}
 async function cloudSave(quiet){try{const r=await fetch(fbUrl(),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:{data:{stringValue:JSON.stringify(exportData())},t:{integerValue:String(Date.now())}}})});if(!r.ok)throw new Error(r.status);if(!quiet)toast('In der Cloud gespeichert')}catch(e){if(!quiet)toast('Cloud nicht erreichbar ('+e.message+'). Funktioniert nur in der GitHub-Version.')}}
-async function cloudLoad(){try{const r=await fetch(fbUrl());if(!r.ok)throw new Error(r.status);const j=await r.json();const d=JSON.parse(j.fields.data.stringValue);if(!d.v||!d.teams)throw new Error('ungültig');const slot=S.slot,fb=S.set.fb;S=migrate(d);S.slot=slot;S.set.fb=fb;save();render();toast('Spielstand aus der Cloud geladen')}catch(e){toast('Laden fehlgeschlagen ('+e.message+')')}}
+async function cloudLoad(){try{const r=await fetch(fbUrl());if(!r.ok)throw new Error(r.status);const j=await r.json();const d=JSON.parse(j.fields.data.stringValue);if(!d.v||!(d.teams||d.w))throw new Error('ungültig');const slot=S.slot,fb=S.set.fb;S=migrate(d);S.slot=slot;S.set.fb=fb;save();render();toast('Spielstand aus der Cloud geladen')}catch(e){toast('Laden fehlgeschlagen ('+e.message+')')}}
 // ===== Sound =====
 let AC=null;function sfx(t){if(!S||!S.set.sound||!live||live.fastEnd)return;try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();const now=AC.currentTime;
  if(t==='whistle'){[0,.18].forEach(d=>{const o=AC.createOscillator(),g=AC.createGain();o.type='square';o.frequency.value=2900;g.gain.setValueAtTime(.06,now+d);g.gain.exponentialRampToValueAtTime(.001,now+d+.15);o.connect(g).connect(AC.destination);o.start(now+d);o.stop(now+d+.16)})}
  else if(t==='goal'){const len=1.2,b=AC.createBuffer(1,AC.sampleRate*len,AC.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.min(1,i/4000)*(1-i/d.length);const s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();s.buffer=b;f.type='bandpass';f.frequency.value=900;g.gain.value=.5;s.connect(f).connect(g).connect(AC.destination);s.start()}
  else{const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=520;g.gain.setValueAtTime(.08,now);g.gain.exponentialRampToValueAtTime(.001,now+.2);o.connect(g).connect(AC.destination);o.start();o.stop(now+.2)}}catch(e){}}
 // ===== UI-Zustand =====
-let tab='home',sub={kader:'Aufstellung',liga:'Tabelle',markt:'Transfermarkt',verein:'Finanzen'},sel=null,live=null,setupColor='#c8323b',setupSlot=1,otherL=null,confirmCb=null;
+let tab='home',sub={home:'Spieltag',kader:'Aufstellung',liga:'Tabelle',markt:'Transfermarkt',verein:'Finanzen'},sel=null,live=null,setupColor='#c8323b',setupSlot=1,otherL=null,confirmCb=null;
 function toast(t){let el=$('#toast');if(!el){el=document.createElement('div');el.id='toast';el.style.cssText='position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#0c1410;color:#fff;padding:10px 16px;border-radius:12px;z-index:20;max-width:90vw;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.3)';document.body.appendChild(el)}el.textContent=t;el.hidden=false;clearTimeout(el._t);el._t=setTimeout(()=>el.hidden=true,2600)}
 function openModal(h){$('#sheet').innerHTML=h;$('#modal').classList.add('open');$('#sheet').scrollTop=0}
 function closeModal(){$('#modal').classList.remove('open');$('#sheet').innerHTML=''}
 function ask(text,cb,yes='Ja'){confirmCb=cb;openModal(`<h2>Bist du sicher?</h2><p>${text}</p><div class="row"><button class="pri grow" data-act="yes">${esc(yes)}</button><button data-act="close">Abbrechen</button></div>`)}
 const chips=(k,list)=>`<div class="chips">${list.map(x=>{const[key,lab]=Array.isArray(x)?x:[x,x];return`<button class="${sub[k]===key?'on':''}" data-sub="${k}|${esc(key)}">${esc(lab)}</button>`}).join('')}</div>`;
 const posOrd=p=>'TWABMFST'.indexOf(p.pos)/2;
-const tName=id=>esc(team(id).name);
+const tName=id=>`<span class="clk" role="button" tabindex="0" data-club="${id}">${esc(team(id).name)}</span>`;
 const pctBar=(v,c)=>`<div class="bar"><i style="width:${clamp(v,0,100)}%;background:${c||'var(--ok)'}"></i></div>`;
 const condCol=c=>c<55?'var(--red)':c<75?'#e0a100':'var(--ok)';
 function plRow(p,extra='',opts={}){const inLu=S.lu.includes(p.id);const st=[p.age+' J.',(p.nc?'Ø '+note(p.ns/p.nc):''),p.g?p.g+' Tore':'',inLu?'Startelf':'',p.con<=1&&!p.loan&&p.wage?'Vertrag läuft aus':'',p.loan==='in'?'Leihe':''].filter(Boolean).join(' · ');
- const flag=p.inj?`<span style="color:var(--red)"> verletzt ${p.inj} W.</span>`:p.sus?`<span style="color:var(--red)"> gesperrt</span>`:'';
+ const flag=p.inj?`<span style="color:var(--red)"> ${esc(p.injType||'verletzt')} ${p.inj} W.</span>`:p.sus?`<span style="color:var(--red)"> gesperrt</span>`:'';
  const o=opts.mkt&&!p.sc?`${clamp(p.ovr+p.so-p.rng,1,99)}–${clamp(p.ovr+p.so+p.rng,1,99)}`:p.ovr;
  return `<div class="pl" ${opts.click?`data-${opts.click}="${p.id}" role="button" tabindex="0"`:''}>${face(p,40)}<span class="pos ${p.pos}">${p.pos}</span><div class="nm"><b>${esc(p.n)}${S.cap===p.id?' (C)':''}${flag}</b><span class="mut">${esc(opts.sub||st)}</span>${opts.mkt?'':`<div class="bar"><i style="width:${p.cond}%;background:${condCol(p.cond)}"></i></div>`}</div><span class="ovr" style="${opts.mkt&&!p.sc?'font-size:18px':''}">${o}</span>${extra}</div>`}
 // ===== Start =====
 function vHome(){let h='';const l=ul(),T=S.teams;
+ if(S.phase!=='fired'){h+=chips('home',['Spieltag','Zeitung']);if(sub.home==='Zeitung')return h+vPaper()}
  if(S.phase==='fired')return `<div class="card hero"><h2>Entlassen</h2><p>Der Vorstand hat dich freigestellt.</p><button class="pri" data-act="firedmodal">Neue Angebote ansehen</button></div>`;
  if(updateInfo)h+=`<div class="upd"><b class="grow">Update verfügbar (Version ${updateInfo.v})</b><a href="${esc(updateInfo.url)}" target="_blank" rel="noopener">Herunterladen</a></div>`;
- if(S.phase==='summer'){const c=S.summer.cup;h+=`<div class="card hero"><div class="lab">Sommerpause vor Saison ${S.season}</div><h2 style="margin:8px 0 2px;font-size:32px">${LEAGUES[l]}</h2><div class="lab">Transferfenster offen · Ziel: ${esc(S.board.text)}</div>
+ if(S.phase==='summer'){const c=S.summer.cup;h+=`<div class="card hero"><div class="lab">Sommerpause vor Saison ${S.season}</div><h2 style="margin:8px 0 2px;font-size:28px">${esc(curL().name)}</h2><div class="lab">Transferfenster offen · Ziel: ${esc(S.board.text)}</div>
   <div class="grid2" style="margin-top:14px"><button data-act="test" ${S.summer.tests<3?'':'disabled'}>Testspiel (${S.summer.tests}/3)</button><button data-act="scup" ${c.alive?'':'disabled'}>Sommer-Cup${c.alive?' · '+(c.round?'Finale':'Halbfinale'):c.won?' gewonnen':' vorbei'}</button></div>
   <button data-act="camp" style="width:100%;margin-top:10px" ${S.camp?'disabled':''}>${S.camp?'Trainingslager: '+esc(CAMPS.find(c=>c[0]===S.camp)[1]):'Trainingslager wählen'}</button>
   ${S.sponsor?`<p class="lab">Hauptsponsor: ${esc(S.sponsor.name)}</p>`:`<p class="lab" style="color:var(--acc)">Wähle noch einen Sponsor (Verein → Sponsor).</p>`}
@@ -766,17 +937,43 @@ function vHome(){let h='';const l=ul(),T=S.teams;
   <div class="badges">${derby(it.h,it.a)?'<span class="d">Derby</span>':''}<span>${WX[cd.wx]}, ${cd.temp} °C</span>${cd.turf?'<span>Kunstrasen</span>':''}</div>
   <div class="vs"><div>${crest(T[it.h].color,T[it.h].name)}<b>${tName(it.h)}</b><span class="lab">${T[it.h].lvl>=0?LEAGUES[T[it.h].lvl]:'Europa'}</span></div><div class="x">VS</div><div>${crest(T[it.a].color,T[it.a].name)}<b>${tName(it.a)}</b><span class="lab">${T[it.a].lvl>=0?LEAGUES[T[it.a].lvl]:'Europa'}</span></div></div>
   <div class="lab" style="margin-bottom:12px">Stärke: du ${myStrength()} · Gegner ${team(it.h===S.uid?it.a:it.h).str}${S.phase==='releg'&&S.releg.legs.length?' · Hinspiel '+S.releg.legs[0].hg+':'+S.releg.legs[0].ag:''}</div>
-  <button class="pri" data-act="play" style="width:100%;font-size:18px">Anpfiff</button>${ag.length>1?`<p class="lab" style="margin:10px 0 0">Danach diese Woche: ${ag.slice(1).map(x=>esc(x.comp)).join(', ')}</p>`:''}</div>`}}
- const rk=S.phase==='season'?myRank():'–',tb=S.lg[l].tab[S.uid];if(S.phase==='summer'&&S.tourn[0]&&S.tourn[0].s===S.season-1)h+=`<div class="card"><b>${esc(S.tourn[0].name)}</b><div class="mut">Deutschland: ${esc(S.tourn[0].r)}${S.tourn[0].ps.length?' · aus deinem Kader: '+S.tourn[0].ps.map(esc).join(', '):''}</div></div>`;
+  <div class="grid2"><button data-act="scout">Gegneranalyse</button><button class="pri" data-act="play" style="font-size:18px">Anpfiff</button></div>${ag.length>1?`<p class="lab" style="margin:10px 0 0">Danach diese Woche: ${ag.slice(1).map(x=>esc(x.comp)).join(', ')}</p>`:''}</div>`}}
+ const rk=S.phase==='season'?myRank():'–',tb=S.cur.tab[S.uid];if(S.phase==='summer'&&S.tourn[0]&&S.tourn[0].s===S.season-1)h+=`<div class="card"><b>${esc(S.tourn[0].name)}</b><div class="mut">Deutschland: ${esc(S.tourn[0].r)}${S.tourn[0].ps.length?' · aus deinem Kader: '+S.tourn[0].ps.map(esc).join(', '):''}</div></div>`;
  h+=`<div class="stats"><div class="stat"><div class="big">${rk}${rk!=='–'?'.':''}</div><div class="mut">Platz</div></div><div class="stat"><div class="big">${tb?tb.p:0}</div><div class="mut">Punkte</div></div><div class="stat"><div class="big">${S.fans}</div><div class="mut">Fans</div></div></div>
  <div class="card"><div class="row"><b class="grow">Form</b><div class="form">${formStr()}</div></div><div class="row" style="margin-top:10px"><span class="grow mut">Vorstandsziel: ${esc(S.board.text)} (Platz ${S.board.target} oder besser)</span></div>${pctBar(S.board.conf,S.board.conf<30?'var(--red)':S.board.conf<55?'#e0a100':'var(--ok)')}</div>
  ${S.inbox.filter(m=>m.type==='offer').length?`<div class="card"><div class="row"><b class="grow">${S.inbox.length} Angebot(e) im Postfach</b><button class="sm dark" data-go="markt|Postfach">Ansehen</button></div></div>`:''}
  ${S.chal&&S.chal.s===S.season?`<div class="card"><div class="row"><b class="grow">Herausforderung der Woche</b><span class="tag ${S.chal.state==='done'?'g':''}">${S.chal.state==='done'?'geschafft':S.chal.state==='fail'?'verpasst':eur(S.chal.rew)+' · '+CONFIG.CHAL.XP+' XP'}</span></div><div class="mut">${esc(S.chal.t)}</div></div>`:''}
  ${S.players.some(p=>p.goal)?`<div class="card"><h2>Spielerziele</h2>${S.players.filter(p=>p.goal).map(p=>`<div class="row" style="padding:5px 0;border-bottom:1px solid var(--line)"><span class="pos ${p.pos}">${p.pos}</span><span class="grow"><b>${esc(p.n)}</b><div class="mut">${goalTxt(p.goal)}</div></span><b style="white-space:nowrap;color:${p.goal.done?'var(--ok)':'inherit'}">${p.goal.done?'✓':goalProg(p)}</b></div>`).join('')}</div>`:''}
- <div class="card news"><h2>Neuigkeiten</h2>${S.news.map(n=>`<p><b>${esc(n.w)}</b> ${esc(n.t)}</p>`).join('')}</div>`;return h}
+ <div class="card" role="button" tabindex="0" data-go="home|Zeitung" style="cursor:pointer"><div class="mut" style="font-variant:small-caps;letter-spacing:.04em">${esc(paperName())} · Schlagzeile</div><div style="font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:700;line-height:1.15;margin-top:4px">${esc(headline().t)}</div><div class="mut" style="margin-top:6px">Zur Zeitung →</div></div>`;return h}
+const paperName=()=>'Sportbote '+(team(S.uid).k>=0?KREISE[team(S.uid).k].n:'Region');
+function headline(){const r=[...S.my].reverse().find(x=>x.season===S.season),me=team(S.uid).name;if(!r)return{t:S.phase==='summer'?`Sommerpause: ${me} bereitet sich auf die neue Saison vor`:`${me} vor dem Saisonstart`,s:S.board.text?'Saisonziel: '+S.board.text:''};
+ const home=r.h===S.uid,gf=home?r.hg:r.ag,ga=home?r.ag:r.hg,opp=team(home?r.a:r.h).name,d=gf-ga,cup=isCup(r.k);let t;
+ if(d>=4)t=`Kantersieg! ${me} fegt ${opp} mit ${gf}:${ga} vom Platz`;else if(d>0)t=cup?`${me} zieht im ${r.comp} weiter – ${gf}:${ga} gegen ${opp}`:`${me} siegt ${gf}:${ga} gegen ${opp}`;else if(d===0&&!r.pen)t=`Punkteteilung: ${me} und ${opp} trennen sich ${gf}:${ga}`;else if(r.pen)t=r.penWin?`Nervenstark! ${me} gewinnt im Elfmeterschießen gegen ${opp}`:`Drama vom Punkt: ${me} scheidet gegen ${opp} aus`;else if(d<=-3)t=`Debakel! ${me} geht gegen ${opp} mit ${gf}:${ga} unter`;else t=cup?`Pokal-Aus für ${me}: ${gf}:${ga} gegen ${opp}`:`Bittere Pleite: ${me} verliert ${gf}:${ga} gegen ${opp}`;
+ return{t,r}}
+function vPaper(){const hd=headline(),r=hd.r,L=curL(),ord=sorted(L.tab),me=ord.indexOf(S.uid),rows=ord.slice(0,5);if(me>=5)rows.push(S.uid);
+ const P=(t,c='')=>`<p style="margin:0 0 8px;${c}">${t}</p>`,news=S.news.map(n=>n.t),pick_=re=>news.filter(t=>re.test(t)).slice(0,6);
+ const tr=pick_(/wechselt|Neuzugang|bietet|verliehen|ausleihen|Transferliste|Leihe|verlängert/),cups=pick_(/Pokal|POKAL|Europapokal/),misc=news.filter(t=>!tr.includes(t)&&!cups.includes(t)).slice(0,8);
+ const conf=S.board.conf,col=conf<35?`Beim Vorstand wird es ungemütlich: Das Vertrauen liegt nur noch bei ${conf} von 100. Die nächsten Spiele dürften über die Zukunft des Trainers entscheiden.`:S.fans>=75?`In ${esc(team(S.uid).town)} herrscht Euphorie. Die Fans stehen voll hinter der Mannschaft – jetzt gilt es, die Stimmung in Punkte umzumünzen.`:me>=0&&me<3&&S.phase==='season'?`Oben dran! Platz ${me+1} weckt Hoffnungen. Bleibt die Mannschaft so konstant, ist der Aufstieg kein Traum mehr.`:`Solide, aber ausbaufähig: Das Saisonziel „${esc(S.board.text)}“ bleibt die Messlatte. Der Kader braucht noch Feinschliff.`;
+ const serif="font-family:Georgia,'Times New Roman',serif";
+ return `<div class="card" style="background:light-dark(#fbf8f1,#1b1a17);${serif}"><div style="text-align:center;border-bottom:3px double var(--ink);padding-bottom:8px;margin-bottom:10px"><div style="font-size:30px;font-weight:700;letter-spacing:-.01em">${esc(paperName())}</div><div class="mut" style="font-family:inherit">Sportteil · Saison ${S.season} · ${S.phase==='season'?'Woche '+(S.week+1):'Sommerpause'}</div></div>
+ <h2 style="${serif};font-size:28px;line-height:1.1;margin:0 0 6px">${esc(hd.t)}</h2>
+ ${r?P(`<i>${esc(r.comp)} ${esc(r.sub)}</i> – ${r.sc&&r.sc.length?'Tore für '+esc(team(S.uid).name)+': '+r.sc.map(esc).join(', ')+'. ':''}${r.st?`Ballbesitz ${Math.round(r.st.poss[r.h===S.uid?0:1]/(r.st.poss[0]+r.st.poss[1]||1)*100)} %, ${r.st.sh[r.h===S.uid?0:1]} Torschüsse. `:''}${r.att?r.att.toLocaleString('de-DE')+' Zuschauer sahen die Partie. ':''}${r.potm&&byId(r.potm)?'Bester Mann auf dem Platz: '+esc(byId(r.potm).n)+'.':''}`):P(esc(hd.s||''))}
+ <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;margin-top:10px">
+ <div style="border-top:1px solid var(--line);padding-top:8px"><b style="font-variant:small-caps">Tabelle ${esc(L.name)}</b><table style="font-size:14px;margin-top:4px"><tbody>${rows.map(id=>`<tr class="${id===S.uid?'me':''}"><td>${ord.indexOf(id)+1}.</td><td class="tm">${esc(team(id).name)}</td><td>${L.tab[id].p}</td></tr>`).join('')}</tbody></table></div>
+ <div style="border-top:1px solid var(--line);padding-top:8px"><b style="font-variant:small-caps">Der Spieltag</b>${L.last.length?L.last.map(([a,b,x,y])=>`<div style="display:flex;gap:6px;font-size:14px;padding:2px 0${a===S.uid||b===S.uid?';font-weight:700':''}"><span class="grow">${esc(team(a).name)} – ${esc(team(b).name)}</span><b>${x}:${y}</b></div>`).join(''):P('<span class="mut">Noch keine Ergebnisse.</span>')}</div>
+ <div style="border-top:1px solid var(--line);padding-top:8px"><b style="font-variant:small-caps">Kommentar</b>${P(col,'font-style:italic')}</div>
+ <div style="border-top:1px solid var(--line);padding-top:8px"><b style="font-variant:small-caps">Transferticker</b>${tr.map(t=>P('▸ '+esc(t),'font-size:14px')).join('')||P('<span class="mut">Ruhig auf dem Transfermarkt.</span>')}</div>
+ ${cups.length?`<div style="border-top:1px solid var(--line);padding-top:8px"><b style="font-variant:small-caps">Pokal</b>${cups.map(t=>P('▸ '+esc(t),'font-size:14px')).join('')}</div>`:''}
+ <div style="border-top:1px solid var(--line);padding-top:8px"><b style="font-variant:small-caps">Vermischtes</b>${misc.map(t=>P('▸ '+esc(t),'font-size:14px')).join('')}</div></div></div>`}
+function vCalendar(){const out=[],cups=S.cups||[],E=S.euro;for(let w=0;w<WEEKS;w++){const items=[];const f=S.cur&&S.cur.fix[w]&&S.cur.fix[w].find(x=>x.includes(S.uid));
+  if(f){const r=S.my.find(x=>x.k==='liga'&&x.w===w&&x.season===S.season);items.push(`${f[0]===S.uid?'H':'A'} ${esc(team(f[0]===S.uid?f[1]:f[0]).name)}${r?` <b>${r.hg}:${r.ag}</b>`:''}`)}
+  for(const C of cups){const ri=C.weeks.indexOf(w);if(ri>=0){const r=S.my.find(x=>x.k===C.key&&x.w===w&&x.season===S.season);if(ri<=C.round||C.alive)items.push(`<span class="tag g">${esc(C.name)}</span> ${cupRound(C,ri)}${r?` <b>${r.hg}:${r.ag}</b>`:C.alive&&ri===C.round?'':ri>(C.out??99)?' (raus)':''}`)}}
+  if(E&&(EUROW.includes(w)||EUROKO.includes(w)))items.push('<span class="tag g">Europapokal</span>');if(NATW.includes(w))items.push('<span class="tag">Länderspielpause</span>');if(WIN(w))items.push('<span class="tag">Transferfenster</span>');
+  out.push(`<div class="row" style="padding:7px 0;border-bottom:1px solid var(--line);${S.phase==='season'&&w===S.week?'background:color-mix(in srgb,var(--acc) 22%,transparent);':''}${S.phase==='season'&&w<S.week?'opacity:.6;':''}"><b style="width:42px;flex:none">W ${w+1}</b><span class="grow">${items.join(' · ')||'<span class="mut">–</span>'}</span></div>`)}
+ return `<div class="card"><h2>Saisonkalender ${S.season}</h2>${S.phase==='summer'?'<p class="mut">Der Spielplan steht, die Pokale werden zum Saisonstart ausgelost.</p>':''}${out.join('')}</div>`}
 function formStr(){return S.my.filter(r=>r.season===S.season).slice(-5).map(r=>`<span class="${r.res}">${r.res}</span>`).join('')||'<span class="mut">noch keine Spiele</span>'}
 // ===== Kader =====
-function vKader(){const s=sub.kader;let h=chips('kader',['Aufstellung','Taktik','Spieler','Training','Jugend']);
+function vKader(){const s=sub.kader;let h=chips('kader',['Aufstellung','Taktik','Spieler','Training','Medizin','Jugend']);
  if(s==='Aufstellung'){const f=FORM[S.form];
   const toks=f.map(([pos,x,y],i)=>{const p=S.lu[i]!=null&&byId(S.lu[i]);const bad=!p||!avail(p)||p.pos!==pos;return `<button class="tok ${sel&&sel.slot===i?'sel':''} ${bad?'bad':''}" style="left:${x}%;top:${y}%" data-slot="${i}" aria-label="${pos} ${p?esc(p.n):'leer'}"><span class="c" style="background:${pos==='TW'?'#d08a00':esc(team(S.uid).color)}">${p?p.ovr:'?'}</span><span class="n">${p?esc(p.n.split(' ').slice(1).join(' ')):pos}${p&&S.cap===p.id?' C':''}</span></button>`}).join('');
   const bench=S.players.filter(p=>!S.lu.includes(p.id)).sort((a,b)=>posOrd(a)-posOrd(b)||b.ovr-a.ovr);
@@ -790,8 +987,14 @@ function vKader(){const s=sub.kader;let h=chips('kader',['Aufstellung','Taktik',
   <h3>Spielweise</h3><div class="seg" style="grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))">${STYLE.map((t,i)=>`<button class="${S.tac.s===i?'on':''}" data-tac="s|${i}">${t}</button>`).join('')}</div><p class="mut">Konter lohnt sich gegen stärkere Gegner, Ballbesitz stärkt das Mittelfeld, lange Bälle brauchen kräftige Stürmer.</p>
   <h3>Einzelanweisungen</h3><p class="mut">Mehr Angriff kostet Abwehr und umgekehrt, beides ermüdet etwas stärker.</p>${S.lu.map(byId).filter(p=>p&&p.pos!=='TW').map(p=>{const L=INSTL[p.pos],v=S.inst[p.id];return `<div style="margin:8px 0"><div class="row"><span class="pos ${p.pos}">${p.pos}</span><b class="grow">${esc(p.n)}</b></div><div class="seg" style="margin-top:4px"><button class="sm ${v==='o'?'on':''}" data-inst="${p.id}|o">${L[0]}</button><button class="sm ${!v?'on':''}" data-inst="${p.id}|">Normal</button><button class="sm ${v==='d'?'on':''}" data-inst="${p.id}|d">${L[1]}</button></div></div>`}).join('')}
   <p class="mut">Teamchemie ${Math.round(chemOf(S.lu)*100)} %: Neuzugänge brauchen etwa ${CONFIG.CHEM.FULL_WEEKS} Wochen, bis sie voll eingespielt sind.</p>
-  <label for="cap">Kapitän</label><select id="cap">${opt('cap',S.cap)}</select><label for="pk">Elfmeterschütze</label><select id="pk">${opt('pk',S.pk)}</select><p class="mut">Ein Führungsspieler als Kapitän stärkt das Team. Elfmeter-Spezialisten treffen sicherer.</p></div>`}
+  <h3>Mannschaftsrollen</h3>${ROLES.map(([k,n,dsc])=>`<label for="role_${k}">${n}</label><select id="role_${k}" data-role="${k}">${opt(k,roleOf(k))}</select><div class="mut" style="font-size:13px">${dsc}</div>`).join('')}<button class="sm" data-act="autoroles" style="margin-top:10px">Rollen automatisch vergeben</button></div>`}
  else if(s==='Spieler'){const ps=[...S.players].sort((a,b)=>posOrd(a)-posOrd(b)||b.ovr-a.ovr);h+=`<div class="card"><div class="row"><h2 class="grow" style="margin:0">Kader (${ps.length})</h2><span class="mut">Gehälter ${eur(sum(ps.map(p=>p.wage)))}/Woche</span></div>${ps.map(p=>plRow(p,'',{click:'pinfo'})).join('')}</div>`}
+ else if(s==='Medizin'){const inj=S.players.filter(p=>p.inj),tired=S.players.filter(p=>!p.inj&&p.cond<60).sort((a,b)=>a.cond-b.cond),frag=S.players.filter(p=>p.fragile&&!p.inj);
+  h+=`<div class="card"><h2>Medizinische Abteilung</h2><p class="mut">Reha-Klinik Stufe ${S.fac.clinic}, Fitnesstrainer Stufe ${S.staff.fit}. Bessere Anlagen verkürzen Ausfallzeiten.</p>
+  <h3>Verletzt (${inj.length})</h3>${inj.map(p=>plRow(p,`<button class="sm" data-early="${p.id}">Früher zurück</button>`,{sub:`${p.injType||'Verletzung'} · noch ${p.inj} Woche${p.inj>1?'n':''}`})).join('')||'<p class="mut">Niemand verletzt.</p>'}
+  <p class="mut">„Früher zurück“: Der Spieler ist sofort einsatzbereit, aber nur mit ${CONFIG.MED.EARLY_COND} % Kondition und ${CONFIG.MED.FRAGILE_WEEKS} Wochen lang mit dreifachem Verletzungsrisiko.</p>
+  ${frag.length?`<h3>Erhöhtes Risiko</h3>${frag.map(p=>plRow(p,'',{sub:`noch ${p.fragile} Woche(n) anfällig`})).join('')}`:''}
+  <h3>Müde Spieler</h3>${tired.map(p=>plRow(p,'',{sub:`Kondition ${Math.round(p.cond)} % – Pause oder Regeneration empfohlen`})).join('')||'<p class="mut">Alle fit.</p>'}</div>`}
  else if(s==='Training'){const ps=[...S.players].sort((a,b)=>posOrd(a)-posOrd(b)||b.ovr-a.ovr);
   h+=`<div class="card"><div class="row"><h2 class="grow" style="margin:0">Training</h2><span class="big" style="font-size:28px">${S.train} / ${trainMax()}</span></div><p class="mut">Einheiten pro Woche hängen vom Trainingsgelände ab. Junge Spieler mit Potenzial entwickeln sich am schnellsten. Einzeltraining kostet 10 Kondition.</p>
   <div class="row"><button class="dark grow" data-act="reg" ${S.train?'':'disabled'}>Regeneration</button><button class="dark grow" data-act="tb" ${S.train?'':'disabled'}>Teamabend</button></div></div>
@@ -799,51 +1002,76 @@ function vKader(){const s=sub.kader;let h=chips('kader',['Aufstellung','Taktik',
  else{h+=`<div class="card"><h2>Jugendakademie (Stufe ${S.fac.academy})</h2><p class="mut">Jeden Sommer kommen neue Talente. Hol sie ab 16 Jahren in den Profikader, bevor sie mit 20 gehen.</p>${S.youth.map(y=>plRow(y,`<div class="row" style="gap:6px;flex-wrap:nowrap"><button class="sm pri" data-promote="${y.id}" ${y.age>=16?'':'disabled'}>Hoch</button><button class="sm" data-release="${y.id}">Weg</button></div>`,{sub:`${y.age} J. · Potenzial ${y.pot}`})).join('')||'<p class="mut">Keine Talente. Im Sommer kommen neue.</p>'}</div>`}
  return h}
 // ===== Liga =====
-function tableHtml(l,tab,opts={}){const ids=sorted(tab);return `<table class="${opts.cls||''}"><thead><tr><th>#</th><th class="tm">Verein</th><th>Sp</th><th class="hide-s">S-U-N</th><th>Tore</th><th>Pkt</th></tr></thead><tbody>${ids.map((id,k)=>{const r=tab[id];return `<tr class="${id===S.uid?'me':''} ${opts.zones===false?'':zone(l,k+1)}"><td>${k+1}</td><td class="tm">${tName(id)}</td><td>${r.sp}</td><td class="hide-s">${r.s}-${r.u}-${r.n}</td><td>${r.tf}:${r.ta}</td><td><b>${r.p}</b></td></tr>`}).join('')}</tbody></table>`}
-function vLiga(){const s=sub.liga,l=ul(),L=S.lg[l];const list=['Tabelle','Spielplan','Torjäger','Pokal'];if(S.euro)list.push('Europa');list.push('Alle Ligen');let h=chips('liga',list);
- if(s==='Tabelle')h+=`<div class="card"><h2>${LEAGUES[l]}</h2>${tableHtml(l,L.tab)}<p class="mut"><span style="color:var(--ok)">■</span> Aufstieg <span style="color:#e0a100">■</span> Relegation <span style="color:var(--red)">■</span> Abstieg</p></div>`;
+function tableHtml(l,tab,opts={}){const ids=sorted(tab);return `<table class="${opts.cls||''}"><thead><tr><th>#</th><th class="tm">Verein</th><th>Sp</th><th class="hide-s">S-U-N</th><th>Tore</th><th>Pkt</th></tr></thead><tbody>${ids.map((id,k)=>{const r=tab[id];return `<tr class="${id===S.uid?'me':''} ${opts.zones===false||l<0?'':zoneL(S.lg[l],k+1)}"><td>${k+1}</td><td class="tm">${tName(id)}</td><td>${r.sp}</td><td class="hide-s">${r.s}-${r.u}-${r.n}</td><td>${r.tf}:${r.ta}</td><td><b>${r.p}</b></td></tr>`}).join('')}</tbody></table>`}
+function vLiga(){const s=sub.liga,l=ul(),L=curL();const list=['Tabelle','Spielplan','Kalender','Torjäger','Pokal'];if(S.euro)list.push('Europa');list.push('Alle Ligen');let h=chips('liga',list);
+ if(s==='Tabelle')h+=`<div class="card"><h2>${esc(L.name)}</h2>${tableHtml(L.id,L.tab)}<p class="mut"><span style="color:var(--ok)">■</span> Aufstieg <span style="color:#e0a100">■</span> Relegation <span style="color:var(--red)">■</span> Abstieg</p></div>`;
  else if(s==='Spielplan'){const fx=(a)=>a.map(([h_,a_,hg,ag])=>`<div class="fx ${h_===S.uid||a_===S.uid?'me':''}"><span class="h">${tName(h_)}</span><span class="r">${hg==null?'–':hg+':'+ag}</span><span>${tName(a_)}</span></div>`).join('');
   h+=`${L.last.length?`<div class="card"><h2>Letzter Spieltag</h2>${fx(L.last)}</div>`:''}${S.phase==='season'&&L.fix[S.week]?`<div class="card"><h2>${S.week+1}. Spieltag</h2>${fx(L.fix[S.week])}</div>`:''}
   <div class="card"><h2>Deine Spiele</h2>${S.my.filter(r=>r.season===S.season).reverse().map(r=>`<div class="fx me"><span class="h">${tName(r.h)}</span><span class="r">${r.hg}:${r.ag}${r.pen?'<br><small>i.E. '+r.pen+'</small>':''}</span><span>${tName(r.a)}</span></div><div class="mut" style="text-align:center;margin-top:-4px">${esc(r.comp)} ${esc(r.sub)}</div>`).join('')||'<p class="mut">Noch keine Pflichtspiele in dieser Saison.</p>'}</div>`}
- else if(s==='Torjäger'){const t=Object.values(S.scorers).sort((a,b)=>b.g-a.g).slice(0,20);h+=`<div class="card"><h2>Torjäger ${LEAGUES[l]}</h2><table><thead><tr><th>#</th><th class="tm">Spieler</th><th class="tm hide-s">Verein</th><th>Tore</th></tr></thead><tbody>${t.map((x,i)=>`<tr class="${x.t===S.uid?'me':''}"><td>${i+1}</td><td class="tm">${esc(x.n)}<div class="mut" style="display:none"></div></td><td class="tm hide-s">${tName(x.t)}</td><td><b>${x.g}</b></td></tr>`).join('')||'<tr><td colspan="4" class="tm mut">Noch keine Tore.</td></tr>'}</tbody></table></div>`}
- else if(s==='Pokal'){const C=S.cup;if(!C)h+=`<div class="card"><h2>Pokal</h2><p class="mut">Der Pokal startet mit der Saison. Runden in den Wochen ${CUPW.map(w=>w+1).join(', ')}.</p></div>`;else{
-  h+=`<div class="card"><h2>${esc(C.name)}</h2><p>${C.winner!=null?'Sieger: <b>'+tName(C.winner)+'</b>':C.alive?'Du bist noch dabei. Nächste Runde: <b>'+CUPR[C.round]+'</b> in Woche '+(CUPW[C.round]+1):'Ausgeschieden: '+CUPR[C.out??0]+'.'}</p>
-  ${C.last.length?`<h3>Letzte Runde</h3>${C.last.map(([a,b,x,y,p])=>`<div class="fx ${a===S.uid||b===S.uid?'me':''}"><span class="h">${tName(a)}</span><span class="r">${x}:${y}${p?'<br><small>i.E. '+p+'</small>':''}</span><span>${tName(b)}</span></div>`).join('')}`:''}
-  ${C.winner==null?`<h3>${CUPR[C.round]}</h3>${C.pairs.map(([a,b])=>`<div class="fx ${a===S.uid||b===S.uid?'me':''}"><span class="h">${tName(a)} <small class="mut">${LEAGUES[team(a).lvl]?.replace('Bundesliga','BL')}</small></span><span class="r">–</span><span>${tName(b)} <small class="mut">${LEAGUES[team(b).lvl]?.replace('Bundesliga','BL')}</small></span></div>`).join('')}`:''}</div>`}}
+ else if(s==='Kalender')h+=vCalendar();
+ else if(s==='Torjäger'){const t=Object.values(S.scorers).sort((a,b)=>b.g-a.g).slice(0,20);h+=`<div class="card"><h2>Torjäger ${esc(L.name)}</h2><table><thead><tr><th>#</th><th class="tm">Spieler</th><th class="tm hide-s">Verein</th><th>Tore</th></tr></thead><tbody>${t.map((x,i)=>`<tr class="${x.t===S.uid?'me':''}"><td>${i+1}</td><td class="tm">${esc(x.n)}<div class="mut" style="display:none"></div></td><td class="tm hide-s">${tName(x.t)}</td><td><b>${x.g}</b></td></tr>`).join('')||'<tr><td colspan="4" class="tm mut">Noch keine Tore.</td></tr>'}</tbody></table></div>`}
+ else if(s==='Pokal'){const P=cupPlan(),cs=S.cups||[];
+  if(!cs.length)h+=`<div class="card"><h2>Pokale</h2><p class="mut">Die Pokale starten mit der Saison. Du spielst diese Saison: ${[P.kp&&'Kreispokal '+esc(KREISE[team(S.uid).k].n),P.vp&&'Verbandspokal '+esc(VERB[P.v].n),P.dfb&&'Deutschlandpokal'].filter(Boolean).join(', ')||'–'}.</p><p class="mut">Kreispokal ab Liga 5. Verbandspokal: Liga 3 und 4 sowie die Kreispokalsieger der Vorsaison. Deutschlandpokal: Bundesliga, 2. Bundesliga, die besten der 3. Liga und die Verbandspokalsieger der Vorsaison.</p></div>`;
+  for(const C of cs)h+=`<div class="card"><h2>${esc(C.name)}</h2><p>${C.winner!=null?'Sieger: <b>'+tName(C.winner)+'</b>':C.alive?'Du bist noch dabei. Nächste Runde: <b>'+cupRound(C,C.round)+'</b> in Woche '+(C.weeks[C.round]+1):'Ausgeschieden: '+cupRound(C,C.out??0)+'.'}</p>
+  ${C.last.length?`<h3>Letzte Runde</h3>${C.last.filter(([a,b])=>C.size<=16||a===S.uid||b===S.uid||C.last.length<=8).map(([a,b,x,y,p])=>`<div class="fx ${a===S.uid||b===S.uid?'me':''}"><span class="h">${tName(a)}</span><span class="r">${x}:${y}${p?'<br><small>i.E. '+p+'</small>':''}</span><span>${tName(b)}</span></div>`).join('')}`:''}
+  ${C.winner==null?`<h3>${cupRound(C,C.round)} · Woche ${C.weeks[C.round]+1}</h3>${C.pairs.map(([a,b])=>`<div class="fx ${a===S.uid||b===S.uid?'me':''}"><span class="h">${tName(a)} <small class="mut">${LEAGUES[team(a).lvl]?.replace('Bundesliga','BL')}</small></span><span class="r">–</span><span>${tName(b)} <small class="mut">${LEAGUES[team(b).lvl]?.replace('Bundesliga','BL')}</small></span></div>`).join('')}`:''}</div>`}
  else if(s==='Europa'&&S.euro){const E=S.euro;h+=`<div class="card"><h2>Europapokal</h2><h3>Gruppe</h3>${tableHtml(-1,E.tab,{zones:false})}<p>${E.winner?'<b>Europapokalsieger!</b>':E.stage==='ko'&&E.alive?'Nächste Runde: <b>'+EUROR[E.ko]+'</b> gegen '+tName(E.opp)+' (Woche '+(EUROKO[E.ko]+1)+')':E.alive?'Gruppenspiele in den Wochen '+EUROW.map(w=>w+1).join(', '):'Ausgeschieden.'}</p></div>`}
- else{if(otherL==null)otherL=l;h+=`<div class="card"><select id="otherL" aria-label="Liga">${LEAGUES.map((n,i)=>`<option value="${i}" ${i===otherL?'selected':''}>${i+1}. ${n}</option>`).join('')}</select><div style="margin-top:10px">${tableHtml(otherL,S.lg[otherL].tab)}</div><p class="mut">Pyramide: Kreisliga A → Bezirksliga → Landesliga → Verbandsliga → Oberliga → Regionalliga → 3. Liga → 2. Bundesliga → Bundesliga.</p></div>`}
+ else{const my=team(S.uid).lg;if(otherL==null||!S.lg[otherL])otherL=my;const OL=S.lg[otherL],path=[];for(let x=S.lg[my];x;x=x.parent>=0?S.lg[x.parent]:null)path.unshift(x);const vSel=OL.v??S.lg[my].v??0,opts=S.lg.filter(x=>x.lvl===OL.lvl&&(OL.lvl<5||x.v===vSel));
+ h+=`<div class="card"><h3 style="margin-top:0">Deine Pyramide</h3><div class="row" style="gap:6px">${path.map(x=>`<button class="sm ${x.id===otherL?'pri':''}" data-ol="${x.id}">${esc(x.name)}</button>`).join('')}</div>
+ <div class="grid2" style="margin-top:12px"><select id="olLvl" aria-label="Ebene">${LEAGUES.map((n,i)=>`<option value="${i}" ${i===OL.lvl?'selected':''}>${i+1}. ${n}</option>`).join('')}</select><select id="olV" aria-label="Verband" ${OL.lvl<5?'disabled':''}>${VERB.map((v,i)=>`<option value="${i}" ${i===vSel?'selected':''}>${esc(v.n)}</option>`).join('')}</select></div>
+ <select id="otherL" aria-label="Liga" style="margin-top:8px">${opts.map(x=>`<option value="${x.id}" ${x.id===otherL?'selected':''}>${esc(x.name)}</option>`).join('')}</select>
+ <h3>${esc(OL.name)}</h3>${tableHtml(otherL,getTab(otherL))}<p class="mut">${OL.parent>=0?'Aufstieg in: '+esc(S.lg[OL.parent].name)+'. ':''}${S.lg.length} Ligen mit ${S.lg.length*NT} Vereinen in ganz Deutschland.</p></div>`}
  return h}
 // ===== Markt =====
-function vMarkt(){const s=sub.markt;const nOff=S.inbox.length;let h=chips('markt',['Transfermarkt',['Postfach','Postfach'+(nOff?` (${nOff})`:'')],'Leihen']);
+function vMarkt(){const s=sub.markt;const nOff=S.inbox.length;let h=chips('markt',['Transfermarkt','Suche',['Beobachtung','Beobachtung'+((S.watch||[]).length?` (${S.watch.length})`:'')],['Postfach','Postfach'+(nOff?` (${nOff})`:'')],'Transferliste','Leihen']);
  const open=S.phase==='summer'||WIN(S.week);
  if(s==='Transfermarkt')h+=`<div class="card"><div class="row"><h2 class="grow" style="margin:0">Transfermarkt</h2><span class="tag ${open?'g':''}">${open?'Fenster offen':'Fenster zu'}</span></div><p class="mut">${open?'Sommer und Winter (Woche 17–19) sind Wechselperioden.':'Nächstes Fenster: Winter (Woche 17) bzw. Sommer. Vereinslose Spieler kannst du immer holen.'} Scout-Aufträge diese Woche: <b>${S.scoutLeft}</b>. Kader ${S.players.length}/32.</p>
   ${S.market.map(p=>plRow(p,'',{click:'mkt',mkt:1,sub:`${p.age} J. · ${p.type==='free'?'vereinslos':p.type==='loan'?'Leihe '+eur(p.ask):eur(p.ask)} · ${p.club}`})).join('')}</div>`;
- else if(s==='Postfach')h+=`<div class="card"><h2>Postfach</h2>${S.inbox.map(m=>{const p=byId(m.pid);if(!p)return'';return `<div class="inbox"><b>${esc(m.club)}</b> bietet <b>${eur(m.amount)}</b> für ${esc(p.n)} (${p.pos}, ${p.ovr}, Marktwert ${eur(val(p))}).<div class="row" style="margin-top:8px"><button class="sm pri" data-accept="${m.id}">Annehmen</button><button class="sm" data-decline="${m.id}">Ablehnen</button><span class="mut">gültig bis Woche ${m.exp+1}</span></div></div>`}).join('')||'<p class="mut">Keine Angebote. In Transferfenstern melden sich andere Vereine.</p>'}</div>`;
+ else if(s==='Suche'){const f=S.sf=S.sf||{pos:'',age:0,ovr:0,price:0},found=S.market.filter(p=>p.found);
+  h+=`<div class="card"><h2>Spielersuche</h2><p class="mut">Eine Suche kostet einen Scout-Auftrag (noch ${S.scoutLeft} diese Woche). Die Stärke ist eine Schätzung, bis du den Spieler scoutest.</p>
+  <label>Position</label><div class="seg">${[['','Alle'],['TW','TW'],['AB','AB'],['MF','MF'],['ST','ST']].map(([v,n])=>`<button class="sm ${f.pos===v?'on':''}" data-sf="pos|${v}">${n}</button>`).join('')}</div>
+  <div class="grid2"><div><label for="sfAge">Max. Alter</label><input id="sfAge" type="number" inputmode="numeric" min="16" max="40" value="${f.age||''}" placeholder="egal"></div><div><label for="sfOvr">Min. Stärke</label><input id="sfOvr" type="number" inputmode="numeric" min="1" max="99" value="${f.ovr||''}" placeholder="egal"></div></div>
+  <label for="sfPrice">Max. Ablöse (€)</label><input id="sfPrice" type="number" inputmode="numeric" min="0" step="1000" value="${f.price||''}" placeholder="egal">
+  <button class="pri" data-act="search" style="width:100%;margin-top:12px" ${S.scoutLeft?'':'disabled'}>Suchen</button></div>
+  ${found.length?`<div class="card"><h2>Ergebnisse</h2>${found.map(p=>plRow(p,'',{click:'mkt',mkt:1,sub:`${p.age} J. · ${p.type==='free'?'vereinslos':p.type==='loan'?'Leihe '+eur(p.ask):eur(p.ask)} · ${p.club}`})).join('')}</div>`:''}`}
+ else if(s==='Beobachtung'){const ws=S.market.filter(p=>(S.watch||[]).includes(p.id));h+=`<div class="card"><h2>Beobachtungsliste</h2>${ws.map(p=>plRow(p,'',{click:'mkt',mkt:1,sub:`${p.age} J. · ${p.type==='free'?'vereinslos':eur(p.ask)} · ${p.club}`})).join('')||'<p class="mut">Noch niemand. Im Spielerprofil auf dem Markt mit ☆ merken – beobachtete Spieler bleiben auf dem Markt.</p>'}</div>`}
+ else if(s==='Transferliste'){const tl=S.players.filter(p=>p.tl),ll=S.players.filter(p=>p.ll);h+=`<div class="card"><h2>Transferliste</h2>${tl.map(p=>plRow(p,`<button class="sm" data-tlist="${p.id}">Runter</button>`,{sub:`Wunschablöse ${eur(p.tl)} · Marktwert ${eur(val(p))}`})).join('')||'<p class="mut">Niemand. Im Spielerprofil „Auf Transferliste“ wählen.</p>'}</div>
+  <div class="card"><h2>Leihliste</h2>${ll.map(p=>plRow(p,`<button class="sm" data-llist2="${p.id}">Runter</button>`,{sub:`${p.age} J. · sucht einen Leihverein`})).join('')||'<p class="mut">Niemand. Im Spielerprofil „Auf Leihliste“ wählen.</p>'}<p class="mut">Angebote kommen in Transferfenstern ins Postfach.</p></div>`}
+ else if(s==='Postfach')h+=`<div class="card"><h2>Postfach</h2>${S.inbox.map(m=>{const p=byId(m.pid);if(!p)return'';return `<div class="inbox">${m.loan?`<b>${esc(m.club)}</b> möchte ${esc(p.n)} bis Saisonende ausleihen (Gebühr <b>${eur(m.amount)}</b>, ${p.pos}, ${p.ovr})`:`<b>${esc(m.club)}</b> bietet <b>${eur(m.amount)}</b> für ${esc(p.n)}`} (${p.pos}, ${p.ovr}, Marktwert ${eur(val(p))}).<div class="row" style="margin-top:8px"><button class="sm pri" data-accept="${m.id}">Annehmen</button><button class="sm" data-decline="${m.id}">Ablehnen</button><span class="mut">gültig bis Woche ${m.exp+1}</span></div></div>`}).join('')||'<p class="mut">Keine Angebote. In Transferfenstern melden sich andere Vereine.</p>'}</div>`;
  else h+=`<div class="card"><h2>Kooperationsverein</h2>${S.coop!=null?`<div class="slot">${crest(team(S.coop).color,team(S.coop).name,36)}<div class="grow"><b>${tName(S.coop)}</b><div class="mut">${LEAGUES[team(S.coop).lvl]} · Leihspieler bekommen Einsätze, regelmäßige Berichte und entwickeln sich schneller.</div></div></div>`:'<p class="mut">Noch kein Partnerverein. Leihen an einen Partner bringen alle 8 Wochen einen Bericht und zusätzliche Entwicklung.</p>'}
  ${S.phase==='summer'?((S.coopOffers&&S.coopOffers.length?S.coopOffers:(S.coopOffers=coopOffers())).filter(id=>id!==S.coop).map(id=>`<div class="slot">${crest(team(id).color,team(id).name,30)}<div class="grow"><b>${tName(id)}</b><div class="mut">${LEAGUES[team(id).lvl]}</div></div><button class="sm dark" data-coop="${id}">${S.coop!=null?'Wechseln':'Partner werden'}</button></div>`).join('')):'<p class="mut">Den Partner wählst oder wechselst du in der Sommerpause.</p>'}</div>
  <div class="card"><h2>Verliehene Spieler</h2>${S.loaned.map(p=>plRow(p,'',{sub:p.age+' J. · '+(p.coop!=null&&team(p.coop)?'bei '+team(p.coop).name+(p.lapps?', '+p.lapps+' Spiele':'')+' · ':'')+'kehrt im Sommer zurück'})).join('')||'<p class="mut">Keine. Junge Spieler (bis 23) kannst du im Spielerprofil verleihen, damit sie Spielpraxis sammeln.</p>'}</div>
  <div class="card"><h2>Ausgeliehene Spieler</h2>${S.players.filter(p=>p.loan==='in').map(p=>plRow(p,'',{click:'pinfo'})).join('')||'<p class="mut">Keine. Leihspieler findest du auf dem Transfermarkt.</p>'}</div>`;
  return h}
 // ===== Verein =====
-function vVerein(){const s=sub.verein,l=ul();let h=chips('verein',['Finanzen','Anlagen','Stab','Trikot','Sponsor','Vorstand','Erfolge','Historie','Statistik','Manager','Einstellungen']);
+function vVerein(){const s=sub.verein,l=ul();let h=s==='Einstellungen'||s==='Anleitung'?chips('verein',['Einstellungen','Anleitung']):chips('verein',['Finanzen','Stadion','Personal','Sponsor','Wappen','Trikot','Vorstand','Erfolge','Historie','Statistik','Manager']);
  if(s==='Finanzen'){const W_=S.fin.weeks,mx=Math.max(1,...W_.map(w=>Math.max(w.i,-w.e)));const cats=Object.entries(S.fin.season).sort((a,b)=>b[1]-a[1]);const att=attendance();
   h+=`<div class="card"><h2>Kontostand ${eur(S.budget)}</h2><div style="display:flex;align-items:flex-end;gap:2px;height:140px;border-bottom:1px solid var(--line)">${W_.map(w=>`<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;gap:1px" title="Woche ${w.w}"><i style="display:block;height:${w.i/mx*60}%;background:var(--ok);border-radius:2px 2px 0 0"></i><i style="display:block;height:${-w.e/mx*38}%;background:var(--red);border-radius:0 0 2px 2px"></i></div>`).join('')||'<p class="mut">Daten ab dem ersten Spieltag.</p>'}</div><p class="mut">Grün: Einnahmen, Rot: Ausgaben pro Woche</p>
   <h3>Diese Saison</h3><div class="kv">${cats.map(([k,v])=>`<span>${esc(k)}</span><span style="color:${v<0?'var(--red)':'inherit'}">${eur(v)}</span>`).join('')||'<span class="mut">Noch keine Buchungen</span><span></span>'}</div></div>
   <div class="card"><h2>Ticketpreis ${S.ticket} €</h2><input type="range" id="ticket" min="1" max="${LV.ticket[l]*3}" value="${S.ticket}" aria-label="Ticketpreis"><div class="kv" style="margin-top:8px"><span>Erwartete Zuschauer</span><span>${att.toLocaleString('de-DE')} / ${FAC.stadium.cap[S.fac.stadium-1].toLocaleString('de-DE')}</span><span>Einnahmen pro Heimspiel</span><span>${eur(att*S.ticket)}</span><span>Üblicher Preis in der Liga</span><span>${LV.ticket[l]} €</span></div></div>`}
- else if(s==='Anlagen'){h+=Object.entries(FAC).map(([k,f])=>{const lv=S.fac[k],max=f.cost.length+1,c=f.cost[lv-1];return `<div class="card"><div class="row"><h2 class="grow" style="margin:0">${f.n}</h2><span class="tag g">Stufe ${lv}/${max}</span></div><p class="mut">${k==='stadium'?FAC.stadium.cap[lv-1].toLocaleString('de-DE')+' Plätze'+(lv<max?' → '+FAC.stadium.cap[lv].toLocaleString('de-DE'):''):f.txt(lv)}</p>${lv<max?`<button class="dark" data-build="${k}" ${S.budget>=c?'':'disabled'}>Ausbauen für ${eur(c)}</button>`:'<span class="mut">Maximal ausgebaut</span>'}</div>`}).join('')}
+ else if(s==='Stadion'){h+=`<div class="card"><h2>Stadionname</h2><p><b>${esc(S.stad?S.stad.name:'Sportpark '+(team(S.uid).town||''))}</b>${S.stad?` · ${eur(S.stad.wk)}/Woche bis Saison ${S.stad.until}`:''}</p>${!S.stad&&S.stadOffers.length?S.stadOffers.map((o,i)=>`<div class="inbox"><b>${esc(o.name)}</b><div class="mut">${eur(o.wk)} pro Woche für ${o.yrs} Saisons</div><button class="sm pri" data-stad="${i}" style="margin-top:6px">Namensrechte verkaufen</button></div>`).join(''):S.stad?'':'<p class="mut">Neue Angebote kommen in der Sommerpause.</p>'}<p class="mut">Ein Sponsorname bringt Geld, kostet aber etwas Fanstimmung.</p></div>`;h+=Object.entries(FAC).map(([k,f])=>{const lv=S.fac[k],max=f.cost.length+1,c=f.cost[lv-1];return `<div class="card"><div class="row"><h2 class="grow" style="margin:0">${f.n}</h2><span class="tag g">Stufe ${lv}/${max}</span></div><p class="mut">${k==='stadium'?FAC.stadium.cap[lv-1].toLocaleString('de-DE')+' Plätze'+(lv<max?' → '+FAC.stadium.cap[lv].toLocaleString('de-DE'):''):f.txt(lv)}</p>${lv<max?`<button class="dark" data-build="${k}" ${S.budget>=c?'':'disabled'}>Ausbauen für ${eur(c)}</button>`:'<span class="mut">Maximal ausgebaut</span>'}</div>`}).join('')}
  else if(s==='Sponsor'){h+=S.sponsor?`<div class="card"><h2>${esc(S.sponsor.name)}</h2><div class="kv"><span>Pro Woche</span><span>${eur(S.sponsor.base)}</span><span>Bonusziel</span><span>${spGoal(S.sponsor)}</span></div></div>`:'';
   if(S.phase==='summer')h+=`<div class="card"><h2>${S.sponsor?'Sponsor wechseln':'Sponsor wählen'}</h2>${S.offers.map((o,i)=>`<div class="inbox"><b>${esc(o.name)}</b><div class="kv" style="margin:6px 0"><span>Pro Woche</span><span>${eur(o.base)}</span><span>Bonus</span><span>${spGoal(o)}</span></div><button class="sm ${S.sponsor===o||S.sponsor&&S.sponsor.name===o.name?'':'pri'}" data-spons="${i}">${S.sponsor&&S.sponsor.name===o.name?'Gewählt':'Wählen'}</button></div>`).join('')}</div>`;else if(!S.sponsor)h+='<div class="card"><p class="mut">Sponsoren werden in der Sommerpause gewählt.</p></div>'}
- else if(s==='Stab')h+=`<div class="card"><h2>Trainerstab</h2><p class="mut">Kosten pro Woche: <b>${eur(staffCost())}</b>. Gehälter steigen mit der Liga.</p>${Object.entries(STAFF).map(([k,[n,d]])=>{const lv=S.staff[k];return `<div class="inbox"><div class="row"><b class="grow">${n}</b><span class="tag ${lv?'g':''}">${lv?'Stufe '+lv:'nicht besetzt'}</span></div><div class="mut">${d}</div><div class="row" style="margin-top:8px">${lv<3?`<button class="sm dark" data-staff="${k}|1">${lv?'Besseren holen':'Einstellen'} (${eur(staffWage(lv+1))}/Woche)</button>`:''}${lv?`<button class="sm" data-staff="${k}|-1">Entlassen</button>`:''}</div></div>`}).join('')}</div>`;
+ else if(s==='Personal')h+=`<div class="card"><h2>Trainerstab</h2><p class="mut">Kosten pro Woche: <b>${eur(staffCost())}</b>. Gehälter steigen mit der Liga.</p>${Object.entries(STAFF).map(([k,[n,d]])=>{const lv=S.staff[k];return `<div class="inbox"><div class="row"><b class="grow">${n}</b><span class="tag ${lv?'g':''}">${lv?'Stufe '+lv:'nicht besetzt'}</span></div><div class="mut">${d}</div><div class="row" style="margin-top:8px">${lv<3?`<button class="sm dark" data-staff="${k}|1">${lv?'Besseren holen':'Einstellen'} (${eur(staffWage(lv+1))}/Woche)</button>`:''}${lv?`<button class="sm" data-staff="${k}|-1">Entlassen</button>`:''}</div></div>`}).join('')}</div>`;
+ else if(s==='Wappen'){S.logo=S.logo||defLogo();const L=S.logo,cs=[...new Set(['#ffffff','#111827','#ffd23f',...COLS])],sw=(id,v)=>`<div class="sw">${cs.map(c=>`<button type="button" class="${v===c?'on':''}" data-logo="${id}|${c}" style="background:${c};height:36px;width:36px;min-height:36px" aria-label="Farbe ${c}"></button>`).join('')}</div>`,seg=(id,names,v)=>`<div class="seg" style="grid-auto-flow:row;grid-template-columns:repeat(4,minmax(0,1fr))">${names.map((n,i)=>`<button class="sm ${v===i?'on':''}" data-logo="${id}|${i}">${n}</button>`).join('')}</div>`;
+  h+=`<div class="card"><h2>Vereinswappen</h2><div class="logo">${myCrest(120)}</div>${L.img?`<p class="mut" style="text-align:center">Eigenes Bild aktiv.</p><button class="sm" data-act="logoimgdel" style="width:100%">Eigenes Bild entfernen, Vorlage nutzen</button>`:`
+  <label>Form</label>${seg('shape',CR_SHAPEN,L.shape)}<label>Muster</label>${seg('pat',CR_PATN,L.pat)}<label>Symbol</label>${seg('sym',CR_SYMN,L.sym)}
+  <label>Grundfarbe</label>${sw('c1',L.c1)}<label>Musterfarbe</label>${sw('c2',L.c2)}<label>Symbol- und Textfarbe</label>${sw('c3',L.c3)}
+  <label for="logoTxt">Kürzel (max. 4 Zeichen)</label><input id="logoTxt" maxlength="4" value="${esc(L.txt)}" placeholder="${esc(initials(team(S.uid).name))}">
+  <div class="row" style="margin-top:10px"><button class="dark grow" data-act="logorand">Zufällige Vorlage</button><button data-act="logoreset">Zurücksetzen</button></div>`}
+  <label class="row" style="margin:14px 0 0;justify-content:center;background:var(--line);border-radius:10px;min-height:44px;cursor:pointer;font-weight:600">Eigenes Logo hochladen<input type="file" id="logoUp" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label><p class="mut">PNG, JPG, WebP oder GIF bis 5 MB. Das Bild wird auf 256 Pixel verkleinert und nur auf diesem Gerät gespeichert.</p></div>`}
  else if(s==='Trikot'){const K=S.kit,cs=[...new Set(['#ffffff','#111827',...COLS])];const sel_=(id,v)=>`<div class="sw" data-kitrow="${id}">${cs.map(c=>`<button type="button" class="${v===c?'on':''}" data-kit="${id}|${c}" style="background:${c};height:36px;width:36px;min-height:36px" aria-label="Farbe ${c}"></button>`).join('')}</div>`;
-  h+=`<div class="card"><h2>Trikots</h2><div class="kit"><div>${shirt(K,110,10)}<br>Heim</div><div>${shirt({c1:K.a1,c2:K.a2,pat:K.apat},110,10)}<br>Auswärts</div></div>
+  h+=`<div class="card"><h2>Trikots</h2><div class="kit"><div>${kitView('home',110)}<br>Heim</div><div>${kitView('away',110)}<br>Auswärts</div></div>
+  <div class="grid2"><label class="row" style="margin:0;justify-content:center;background:var(--line);border-radius:10px;min-height:44px;cursor:pointer;font-weight:600">Heim-Bild hochladen<input type="file" id="kitUpH" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label><label class="row" style="margin:0;justify-content:center;background:var(--line);border-radius:10px;min-height:44px;cursor:pointer;font-weight:600">Auswärts-Bild hochladen<input type="file" id="kitUpA" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label></div>
+  ${S.kitImg&&(S.kitImg.home||S.kitImg.away)?'<button class="sm" data-act="kitimgdel" style="margin-top:8px">Eigene Trikotbilder entfernen</button>':''}<p class="mut">Eigene Bilder ersetzen die Trikotansicht in den Menüs. Auf dem Spielfeld laufen die Spieler in den gewählten Farben auf.</p>
   <label>Heim: Hauptfarbe</label>${sel_('c1',K.c1)}<label>Heim: Zweitfarbe</label>${sel_('c2',K.c2)}<label for="kpat">Heim: Muster</label><select id="kpat">${PATS.map((p,i)=>`<option value="${i}" ${K.pat===i?'selected':''}>${p}</option>`).join('')}</select>
   <label>Auswärts: Hauptfarbe</label>${sel_('a1',K.a1)}<label>Auswärts: Zweitfarbe</label>${sel_('a2',K.a2)}<label for="kapat">Auswärts: Muster</label><select id="kapat">${PATS.map((p,i)=>`<option value="${i}" ${K.apat===i?'selected':''}>${p}</option>`).join('')}</select><p class="mut">Die Heimfarbe wird auch zur Wappenfarbe. Bei Farbgleichheit läufst du auswärts im Ausweichtrikot auf.</p></div>
-  <div class="card"><h2>Stadionname</h2><p><b>${esc(S.stad?S.stad.name:'Sportpark '+(team(S.uid).town||''))}</b>${S.stad?` · ${eur(S.stad.wk)}/Woche bis Saison ${S.stad.until}`:''}</p>${!S.stad&&S.stadOffers.length?S.stadOffers.map((o,i)=>`<div class="inbox"><b>${esc(o.name)}</b><div class="mut">${eur(o.wk)} pro Woche für ${o.yrs} Saisons</div><button class="sm pri" data-stad="${i}" style="margin-top:6px">Namensrechte verkaufen</button></div>`).join(''):S.stad?'':'<p class="mut">Neue Angebote kommen in der Sommerpause.</p>'}<p class="mut">Ein Sponsorname bringt Geld, kostet aber etwas Fanstimmung.</p></div>`}
+  `}
  else if(s==='Vorstand')h+=`<div class="card"><h2>Fans</h2><div class="kv"><span>Stimmung</span><span>${S.fans} / 100</span></div>${pctBar(S.fans,S.fans<30?'var(--red)':S.fans<60?'#e0a100':'var(--ok)')}<p class="mut">Siege, Derbysiege, Aufstiege und faire Ticketpreise heben die Stimmung. Mehr Fans bedeuten mehr Zuschauer. Unter 20 verliert auch der Vorstand die Geduld.</p></div><div class="card"><h2>Vorstand</h2><div class="kv"><span>Saisonziel</span><span>${esc(S.board.text)}</span><span>Zielplatz</span><span>${S.board.target}. oder besser</span><span>Aktueller Platz</span><span>${S.phase==='season'?myRank()+'.':'–'}</span><span>Vertrauen</span><span>${S.board.conf} / 100</span></div>${pctBar(S.board.conf,S.board.conf<30?'var(--red)':S.board.conf<55?'#e0a100':'var(--ok)')}<p class="mut">Siege und das Erreichen des Ziels stärken das Vertrauen. Fällt es auf 0, wirst du entlassen und bekommst Angebote von anderen Vereinen.</p></div>`;
  else if(s==='Erfolge'){h+=`<div class="card"><h2>Trophäenschrank</h2>${S.trophies.map(t=>`<div class="trophy">${cup(36)}<div><b>${esc(t.t)}</b><div class="mut">Saison ${t.s}</div></div></div>`).join('')||'<p class="mut">Noch leer. Der erste Titel wartet.</p>'}</div>
   <div class="card"><h2>Erfolge ${Object.keys(S.ach).length}/${ACH.length}</h2>${ACH.map(([k,n,d])=>`<div class="ach ${S.ach[k]?'':'off'}"><i>${S.ach[k]?'✓':'?'}</i><div><b>${n}</b><div class="mut">${d}${S.ach[k]?' · Saison '+S.ach[k]:''}</div></div></div>`).join('')}</div>`}
  else if(s==='Historie'){const r=S.records,top=[...S.players,...S.legends].sort((a,b)=>b.cg-a.cg).slice(0,5),apps=[...S.players,...S.legends].sort((a,b)=>b.capp-a.capp).slice(0,5);
-  h+=`<div class="card"><h2>Vereinshistorie</h2><table><thead><tr><th>Saison</th><th class="tm">Liga</th><th>Platz</th><th class="tm hide-s">Meister</th></tr></thead><tbody>${S.hist.map(x=>`<tr><td>${x.s}</td><td class="tm">${LEAGUES[x.l]}${x.up?' ↑':x.dn?' ↓':''}<div class="mut">${esc(x.cup)}</div></td><td>${x.rank}</td><td class="tm hide-s">${esc(x.champ)}</td></tr>`).join('')||'<tr><td colspan="4" class="tm mut">Nach der ersten Saison erscheint hier die Chronik.</td></tr>'}</tbody></table></div>
+  h+=`<div class="card"><h2>Vereinshistorie</h2><table><thead><tr><th>Saison</th><th class="tm">Liga</th><th>Platz</th><th class="tm hide-s">Meister</th></tr></thead><tbody>${S.hist.map(x=>`<tr><td>${x.s}</td><td class="tm">${esc(x.ln||LEAGUES[x.l])}${x.up?' ↑':x.dn?' ↓':''}<div class="mut">${esc(x.cup)}</div></td><td>${x.rank}</td><td class="tm hide-s">${esc(x.champ)}</td></tr>`).join('')||'<tr><td colspan="4" class="tm mut">Nach der ersten Saison erscheint hier die Chronik.</td></tr>'}</tbody></table></div>
   ${S.tourn.length?`<div class="card"><h2>Nationalmannschaft</h2>${S.tourn.map(t=>`<div class="trophy">${t.r==='Titel'?cup(30):''}<div><b>${esc(t.name)} (Saison ${t.s})</b><div class="mut">Deutschland: ${esc(t.r)}${t.ps.length?' · '+t.ps.map(esc).join(', '):''}</div></div></div>`).join('')}</div>`:''}
   <div class="card"><h2>Rekorde</h2><div class="kv"><span>Höchster Sieg</span><span>${r.bigWin?`${r.bigWin.gf}:${r.bigWin.ga} gg. ${esc(r.bigWin.opp)} (S${r.bigWin.s})`:'–'}</span><span>Meiste Saisontore</span><span>${r.topSeason?`${esc(r.topSeason.n)}, ${r.topSeason.g} (S${r.topSeason.s})`:'–'}</span></div>
   <h3>Rekordtorschützen</h3><div class="kv">${top.filter(p=>p.cg).map(p=>`<span>${esc(p.n)}</span><span>${p.cg} Tore</span>`).join('')||'<span class="mut">–</span><span></span>'}</div><h3>Rekordspieler</h3><div class="kv">${apps.filter(p=>p.capp).map(p=>`<span>${esc(p.n)}</span><span>${p.capp} Spiele</span>`).join('')||'<span class="mut">–</span><span></span>'}</div></div>`}
@@ -851,6 +1079,13 @@ function vVerein(){const s=sub.verein,l=ul();let h=chips('verein',['Finanzen','A
   h+=`<div class="card"><h2>Tabellenplatz Saison ${S.season}</h2><div class="fig" id="stRank" style="height:200px"></div><p class="mut">${rh.length?`Aktuell Platz ${rh[rh.length-1]}, bester Platz ${Math.min(...rh)}, schlechtester ${Math.max(...rh)}.`:'Die Kurve startet nach dem ersten Spieltag.'}</p></div>
   <div class="card"><h2>Kontostand am Saisonende</h2><div class="fig" id="stFin" style="height:180px"></div><p class="mut">${fin.length?'Grün: Plus, Rot: Minus. Aktuell '+eur(S.budget)+'.':'Erscheint nach der ersten abgeschlossenen Saison.'}</p></div>
   <div class="card"><h2>Marktwerte</h2><p class="mut">Die wertvollsten Spieler, Verlauf über die Saisons (letzter Punkt = heute).</p>${top.map(p=>`<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span class="pos ${p.pos}">${p.pos}</span><span class="grow"><b>${esc(p.n)}</b><div class="mut">${p.age} J. · Stärke ${p.ovr}</div></span><span>${vspark([...(p.vh||[]),val(p)])}</span><b style="min-width:72px;text-align:right;white-space:nowrap">${eur(val(p))}</b></div>`).join('')}</div>`}
+ else if(s==='Anleitung'){h+=`<div class="card"><h2>Kurzanleitung</h2>
+  <h3>Ziel</h3><p>Führe deinen Verein aus der Kreisliga A bis in die Bundesliga und nach Europa. Der Vorstand gibt jede Saison ein Ziel vor; sinkt sein Vertrauen auf 0, wirst du entlassen.</p>
+  <h3>Wochenablauf</h3><p>Auf <b>Start</b> siehst du das nächste Spiel. Vorher lohnt die <b>Gegneranalyse</b>. Mit „Anpfiff“ läuft das Spiel live – Taktik, Wechsel und Halbzeitansprache steuerst du selbst. Danach geht es zur nächsten Woche.</p>
+  <h3>Team</h3><p>Aufstellung per Antippen tauschen, Taktik, Einzelanweisungen und Rollen festlegen, Spieler trainieren, Verletzte in der Medizin betreuen, Talente aus der Jugend holen.</p>
+  <h3>Liga & Pokale</h3><p>Alle deutschen Ligen sind simuliert. Platz 1 (je nach Liga auch 2) steigt auf. Kreispokal ab Liga 5, Verbandspokal für Liga 3–4 und Kreispokalsieger, Deutschlandpokal für die Profis und Verbandspokalsieger.</p>
+  <h3>Transfers</h3><p>Spieler scouten, suchen und beobachten, auf die Transfer- oder Leihliste setzen, Angebote im Postfach annehmen. Wechsel sind im Sommer und in Woche 17–19 möglich.</p>
+  <h3>Verein</h3><p>Finanzen, Stadion und Anlagen ausbauen, Personal einstellen, Sponsor wählen, Wappen und Trikots gestalten.</p></div>`}
  else if(s==='Manager'){const lv=mgrLvl(),cur=60*(lv-1)**2,nx=60*lv**2;h+=`<div class="card"><h2>Managerlevel ${lv}</h2>${pctBar((S.mgr.xp-cur)/(nx-cur)*100,'var(--acc)')}<p class="mut">${S.mgr.xp} XP · nächstes Level bei ${nx} XP. XP gibt es für Siege, Pokalrunden, Aufstiege und Titel.</p><h3>Boni</h3>${BONI.map(([l2,t])=>`<div class="ach ${lv>=l2?'':'off'}"><i>${l2}</i><div><b>${t}</b><div class="mut">${lv>=l2?'aktiv':'ab Level '+l2}</div></div></div>`).join('')}</div>`}
  else{const f=S.set.fb;h+=`<div class="card"><h2>Einstellungen</h2><label class="row" style="font-weight:400"><input type="checkbox" id="sound" ${S.set.sound?'checked':''} style="width:24px;min-height:24px"> Soundeffekte im Spiel</label><label class="row" style="font-weight:400"><input type="checkbox" id="haptic" ${S.set.haptic?'checked':''} style="width:24px;min-height:24px"> Vibration bei Toren</label><label class="row" style="font-weight:400"><input type="checkbox" id="hlset" ${S.set.hl!==false?'checked':''} style="width:24px;min-height:24px"> Highlights (Torszenen) im Live-Spiel</label>
   <label class="row" style="font-weight:400"><input type="checkbox" id="remind" ${S.set.remind?'checked':''} style="width:24px;min-height:24px"> Tägliche Erinnerung und Hinweise auf Angebote</label><div class="row"><label for="remindAt" style="margin:0">Uhrzeit</label><input type="time" id="remindAt" value="${esc(S.set.remindAt)}" style="width:auto"></div><p class="mut">${NATIVE?'Benachrichtigungen kommen von der Android-App.':'Benachrichtigungen gibt es nur in der Android-App.'} Version ${CONFIG.VERSION}${APP_VERSION!=='dev'&&!APP_VERSION.startsWith('__')?' (Build '+esc(APP_VERSION)+')':''}${updateInfo?' · Update '+updateInfo.v+' verfügbar':''}</p><div class="row" style="margin-top:12px"><button data-act="slots">Spielstände</button><button class="warn" data-act="reset">Spielstand löschen</button></div></div>
@@ -867,19 +1102,19 @@ function vSlots(){return `<div class="top" style="justify-content:center;text-al
  ${[1,2,3].map(n=>{const m=meta(n);return `<div class="slot">${m?crest(m.color,m.name,36):`<span style="width:36px"></span>`}<div class="grow"><b>Spielstand ${n}</b><div class="mut">${m?esc(m.name)+' · Saison '+m.season+' · '+esc(m.lg):'leer'}</div></div>${m?`<button class="sm pri" data-load="${n}">Laden</button><button class="sm" data-del="${n}" aria-label="Spielstand ${n} löschen">×</button>`:`<button class="sm dark" data-new="${n}">Neu</button>`}</div>`}).join('')}</div>`}
 function vSetup(){return `<div class="top" style="justify-content:center"><h1 style="font-size:30px">Neuer Verein</h1></div><div class="setup"><div class="logo" id="slogo">${crest(setupColor,'FC Neustadt',110)}</div>
  <form id="sf"><label for="cn">Vereinsname</label><input id="cn" maxlength="24" value="FC Neustadt" required>
- <label for="town">Heimatstadt</label><select id="town">${[...BIG,...MID].sort((a,b)=>a.localeCompare(b,'de')).map(t=>`<option ${t==='Bielefeld'?'selected':''}>${esc(t)}</option>`).join('')}</select>
+ <label for="town">Heimatort</label><select id="town">${(KREISE.length||buildTree(),VERB.map(v=>`<optgroup label="${esc(v.n)}">${v.kr.flatMap(k=>KREISE[k].towns.map(t=>[k,t])).sort((a,b)=>a[1].localeCompare(b[1],'de')).map(([k,t])=>`<option value="${k}|${esc(t)}" ${t==='Siegen'?'selected':''}>${esc(t)} (${esc(KREISE[k].n)})</option>`).join('')}</optgroup>`).join(''))}</select>
  <label>Vereinsfarbe</label><div class="sw">${COLS.map(c=>`<button type="button" class="${c===setupColor?'on':''}" data-col="${c}" style="background:${c}" aria-label="Farbe ${c}"></button>`).join('')}</div>
- <p class="mut">Ein Lokalrivale aus deiner Stadt spielt mit dir in der Kreisliga A. Du startest in der Kreisliga A mit einem Amateurkader und 25.000 € Budget. 9 Ligen mit je 18 Vereinen, Pokal, Relegation und später der Europapokal warten.</p>
+ <p class="mut">Du startest in der Kreisliga A deines Kreises – die Gegner kommen aus der Umgebung. Über dir liegt das komplette deutsche Ligasystem bis zur Bundesliga, mit Pokal, Relegation und später dem Europapokal. Startbudget 25.000 €.</p>
  <div class="row"><button type="button" data-act="slots">Zurück</button><button class="pri grow" style="font-size:18px">Verein gründen</button></div></form></div>`}
 // ===== Render =====
 const ICON={home:'<path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/>',kader:'<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/>',liga:'<path d="M4 5h16M4 10h16M4 15h16M4 20h10"/>',markt:'<path d="M4 7h16l-1.5 12h-13zM8 7a4 4 0 018 0"/>',verein:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>'};
-const TABS=[['home','Start'],['kader','Kader'],['liga','Liga'],['markt','Markt'],['verein','Verein']];
+const TABS=[['home','Start'],['kader','Team'],['liga','Liga'],['markt','Transfers'],['verein','Verein']];
 let screen='slots';
 function vspark(a){if(a.length<2)return'<span class="mut" style="font-size:13px">neu</span>';const W2=80,H2=26,mn=Math.min(...a),mx=Math.max(...a),r=mx-mn||1,pts=a.map((v,i)=>`${(i/(a.length-1)*W2).toFixed(1)},${(H2-(v-mn)/r*H2).toFixed(1)}`).join(' ');return `<svg width="${W2}" height="${H2+4}" viewBox="0 -2 ${W2} ${H2+4}" aria-label="Marktwertverlauf"><polyline points="${pts}" fill="none" stroke="var(--g2)" stroke-width="2" stroke-linejoin="round"/></svg>`}
 function drawStats(){const a=$('#stRank'),b=$('#stFin');const ax='var(--mut)',gr='var(--line)';
  if(a){const r=S.rankHist&&S.rankHist.s===S.season?S.rankHist.r:[],W2=a.clientWidth,H2=a.clientHeight,L=30,T=8,B=22,R=8,x=i=>L+(r.length>1?i/(WEEKS-1):0)*(W2-L-R),y=k=>T+(k-1)/(NT-1)*(H2-T-B);let s='';
   for(const k of [1,4,8,12,16,18])s+=`<line x1="${L}" x2="${W2-R}" y1="${y(k)}" y2="${y(k)}" stroke="${gr}"/><text x="${L-6}" y="${y(k)+4}" text-anchor="end" font-size="12" fill="${ax}">${k}</text>`;
-  if(ul()>0)s+=`<rect x="${L}" y="${y(1)}" width="${W2-L-R}" height="${y(2.5)-y(1)}" fill="var(--ok)" opacity=".1"/>`;if(ul()<8)s+=`<rect x="${L}" y="${y(16.5)}" width="${W2-L-R}" height="${y(18)-y(16.5)}" fill="var(--red)" opacity=".1"/>`;
+  const ML_=S.lg[team(S.uid).lg],U_=upN(ML_),D_=downN(ML_);if(U_)s+=`<rect x="${L}" y="${y(1)}" width="${W2-L-R}" height="${y(U_+.5)-y(1)}" fill="var(--ok)" opacity=".1"/>`;if(D_)s+=`<rect x="${L}" y="${y(NT-D_+.5)}" width="${W2-L-R}" height="${y(18)-y(NT-D_+.5)}" fill="var(--red)" opacity=".1"/>`;
   for(const w of [1,10,20,30])s+=`<text x="${x(w-1)}" y="${H2-6}" text-anchor="middle" font-size="12" fill="${ax}">${W2<360&&w===30?'':w+'.'}</text>`;
   if(r.length)s+=`<polyline points="${r.map((k,i)=>x(i)+','+y(k)).join(' ')}" fill="none" stroke="var(--g2)" stroke-width="2" stroke-linejoin="round"/>`+r.map((k,i)=>`<circle cx="${x(i)}" cy="${y(k)}" r="${i===r.length-1?5:9}" fill="${i===r.length-1?'var(--g2)':'transparent'}"><title>${i+1}. Spieltag: Platz ${k}</title></circle>`).join('');
   a.innerHTML=`<svg role="img" aria-label="Tabellenplatz pro Spieltag">${s}</svg>`}
@@ -888,7 +1123,7 @@ function drawStats(){const a=$('#stRank'),b=$('#stFin');const ax='var(--mut)',gr
   const lst=f[f.length-1],lh=Math.abs(lst.bud)*sc;s+=`<text x="${L+(f.length-1)*bw+bw/2}" y="${lst.bud>=0?z-lh-5:z+lh+13}" text-anchor="middle" font-size="12" fill="var(--ink)">${eur(lst.bud)}</text>`;b.innerHTML=`<svg role="img" aria-label="Kontostand am Saisonende">${s}</svg>`}}
 function render(){if(!S){$('#nav').hidden=true;$('#app').innerHTML=screen==='setup'?vSetup():vSlots();return}
  const nOff=S.inbox.length;$('#nav').hidden=false;$('#nav').innerHTML=TABS.map(([k,l])=>`<button class="${tab===k?'on':''}" data-tab="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">${ICON[k]}</svg>${l}${k==='markt'&&nOff?`<span class="dot">${nOff}</span>`:''}</button>`).join('');
- const t=team(S.uid);$('#app').innerHTML=`<header class="top">${crest(t.color,t.name,40)}<div class="t"><h1>${esc(t.name)}</h1><small>${LEAGUES[ul()]} · Saison ${S.season}${S.phase==='season'?' · '+myRank()+'. Platz':S.phase==='summer'?' · Sommerpause':''}</small></div><div class="money">${eur(S.budget)}<small>Manager Lv ${mgrLvl()}</small></div></header><main>${({home:vHome,kader:vKader,liga:vLiga,markt:vMarkt,verein:vVerein})[tab]()}</main>`;if(tab==='verein'&&sub.verein==='Statistik')drawStats()}
+ const t=team(S.uid);$('#app').innerHTML=`<header class="top">${crest(t.color,t.name,40)}<div class="t"><h1>${esc(t.name)}</h1><small>${esc(curL().name)} · Saison ${S.season}${S.phase==='season'?' · '+myRank()+'. Platz':S.phase==='summer'?' · Sommerpause':''}</small></div><div class="money">${eur(S.budget)}<small>Manager Lv ${mgrLvl()}</small></div><button data-act="gear" aria-label="Einstellungen und Anleitung" style="background:rgba(255,255,255,.15);color:#fff;min-height:44px;width:44px;padding:0;flex:none"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></header><main>${({home:vHome,kader:vKader,liga:vLiga,markt:vMarkt,verein:vVerein})[tab]()}</main>`;if(tab==='verein'&&sub.verein==='Statistik')drawStats()}
 
 // ===== Modale Fenster =====
 function cardCls(p){const c=LV.center[ul()];return p.ovr>=c+8?'':p.ovr>=c?'silver':'bronze'}
@@ -900,12 +1135,12 @@ function modalPlayer(id){const p=byId(id)||S.youth.find(y=>y.id===id);if(!p)retu
  ${p.goal?`<p style="margin:8px 0 0"><b>Saisonziel:</b> ${goalTxt(p.goal)} · ${goalProg(p)} ${p.goal.done?'<span style="color:var(--ok);font-weight:700">erreicht</span>':''}</p>`:''}<div style="margin:10px 0">${attrs(p)}</div>
  <div class="kv"><span>Marktwert</span><span>${eur(val(p))}</span><span>Gehalt</span><span>${eur(p.wage)} / Woche${p.loan==='in'?' (50 % zahlst du)':''}</span><span>Vertrag</span><span>${p.loan==='in'?'Leihe bis Saisonende':p.con+' Jahr(e)'}</span><span>Kondition / Moral</span><span>${Math.round(p.cond)} / ${p.mor}</span><span>Saison</span><span>${p.ap} Spiele, ${p.g} Tore${p.nc?', Ø '+note(p.ns/p.nc):''}</span><span>Karriere im Verein</span><span>${p.capp} Spiele, ${p.cg} Tore</span><span>Gelbe Karten (Liga)</span><span>${p.yc}${p.sus?' · gesperrt '+p.sus:''}${p.inj?' · verletzt '+p.inj+' W.':''}</span></div>
  <h3>Saisonstatistik</h3><div class="kv">${p.st&&p.st.pa?`<span>Pässe / Quote</span><span>${p.st.pa} / ${Math.round(p.st.pc/p.st.pa*100)} %</span>`:''}<span>Zweikämpfe gewonnen</span><span>${p.st?.tk||0}</span><span>Torschüsse</span><span>${p.st?.sh||0}</span><span>Formkurve (Noten)</span><span>${spark(p.form)}</span></div>
- <div class="grid2" style="margin-top:14px">${p.loan!=='in'?`<button data-contract="${p.id}">Vertrag verlängern</button><button data-sellask="${p.id}" ${open&&S.players.length>CONFIG.SQUAD.MIN_SELL?'':'disabled'}>Verkaufen</button>`:''}${p.age<=23&&p.loan!=='in'?`<button data-loanout="${p.id}" ${open?'':'disabled'}>Verleihen</button>`:''}<button data-setcap="${p.id}">${S.cap===p.id?'Ist Kapitän':'Zum Kapitän'}</button><button data-setpk="${p.id}">${S.pk===p.id?'Schießt Elfmeter':'Elfmeterschütze'}</button><button class="dark" data-act="close">Schließen</button></div>`)}
+ <div class="grid2" style="margin-top:14px">${p.loan!=='in'?`<button data-contract="${p.id}">Vertrag verlängern</button><button data-sellask="${p.id}" ${open&&S.players.length>CONFIG.SQUAD.MIN_SELL?'':'disabled'}>Verkaufen</button>`:''}${p.age<=23&&p.loan!=='in'?`<button data-loanout="${p.id}" ${open?'':'disabled'}>Verleihen</button>`:''}${p.loan!=='in'&&byId(p.id)?`<button data-tlist="${p.id}">${p.tl?'Von Transferliste':'Auf Transferliste'}</button><button data-llist="${p.id}">${p.ll?'Von Leihliste':'Auf Leihliste'}</button>`:''}<button data-setcap="${p.id}">${S.cap===p.id?'Ist Kapitän':'Zum Kapitän'}</button><button data-setpk="${p.id}">${S.pk===p.id?'Schießt Elfmeter':'Elfmeterschütze'}</button><button class="dark" data-act="close">Schließen</button></div>`)}
 let cx=null,neg=null;
 function modalContract(id){const p=byId(id);if(p.mor<35&&Math.random()<.5){openModal(`<h2>${esc(p.n)}</h2><p>Der Spieler ist unzufrieden und möchte im Moment nicht verlängern. Mehr Einsatzzeit oder Siege heben die Moral.</p><button class="dark" data-act="close" style="width:100%">Schließen</button>`);return}
  cx={pid:id,years:Math.min(3,Math.max(1,34-p.age)),base:Math.round(wageFor(p)*RF(1.05,1.3)*(p.age>30?.9:1)/5)*5};drawContract()}
 function drawContract(){const p=byId(cx.pid),d=Math.round(cx.base*(1+(cx.years-2)*.04)/5)*5;cx.demand=d;openModal(`<h2>Vertrag: ${esc(p.n)}</h2><p class="mut">Aktuell ${eur(p.wage)} pro Woche, noch ${p.con} Jahr(e).</p><label>Laufzeit</label><div class="seg">${[1,2,3,4,5].map(y=>`<button class="${cx.years===y?'on':''}" data-cy="${y}">${y} J.</button>`).join('')}</div><div class="kv" style="margin:14px 0"><span>Gehaltsforderung</span><span>${eur(d)} / Woche</span></div><div class="row"><button class="pri grow" data-act="signc">Unterschreiben</button><button data-act="close">Abbrechen</button></div>`)}
-function modalSell(id){const p=byId(id);const amt=Math.round(val(p)*RF(.75,.95)/500)*500,club=team(pick(S.lg[clamp(ul()-R(0,1),0,8)].teams.filter(t=>t!==S.uid))).name;
+function modalSell(id){const p=byId(id);const amt=Math.round(val(p)*RF(.75,.95)/500)*500,club=team(pick(regionTeams(-R(0,1)))).name;
  confirmCb=()=>sellPlayer(id,amt,club);openModal(`<h2>${esc(p.n)} verkaufen</h2><p><b>${esc(club)}</b> würde sofort <b>${eur(amt)}</b> zahlen (Marktwert ${eur(val(p))}). Bessere Angebote kommen manchmal ins Postfach.</p><div class="row"><button class="pri grow" data-act="yes">Verkaufen</button><button data-act="close">Abbrechen</button></div>`)}
 function modalMarket(id){const p=S.market.find(x=>x.id===id);if(!p)return;neg=neg&&neg.pid===id?neg:{pid:id,offer:p.ask,years:2,msg:''};const open=S.phase==='summer'||WIN(S.week),fee=p.type==='buy'?neg.offer:p.ask,cost=Math.round(fee*(hasBonus(7)&&p.type==='buy'?.9:1));
  const canWin=p.type==='free'||open,full=S.players.length>=CONFIG.SQUAD.MAX;
@@ -917,7 +1152,7 @@ function modalMarket(id){const p=S.market.find(x=>x.id===id);if(!p)return;neg=ne
  ${p.type!=='loan'?`<label>Vertragslaufzeit</label><div class="seg">${[1,2,3,4,5].map(y=>`<button class="${neg.years===y?'on':''}" data-ny="${y}">${y} J.</button>`).join('')}</div>`:''}
  ${neg.msg?`<p style="font-weight:600">${esc(neg.msg)}</p>`:''}
  <p class="mut">${!canWin?'Transferfenster geschlossen. ':''}${full?'Kader ist voll (32). ':''}${S.budget<cost?'Nicht genug Geld. ':''}</p>
- <div class="row"><button class="pri grow" data-act="bid" ${canWin&&!full&&S.budget>=cost?'':'disabled'}>${p.type==='buy'?'Angebot abgeben':p.type==='loan'?'Ausleihen für '+eur(cost):'Verpflichten'}</button><button data-act="close">Schließen</button></div>`)}
+ <button class="sm" data-watch="${p.id}" style="width:100%;margin-bottom:8px">${(S.watch||[]).includes(p.id)?'★ Wird beobachtet – entfernen':'☆ Auf die Beobachtungsliste'}</button><div class="row"><button class="pri grow" data-act="bid" ${canWin&&!full&&S.budget>=cost?'':'disabled'}>${p.type==='buy'?'Angebot abgeben':p.type==='loan'?'Ausleihen für '+eur(cost):'Verpflichten'}</button><button data-act="close">Schließen</button></div>`)}
 function doBid(){const p=S.market.find(x=>x.id===neg.pid);if(!p)return closeModal();const inp=$('#offer');if(inp)neg.offer=Math.max(0,Math.round(+inp.value||0));
  if(p.unw){neg.msg=`${p.n} möchte nicht in der ${LEAGUES[ul()]} spielen.`;return modalMarket(p.id)}
  const done=fee=>{const cost=Math.round(fee*(hasBonus(7)&&p.type==='buy'?.9:1));money('Transfers',-cost);S.market=S.market.filter(x=>x.id!==p.id);['type','ask','min','sc','att','so','rng','club','unw','demand'].forEach(k=>delete p[k]);
@@ -928,21 +1163,42 @@ function doBid(){const p=S.market.find(x=>x.id===neg.pid);if(!p)return closeModa
  p.att++;if(p.att>=3){S.market=S.market.filter(x=>x.id!==p.id);closeModal();toast(`${p.club} bricht die Verhandlungen ab.`);render();return}
  neg.msg=`Abgelehnt. ${p.club} verlangt mindestens ${eur(Math.round((p.min+p.ask)/2/500)*500)}. Noch ${3-p.att} Versuch(e).`;modalMarket(p.id)}
 // ===== Live-Spiel =====
+let scoutTip=null;
+function modalScout(it){const opp=it.h===S.uid?it.a:it.h,o=team(opp),me=myStrength(),d=o.str-me,home=it.h===S.uid,same=o.lg===team(S.uid).lg;
+ const tb=same?S.cur.tab[opp]:null,rk=same?sorted(S.cur.tab).indexOf(opp)+1:null,sc=Object.values(S.scorers).filter(x=>x.t===opp).sort((a,b)=>b.g-a.g)[0];
+ const cd=S.cond[condKey(it)]||conditions(it);let tip,txt;
+ if(d>=4){tip={m:0,p:0,s:1};txt='Der Gegner ist klar stärker. Stell hinten dicht und setz auf Konter mit tiefem Pressing.'}
+ else if(d<=-4){tip={m:2,p:2,s:2};txt='Du bist Favorit. Greif mit Ballbesitz und hohem Pressing an.'}
+ else{tip={m:1,p:1,s:cd.wx==='regen'||cd.wx==='wind'?3:0};txt='Ein Spiel auf Augenhöhe. Bleib ausgewogen'+(tip.s===3?', bei diesem Wetter helfen lange Bälle.':'.')}
+ if(tb&&tb.sp>=3&&tb.ta/tb.sp>=2){tip.m=Math.max(tip.m,1);txt+=` Die Abwehr ist anfällig (${note(tb.ta/tb.sp)} Gegentore pro Spiel).`}
+ scoutTip=tip;const bar=v=>`<div class="bar" style="height:8px"><i style="width:${clamp(v,0,100)}%"></i></div>`;
+ openModal(`<h2>Gegneranalyse</h2><div class="slot">${crest(o.color,o.name,44)}<div class="grow"><b>${esc(o.name)}</b><div class="mut">${esc(S.lg[o.lg]?.name||'Europa')} · ${esc(o.town||'')}${derby(it.h,it.a)?' · Derby':''}</div></div></div>
+ <div class="kv" style="margin:12px 0"><span>Spielort</span><span>${home?'Heimspiel':'Auswärtsspiel'}${cd.turf?' · Kunstrasen':''}</span><span>Wetter</span><span>${WX[cd.wx]}, ${cd.temp} °C</span>${rk?`<span>Tabellenplatz</span><span>${rk}. (${tb.p} Punkte)</span><span>Bilanz</span><span>${tb.s}-${tb.u}-${tb.n}, Tore ${tb.tf}:${tb.ta}</span>`:''}<span>Gefährlichster Spieler</span><span>${esc(sc?sc.n+' ('+sc.g+' Tore)':o.st[0])}</span></div>
+ <div class="mstat"><span class="l">${me}</span><div><div class="mut" style="text-align:center;font-size:13px">Stärke du / Gegner</div><div class="dual"><i style="width:${me/(me+o.str)*100}%"></i></div></div><span class="rr">${o.str}</span></div>
+ <h3>Taktik-Tipp</h3><p>${esc(txt)}</p><p class="mut">Vorschlag: ${MENT[tip.m]}, Pressing ${PRESS[tip.p]}, ${STYLE[tip.s]}.</p>
+ <div class="row"><button class="pri grow" data-act="scoutapply">Tipp übernehmen</button><button data-act="close">Schließen</button></div>`)}
+function modalClub(id){const t=team(id),L=S.lg[t.lg],tab=L?getTab(L.id):null,rk=tab?sorted(tab).indexOf(id)+1:null,r=tab&&tab[id],h2h=S.my.filter(x=>x.h===id||x.a===id),allH=(S.h2h||{})[id]||{s:0,u:0,n:0,tf:0,ta:0};
+ const cap=Math.round(FAC.stadium.cap[Math.max(0,8-Math.max(0,t.lvl))]*(.7+((id*37)%30)/100));const riv=(S.riv||{})[id]||0;
+ openModal(`<div class="slot" style="border:0">${crest(t.color,t.name,64)}<div class="grow"><h2 style="margin:0">${esc(t.name)}</h2><div class="mut">${esc(t.town||'')}${t.k>=0?' · Kreis '+esc(KREISE[t.k].n):''}</div></div></div>
+ <div class="kv" style="margin:10px 0"><span>Liga</span><span>${esc(L?L.name:'Europa')}</span>${rk?`<span>Tabellenplatz</span><span>${rk}. · ${r.p} Punkte · ${r.tf}:${r.ta}</span>`:''}<span>Stärke</span><span>${Math.round(t.str)}</span><span>Stadion</span><span>${cap.toLocaleString('de-DE')} Plätze${t.turf?' · Kunstrasen':''}</span><span>Bekannte Spieler</span><span>${t.st.map(esc).join(', ')}</span>
+ ${id!==S.uid?`<span>Bilanz gegen dich</span><span>${allH.s}-${allH.u}-${allH.n} (${allH.tf}:${allH.ta})</span><span>Verhältnis</span><span>${derby(S.uid,id)?(t.town===team(S.uid).town?'Ortsderby':'Rivale'):riv?'Rivalität wächst ('+Math.round(riv)+'/'+CONFIG.RIV.THRESH+')':'neutral'}</span>`:''}</div>
+ ${h2h.length?`<h3>Duelle diese Saison</h3>${h2h.map(x=>`<div class="fx"><span class="h">${esc(team(x.h).name)}</span><span class="r">${x.hg}:${x.ag}</span><span>${esc(team(x.a).name)}</span></div>`).join('')}`:''}
+ <button class="dark" data-act="close" style="width:100%;margin-top:12px">Schließen</button>`)}
 function startPlay(it){if(pressDue(it)){modalPress(it);return}startMatchNow(it)}
 let pressIt=null,pressQ=null;
 function modalPress(it){pressIt=it;pressQ=derby(it.h,it.a)?DERBYQ:pick(PRESSQ);S.pressDone=S.week+'|'+it.k;openModal(`<h2>Pressekonferenz</h2><p class="mut">Vor dem Spiel gegen ${tName(it.h===S.uid?it.a:it.h)}</p><p style="font-size:18px;font-weight:600">${esc(pressQ.q)}</p><div class="press">${pressQ.a.map((a,i)=>`<button data-press="${i}">${esc(a[0])}</button>`).join('')}</div>`)}
 function startMatchNow(it){autoFix();const ok=S.lu.filter(id=>avail(byId(id))).length;if(ok<11){fillLineup()}
- live={m:makeMatch(it),speed:CONFIG.MATCH.TICK_MS,timer:null,done:false,tk:'',tc:'',bt:'',subOpen:false,so:null,half:false};drawMatch();sfx('whistle');live.timer=setInterval(liveTick,live.speed)}
-function liveTick(){if(!live||live.subOpen||live.half||live.paused)return;if(live.hl){if(performance.now()-live.hl.t0<CONFIG.HL.MS)return;live.hl=null}const m=live.m;if(m.min>=90){clearInterval(live.timer);live.done=true;drawMatch();return}step(m);if(m.min===45&&!m.talked&&!live.fastEnd){live.half=true;m.talked=true}drawMatch()}
-function liveTable(m){const L=S.lg[ul()],t={};for(const id in L.tab)t[id]={...L.tab[id]};addRes(t,m.h,m.a,m.hg,m.ag);for(const c of m.conf)addRes(t,c.h,c.a,c.hg,c.ag);return t}
-function confHtml(m){if(!m.conf)return'';const rk=sorted(liveTable(m)).indexOf(S.uid)+1,z=zone(ul(),rk);
+ live={m:null,scQ:[],speed:CONFIG.MATCH.TICK_MS,timer:null,done:false,tk:'',tc:'',bt:'',subOpen:false,so:null,half:false};live.m=makeMatch(it);drawMatch();sfx('whistle');live.timer=setInterval(liveTick,live.speed)}
+function liveTick(){if(!live||live.subOpen||live.half||live.paused||live.scQ.length)return;const m=live.m;if(m.min>=90){clearInterval(live.timer);live.done=true;drawMatch();return}step(m);if(m.min===45&&!m.talked&&!live.fastEnd){live.half=true;m.talked=true}drawMatch()}
+function liveTable(m){const L=curL(),t={};for(const id in L.tab)t[id]={...L.tab[id]};addRes(t,m.h,m.a,m.hg,m.ag);for(const c of m.conf)addRes(t,c.h,c.a,c.hg,c.ag);return t}
+function confHtml(m){if(!m.conf)return'';const rk=sorted(liveTable(m)).indexOf(S.uid)+1,z=zoneL(S.lg[team(S.uid).lg],rk);
  return `<div class="card" style="margin:10px 0 0;padding:10px 12px"><button class="row" data-act="conf" style="width:100%;background:none;padding:0;min-height:36px"><b class="grow" style="text-align:left">Live-Tabelle: Platz ${rk}${z==='up'?' · Aufstieg':z==='rel'?' · Relegation':z==='dn'?' · Abstieg':''}</b><span class="mut">Konferenz ${live.confOpen?'▴':'▾'}</span></button>${live.confOpen?m.conf.map(c=>`<div class="fx"><span class="h">${tName(c.h)}</span><span class="r">${c.hg}:${c.ag}</span><span>${tName(c.a)}</span></div>`).join(''):''}</div>`}
 function drawMatch(){const m=live.m,T=S.teams,it=m.it;
  if(!$('#mscore'))openModal(`<div class="board"><div class="mut" style="color:#9fb8a8">${esc(it.comp)} ${esc(it.sub||'')}</div><div class="vs" style="margin:6px 0 0"><div>${crest(T[m.h].color,T[m.h].name,40)}<b>${tName(m.h)}</b></div><div class="score" id="mscore"></div><div>${crest(T[m.a].color,T[m.a].name,40)}<b>${tName(m.a)}</b></div></div>
  <div class="badges">${m.derby?'<span class="d">Derby</span>':''}<span>${WX[m.cond.wx]}, ${m.cond.temp} °C</span>${m.cond.turf?'<span>Kunstrasen</span>':''}</div><div class="big" style="font-size:22px;margin-top:2px" id="mmin"></div><canvas id="m2d" aria-label="Spielfeld mit Spielern"></canvas><div class="prog"><i id="mprog"></i></div></div>
  <div class="seg" style="margin-top:10px" id="mtac"></div><div id="msub"></div><div id="mconf"></div><div class="tick" id="mtick"></div><div class="row" style="margin-top:10px" id="mbtn"></div>`);
- $('#mscore').textContent=`${m.hg}:${m.ag}`;$('#mmin').textContent=m.min+"'"+(m.pen?` · i.E. ${m.pen.h}:${m.pen.a}`:'')+(m.agg?` · Gesamt ${m.agg}`:'');$('#mprog').style.width=m.min/90*100+'%';if(!live.cv)pitchInit();else pitchTargets();
- const tk=[...m.ev].reverse().map(e=>`<p class="${e.c}"><b>${e.min}'</b>${esc(e.t)}</p>`).join('')||'<p class="mut">Anpfiff!</p>';if(live.tk!==tk){$('#mtick').innerHTML=tk;live.tk=tk}
+ const q0=live.scQ[0],shS=q0?q0.sc:[m.hg,m.ag],shM=q0?q0.min:m.min;$('#mscore').textContent=`${shS[0]}:${shS[1]}`;$('#mmin').textContent=shM+"'"+(m.pen?` · i.E. ${m.pen.h}:${m.pen.a}`:'')+(m.agg?` · Gesamt ${m.agg}`:'');$('#mprog').style.width=m.min/90*100+'%';if(!live.cv)pitchInit();else pitchTargets();
+ const tk=m.ev.slice(0,q0?q0.ev:m.ev.length).reverse().map(e=>`<p class="${e.c}"><b>${e.min}'</b>${esc(e.t)}</p>`).join('')||'<p class="mut">Anpfiff!</p>';if(live.tk!==tk){$('#mtick').innerHTML=tk;live.tk=tk}
  const tc=MENT.map((t,i)=>`<button class="${S.tac.m===i?'on':''}" data-tac="m|${i}">${t}</button>`).join('');if(live.tc!==tc){$('#mtac').innerHTML=tc;live.tc=tc}
  const bt=live.done?`<button class="pri grow" data-act="report">Spielbericht</button>`:`<button class="grow" data-act="subs" ${m.subs?'':'disabled'}>Wechsel (${m.subs})</button><button class="grow" data-act="pause" aria-label="Pause">II</button><button class="grow" data-act="fast">${live.speed>100?'Schneller':'Normal'}</button><button class="dark grow" data-act="end">Ende</button>`;if(live.bt!==bt){$('#mbtn').innerHTML=bt;live.bt=bt}
  const sb=live.paused&&!live.done?`<div class="card" style="margin:10px 0 0;padding:12px;text-align:center"><b>Spiel pausiert</b><button class="pri" data-act="resume" style="width:100%;margin-top:8px">Weiter</button></div>`:live.half?`<div class="card" style="margin:10px 0 0;padding:12px"><b>Halbzeit – was sagst du in der Kabine?</b><div class="press">${TALK.map(([k,n,d])=>`<button data-talk="${k}">${n}<div class="mut" style="font-weight:400">${d}</div></button>`).join('')}</div></div>`:live.subOpen?`<div class="card" style="margin:10px 0 0;padding:12px"><b>${live.so?'Wer kommt für '+esc(byId(live.so).n)+'?':'Wer geht raus?'}</b>${(live.so?bench(m):onPitch(m)).map(p=>`<button class="pl" data-${live.so?'subin':'subout'}="${p.id}" style="min-height:50px"><span class="pos ${p.pos}">${p.pos}</span><span class="nm"><b>${esc(p.n)}</b><span class="mut">Kondition ${Math.round(m.mc[p.id]??p.cond)}</span></span><span class="ovr">${p.ovr}</span></button>`).join('')||'<p class="mut">Niemand verfügbar.</p>'}<button data-act="subclose" style="width:100%;margin-top:6px">Zurück zum Spiel</button></div>`:'';if(live.sb!==sb){$('#msub').innerHTML=sb;live.sb=sb}const ch=confHtml(m);if(live.ch!==ch){$('#mconf').innerHTML=ch;live.ch=ch}}
@@ -953,10 +1209,10 @@ function modalReport(rec){const st=rec.st,T=S.teams,sb=(lab,a,b,pct)=>{const t=a
  ${potm?`<div class="pcard ${cardCls(potm)}" style="grid-template-columns:auto 1fr">${face(potm,56)}<div><div class="mut" style="color:inherit">Spieler des Spiels</div><b style="font-size:20px">${esc(potm.n)}</b> · Note ${note(rec.notes[0].n)}</div></div>`:''}
  <h3>Noten</h3><div class="kv">${rec.notes.map(x=>{const p=byId(x.id);return p?`<span>${esc(p.n)} <small class="mut">${p.pos}</small></span><span>${note(x.n)}</span>`:''}).join('')}</div>
  <button class="pri" data-act="afterreport" style="width:100%;margin-top:14px">Weiter</button>`)}
-function modalSeason(r){openModal(`<h2>Saison ${r.old} beendet</h2><div style="text-align:center;margin:8px 0">${crest(team(S.uid).color,team(S.uid).name,84)}<div class="big" style="font-size:42px">${r.rank}. Platz</div><div>${LEAGUES[r.l]}</div>${r.txt.map(t=>`<p style="font-weight:700;font-size:18px;margin:6px 0">${esc(t)}</p>`).join('')}</div>
- <div class="kv"><span>Meister</span><span>${esc(r.champ)}</span><span>Prämie</span><span>${eur(r.prize)}</span>${r.spTxt?`<span>Sponsor</span><span>${esc(r.spTxt)}</span>`:''}<span>Neue Liga</span><span>${LEAGUES[r.nl]}</span></div>
+function modalSeason(r){openModal(`<h2>Saison ${r.old} beendet</h2><div style="text-align:center;margin:8px 0">${crest(team(S.uid).color,team(S.uid).name,84)}<div class="big" style="font-size:42px">${r.rank}. Platz</div><div>${esc(r.ln||LEAGUES[r.l])}</div>${r.txt.map(t=>`<p style="font-weight:700;font-size:18px;margin:6px 0">${esc(t)}</p>`).join('')}</div>
+ <div class="kv"><span>Meister</span><span>${esc(r.champ)}</span><span>Prämie</span><span>${eur(r.prize)}</span>${r.spTxt?`<span>Sponsor</span><span>${esc(r.spTxt)}</span>`:''}<span>Neue Liga</span><span>${esc(r.nln||LEAGUES[r.nl])}</span></div>
  ${r.gone.length?`<h3>Abgänge</h3><p class="mut">${r.gone.map(esc).join(', ')}</p>`:''}<button class="pri" data-act="close" style="width:100%;margin-top:12px">Zur Sommerpause</button>`)}
-function modalFired(){const l=Math.min(8,ul()+1);const opts=shuffle(S.lg[l].teams.filter(t=>t!==S.uid)).slice(0,3);
+function modalFired(){const opts=shuffle([...new Set(regionTeams(1))]).slice(0,3);
  openModal(`<h2>Entlassen</h2><p>Der Vorstand von ${tName(S.uid)} hat dich freigestellt. Drei Vereine bieten dir einen Job an:</p>${opts.map(id=>`<div class="slot">${crest(team(id).color,team(id).name,36)}<div class="grow"><b>${tName(id)}</b><div class="mut">${LEAGUES[team(id).lvl]} · Stärke ${team(id).str}</div></div><button class="sm pri" data-take="${id}">Annehmen</button></div>`).join('')}<p class="mut">Erfolge, Managerlevel und Historie nimmst du mit.</p>`)}
 // ===== Events =====
 document.addEventListener('click',e=>{const b=e.target.closest('button,[role=button]');if(!b)return;const d=b.dataset;
@@ -975,13 +1231,23 @@ document.addEventListener('click',e=>{const b=e.target.closest('button,[role=but
  if(d.slot!==undefined){const i=+d.slot;if(sel&&sel.slot!==undefined&&sel.slot!==i){[S.lu[i],S.lu[sel.slot]]=[S.lu[sel.slot],S.lu[i]];sel=null}else if(sel&&sel.pid){S.lu[i]=sel.pid;sel=null}else sel=sel&&sel.slot===i?null:{slot:i};save();render();return}
  if(d.pid){const id=+d.pid;if(sel&&sel.slot!==undefined){S.lu[sel.slot]=id;sel=null}else sel=sel&&sel.pid===id?null:{pid:id};save();render();return}
  if(d.coop){if(S.phase!=='summer')return;S.coop=+d.coop;S.coopOffers=[];news(`${team(S.coop).name} ist neuer Kooperationsverein.`);toast('Partnerschaft geschlossen');render();save();return}
+ if(d.logo){const[k,v]=d.logo.split('|');S.logo=S.logo||defLogo();S.logo[k]=['shape','pat','sym'].includes(k)?+v:v;save();render();return}
+ if(d.ol!==undefined){otherL=+d.ol;render();return}
+ if(d.early){const p=byId(+d.early);if(p){ask(`${esc(p.n)} früher zurückholen? Er spielt sofort, hat aber ${CONFIG.MED.FRAGILE_WEEKS} Wochen lang ein dreifaches Verletzungsrisiko.`,()=>{p.inj=0;delete p.injType;p.cond=Math.min(p.cond,CONFIG.MED.EARLY_COND);p.fragile=CONFIG.MED.FRAGILE_WEEKS;news(`${p.n} kehrt früher aus der Reha zurück.`)},'Zurückholen')}return}
+ if(d.tlist){const p=byId(+d.tlist);if(p.tl){delete p.tl;save();modalPlayer(p.id);return}openModal(`<h2>${esc(p.n)} auf die Transferliste</h2><p class="mut">Marktwert ${eur(val(p))}. Vereine melden sich in Transferfenstern häufiger. Je höher der Preis, desto seltener und niedriger die Angebote.</p><label for="tlPrice">Wunschablöse (€)</label><input id="tlPrice" type="number" inputmode="numeric" min="0" step="500" value="${Math.round(val(p)*1.1/500)*500}"><div class="row" style="margin-top:12px"><button class="pri grow" data-tlok="${p.id}">Auf die Liste</button><button data-act="close">Abbrechen</button></div>`);return}
+ if(d.tlok){const p=byId(+d.tlok);p.tl=Math.max(500,Math.round((+$('#tlPrice').value||val(p))/500)*500);delete p.ll;news(`${p.n} steht auf der Transferliste (${eur(p.tl)}).`);if(S.phase==='summer'&&Math.random()<CONFIG.LIST.SUMMER_P)listedOffer(p);save();closeModal();toast('Auf der Transferliste');render();return}
+ if(d.llist){const p=byId(+d.llist);if(p.ll)delete p.ll;else{p.ll=true;delete p.tl;news(`${p.n} steht auf der Leihliste.`);if(S.phase==='summer'&&Math.random()<CONFIG.LIST.SUMMER_P)listedOffer(p)}save();modalPlayer(p.id);return}
+ if(d.sf){const[k,v]=d.sf.split('|');S.sf[k]=v;render();return}
+ if(d.llist2){const p=byId(+d.llist2);delete p.ll;save();render();return}
+ if(d.watch){const id=+d.watch;S.watch=S.watch||[];S.watch=S.watch.includes(id)?S.watch.filter(x=>x!==id):[...S.watch,id];save();modalMarket(id);return}
+ if(d.club&&!live){modalClub(+d.club);return}
  if(d.inst){const[id,v]=d.inst.split('|');if(v)S.inst[+id]=v;else delete S.inst[+id];save();render();return}
  if(d.pinfo){modalPlayer(+d.pinfo);return}
  if(d.contract){modalContract(+d.contract);return}
  if(d.cy){cx.years=+d.cy;drawContract();return}
  if(d.act==='signc'){const p=byId(cx.pid);p.con=cx.years;p.wage=cx.demand;p.mor=clamp(p.mor+5,0,100);news(`${p.n} verlängert um ${cx.years} Jahr(e).`);closeModal();toast('Vertrag verlängert');render();save();return}
  if(d.sellask){modalSell(+d.sellask);return}
- if(d.loanout){const p=byId(+d.loanout);ask(`${esc(p.n)} bis zum Saisonende verleihen? Er sammelt Spielpraxis und entwickelt sich weiter, du sparst sein Gehalt.`,()=>{S.players=S.players.filter(x=>x!==p);if(S.coop)p.coop=S.coop;S.loaned.push(p);const i=S.lu.indexOf(p.id);if(i>=0){S.lu[i]=null;fillLineup()}news(`${p.n} wird verliehen.`)},'Verleihen');return}
+ if(d.loanout){const p=byId(+d.loanout);ask(`${esc(p.n)} bis zum Saisonende verleihen? Er sammelt Spielpraxis und entwickelt sich weiter, du sparst sein Gehalt.`,()=>loanOut(p,0,S.coop!=null?team(S.coop).name:''),'Verleihen');return}
  if(d.setcap){S.cap=+d.setcap;save();modalPlayer(+d.setcap);return}
  if(d.setpk){S.pk=+d.setpk;save();modalPlayer(+d.setpk);return}
  if(d.train){const p=byId(+d.train);if(!S.train)return;S.train--;p.cond=Math.max(20,p.cond-CONFIG.TRAIN.COND_COST);p.xp+=Math.round(R(25,45)*(p.age<21?1.6:p.age<24?1.3:p.age>29?.5:1)*(1+.15*(S.fac.training-1))*(p.pot-p.ovr>8?1.2:1));
@@ -992,7 +1258,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button,[role=but
  if(d.scout){const p=S.market.find(x=>x.id===+d.scout);if(S.scoutLeft>0){S.scoutLeft--;p.sc=true;save()}modalMarket(p.id);return}
  if(d.adj){const inp=$('#offer');neg.offer=Math.max(0,Math.round((+inp.value||0)*(1+ +d.adj)/500)*500);modalMarket(neg.pid);return}
  if(d.ny){const inp=$('#offer');if(inp)neg.offer=+inp.value||0;neg.years=+d.ny;modalMarket(neg.pid);return}
- if(d.accept){const m=S.inbox.find(x=>x.id===+d.accept);if(m){const p=byId(m.pid);if(p&&S.players.length>CONFIG.SQUAD.MIN_SELL)sellPlayer(m.pid,m.amount,m.club);else toast('Mindestens 16 Spieler nötig.')}S.inbox=S.inbox.filter(x=>x.id!==+d.accept);render();save();return}
+ if(d.accept){const m=S.inbox.find(x=>x.id===+d.accept);if(m){const p=byId(m.pid);if(p&&m.loan&&S.players.length>CONFIG.SQUAD.MIN_SELL){loanOut(p,m.amount,m.club);S.inbox=S.inbox.filter(x=>x.pid!==p.id)}else if(p&&S.players.length>CONFIG.SQUAD.MIN_SELL)sellPlayer(m.pid,m.amount,m.club);else toast('Mindestens 16 Spieler nötig.')}S.inbox=S.inbox.filter(x=>x.id!==+d.accept);render();save();return}
  if(d.decline){const m=S.inbox.find(x=>x.id===+d.decline);const p=m&&byId(m.pid);if(p&&m.amount>val(p)*1.3)p.mor=clamp(p.mor-6,0,100);S.inbox=S.inbox.filter(x=>x.id!==+d.decline);render();save();return}
  if(d.build){const k=d.build,c=FAC[k].cost[S.fac[k]-1];if(S.budget<c)return;money('Ausbau',-c);S.fac[k]++;if(k==='stadium'&&S.fac.stadium>=5)ach('stadium');if(k==='training')S.train=Math.min(trainMax(),S.train+(S.fac.training===3||S.fac.training===5?1:0));if(k==='scout')S.scoutLeft++;news(`${FAC[k].n} auf Stufe ${S.fac[k]} ausgebaut.`);toast('Ausbau abgeschlossen');render();save();return}
  if(d.spons){S.sponsor=S.offers[+d.spons];render();save();return}
@@ -1007,7 +1273,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('button,[role=but
  if(d.subin){sub_(+d.subin);return}
  switch(d.act){
   case'play':{const it=agenda()[0];if(it)startPlay(it);break}
-  case'test':{const l=ul(),pool=S.lg[clamp(l-R(0,1),0,8)].teams.filter(t=>t!==S.uid);startPlay({k:'test',comp:'Testspiel',sub:`${S.summer.tests+1}/3`,h:S.uid,a:pick(pool)});break}
+  case'scout':{const it=agenda()[0];if(it)modalScout(it);break}
+  case'scoutapply':if(scoutTip){S.tac={...S.tac,...scoutTip};save();closeModal();toast('Taktik übernommen');render()}break;
+  case'test':{const l=ul(),pool=regionTeams(-R(0,1));startPlay({k:'test',comp:'Testspiel',sub:`${S.summer.tests+1}/3`,h:S.uid,a:pick(pool)});break}
   case'scup':{const c=S.summer.cup;const a=c.round?c.opp:c.teams[1];startPlay({k:'scup',comp:'Sommer-Cup',sub:c.round?'Finale':'Halbfinale',h:S.uid,a,ko:true,neutral:true});break}
   case'camp':openModal(`<h2>Trainingslager</h2><p class="mut">Einmal pro Sommerpause.</p>${CAMPS.map(c=>{const cost=Math.round(c[3]*LV.spons[ul()]);return `<div class="inbox"><div class="row"><b class="grow">${c[1]}</b><span>${cost?eur(cost):'kostenlos'}</span></div><div class="mut">${c[2]}</div><button class="sm pri" data-campsel="${c[0]}" ${S.budget>=cost?'':'disabled'} style="margin-top:6px">Buchen</button></div>`}).join('')}<button data-act="close" style="width:100%;margin-top:10px">Abbrechen</button>`);break;
   case'startseason':if(!S.sponsor){toast('Wähle zuerst einen Sponsor.');tab='verein';sub.verein='Sponsor';render();break}startSeason();render();break;
@@ -1015,7 +1283,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button,[role=but
   case'reg':if(S.train){S.train--;S.players.forEach(p=>p.cond=Math.min(100,p.cond+15));save();render()}break;
   case'tb':if(S.train){S.train--;S.players.forEach(p=>p.mor=Math.min(100,p.mor+8));save();render()}break;
   case'fast':clearInterval(live.timer);live.speed=live.speed>100?CONFIG.MATCH.FAST_MS:CONFIG.MATCH.SLOW_MS;live.timer=setInterval(liveTick,live.speed);drawMatch();break;
-  case'end':clearInterval(live.timer);live.fastEnd=true;live.hl=null;while(live.m.min<90)step(live.m);live.done=true;drawMatch();break;
+  case'end':clearInterval(live.timer);live.fastEnd=true;live.scQ=[];while(live.m.min<90)step(live.m);live.done=true;drawMatch();break;
   case'pause':live.paused=true;drawMatch();break;
   case'resume':live.paused=false;drawMatch();break;
   case'conf':live.confOpen=!live.confOpen;drawMatch();break;
@@ -1027,19 +1295,32 @@ document.addEventListener('click',e=>{const b=e.target.closest('button,[role=but
   case'firedmodal':modalFired();break;
   case'reset':ask('Der aktuelle Spielstand wird gelöscht.',()=>{try{localStorage.removeItem(SK(S.slot));localStorage.removeItem(MK(S.slot))}catch(x){}S=null;screen='slots'},'Löschen');break;
   case'copy':navigator.clipboard?.writeText(JSON.stringify(exportData())).then(()=>toast('Kopiert'),()=>toast('Bitte manuell kopieren'));break;
-  case'import':try{const d2=JSON.parse($('#exp').value);if(!d2.v||!d2.teams)throw 0;const slot=S.slot,fb=S.set.fb;S=migrate(d2);S.slot=slot;S.set.fb=fb;save();render();toast('Spielstand importiert')}catch(x){toast('Ungültiger Spielstand')}break;
+  case'import':try{const d2=JSON.parse($('#exp').value);if(!d2.v||!(d2.teams||d2.w))throw 0;const slot=S.slot,fb=S.set.fb;S=migrate(d2);S.slot=slot;S.set.fb=fb;save();render();toast('Spielstand importiert')}catch(x){toast('Ungültiger Spielstand')}break;
   case'dbgmoney':if(CONFIG.DEBUG){money('Debug',1e6);save();render()}break;
   case'dbgfit':if(CONFIG.DEBUG){S.players.forEach(p=>{p.cond=100;p.inj=0;p.sus=0});save();render()}break;
   case'dbgboard':if(CONFIG.DEBUG){S.board.conf=100;save();render()}break;
   case'dbgweek':if(CONFIG.DEBUG&&S.phase==='season'){let g=0;while(g++<10&&S.phase==='season'){const it=agenda()[0];if(!it){endWeek();break}const m=makeMatch(it);while(m.min<90)step(m);applyMatch(m);if(afterMatch())break}render()}break;
+  case'logorand':S.logo={...defLogo(),shape:R(0,CR_SHAPES.length-1),pat:R(0,CR_PATS.length-1),sym:R(1,CR_SYMS.length-1),c1:pick(COLS),c2:pick(['#ffffff','#111827','#ffd23f']),c3:pick(['#ffffff','#ffd23f','#111827']),txt:S.logo?.txt||''};save();render();break;
+  case'logoreset':S.logo=defLogo();save();render();break;
+  case'logoimgdel':if(S.logo)S.logo.img='';save();render();break;
+  case'kitimgdel':S.kitImg={};save();render();break;
+  case'autoroles':S.roles={};S.cap=null;S.pk=null;autoLineup();save();render();toast('Rollen vergeben');break;
+  case'search':doSearch();break;
+  case'gear':tab='verein';sub.verein='Einstellungen';render();scrollTo(0,0);break;
   case'csave':cloudSave();break;
   case'cload':ask('Der Spielstand aus der Cloud ersetzt den aktuellen.',cloudLoad,'Laden');break;
  }});
 function sub_(id){doSub(live.m,live.so,id);live.so=null;live.subOpen=false;drawMatch()}
 document.addEventListener('change',e=>{const t=e.target;if(!S)return;
  if(t.id==='form'){S.form=t.value;autoLineup();sel=null}
- else if(t.id==='cap')S.cap=+t.value;else if(t.id==='pk')S.pk=+t.value;
+ else if(t.dataset.role)setRole(t.dataset.role,+t.value);
+ else if(t.id==='logoUp'){readImg(t.files[0],256,d=>{S.logo=S.logo||defLogo();S.logo.img=d;save();render();toast('Logo übernommen')});return}
+ else if(t.id==='kitUpH'||t.id==='kitUpA'){const w=t.id==='kitUpH'?'home':'away';readImg(t.files[0],256,d=>{S.kitImg=S.kitImg||{};S.kitImg[w]=d;save();render();toast('Trikot übernommen')});return}
+ else if(t.id==='logoTxt'){S.logo=S.logo||defLogo();S.logo.txt=t.value.replace(/[^\p{L}\p{N}.\- ]/gu,'').slice(0,4)}
+ else if(['sfAge','sfOvr','sfPrice'].includes(t.id)){S.sf=S.sf||{};S.sf[{sfAge:'age',sfOvr:'ovr',sfPrice:'price'}[t.id]]=Math.max(0,+t.value||0)}
  else if(t.id==='otherL')otherL=+t.value;
+ else if(t.id==='olLvl'){const v=+t.value,my=team(S.uid).lg;let x=S.lg[my];while(x&&x.lvl>v)x=x.parent>=0?S.lg[x.parent]:null;otherL=x&&x.lvl===v?x.id:S.lg.find(L=>L.lvl===v&&(v<5||L.v===S.lg[my].v)||L.lvl===v).id}
+ else if(t.id==='olV'){const lv=S.lg[otherL].lvl;otherL=(S.lg.find(L=>L.lvl===lv&&L.v===+t.value)||S.lg[otherL]).id}
  else if(t.id==='ticket')S.ticket=+t.value;
  else if(t.id==='hlset')S.set.hl=t.checked;else if(t.id==='sound')S.set.sound=t.checked;else if(t.id==='haptic')S.set.haptic=t.checked;
  else if(t.id==='remind'){S.set.remind=t.checked;if(t.checked)notifyPerm().then(ok=>{if(!ok&&NATIVE)toast('Benachrichtigungen nicht erlaubt');scheduleReminder()});else scheduleReminder()}
