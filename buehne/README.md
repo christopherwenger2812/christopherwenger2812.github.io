@@ -97,7 +97,7 @@ Gebaut und saniert wird im Winter: Tribüne, Dach, Brandschutz, Parkplatz, Licht
 
 - Bis zu 5 Sterne für Auslastung, Qualität, Schuldenfreiheit, Stimmung und Mitgliederentwicklung. Die Sterne zählen als Prestige.
 - Titel: Dorfbühne, Heimatbühne (10), Regionalbühne (25), Landesweit bekannt (50), Festspielbühne (80), Legende (120).
-- **Saisonziele:** Zu Winterbeginn kommen 3 zufällige Ziele, passend zur Vereinsgröße (Gäste, Sterne, Kritiken, Ergebnis, Mitglieder, ausverkaufte Abende, Zustand der Bauten …). Jedes bringt Geld und +1 Prestige, alle drei noch einmal Geld, +1 Prestige und Stimmung +5.
+- **Saisonziele:** Zu Winterbeginn kommen 3 zufällige Ziele, passend zur Vereinsgröße (Gäste, Sterne, Kritiken, Ergebnis, Mitglieder, ausverkaufte Abende, Zustand der Bauten …). Jedes bringt Geld (3.000 € + 400 € je Prestige, höchstens 25.000 €) und +1 Prestige, alle drei noch einmal Geld, +1 Prestige und Stimmung +5.
 - **Wettbewerb in drei Ebenen:** Landespreis → Bundespreis → Europäisches Festival, je 9 Bühnen. Platz 1 steigt auf, die letzten beiden steigen ab. Höhere Ebenen bringen mehr Preisgeld und Publikum (+10 % / +20 %). Die Konkurrenz wird ab 50 Prestige schneller stärker.
 - Die Bilanz zeigt ein Kurzfazit, erklärt die Sterne mit Tipps und stellt Einnahmen und Ausgaben als Balken dar. Aufklappbar sind Jahresvergleich, Vorstellungs-Tagebuch, Kritiken und Mitgliederbewegung, Landespreis, Vereinschronik, Rekorde, Erfolge und das Protokoll mit Filter.
 
@@ -171,7 +171,7 @@ buehne/
 ## Update einspielen
 
 1. Auf GitHub den Ordner `buehne/` öffnen.
-2. **Add file → Upload files**, die geänderten Dateien hochladen, dann **Commit changes**. Bei einem Update von `index.html` in `sw.js` den Cache-Namen hochzählen (zum Beispiel `buehnenzauber-v12`) und `sw.js` mit hochladen.
+2. **Add file → Upload files**, die geänderten Dateien hochladen, dann **Commit changes**. Bei einem Update von `index.html` in `sw.js` den Cache-Namen hochzählen (zum Beispiel `buehnenzauber-v13`) und `sw.js` mit hochladen.
 3. Nach ein bis zwei Minuten ist die Version online. Die installierte App einmal schließen und wieder öffnen. Die Versionsnummer steht im Hauptmenü.
 
 ## Hinweise
@@ -183,6 +183,7 @@ buehne/
 
 | Version | Neu |
 |---|---|
+| 2.1.0 | Übersichtlicher: Tabs Start, Stücke, Projekte, Verein, Gelände (Karte + Bauen), Bilanz; einklappbare Abschnitte; Bauliste mit Filter „Jetzt möglich“; Tournee-Ensemble bindet seine 16 Leute ab dem Aufstellen; Saisonziel-Geld höchstens 25.000 € je Ziel |
 | 2.0.0 | Neuer Name „Applaus im Grünen“, eigenes Logo und eigener SVG-Icon-Satz statt Emojis, verfeinerter Stil; Vereinsalter ab 0 mit großer Jubiläumssaison alle 25 Jahre, Regencapes, Wetterstation, Kulturförderung; Gastspiel-Ereignis wird Tournee-Anfrage, Merchandising geht im Kiosk auf, „Neue Angebote anfordern“, Kostümverkauf und Weihnachtsmarkt-Stand entfallen; strengere Prüfung aller Aktionen und Importe; Spielstand-Format 8 |
 | 1.6.0 | „Wintermärchen“ statt „Weihnachtsmärchen“, Spielerheim bis Stufe 8, Zweitbesetzung, Zusatzvorstellungen mit eigenem Team, Tournee-Ensemble, zweite Kammer-Produktion, Handy-Ansicht ohne abgeschnittene Tabellen; Spielstand-Format 7 |
 | 1.5.1 | Balancing: Rücklagen ohne Bauprojekte, Festspiel-Preise, Zusatzvorstellungen, Talentförderung einmal pro Kind (max. 95), Ausflug/Helferfest schwächer in großen Vereinen, realistisches Gäste-Ziel; Fixes: Gäste je Stück, Ehrenmitglieder im hohen Alter; Spielstand-Format 6 |
