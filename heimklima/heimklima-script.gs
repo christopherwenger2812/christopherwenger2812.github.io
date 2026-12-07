@@ -11,7 +11,7 @@
  * Script-Eigenschaften. Zurück an die App gehen sie nie.
  */
 
-var VERSION_ = '2026.12.07-2';
+var VERSION_ = '2026.12.07-3';
 
 function doGet(e) {
   return out_({ ok: true, app: 'heimklima', version: VERSION_ });
@@ -109,6 +109,9 @@ function handle_(p) {
     case 'szene':         return szene_(p);
     case 'dashlesen':     var dl = dashLesen_(); return out_({ ok: true, dash: dl.dash, stand: dl.stand });
     case 'dashspeichern': return dashSpeichern_(p);
+    case 'verlauf':       return out_({ ok: true, raeume: verlaufLesen_(), sammeln: sammelnStand_() });
+    case 'sammelnan':     return sammelnAn_();
+    case 'sammelnaus':    return sammelnAus_();
     default:              return out_({ ok: false, error: 'Unbekannte Aktion – ist das Script auf dem neuesten Stand?' });
   }
 }
@@ -403,6 +406,98 @@ function szene_(p) {
   if (!bekannt.some(function (z) { return z.id === sz; })) return out_({ ok: false, error: 'Szene unbekannt – bitte zuerst aktualisieren.' });
   tuya_('POST', '/v1.0/homes/' + heim + '/scenes/' + sz + '/trigger', null);
   return out_({ ok: true });
+}
+
+/* ---------- Temperaturverlauf ----------
+   Ein Zeit-Auslöser ruft alle 10 Minuten sammeln() auf – auch wenn die App auf
+   keinem Gerät offen ist. Je Raum ein Wert pro 10 Minuten, 3 Tage lang, im
+   Format { Raum: [[Zehnminuten-Nummer, °C], …] }. Gestückelt wie die Dashboards,
+   weil ein Eintrag in den Script-Eigenschaften höchstens 9 KB groß sein darf. */
+
+/* Raumtemperatur wie in der App: bevorzugt vom Sensor, weil der Fühler im
+   Thermostat direkt am warmen Heizkörper sitzt; sonst vom Thermostat. */
+function raumTemperaturen_(d) {
+  var sensor = {}, therm = {};
+  for (var i = 0; i < d.geraete.length; i++) {
+    var g = d.geraete[i], raum = g.raum;
+    if (!raum || !g.online) continue;
+    var st = {}; for (var j = 0; j < g.status.length; j++) st[g.status[j].code] = g.status[j].value;
+    var zahl = function (c) {
+      if (!(c in st) || !isFinite(Number(st[c])) || st[c] === null) return null;
+      var sk = g.skalen && g.skalen[c] && isFinite(Number(g.skalen[c].scale)) ? Math.pow(10, Number(g.skalen[c].scale)) : null;
+      var v = Number(st[c]); return sk ? v / sk : (v > 60 ? v / 10 : v);
+    };
+    var t = zahl('va_temperature'); if (t === null) t = zahl('temp_current_external');
+    if (t !== null && g.kat !== 'wkf' && g.kat !== 'wk') { if (!(raum in sensor)) sensor[raum] = t; continue; }
+    if (g.kat === 'wkf' || g.kat === 'wk') { var tt = t !== null ? t : zahl('temp_current'); if (tt !== null && !(raum in therm)) therm[raum] = tt; }
+  }
+  var aus = {};
+  for (var r in therm) aus[r] = therm[r];
+  for (var r2 in sensor) aus[r2] = sensor[r2];
+  return aus;
+}
+
+function verlaufLesen_() {
+  var props = PropertiesService.getScriptProperties();
+  var n = Number(props.getProperty('VERLAUF_N') || 0), text = '';
+  for (var i = 0; i < n; i++) text += props.getProperty('VERLAUF_' + i) || '';
+  try { var v = text ? JSON.parse(text) : {}; return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; }
+}
+
+function verlaufSchreiben_(v) {
+  var text = JSON.stringify(v), props = PropertiesService.getScriptProperties();
+  var alt = Number(props.getProperty('VERLAUF_N') || 0), neu = {}, n = 0;
+  for (var i = 0; i < text.length; i += 8000) neu['VERLAUF_' + (n++)] = text.slice(i, i + 8000);
+  neu.VERLAUF_N = String(n);
+  props.setProperties(neu);
+  for (var j = n; j < alt; j++) props.deleteProperty('VERLAUF_' + j);
+}
+
+/* Wird vom Zeit-Auslöser gerufen. Fehler (z. B. Tuya kurz nicht erreichbar)
+   werden nur gemerkt – der nächste Lauf versucht es einfach wieder. */
+function sammeln() {
+  var props = PropertiesService.getScriptProperties();
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return;
+  try {
+    var temps = raumTemperaturen_(geraete_());
+    var jetzt = Math.floor(Date.now() / 600000), grenze = jetzt - 3 * 144;
+    var v = verlaufLesen_(), aus = {};
+    for (var raum in v) {
+      var a = (v[raum] || []).filter(function (p) { return p && p[0] > grenze; });
+      if (a.length) aus[raum] = a;
+    }
+    for (var r in temps) {
+      var name = String(r).slice(0, 40), t = Math.round(temps[r] * 10) / 10;
+      var liste = aus[name] || [];
+      if (liste.length && liste[liste.length - 1][0] === jetzt) liste[liste.length - 1][1] = t; else liste.push([jetzt, t]);
+      aus[name] = liste;
+    }
+    verlaufSchreiben_(aus);
+    props.setProperty('SAMMELN_ZULETZT', String(Date.now()));
+    props.deleteProperty('SAMMELN_FEHLER');
+  } catch (e) {
+    props.setProperty('SAMMELN_FEHLER', String(e && e.message || e).slice(0, 300));
+  } finally { lock.releaseLock(); }
+}
+
+function sammelnStand_() {
+  var props = PropertiesService.getScriptProperties();
+  var an = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'sammeln'; });
+  return { an: an, zuletzt: Number(props.getProperty('SAMMELN_ZULETZT') || 0), fehler: props.getProperty('SAMMELN_FEHLER') || '' };
+}
+
+/* Genau ein Auslöser: Vorhandene für sammeln() erst entfernen, damit
+   mehrfaches Einschalten nicht mehrfach abfragt */
+function sammelnAn_() {
+  sammelnAus_();
+  ScriptApp.newTrigger('sammeln').timeBased().everyMinutes(10).create();
+  sammeln();
+  return out_({ ok: true, sammeln: sammelnStand_() });
+}
+function sammelnAus_() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'sammeln') ScriptApp.deleteTrigger(t); });
+  return out_({ ok: true, sammeln: { an: false, zuletzt: 0, fehler: '' } });
 }
 
 /* Im Editor ausführen, wenn etwas nicht klappt. Prüft Anmeldung und Abrufe

@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="app-version" content="2026.12.07-2">
-<!-- Nur das Google-Script darf angesprochen werden (Apps Script leitet auf googleusercontent weiter) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+<meta name="app-version" content="2026.12.07-3">
+<!-- Nur das Google-Script (leitet auf googleusercontent weiter) und Firebase (Anmeldung, Token, Datenbank) dürfen angesprochen werden -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#e3eaed" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0f171c" media="(prefers-color-scheme: dark)">
@@ -81,12 +81,12 @@
 
   label.feld{display:block}
   label.feld span{display:block;font-size:13.5px;font-weight:600;margin-bottom:5px}
-  input[type=text],input[type=url],input[type=password],select{width:100%;min-height:48px;padding:10px 14px;border-radius:var(--r-klein);
+  input[type=text],input[type=url],input[type=password],input[type=email],select{width:100%;min-height:48px;padding:10px 14px;border-radius:var(--r-klein);
     border:1px solid var(--linie);background:var(--grund)}
   .zeile{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 
   .knopf{min-height:46px;padding:10px 18px;border-radius:99px;border:1px solid var(--linie);background:var(--flaeche-2);
-    font-weight:650;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+    font-weight:650;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:inherit}
   .knopf.haupt{background:var(--tinte);color:var(--flaeche);border-color:var(--tinte)}
   .knopf.weg{color:var(--warm)}
   .knopf:disabled{opacity:.5;cursor:default}
@@ -221,6 +221,45 @@
       <p class="leise klein" style="margin-top:4px">Heimklima spricht über ein eigenes Google-Script mit der Tuya-Cloud. Das richtest du einmal ein.</p>
     </div>
 
+    <!-- Abgleich über Firebase: auf einem neuen Gerät reicht diese Anmeldung -->
+    <div class="karte" id="fbKarte">
+      <h2>Abgleich über Firebase</h2>
+      <div id="fbAus">
+        <p class="leise klein" style="margin-top:4px">Hält Dashboards, Temperaturverlauf und Script-Zugang auf allen Geräten gleich. Schon auf einem anderen Gerät eingerichtet? Dann hier anmelden, der Rest kommt von dort.</p>
+        <details class="geraete">
+          <summary>Firebase einmalig einrichten</summary>
+          <ol class="leise klein" style="padding-left:20px;display:grid;gap:4px;margin:6px 0 10px">
+            <li>Auf console.firebase.google.com ein neues Projekt anlegen (Google Analytics kannst du abwählen).</li>
+            <li><b>Build → Authentication → Sign-in method</b>: „E-Mail/Passwort“ einschalten.</li>
+            <li><b>Build → Firestore Database → Datenbank erstellen</b>, Produktionsmodus, Standort <b>eur3</b>.</li>
+            <li>In <b>Firestore → Regeln</b> die Regeln unten einsetzen und veröffentlichen. Ohne sie lässt Firebase nichts zu.</li>
+            <li>Zahnrad → <b>Projekteinstellungen</b>: Dort steht die Projekt-ID. Unter „Meine Apps“ eine Web-App hinzufügen (Symbol &lt;/&gt;), danach siehst du den apiKey.</li>
+            <li>Beides unten eintragen und einmal „Neu registrieren“.</li>
+          </ol>
+          <div class="zeile"><button class="knopf" type="button" id="btnRegeln">Regeln kopieren</button></div>
+        </details>
+        <form id="fbForm" autocomplete="on" style="display:grid;gap:10px;margin-top:10px">
+          <label class="feld"><span>Projekt-ID</span><input type="text" id="fbPid" maxlength="40" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="heimklima-1a2b3"></label>
+          <label class="feld"><span>apiKey</span><input type="text" id="fbKey" maxlength="60" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="AIza…"></label>
+          <label class="feld"><span>E-Mail</span><input type="email" id="fbMail" maxlength="120" autocomplete="username"></label>
+          <label class="feld"><span>Passwort für den Abgleich</span><input type="password" id="fbPass" minlength="10" maxlength="200" autocomplete="current-password" placeholder="Mindestens 10 Zeichen"></label>
+          <p class="leise klein">Aus dem Passwort entsteht auf diesem Gerät der Schlüssel, mit dem alles verschlüsselt wird. Firebase bekommt nur einen davon abgeleiteten Wert und kann nichts lesen. Geht das Passwort verloren, sind die Daten in Firebase nicht mehr lesbar.</p>
+          <div class="zeile">
+            <button class="knopf haupt" type="submit" id="btnFbAn">Anmelden</button>
+            <button class="knopf" type="button" id="btnFbNeu">Neu registrieren</button>
+          </div>
+        </form>
+      </div>
+      <div id="fbAn" hidden>
+        <p class="klein" style="margin-top:4px" id="fbStatus"></p>
+        <div class="zeile" style="margin-top:10px">
+          <button class="knopf" type="button" id="btnFbJetzt">Jetzt abgleichen</button>
+          <button class="knopf weg" type="button" id="btnFbAb">Abmelden</button>
+        </div>
+      </div>
+      <p class="meldung" id="mFb" role="status" style="margin-top:8px"></p>
+    </div>
+
     <div class="karte schritt" id="s1">
       <div class="nr">1</div>
       <div class="inhalt">
@@ -276,6 +315,14 @@
         <p class="meldung" id="m3" role="status"></p>
       </div>
     </form>
+
+    <!-- Verlauf im Script: sammelt auch, wenn die App auf keinem Gerät offen ist -->
+    <div class="karte" id="sammelnKarte" hidden>
+      <h2>Verlauf im Script</h2>
+      <p class="leise klein" style="margin-top:4px">Das Google-Script misst alle 10 Minuten die Raumtemperaturen, auch wenn die App zu ist. So hat der Verlauf keine Lücken. Das sind etwa 150 Abrufe bei Tuya am Tag.</p>
+      <p class="klein" id="sammelnStand" style="margin-top:8px"></p>
+      <div class="zeile" style="margin-top:10px"><button class="knopf" type="button" id="btnSammeln"></button></div>
+    </div>
 
     <div class="karte" id="fertigKarte" hidden>
       <button class="knopf haupt" type="button" id="btnFertig">Zu den Räumen</button>
@@ -348,8 +395,9 @@
 /* Heimklima: Räume mit Steuerung für Heizkörper und Lampen, dazu eigene Dashboards.
    Alle Gerätedaten kommen über das eigene Google-Script von der Tuya-Cloud. */
 
-const SCRIPT_MIN = '2026.12.07-2';      // ältere Scripts kennen „befehl“ und die Dashboards nicht
+const SCRIPT_MIN = '2026.12.07-3';      // ältere Scripts kennen „befehl“, Dashboards bzw. den Verlauf nicht
 const SPEICHER = 'heimklima_cfg', DASH_LOKAL = 'heimklima_dash', VERLAUF = 'heimklima_verlauf', SICHT = 'heimklima_sicht';
+const CFG_STAND = 'heimklima_cfgstand', ABGELEHNT = 'heimklima_abgelehnt', FB_SPEICHER = 'heimklima_fb', FB_STAND = 'heimklima_fbstand';
 const $ = id => document.getElementById(id);
 
 /* ---------- Grundlagen ---------- */
@@ -451,6 +499,9 @@ function zeigeEinrichtung() {
   $('tuyaStand').textContent = !verbunden ? 'Erst verbinden, dann den Zugang eintragen.' : hat ? 'Hinterlegt (ID endet auf …' + tuyaStand.idEnde + ').' : 'Noch kein Zugang hinterlegt.';
   if (tuyaStand && tuyaStand.region) $('inTreg').value = tuyaStand.region;
   $('fertigKarte').hidden = !(verbunden && hat);
+  fbStatusZeigen();
+  $('sammelnKarte').hidden = !(verbunden && hat);
+  if (verbunden && hat) sammelnStandHolen();
   $('btnFertig').textContent = daten ? 'Zurück' : 'Zu den Räumen';
 }
 
@@ -472,7 +523,8 @@ $('s2').addEventListener('submit', async e => {
   try {
     const neu = { url, key: await schluessel(pass) };
     const d = await rufen({ action: 'stat' }, neu);
-    cfg = neu; cfgSchreiben(cfg); tuyaStand = d.tuya || null; versionPruefen(d.version);
+    cfg = neu; cfgSchreiben(cfg); schreiben(CFG_STAND, Date.now()); schreiben(ABGELEHNT, ''); tuyaStand = d.tuya || null; versionPruefen(d.version);
+    fbAbgleichAlles(true);
     $('inPass').value = '';
     meldung('m2', 'Verbunden.', 'ok');
   } catch (err) { meldung('m2', err.message, 'fehler'); }
@@ -480,8 +532,9 @@ $('s2').addEventListener('submit', async e => {
 });
 
 $('btnTrennen').addEventListener('click', async () => {
-  if (!await frage('Auf diesem Gerät trennen?', 'Script-URL und Schlüssel werden von diesem Gerät entfernt. Script, Tuya-Zugang und Dashboards bleiben, wie sie sind.', 'Trennen')) return;
-  cfg = { url: '', key: '' }; tuyaStand = null; daten = null; cfgSchreiben(cfg);
+  if (!await frage('Auf diesem Gerät trennen?', 'Script-URL und Schlüssel werden von diesem Gerät entfernt, die Firebase-Anmeldung auch. Script, Tuya-Zugang, Dashboards und die Daten in Firebase bleiben, wie sie sind.', 'Trennen')) return;
+  /* Firebase mit abmelden – sonst brächte der nächste Abgleich den Zugang gleich zurück */
+  fbAbmelden(); cfg = { url: '', key: '' }; tuyaStand = null; daten = null; cfgSchreiben(cfg);
   meldung('m2', 'Auf diesem Gerät getrennt.'); zeigeEinrichtung();
 });
 
@@ -600,10 +653,11 @@ async function laden(manuell) {
     $('fehlerKarte').hidden = true;
     zeichnen();
     if (dashOffen) dashSpeichernJetzt();
+    scriptVerlaufHolen().then(() => fbAbgleichAlles());
     if (manuell) toast('Aktualisiert');
   } catch (err) {
     $('fehlerText').textContent = err.message; $('fehlerKarte').hidden = false;
-    if (err.zugang) { cfg.key = ''; cfgSchreiben(cfg); zeigeEinrichtung(); meldung('m2', err.message, 'fehler'); }
+    if (err.zugang) { schluesselAbgelehnt(); zeigeEinrichtung(); meldung('m2', err.message, 'fehler'); }
   } finally { laedt = false; $('btnLaden').classList.remove('dreht'); $('btnLaden').disabled = false; }
 }
 $('btnLaden').addEventListener('click', () => laden(true));
@@ -794,6 +848,7 @@ let sicht = String(lesen(SICHT, 'raeume')), bearbeiten = false;
 function dashLokal() { schreiben(DASH_LOKAL, { dash, stand: dashStand, offen: dashOffen }); }
 
 async function dashLaden() {
+  if (fbAktiv()) return fbAbgleichAlles();
   /* Ungespeicherte Änderungen von diesem Gerät gehen vor – sie werden gleich nachgeschickt */
   if (dashOffen) return dashSpeichernJetzt();
   try {
@@ -814,6 +869,11 @@ async function dashSpeichernJetzt() {
   if (dashSpeichert) return;
   dashSpeichert = true;
   try {
+    if (fbAktiv()) {
+      try { await fbAbgleich('dash', dashMischen); fbFehlerWeg(); }
+      catch (e) { fbFehlerZeigen(e); toast('Noch nicht gespeichert – wird nachgeholt, sobald Firebase erreichbar ist'); }
+      return;
+    }
     const d = await rufen({ action: 'dashspeichern', dash: JSON.stringify(dash), basis: dashStand });
     dashStand = String(d.stand || ''); dashOffen = false; dashLokal();
   } catch (err) {
@@ -1092,6 +1152,316 @@ function verlaufDiagramm(raum, stunden) {
   return box;
 }
 
+/* ---------- Verlauf aus dem Script ----------
+   Das Script misst alle 10 Minuten (wenn eingeschaltet). Die App holt das
+   höchstens alle 10 Minuten und legt es mit den eigenen Werten zusammen. */
+let scriptVerlaufZeit = 0, sammelnInfo = null;
+const zehnMin = () => Math.floor(Date.now() / 600000);
+
+/* Zwei Verläufe vereinen: je Raum und 10-Minuten-Feld ein Wert, a hat Vorrang.
+   Unbrauchbare Einträge fallen raus, älter als 3 Tage auch. */
+function verlaufVereinen(a, b) {
+  const grenze = zehnMin() - 3 * 144, aus = {};
+  for (const quelle of [b, a]) {
+    if (!quelle || typeof quelle !== 'object') continue;
+    for (const [raum, liste] of Object.entries(quelle).slice(0, 60)) {
+      if (!Array.isArray(liste)) continue;
+      const name = String(raum).slice(0, 40), m = aus[name] || (aus[name] = new Map());
+      for (const p of liste) if (Array.isArray(p) && Number.isInteger(p[0]) && p[0] > grenze && Number.isFinite(p[1]) && Math.abs(p[1]) < 100) m.set(p[0], Math.round(p[1] * 10) / 10);
+    }
+  }
+  const ende = {};
+  for (const [raum, m] of Object.entries(aus)) if (m.size) ende[raum] = [...m.entries()].sort((x, y) => x[0] - y[0]);
+  return ende;
+}
+const verlaufPunkte = v => Object.values(v).reduce((n, l) => n + l.length, 0);
+
+async function scriptVerlaufHolen(erzwingen) {
+  if (!erzwingen && Date.now() - scriptVerlaufZeit < 600000) return;
+  scriptVerlaufZeit = Date.now();
+  try {
+    const d = await rufen({ action: 'verlauf' });
+    sammelnInfo = d.sammeln || null;
+    schreiben(VERLAUF, verlaufVereinen(lesen(VERLAUF, {}), d.raeume));
+    if (sicht !== 'raeume') zeichnen();
+  } catch (e) { /* älteres Script oder offline: dann eben nur die eigenen Werte */ }
+}
+
+async function sammelnStandHolen() {
+  await scriptVerlaufHolen(true);
+  const an = !!(sammelnInfo && sammelnInfo.an);
+  $('btnSammeln').textContent = an ? 'Ausschalten' : 'Einschalten';
+  $('btnSammeln').disabled = !sammelnInfo;
+  $('sammelnStand').textContent = !sammelnInfo ? 'Stand unbekannt. Ist das Script auf dem neuesten Stand?'
+    : !an ? 'Ausgeschaltet.'
+    : sammelnInfo.fehler ? 'Eingeschaltet, letzte Messung ist fehlgeschlagen: ' + String(sammelnInfo.fehler).slice(0, 160)
+    : sammelnInfo.zuletzt ? 'Eingeschaltet. Letzte Messung um ' + new Date(sammelnInfo.zuletzt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr.'
+    : 'Eingeschaltet, noch keine Messung.';
+}
+$('btnSammeln').addEventListener('click', async () => {
+  const an = !!(sammelnInfo && sammelnInfo.an);
+  $('btnSammeln').disabled = true;
+  try { const d = await rufen({ action: an ? 'sammelnaus' : 'sammelnan' }); sammelnInfo = d.sammeln; toast(an ? 'Verlauf im Script ausgeschaltet' : 'Verlauf im Script eingeschaltet'); }
+  catch (e) { toast(e.message); }
+  sammelnStandHolen();
+});
+
+/* ---------- Firebase ----------
+   Bewusst ohne das Firebase-SDK, wie in Tagwerk: Die REST-Schnittstellen reichen
+   für Anmeldung und Datenbank, und die App bleibt eine Datei ohne Fremdcode.
+   Alles wird auf dem Gerät mit AES-GCM verschlüsselt; Firebase sieht nur Zufallsdaten.
+   Dokumente unter nutzer/{uid}/heimklima/: einst (Script-URL + Schlüssel),
+   dash (Dashboards), verlauf (Temperaturen). Jedes Schreiben nennt den Stand, auf
+   dem es beruht – hat ein anderes Gerät inzwischen geschrieben, lehnt Firestore
+   ab, und die App führt erst zusammen. */
+const FB_AUTH = 'https://identitytoolkit.googleapis.com/v1/accounts:';
+const FB_TOKEN = 'https://securetoken.googleapis.com/v1/token';
+const FB_DB = 'https://firestore.googleapis.com/v1/';
+const FB_REGELN = ["rules_version = '2';", 'service cloud.firestore {', '  match /databases/{database}/documents {',
+  '    match /nutzer/{uid}/{dokumente=**} {', '      allow read, write: if request.auth != null && request.auth.uid == uid;', '    }', '  }', '}'].join('\n');
+
+let fb = lesen(FB_SPEICHER, {});
+if (!fb || typeof fb !== 'object') fb = {};
+let fbStand = lesen(FB_STAND, {}), fbSchl = null, fbToken = null, fbTokenBis = 0, fbLetzt = 0, fbLaeuft = null, fbFehlerText = '';
+
+const zuB64 = b => { let t = ''; for (const x of new Uint8Array(b)) t += String.fromCharCode(x); return btoa(t); };
+const ausB64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+function fbAktiv() { return !!(fb.uid && fb.keyB64 && fb.refresh && fb.projectId && fb.apiKey && !fb.neu); }
+function fbMerken() { schreiben(FB_SPEICHER, fb); }
+
+/* Firebase bekommt als Passwort nur einen davon abgeleiteten Wert; daraus lässt
+   sich der Datenschlüssel nicht zurückrechnen (anderes Salz) – auch nicht von Google. */
+async function fbAnmeldewert(pass, mail) {
+  const enc = new TextEncoder(), basis = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('heimklima-anmeldung|' + mail.trim().toLowerCase()), iterations: 250000 }, basis, 256);
+  return [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+/* Der Datenschlüssel hängt an Passwort und Konto. Er wird als Text auf dem Gerät
+   gemerkt, damit „angemeldet bleiben“ ohne erneute Passworteingabe geht. */
+async function fbDatenschluessel(pass, uid) {
+  const enc = new TextEncoder(), basis = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('heimklima-daten|' + uid), iterations: 250000 }, basis, { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+}
+async function fbSchluessel() {
+  if (!fbSchl) fbSchl = await crypto.subtle.importKey('raw', ausB64(fb.keyB64), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+  return fbSchl;
+}
+
+/* Firebase meldet englische Kürzel – hier in verständliche Sätze */
+function fbFehlerSatz(d, status) {
+  const m = String((d && d.error && (d.error.message || d.error.status)) || '').split(' ')[0].replace(/:$/, '');
+  const satz = {
+    EMAIL_EXISTS: 'Für diese E-Mail gibt es schon ein Konto. Bitte „Anmelden“ nehmen.',
+    EMAIL_NOT_FOUND: 'Kein Konto mit dieser E-Mail. Beim ersten Gerät „Neu registrieren“ nehmen.',
+    INVALID_PASSWORD: 'E-Mail oder Passwort stimmt nicht.', INVALID_LOGIN_CREDENTIALS: 'E-Mail oder Passwort stimmt nicht.',
+    INVALID_EMAIL: 'Die E-Mail-Adresse sieht nicht richtig aus.', USER_DISABLED: 'Dieses Konto ist in Firebase gesperrt.',
+    TOO_MANY_ATTEMPTS_TRY_LATER: 'Zu viele Versuche. Firebase sperrt kurz – bitte später erneut versuchen.',
+    OPERATION_NOT_ALLOWED: 'In der Firebase-Konsole ist „E-Mail/Passwort“ noch nicht eingeschaltet (Authentication → Sign-in method).',
+    CONFIGURATION_NOT_FOUND: 'In der Firebase-Konsole ist Authentication noch nicht eingerichtet.',
+    API_KEY_INVALID: 'Der apiKey stimmt nicht.', PERMISSION_DENIED: 'Die Firestore-Regeln lassen das nicht zu. Bitte die Regeln aus der Anleitung einsetzen.',
+    NOT_FOUND: 'Projekt oder Datenbank nicht gefunden. Stimmt die Projekt-ID, und ist Firestore angelegt?',
+    TOKEN_EXPIRED: 'Die Anmeldung ist abgelaufen. Bitte neu anmelden.', INVALID_REFRESH_TOKEN: 'Die Anmeldung ist abgelaufen. Bitte neu anmelden.',
+    USER_NOT_FOUND: 'Das Firebase-Konto gibt es nicht mehr. Bitte neu registrieren.'
+  }[m];
+  if (!satz && /API key not valid/i.test(JSON.stringify(d || {}))) return 'Der apiKey stimmt nicht.';
+  return satz || ('Firebase meldet ' + (m || 'Fehler ' + status));
+}
+
+async function fbHolen(url, opt) {
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 20000);
+  try {
+    let res;
+    try { res = await fetch(url, { ...opt, signal: ctl.signal, cache: 'no-store', credentials: 'omit' }); }
+    catch (e) { throw new Error(e.name === 'AbortError' ? 'Firebase antwortet nicht (Zeitüberschreitung).' : 'Keine Verbindung zu Firebase.'); }
+    let d = null; try { d = await res.json(); } catch (e) {}
+    return { res, d };
+  } finally { clearTimeout(to); }
+}
+
+/* Der Zugangs-Token gilt eine Stunde und wird mit dem Erneuerungs-Token frisch geholt */
+async function fbTokenHolen() {
+  if (fbToken && Date.now() < fbTokenBis - 60000) return fbToken;
+  const { res, d } = await fbHolen(FB_TOKEN + '?key=' + encodeURIComponent(fb.apiKey), {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(fb.refresh) });
+  if (!res.ok || !d || !d.id_token) {
+    const satz = fbFehlerSatz(d, res.status);
+    if (/TOKEN_EXPIRED|INVALID_REFRESH_TOKEN|USER_NOT_FOUND|USER_DISABLED/.test(JSON.stringify(d || {}))) { fb.neu = true; fbMerken(); }
+    throw new Error(satz);
+  }
+  fbToken = d.id_token; fbTokenBis = Date.now() + (Number(d.expires_in) || 3600) * 1000;
+  if (d.refresh_token && d.refresh_token !== fb.refresh) { fb.refresh = d.refresh_token; fbMerken(); }
+  return fbToken;
+}
+
+const fbDocUrl = name => FB_DB + 'projects/' + encodeURIComponent(fb.projectId) + '/databases/(default)/documents/nutzer/' + encodeURIComponent(fb.uid) + '/heimklima/' + name;
+
+async function fbLesen(name) {
+  const { res, d } = await fbHolen(fbDocUrl(name), { headers: { Authorization: 'Bearer ' + await fbTokenHolen() } });
+  if (res.status === 404 && d && d.error && d.error.status === 'NOT_FOUND' && /Document/i.test(d.error.message || '')) return { wert: null, zeit: null };
+  if (!res.ok || !d) throw new Error(fbFehlerSatz(d, res.status));
+  const f = d.fields || {};
+  try {
+    const iv = ausB64(f.iv.stringValue), daten = ausB64(f.data.stringValue);
+    const klar = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, await fbSchluessel(), daten);
+    return { wert: JSON.parse(new TextDecoder().decode(klar)), zeit: String(d.updateTime || '') };
+  } catch (e) { throw new Error('Die Daten in Firebase lassen sich nicht entschlüsseln. Wurde auf einem anderen Gerät ein anderes Passwort benutzt?'); }
+}
+
+async function fbSchreiben(name, wert, zeit) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const geheim = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await fbSchluessel(), new TextEncoder().encode(JSON.stringify(wert)));
+  const bed = zeit ? 'currentDocument.updateTime=' + encodeURIComponent(zeit) : 'currentDocument.exists=false';
+  const { res, d } = await fbHolen(fbDocUrl(name) + '?' + bed, {
+    method: 'PATCH', headers: { Authorization: 'Bearer ' + await fbTokenHolen(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields: { iv: { stringValue: zuB64(iv) }, data: { stringValue: zuB64(geheim) } } }) });
+  if (!res.ok) {
+    const st = d && d.error && d.error.status;
+    /* Jemand anderes hat seit unserem Lesen geschrieben (oder das Dokument angelegt) */
+    if (res.status === 409 || st === 'FAILED_PRECONDITION' || st === 'ALREADY_EXISTS' || st === 'ABORTED' || (zeit && res.status === 404)) { const e = new Error('Konflikt'); e.konflikt = true; throw e; }
+    throw new Error(fbFehlerSatz(d, res.status));
+  }
+  return String((d && d.updateTime) || '');
+}
+
+/* Lesen → zusammenführen → nur wenn nötig schreiben. Bei Konflikt von vorn. */
+async function fbAbgleich(name, mischen) {
+  for (let versuch = 0; versuch < 4; versuch++) {
+    const r = await fbLesen(name);
+    const m = mischen(r.wert, r.zeit) || {};
+    let zeit = r.zeit;
+    if (m.hoch !== undefined) {
+      try { zeit = await fbSchreiben(name, m.hoch, r.zeit); }
+      catch (e) { if (e.konflikt) continue; throw e; }
+    }
+    fbStand[name] = zeit; schreiben(FB_STAND, fbStand);
+    if (m.danach) m.danach();
+    return;
+  }
+  throw new Error('Der Abgleich klappt gerade nicht – zu viele gleichzeitige Änderungen. Gleich noch einmal versuchen.');
+}
+
+/* Einstellungen: Der neuere Stand gewinnt. Ein Schlüssel, den das Script gerade
+   abgelehnt hat, wird nicht aus Firebase zurückgeholt. */
+function einstMischen(r) {
+  const lokal = { url: cfg.url, key: cfg.key, stand: Number(lesen(CFG_STAND, 0)) || 0 };
+  const gut = r && typeof r === 'object' && urlOk(String(r.url || '')) && /^[a-f0-9]{64}$/.test(String(r.key || ''));
+  if (!gut) return lokal.key ? { hoch: lokal } : {};
+  if (r.key !== lesen(ABGELEHNT, '') && (!lokal.key || Number(r.stand) > lokal.stand))
+    return { danach() { cfg = { url: r.url, key: r.key }; cfgSchreiben(cfg); schreiben(CFG_STAND, Number(r.stand) || Date.now()); } };
+  if (lokal.key && lokal.stand > Number(r.stand)) return { hoch: lokal };
+  return {};
+}
+function schluesselAbgelehnt() { schreiben(ABGELEHNT, cfg.key); cfg.key = ''; cfgSchreiben(cfg); }
+
+/* Dashboards: Eigene, noch nicht abgeglichene Änderungen gehen nur hoch, wenn
+   seitdem kein anderes Gerät geschrieben hat – sonst gilt dessen Fassung. */
+function dashMischen(r, zeit) {
+  const fertig = () => { dashOffen = false; dashLokal(); };
+  if (!r) return (dash.seiten.length || dashOffen) ? { hoch: dash, danach: fertig } : {};
+  if (zeit && zeit === fbStand.dash && !dashOffen) return {};
+  if (dashOffen && zeit === fbStand.dash) return { hoch: dash, danach: fertig };
+  const ueberschrieben = dashOffen;
+  return { danach() {
+    dash = dashNorm(r); fertig();
+    if (sicht !== 'raeume' && !dash.seiten.some(x => x.id === sicht)) sicht = 'raeume';
+    if (!ziehen) { leisteZeichnen(); zeichnen(); }
+    if (ueberschrieben) toast('Auf einem anderen Gerät geändert – diese Fassung wurde übernommen');
+  } };
+}
+
+function verlaufMischen(r) {
+  const alt = verlaufVereinen(r || {}, {}), neu = verlaufVereinen(lesen(VERLAUF, {}), r || {});
+  return { hoch: verlaufPunkte(neu) !== verlaufPunkte(alt) ? neu : undefined, danach() { schreiben(VERLAUF, neu); } };
+}
+
+/* Alles abgleichen – höchstens einmal pro Minute, außer es wird verlangt */
+async function fbAbgleichAlles(erzwingen) {
+  if (!fbAktiv()) return;
+  if (fbLaeuft) return erzwingen ? fbLaeuft : undefined;
+  if (!erzwingen && Date.now() - fbLetzt < 60000) return;
+  fbLaeuft = (async () => {
+    try {
+      await fbAbgleich('einst', einstMischen);
+      await fbAbgleich('dash', dashMischen);
+      await fbAbgleich('verlauf', verlaufMischen);
+      fbLetzt = Date.now(); fbFehlerWeg();
+    } catch (e) { fbFehlerZeigen(e); if (erzwingen) throw e; }
+    finally { fbLaeuft = null; fbStatusZeigen(); }
+  })();
+  return fbLaeuft;
+}
+function fbFehlerZeigen(e) { fbFehlerText = String(e && e.message || e).slice(0, 220); fbStatusZeigen(); }
+function fbFehlerWeg() { fbFehlerText = ''; }
+
+function fbStatusZeigen() {
+  const an = fbAktiv();
+  $('fbAus').hidden = an; $('fbAn').hidden = !an;
+  if (!an) {
+    if (!$('fbPid').value) $('fbPid').value = fb.projectId || '';
+    if (!$('fbKey').value) $('fbKey').value = fb.apiKey || '';
+    if (!$('fbMail').value) $('fbMail').value = fb.email || '';
+    if (fb.neu) meldung('mFb', 'Die Firebase-Anmeldung ist abgelaufen. Bitte neu anmelden.', 'fehler');
+    return;
+  }
+  const uhr = fbLetzt ? new Date(fbLetzt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
+  $('fbStatus').textContent = 'Angemeldet als ' + fb.email + '. ' + (fbFehlerText ? 'Letzter Abgleich fehlgeschlagen: ' + fbFehlerText : uhr ? 'Zuletzt abgeglichen um ' + uhr + ' Uhr.' : 'Noch nicht abgeglichen.');
+}
+
+async function fbAnmelden(neu) {
+  const pid = $('fbPid').value.trim(), apiKey = $('fbKey').value.trim(), mail = $('fbMail').value.trim(), pass = $('fbPass').value;
+  if (!/^[a-z0-9-]{4,40}$/.test(pid)) return meldung('mFb', 'Die Projekt-ID sieht nicht richtig aus (Kleinbuchstaben, Ziffern, Bindestriche).', 'fehler');
+  if (!/^AIza[0-9A-Za-z_-]{30,50}$/.test(apiKey)) return meldung('mFb', 'Der apiKey sieht nicht richtig aus (beginnt mit AIza).', 'fehler');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return meldung('mFb', 'Die E-Mail-Adresse sieht nicht richtig aus.', 'fehler');
+  if (pass.length < 10) return meldung('mFb', 'Das Passwort braucht mindestens 10 Zeichen.', 'fehler');
+  $('btnFbAn').disabled = $('btnFbNeu').disabled = true; meldung('mFb', neu ? 'Registriere …' : 'Melde an …');
+  try {
+    const { res, d } = await fbHolen(FB_AUTH + (neu ? 'signUp' : 'signInWithPassword') + '?key=' + encodeURIComponent(apiKey), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: mail, password: await fbAnmeldewert(pass, mail), returnSecureToken: true }) });
+    if (!res.ok || !d || !d.localId) throw new Error(fbFehlerSatz(d, res.status));
+    const schl = await fbDatenschluessel(pass, d.localId);
+    fb = { projectId: pid, apiKey, email: mail, uid: d.localId, refresh: d.refreshToken, keyB64: zuB64(await crypto.subtle.exportKey('raw', schl)) };
+    fbMerken(); fbSchl = null; fbToken = d.idToken; fbTokenBis = Date.now() + (Number(d.expiresIn) || 3600) * 1000;
+    fbStand = {}; schreiben(FB_STAND, fbStand);
+    $('fbPass').value = '';
+    meldung('mFb', 'Angemeldet. Gleiche ab …');
+    await fbAbgleichAlles(true);
+    meldung('mFb', 'Angemeldet und abgeglichen.', 'ok');
+    await nachFbAnmeldung();
+  } catch (e) { meldung('mFb', e.message, 'fehler'); }
+  finally { $('btnFbAn').disabled = $('btnFbNeu').disabled = false; $('fbPass').value = ''; fbStatusZeigen(); }
+}
+
+/* Kam der Script-Zugang aus Firebase, gleich weiter zu den Räumen */
+async function nachFbAnmeldung() {
+  if (!cfg.key) return zeigeEinrichtung();
+  try {
+    const d = await rufen({ action: 'stat' }); tuyaStand = d.tuya || null; versionPruefen(d.version);
+    if (tuyaStand && tuyaStand.hinterlegt && $('ansicht').hidden && !daten) { zeigeAnsicht(); laden(); return; }
+  } catch (e) { if (e.zugang) { schluesselAbgelehnt(); meldung('m2', e.message, 'fehler'); } }
+  zeigeEinrichtung();
+}
+
+function fbAbmelden() {
+  fb = { projectId: fb.projectId, apiKey: fb.apiKey, email: fb.email };   // Projekt und E-Mail bleiben fürs nächste Anmelden stehen
+  fbMerken(); fbSchl = null; fbToken = null; fbStand = {}; schreiben(FB_STAND, fbStand); fbLetzt = 0; fbFehlerText = '';
+}
+
+$('fbForm').addEventListener('submit', e => { e.preventDefault(); fbAnmelden(false); });
+$('btnFbNeu').addEventListener('click', () => fbAnmelden(true));
+$('btnFbJetzt').addEventListener('click', async () => {
+  $('btnFbJetzt').disabled = true;
+  try { await fbAbgleichAlles(true); meldung('mFb', 'Abgeglichen.', 'ok'); } catch (e) { meldung('mFb', e.message, 'fehler'); }
+  finally { $('btnFbJetzt').disabled = false; }
+});
+$('btnFbAb').addEventListener('click', async () => {
+  if (!await frage('Bei Firebase abmelden?', 'Dieses Gerät gleicht dann nicht mehr ab. Die Daten in Firebase und auf diesem Gerät bleiben erhalten.', 'Abmelden')) return;
+  fbAbmelden(); meldung('mFb', 'Abgemeldet.'); fbStatusZeigen();
+});
+$('btnRegeln').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(FB_REGELN); toast('Regeln kopiert'); } catch (e) { toast('Kopieren hat nicht geklappt'); }
+});
+
 /* Solange die App sichtbar ist, alle 2 Minuten neu holen. Seltener schont das
    Tageskontingent bei Tuya und Google; im Hintergrund wird gar nicht abgerufen. */
 setInterval(() => { if (document.visibilityState === 'visible' && !$('ansicht').hidden && !ziehen) laden(); }, 120000);
@@ -1101,6 +1471,7 @@ document.addEventListener('visibilitychange', () => {
 
 /* ---------- Start ---------- */
 (async function start() {
+  if (!cfg.key && fbAktiv()) { try { await fbAbgleichAlles(true); } catch (e) {} }
   if (!cfg.key) return zeigeEinrichtung();
   try {
     const d = await rufen({ action: 'stat' }); tuyaStand = d.tuya || null; versionPruefen(d.version);
@@ -1109,7 +1480,7 @@ document.addEventListener('visibilitychange', () => {
   } catch (err) {
     /* Nur ein abgelehnter Schlüssel führt zurück zur Einrichtung. Ohne Netz
        bleibt die Ansicht stehen und zeigt den Grund. */
-    if (err.zugang) { cfg.key = ''; cfgSchreiben(cfg); zeigeEinrichtung(); meldung('m2', err.message, 'fehler'); return; }
+    if (err.zugang) { schluesselAbgelehnt(); zeigeEinrichtung(); meldung('m2', err.message, 'fehler'); return; }
     zeigeAnsicht(); $('fehlerText').textContent = err.message; $('fehlerKarte').hidden = false;
   }
 })();
