@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="app-version" content="2026.12.04-9">
+    <meta name="app-version" content="2026.12.07-1">
     <meta name="theme-color" content="#ede8dc">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2407,7 +2407,7 @@
                                         <p><span class="muted">Freie Mails heute:</span> <span class="num" x-text="mailDayStat?.restKontingent === null ? 'nicht abfragbar' : mailDayStat?.restKontingent"></span></p>
                                     </div>
                                     <p class="text-[11px] muted leading-relaxed">
-                                        Wichtig: Dein Abgleich ist verschlüsselt, das Script kann ihn nicht lesen. Für die Mail legt die App deshalb zusätzlich eine <b>unverschlüsselte</b> Kurzfassung in deinem Drive ab – Datum, Uhrzeit und Titel der nächsten sieben Tage, dazu offene Aufgaben. Notizen, Orte, Einkauf, Rezepte und der Tresor bleiben außen vor. Die Datei heißt <code>space-agenda-…</code> und lässt sich dort jederzeit löschen.
+                                        Wichtig: Dein Abgleich ist verschlüsselt, das Script kann ihn nicht lesen. Für Mails und Erinnerungen legt die App deshalb zusätzlich eine <b>unverschlüsselte</b> Kurzfassung in deinem Drive ab: Datum, Uhrzeit und Titel der nächsten sieben Tage, offene Aufgaben, Routinen, Zählerstände, Geburtstage (Name und Alter), Kündigungsfristen und Ablaufdaten sowie die Wochenzahlen mit Ausgabensumme, größten Kategorien und gekochten Gerichten. Notizen, Orte, Einkauf, einzelne Buchungen und der Tresor bleiben außen vor. Die Datei heißt <code>tagwerk-agenda-…</code> und lässt sich dort jederzeit löschen.
                                     </p>
                                 </div>
                             </template>
@@ -5716,6 +5716,7 @@ function mailStat_(room) {
     ausloeser: ausloeser,
     stunde: Number(props.getProperty('AGENDA_HOUR') || 0),
     an: empfaenger_(),
+    anGesetzt: !!props.getProperty('AGENDA_TO'),   // leer heisst: eigenes Google-Konto
     zeitzone: Session.getScriptTimeZone(),
     datei: datei,
     dateiAlterStd: alter,
@@ -7202,6 +7203,9 @@ function listBackups_(room) {
                     this.hhLaden();
                     this.bioPruefen();
                     this.klimaVerlauf = readJSON('organizer_klima_verlauf', {}) || {};
+                    /* Egal ob über das Menü, die Suche oder einen Link: wer die Mail-Einstellungen
+                       öffnet, sieht den Stand des Scripts. */
+                    this.$watch(() => this.activeTab === 'settings' && this.setCat === 'notify', an => { if (an) this.mailStandHolen(); });
                     const groups = readJSON('organizer_todo_groups', null), lists = readJSON('organizer_todo_lists', null);
                     this.loadTodoData(readJSON('organizer_todos', []), lists, lists ? null : (groups ?? ['Arbeit', 'Privat', 'Haushalt']));
                     this.shoppingItems = readJSON('organizer_shopping', []).filter(i => i && i.name).map(normShop);
@@ -10167,7 +10171,6 @@ function listBackups_(room) {
                     return {
                         /* Empfänger reist mit jeder Übersicht mit – so bleibt das Script auf
                            dem Stand der App, auch wenn die Adresse später geändert wird. */
-                        an: (this.cfg.mailTo || '').trim(),
                         days: tage,
                         /* Erinnerungen an Geburtstage, eine je Vorlaufzeit – das Script kann
                            pro Termin sonst nur einen Zeitpunkt. */
@@ -10246,7 +10249,10 @@ function listBackups_(room) {
                     this.cfg.mailTo = an; this.saveCfg();
                     if (!this.mailDayReady || !(this.cfg.morningMail || this.cfg.weekMail || this.cfg.pushOn)) return this.toast('Gespeichert');
                     try {
-                        await this.gCall({ action: 'agenda', ...this.agendaDaten() });
+                        /* Den Empfänger nur hier mitschicken, wenn er bewusst geändert wird.
+                           Früher ging er bei jedem stündlichen Hochladen mit – ein Gerät mit
+                           altem oder leerem Feld setzte die Adresse dann wieder zurück. */
+                        await this.gCall({ action: 'agenda', ...this.agendaDaten(), an });
                         localStorage.setItem('organizer_agenda_at', String(Date.now()));
                         this.toast(an ? 'Mails gehen ab jetzt an ' + an : 'Mails gehen wieder an dein Google-Konto');
                     } catch (e) { this.toast('Gespeichert, aber das Script hat nicht geantwortet: ' + this.mailDayErr(e)); }
@@ -10300,6 +10306,7 @@ function listBackups_(room) {
                            Felder als Diagnose hinstellen – das sah bisher so aus, als
                            wäre der Auslöser weg, obwohl das Script schlicht veraltet war. */
                         this.mailDayStat = r;
+                        this.mailStandUebernehmen(r);
                         if (r.fehlendeFreigabe) this.mailDayMsg = 'Dem Script fehlt die Freigabe „' + r.fehlendeFreigabe + '“. In den Projekteinstellungen „appsscript.json-Manifestdatei im Editor anzeigen“ ankreuzen und dort unter "oauthScopes" https://www.googleapis.com/auth/' + r.fehlendeFreigabe + ' ergänzen – oder den Abschnitt ganz löschen. Danach speichern, morgenmail ausführen, zustimmen, neue Version bereitstellen.';
                     else if (!r.ausloeser) this.mailDayMsg = 'Es gibt keinen täglichen Auslöser. Bitte einmal abschalten und wieder einschalten.';
                         else if (r.letzterFehler) this.mailDayMsg = 'Der letzte Lauf ist gescheitert: ' + r.letzterFehler;
@@ -10307,6 +10314,28 @@ function listBackups_(room) {
                         else this.mailDayMsg = 'Alles in Ordnung.';
                     } catch (e) { this.mailDayMsg = this.mailDayErr(e); }
                     finally { this.mailDayBusy = false; }
+                },
+                /* Das Script ist die Quelle der Wahrheit für Empfänger, Uhrzeit und
+                   ob die Morgenmail läuft. Beim Öffnen der Einstellungen holt sich jedes
+                   Gerät diesen Stand, damit überall dasselbe angezeigt wird. */
+                async mailStandHolen() {
+                    if (!this.mailDayReady || this.mailDayBusy) return;
+                    try { this.mailStandUebernehmen(await this.gCall({ action: 'mailstat' })); } catch (e) { /* still – Prüfen zeigt Fehler */ }
+                },
+                mailStandUebernehmen(r) {
+                    if (!r || !r.ok) return;
+                    let neu = false;
+                    if ('anGesetzt' in r) {
+                        const an = r.anGesetzt ? String(r.an || '').trim() : '';
+                        if (an !== (this.cfg.mailTo || '')) { this.cfg.mailTo = an; neu = true; }
+                    }
+                    if (Number.isFinite(r.ausloeser) && r.ausloeser !== null) {
+                        const laeuft = r.ausloeser > 0;
+                        if (laeuft !== !!this.cfg.morningMail) { this.cfg.morningMail = laeuft; neu = true; }
+                        const std = Number(r.stunde);
+                        if (laeuft && std >= 5 && std <= 12 && std !== Number(this.cfg.morningHour)) { this.cfg.morningHour = std; neu = true; }
+                    }
+                    if (neu) this.saveCfg();
                 },
                 mailDayZeit(iso) {
                     if (!iso) return 'noch nie';

@@ -9,6 +9,7 @@
  * v3: Umzug in den Ordner alltag/. Der Service Worker gilt damit nur noch für
  * /alltag/ und nicht mehr für andere Seiten im Repo (z. B. /darts/).
  *
+ * v8: Mail-Einstellungen kommen vom Script, Hinweistext aktualisiert.
  * v7: Geburtstage, Haushaltsbuch, Verträge, Raumklima, Tresor per Fingerabdruck –
  * neue index.html und lib/tailwind.css, deshalb neuer Speichername.
  * v6: Rebranding Tagwerk, Speicher heisst jetzt tagwerk-cache-vN. Beim Aufräumen
@@ -18,7 +19,7 @@
  * v4: lib/tailwind.css neu erzeugt. Bibliotheken kommen zuerst aus dem Speicher,
  * ohne neuen Cache-Namen sähe man die neue Datei erst beim übernächsten Start.
  */
-const CACHE = 'tagwerk-cache-v7';
+const CACHE = 'tagwerk-cache-v8';
 const APP_URLS = [
     './', './index.html',
     './manifest.webmanifest', './icon-192.png', './icon-512.png',
