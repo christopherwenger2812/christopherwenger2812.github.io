@@ -5,6 +5,7 @@ Meine persönlichen Web-Apps, gehostet auf GitHub Pages. Jede App liegt in einem
 | App | Wofür | Adresse | Doku |
 |---|---|---|---|
 | **Tagwerk** (früher Alltag) | Heute, Kalender, Aufgaben, Einkauf, Rezepte, Geburtstage, Haushaltsbuch, Verbrauch und Tresor in einer App | https://christopherwenger2812.github.io/alltag/ | [alltag/README.md](alltag/README.md) |
+| **Heimklima** | Raumklima, Thermostate und Fenster über die Tuya-Cloud (mit eigenem Google-Script) | https://christopherwenger2812.github.io/heimklima/ | – |
 | **Oche Stars** | Darts-Karrierespiel | https://christopherwenger2812.github.io/darts/ | [darts/README.md](darts/README.md) |
 | **Horizont City** | Städtesimulation | https://christopherwenger2812.github.io/city/ | [city/README.md](city/README.md) |
 | **Kickoff Club Manager** | Fußball-Manager im Stil von Top Eleven | https://christopherwenger2812.github.io/kickoff/ | [kickoff/README.md](kickoff/README.md) |
@@ -24,6 +25,13 @@ Die Startseite https://christopherwenger2812.github.io/ verlinkt auf alle Apps.
 │   ├── manifest.webmanifest
 │   ├── sw.js
 │   ├── lib/
+│   └── Icons (.png)
+│
+├── heimklima/              Heimklima
+│   ├── index.html
+│   ├── heimklima-script.gs Google-Script (wird in script.google.com eingefügt)
+│   ├── manifest.webmanifest
+│   ├── sw.js
 │   └── Icons (.png)
 │
 ├── darts/                  Oche Stars
@@ -57,7 +65,7 @@ Die Startseite https://christopherwenger2812.github.io/ verlinkt auf alle Apps.
 
 ## Updates einspielen
 
-1. Den Ordner der App öffnen (`alltag/`, `darts/`, `city/`, `kickoff/` oder `buehne/`).
+1. Den Ordner der App öffnen (`alltag/`, `heimklima/`, `darts/`, `city/`, `kickoff/` oder `buehne/`).
 2. **Add file → Upload files** und nur die geänderten Dateien hochladen. Gleichnamige Dateien werden ersetzt.
 3. Mit **Commit changes** speichern. Nach ein bis zwei Minuten ist die neue Version online.
 4. Die App einmal schließen und wieder öffnen. Der Service Worker lädt dann die neue Version.
