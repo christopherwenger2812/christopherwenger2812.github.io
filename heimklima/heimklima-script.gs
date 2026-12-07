@@ -11,7 +11,7 @@
  * Script-Eigenschaften. Zurück an die App gehen sie nie.
  */
 
-var VERSION_ = '2026.12.07-1';
+var VERSION_ = '2026.12.07-2';
 
 function doGet(e) {
   return out_({ ok: true, app: 'heimklima', version: VERSION_ });
@@ -105,8 +105,10 @@ function handle_(p) {
     case 'tuyazugang':    return tuyaZugang_(p);
     case 'tuyaloeschen':  return tuyaLoeschen_();
     case 'geraete':       return out_(geraete_());
-    case 'setzen':        return setzen_(p);
+    case 'befehl':        return befehl_(p);
     case 'szene':         return szene_(p);
+    case 'dashlesen':     var dl = dashLesen_(); return out_({ ok: true, dash: dl.dash, stand: dl.stand });
+    case 'dashspeichern': return dashSpeichern_(p);
     default:              return out_({ ok: false, error: 'Unbekannte Aktion – ist das Script auf dem neuesten Stand?' });
   }
 }
@@ -209,21 +211,19 @@ function geraete_() {
   }
   var cache = CacheService.getScriptCache();
   var skalen = {};
-  try { skalen = JSON.parse(cache.get('TUYA_SKALEN') || '{}'); } catch (e) { skalen = {}; }
+  try { skalen = JSON.parse(cache.get('TUYA_SPEZ') || '{}'); } catch (e) { skalen = {}; }
   var neueSkalen = false;
   for (var k = 0; k < geraete.length; k++) {
     var g = geraete[k];
-    if (skalen[g.id] || ['wkf', 'wsdcg', 'wk', 'temp'].indexOf(g.category) === -1) continue;
-    try {
-      var spec = tuya_('GET', '/v1.0/devices/' + g.id + '/specifications', null) || {};
-      var aus = {}, liste = (spec.functions || []).concat(spec.status || []);
-      for (var f = 0; f < liste.length; f++) {
-        try { var v = JSON.parse(liste[f].values || '{}'); aus[liste[f].code] = { scale: Number(v.scale) || 0, min: v.min, max: v.max, step: v.step }; } catch (e2) {}
-      }
-      skalen[g.id] = aus; neueSkalen = true;
-    } catch (e3) { skalen[g.id] = {}; }
+    if (skalen[g.id] || (MESSEN_.indexOf(g.category) === -1 && !BEFEHLE_[g.category])) continue;
+    try { skalen[g.id] = spezLesen_(g.id); neueSkalen = true; } catch (e3) { skalen[g.id] = {}; }
   }
-  if (neueSkalen) cache.put('TUYA_SKALEN', JSON.stringify(skalen), 21600);
+  if (neueSkalen) cache.put('TUYA_SPEZ', JSON.stringify(skalen), 21600);
+  /* Kategorie und Fähigkeiten je Gerät merken, damit ein Befehl (z. B. vom
+     Helligkeitsregler) nicht jedes Mal zwei Abrufe bei Tuya braucht */
+  var kats = {};
+  for (var k2 = 0; k2 < geraete.length; k2++) kats[geraete[k2].id] = String(geraete[k2].category || '');
+  cache.put('TUYA_KATS', JSON.stringify(kats), 21600);
   var raeume = null, szenen = [], heim = '';
   try { raeume = JSON.parse(cache.get('TUYA_RAEUME') || 'null'); szenen = JSON.parse(cache.get('TUYA_SZENEN') || '[]'); heim = cache.get('TUYA_HEIM') || ''; } catch (e4) {}
   if (!raeume && geraete.length) {
@@ -291,24 +291,105 @@ function tuyaStand_() {
 }
 
 function tuyaCacheLeeren_() {
-  CacheService.getScriptCache().removeAll(['TUYA_TOKEN', 'TUYA_SKALEN', 'TUYA_RAEUME', 'TUYA_SZENEN', 'TUYA_HEIM']);
+  CacheService.getScriptCache().removeAll(['TUYA_TOKEN', 'TUYA_SPEZ', 'TUYA_RAEUME', 'TUYA_SZENEN', 'TUYA_HEIM', 'TUYA_KATS']);
 }
 
-/* Solltemperatur setzen: nur Thermostate, nur temp_set, nur im erlaubten Bereich.
-   Kategorie und Bereich fragt das Script selbst bei Tuya nach, statt der App zu glauben. */
-function setzen_(p) {
-  var id = String(p.id || '');
-  if (!/^[A-Za-z0-9]{6,40}$/.test(id)) return out_({ ok: false, error: 'Unbekanntes Gerät' });
-  var info = tuya_('GET', '/v1.0/devices/' + id, null) || {};
-  if (['wkf', 'wk'].indexOf(info.category) === -1) return out_({ ok: false, error: 'Das ist kein Thermostat' });
+/* ---------- Steuern ----------
+   Nur diese Gerätearten und nur diese Codes lassen sich aus der App schalten.
+   Alles andere (Kindersicherung, Kalibrierung, Werkseinstellungen …) bleibt
+   der Tuya-App vorbehalten – auch wenn jemand die App-Anfrage verändert. */
+var BEFEHLE_ = {
+  wkf: ['temp_set', 'mode'], wk: ['temp_set', 'mode'],
+  dj: ['switch_led', 'bright_value_v2', 'bright_value'], dd: ['switch_led', 'bright_value_v2', 'bright_value'],
+  xdd: ['switch_led', 'bright_value_v2', 'bright_value'], fwd: ['switch_led', 'bright_value_v2', 'bright_value'],
+  dc: ['switch_led', 'bright_value_v2', 'bright_value'], gyd: ['switch_led', 'bright_value_v2', 'bright_value'],
+  tgq: ['switch_led_1', 'bright_value_1'], tgkg: ['switch_led_1', 'bright_value_1']
+};
+/* Geräte, deren Messwerte (Skalen) die App zum Umrechnen braucht */
+var MESSEN_ = ['wkf', 'wk', 'wsdcg', 'temp'];
+
+/* Spezifikation eines Geräts: je Code Art (Boolean/Integer/Enum), Skala,
+   Bereich bzw. erlaubte Werte, und ob er sich schalten lässt (functions) */
+function spezLesen_(id) {
   var spec = tuya_('GET', '/v1.0/devices/' + id + '/specifications', null) || {};
-  var fn = (spec.functions || []).filter(function (f) { return f.code === 'temp_set'; })[0];
-  if (!fn) return out_({ ok: false, error: 'Das Thermostat kennt keine Solltemperatur' });
-  var v = {}; try { v = JSON.parse(fn.values || '{}'); } catch (e) {}
-  var wert = Math.round(Number(p.wert));
-  if (!isFinite(wert) || (v.min != null && wert < v.min) || (v.max != null && wert > v.max)) return out_({ ok: false, error: 'Temperatur außerhalb des erlaubten Bereichs' });
-  tuya_('POST', '/v1.0/devices/' + id + '/commands', { commands: [{ code: 'temp_set', value: wert }] });
+  var aus = {};
+  function nimm(liste, schreib) {
+    for (var f = 0; f < liste.length; f++) {
+      var c = String(liste[f].code || ''); if (!c) continue;
+      var v = {}; try { v = JSON.parse(liste[f].values || '{}'); } catch (e) {}
+      var alt = aus[c] || {};
+      aus[c] = { typ: String(liste[f].type || alt.typ || ''), scale: Number(v.scale) || 0, min: v.min, max: v.max, step: v.step,
+                 range: Array.isArray(v.range) ? v.range.slice(0, 20).map(String) : alt.range, schreib: !!(schreib || alt.schreib) };
+    }
+  }
+  nimm(spec.status || [], false);
+  nimm(spec.functions || [], true);
+  return aus;
+}
+
+function befehl_(p) {
+  var id = String(p.id || ''), code = String(p.code || '');
+  if (!/^[A-Za-z0-9]{6,40}$/.test(id)) return out_({ ok: false, error: 'Unbekanntes Gerät' });
+  var cache = CacheService.getScriptCache(), kats = {}, skalen = {};
+  try { kats = JSON.parse(cache.get('TUYA_KATS') || '{}'); skalen = JSON.parse(cache.get('TUYA_SPEZ') || '{}'); } catch (e) {}
+  var kat = kats[id];
+  if (!kat) kat = String((tuya_('GET', '/v1.0/devices/' + id, null) || {}).category || '');
+  var erlaubt = BEFEHLE_[kat] || [];
+  if (erlaubt.indexOf(code) === -1) return out_({ ok: false, error: 'Das lässt sich bei diesem Gerät nicht aus Heimklima steuern.' });
+  var spez = skalen[id] && skalen[id][code] ? skalen[id] : spezLesen_(id);
+  var s = spez[code];
+  if (!s || !s.schreib) return out_({ ok: false, error: 'Das Gerät kennt diese Einstellung nicht.' });
+  var wert = p.wert;
+  /* Wert gegen die Spezifikation des Geräts prüfen, nicht gegen Annahmen der App */
+  if (s.typ === 'Boolean') {
+    if (typeof wert !== 'boolean') return out_({ ok: false, error: 'Ungültiger Wert' });
+  } else if (s.typ === 'Integer') {
+    wert = Math.round(Number(wert));
+    if (!isFinite(wert) || (s.min != null && wert < s.min) || (s.max != null && wert > s.max)) return out_({ ok: false, error: 'Wert außerhalb des erlaubten Bereichs' });
+  } else if (s.typ === 'Enum') {
+    wert = String(wert);
+    if (!s.range || s.range.indexOf(wert) === -1) return out_({ ok: false, error: 'Diesen Modus kennt das Gerät nicht.' });
+  } else return out_({ ok: false, error: 'Diese Einstellung wird nicht unterstützt.' });
+  tuya_('POST', '/v1.0/devices/' + id + '/commands', { commands: [{ code: code, value: wert }] });
   return out_({ ok: true });
+}
+
+/* ---------- Dashboards ----------
+   Liegen in den Script-Eigenschaften. Ein Eintrag darf dort höchstens 9 KB
+   groß sein, deshalb wird gestückelt (DASH_0, DASH_1 …). Insgesamt höchstens
+   64 KB – das reicht für Hunderte Kacheln. DASH_STAND erkennt, ob ein anderes
+   Gerät inzwischen gespeichert hat. */
+function dashLesen_() {
+  var props = PropertiesService.getScriptProperties();
+  var n = Number(props.getProperty('DASH_N') || 0), text = '';
+  for (var i = 0; i < n; i++) text += props.getProperty('DASH_' + i) || '';
+  var dash = null;
+  try { dash = text ? JSON.parse(text) : null; } catch (e) { dash = null; }
+  return { dash: dash, stand: props.getProperty('DASH_STAND') || '' };
+}
+function dashSpeichern_(p) {
+  var text = String(p.dash || '');
+  if (text.length > 65000) return out_({ ok: false, error: 'Die Dashboards sind zu groß zum Speichern.' });
+  var d;
+  try { d = JSON.parse(text); } catch (e) { return out_({ ok: false, error: 'Ungültige Dashboards' }); }
+  if (!d || d.v !== 1 || !Array.isArray(d.seiten) || d.seiten.length > 30) return out_({ ok: false, error: 'Ungültige Dashboards' });
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var jetzt = props.getProperty('DASH_STAND') || '';
+    if (jetzt && String(p.basis || '') !== jetzt) {
+      var akt = dashLesen_();
+      return out_({ ok: false, konflikt: true, dash: akt.dash, stand: akt.stand, error: 'Auf einem anderen Gerät geändert' });
+    }
+    var alt = Number(props.getProperty('DASH_N') || 0), neu = {}, n = 0;
+    for (var i = 0; i < text.length; i += 8000) neu['DASH_' + (n++)] = text.slice(i, i + 8000);
+    var stand = String(Date.now());
+    neu.DASH_N = String(n); neu.DASH_STAND = stand;
+    props.setProperties(neu);
+    for (var j = n; j < alt; j++) props.deleteProperty('DASH_' + j);
+    return out_({ ok: true, stand: stand });
+  } finally { lock.releaseLock(); }
 }
 
 /* Szene auslösen: nur Szenen, die der letzte Geräteabruf gemeldet hat */
