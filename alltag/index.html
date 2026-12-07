@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="app-version" content="2026.12.07-6">
+    <meta name="app-version" content="2026.12.07-8">
     <meta name="theme-color" content="#ede8dc">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2886,7 +2886,10 @@
                                     <template x-for="b in backups" :key="b.id">
                                         <div class="inner p-3 flex items-center justify-between gap-3">
                                             <div class="min-w-0"><p class="text-sm font-bold" x-text="backupLabel(b)"></p><p class="text-[11px] muted" x-text="Math.max(1, Math.round(b.size / 1024)) + ' KB · verschlüsselt'"></p></div>
-                                            <button type="button" class="btn btn-soft shrink-0" :disabled="backupBusy" @click="restoreBackup(b)"><i class="fa-solid fa-clock-rotate-left"></i>Wiederherstellen</button>
+                                            <div class="flex flex-wrap justify-end gap-2 shrink-0">
+                                                <button type="button" class="btn btn-soft" :disabled="backupBusy" @click="backupTeilweise(b)" title="Nur ausgewählte Bereiche ergänzen"><i class="fa-solid fa-list-check"></i>Teilweise</button>
+                                                <button type="button" class="btn btn-soft" :disabled="backupBusy" @click="restoreBackup(b)"><i class="fa-solid fa-clock-rotate-left"></i>Wiederherstellen</button>
+                                            </div>
                                         </div>
                                     </template>
                                 </div>
@@ -3201,6 +3204,41 @@
                     </div>
                 </template>
                 </div>
+        </div>
+    </div>
+
+    <!-- Sicherung teilweise zurückholen -->
+    <div x-show="showBkTeil" x-transition.opacity x-cloak class="backdrop" @click.self="showBkTeil = false">
+        <div class="card w-full max-w-md p-5 sm:p-7 space-y-4 max-h-[90vh] overflow-y-auto" role="dialog" aria-labelledby="teilTitel">
+            <div class="flex items-center justify-between gap-3">
+                <h3 id="teilTitel" class="font-black text-xl">Teilweise zurückholen</h3>
+                <button type="button" @click="showBkTeil = false" class="icon-btn" aria-label="Schließen"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <template x-if="bkTeil">
+                <div class="space-y-3">
+                    <p class="text-sm">Aus der Sicherung vom <b x-text="backupLabel(bkTeil.b)"></b> kommen nur Einträge dazu, die es jetzt nicht gibt. Aktuelles wird nicht überschrieben oder gelöscht.</p>
+                    <div class="space-y-1.5">
+                        <template x-for="x in bkTeil.bereiche" :key="x.pre">
+                            <label class="inner p-3 flex items-center gap-3" :class="x.spezial || x.neu || (bkTeil.ersetzen && x.anders) ? 'cursor-pointer' : 'opacity-60'">
+                                <input type="checkbox" x-model="x.an" :disabled="!x.spezial && !x.neu && !(bkTeil.ersetzen && x.anders)" class="w-5 h-5 accent-current">
+                                <span class="min-w-0 flex-1">
+                                    <span class="block text-sm font-bold" x-text="x.name"></span>
+                                    <span class="block text-[11px] muted" x-text="x.spezial ? 'wird als Ganzes durch den Stand der Sicherung ersetzt' : 'Sicherung ' + x.anzahl + ' · jetzt ' + x.aktuell + ' · ' + (x.neu ? x.neu + ' kämen dazu' : 'nichts Neues') + (x.anders ? ' · ' + x.anders + ' anders' : '')"></span>
+                                </span>
+                            </label>
+                        </template>
+                    </div>
+                    <label class="flex items-start gap-3 text-[12px] cursor-pointer">
+                        <input type="checkbox" x-model="bkTeil.ersetzen" class="w-5 h-5 mt-0.5 accent-current">
+                        <span><b>Auch vorhandene Einträge ersetzen</b><span class="block muted">Einträge, die es in beiden gibt, bekommen den Inhalt aus der Sicherung („anders“). Gut, um eine Wiederherstellung rückgängig zu machen.</span></span>
+                    </label>
+                    <p class="text-[11px] muted">Vorher wird automatisch eine Sicherung des jetzigen Stands angelegt. Die zurückgeholten Einträge gehen danach auch an deine anderen Geräte.</p>
+                    <div class="flex justify-end gap-2">
+                        <button type="button" class="btn btn-soft" @click="showBkTeil = false">Abbrechen</button>
+                        <button type="button" class="btn btn-primary" :disabled="backupBusy" @click="bkTeilHolen()"><i class="fa-solid fa-check"></i>Zurückholen</button>
+                    </div>
+                </div>
+            </template>
         </div>
     </div>
 
@@ -5285,6 +5323,9 @@
         async function sha1Hex(str) { return [...new Uint8Array(await crypto.subtle.digest('SHA-1', te.encode(str)))].map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase(); }
 
         /* ============ Geräte-Abgleich: Kern ============ */
+        /* Namen der Bereiche für „Teilweise zurückholen“ */
+        const BEREICH_NAMEN = { ev: 'Termine', td: 'Aufgaben', ls: 'Aufgabenlisten', sh: 'Einkaufsartikel', sl: 'Einkaufslisten', nt: 'Notizen', rc: 'Rezepte',
+            mt: 'Zähler', rd: 'Zählerstände', mp: 'Wochenplan', ro: 'Routinen', vr: 'Vorrat', gb: 'Geburtstage', bu: 'Buchungen', hk: 'Haushalt-Kategorien', fx: 'Feste Buchungen', vt: 'Verträge' };
         const SYNC_COLLECTIONS = [['ev', 'events', e => !e.isGoogle], ['td', 'todos'], ['ls', 'todoLists'], ['sh', 'shoppingItems'], ['sl', 'shopLists'], ['nt', 'notes'], ['rc', 'recipes'], ['mt', 'meters'], ['rd', 'readings'], ['mp', 'mealPlan'], ['ro', 'routinen'], ['vr', 'vorrat'], ['gb', 'geburtstage'], ['bu', 'buchungen'], ['hk', 'hhKats'], ['fx', 'fixkosten'], ['vt', 'vertraege'], ['pk', 'papierkorb']];
         /* Woher ein Eintrag im Papierkorb stammt und wie er dort heisst. */
         const PK_ARTEN = {
@@ -7624,7 +7665,7 @@ function listBackups_(room) {
                     if (this.showRecipeEdit) { this.showRecipeEdit = false; return; }
                     if (this.showRecipe) { this.showRecipe = false; return; }
                     this.showEventModal = this.showTodoModalState = this.showListModal = this.showShopModal = this.showPasswordModalState = false;
-                    this.showBio = this.showVertrag = this.showBuchung = this.showFix = this.showKats = this.showGeb = this.showWetter = this.showChangeMaster = this.showResetModal = this.showFolders = this.showGenerator = this.showVaultIO = this.showSearch = this.showSchnell = this.showTagesblatt = this.showShopList = this.showVaultHealth = false;
+                    this.showBkTeil = this.showBio = this.showVertrag = this.showBuchung = this.showFix = this.showKats = this.showGeb = this.showWetter = this.showChangeMaster = this.showResetModal = this.showFolders = this.showGenerator = this.showVaultIO = this.showSearch = this.showSchnell = this.showTagesblatt = this.showShopList = this.showVaultHealth = false;
                     this.newMenu = false; this.pwMenu = null;
                 },
                 async copyText(text, msg, secret = false) {
@@ -8313,6 +8354,85 @@ function listBackups_(room) {
                     } catch (e) { this.backupMsg = this.backupErrText(e); return; }
                     await this.makeBackup(false);
                 },
+                /* Teilweise zurückholen: Aus einer Sicherung nur ausgewählte Bereiche ergänzen.
+                   Es kommen nur Einträge dazu, die es jetzt nicht gibt – nichts Aktuelles
+                   wird überschrieben oder gelöscht. */
+                bkTeil: null, showBkTeil: false,
+                async backupTeilweise(b) {
+                    if (this.backupBusy || !this.backupReady()) return;
+                    this.backupBusy = true;
+                    try {
+                        const r = await this.gCall({ action: 'getbackup', id: b.id });
+                        if (!r.ok) throw new Error(r.error || 'Serverfehler');
+                        const snap = await this.decryptSnap(r.blob), items = snap.items || {};
+                        const bereiche = [];
+                        for (const [pre, feld] of SYNC_COLLECTIONS) {
+                            if (!BEREICH_NAMEN[pre]) continue;
+                            const jetzt = new Set((this[feld] || []).map(x => String(x.id)));
+                            if (pre === 'ev') for (const g of this.geburtstage) if (g.id.startsWith('ev-')) jetzt.add(g.id.slice(3));
+                            const eintraege = Object.entries(items).filter(([k, v]) => k.slice(0, 3) === pre + ':' && v && !v.d && v.v && typeof v.v === 'object');
+                            if (!eintraege.length) continue;
+                            const neu = eintraege.filter(([k]) => !jetzt.has(k.slice(3)));
+                            /* Einträge, die es in beiden gibt, aber mit anderem Inhalt */
+                            const nachId = new Map((this[feld] || []).map(x => [String(x.id), x]));
+                            const anders = eintraege.filter(([k, r]) => { const a = nachId.get(k.slice(3)); return a && JSON.stringify(this.normIncoming(pre, { ...r.v, id: k.slice(3) })) !== JSON.stringify(a); }).length;
+                            bereiche.push({ pre, feld, name: BEREICH_NAMEN[pre], anzahl: eintraege.length, aktuell: (this[feld] || []).length, neu: neu.length, anders, an: neu.length > 0 && ['td', 'ls', 'mt', 'rd'].includes(pre) });
+                        }
+                        /* Einstellungen und Tresor werden als Ganzes ersetzt, nicht ergänzt */
+                        if (items.cfg && items.cfg.v && !items.cfg.d)
+                            bereiche.push({ pre: 'cfg', name: 'Einstellungen', spezial: true, anzahl: 1, aktuell: 1, neu: 0, anders: 1, an: false });
+                        const tresore = Object.keys(items).filter(k => isVaultKey(k) && items[k] && items[k].v && validVaultRecord(items[k].v));
+                        if (tresore.length)
+                            bereiche.push({ pre: 'tresor', name: 'Tresor (Passwörter)', spezial: true, anzahl: tresore.length, aktuell: this.vaults.length, neu: 0, anders: tresore.length, an: false });
+                        this.bkTeil = { b, items, bereiche, ersetzen: false };
+                        this.showBkTeil = true;
+                    } catch (e) { this.backupMsg = this.backupErrText(e); this.toast('Sicherung konnte nicht gelesen werden'); }
+                    finally { this.backupBusy = false; }
+                },
+                async bkTeilHolen() {
+                    const t = this.bkTeil; if (!t) return;
+                    const wahl = t.bereiche.filter(x => x.an && (x.spezial || x.neu || (t.ersetzen && x.anders)));
+                    if (!wahl.length) return this.toast('Bitte mindestens einen Bereich mit neuen Einträgen wählen');
+                    if (!(await this.makeBackup(false))) { this.toast('Abgebrochen – die Vorab-Sicherung ist fehlgeschlagen'); return; }
+                    let n = 0;
+                    for (const x of wahl.filter(x => x.spezial)) {
+                        if (x.pre === 'cfg') { this.applyRemoteCfg(t.items.cfg.v); n++; }
+                        if (x.pre === 'tresor') {
+                            if (t.items.vaults && Array.isArray(t.items.vaults.v)) { this.vaults = normVaults(t.items.vaults.v); this.persistVaults(); }
+                            for (const k of Object.keys(t.items).filter(isVaultKey)) {
+                                const rec = t.items[k] && t.items[k].v, vid = vaultIdOfSync(k);
+                                if (!validVaultRecord(rec)) continue;
+                                if (vid === this.vaultId && this.vaultState === 'unlocked') this.lockVault(false, true);
+                                localStorage.setItem(vaultStoreKey(vid), JSON.stringify(rec));
+                                delete syncMeta[vaultSyncKey(vid)];      // geht beim nächsten Abgleich als neuer Stand raus
+                                n++;
+                            }
+                            if (!this.vaults.some(v => v.id === this.vaultId)) this.vaultId = 'main';
+                            this.vaultState = this.vaultExists(this.vaultId) ? 'locked' : 'none';
+                        }
+                    }
+                    for (const x of wahl.filter(x => !x.spezial)) {
+                        const jetzt = new Set((this[x.feld] || []).map(e => String(e.id)));
+                        for (const [k, r] of Object.entries(t.items)) {
+                            if (k.slice(0, 3) !== x.pre + ':' || !r || r.d || !r.v || typeof r.v !== 'object') continue;
+                            const id = k.slice(3);
+                            if (x.pre === 'ev' && this.geburtstage.some(g => g.id === 'ev-' + id)) continue;
+                            if (jetzt.has(id)) {
+                                /* Nur auf Wunsch: vorhandene Einträge auf den Stand der Sicherung bringen */
+                                if (!t.ersetzen) continue;
+                                const neuV = this.normIncoming(x.pre, { ...r.v, id }), i = this[x.feld].findIndex(e => String(e.id) === id);
+                                if (i !== -1 && JSON.stringify(neuV) !== JSON.stringify(this[x.feld][i])) { this[x.feld][i] = neuV; n++; }
+                                continue;
+                            }
+                            this[x.feld].push(this.normIncoming(x.pre, { ...r.v, id })); n++;
+                        }
+                    }
+                    /* Alte Geburtstags-Termine aus der Sicherung gleich in die Geburtstage umziehen */
+                    if (wahl.some(x => x.pre === 'ev')) { localStorage.removeItem('organizer_geb_umzug'); this.gebUmzug(); }
+                    this.saveAllData();
+                    this.showBkTeil = false; this.bkTeil = null;
+                    this.toast(n === 1 ? '1 Eintrag übernommen' : n + ' Einträge übernommen');
+                },
                 backupLabel(b) { return new Date(b.ts).toLocaleString('de-DE', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); },
                 async restoreBackup(b) {
                     if (this.backupBusy || !this.backupReady()) return;
@@ -8339,6 +8459,11 @@ function listBackups_(room) {
                         else if (isVaultKey(k)) vaultV[vaultIdOfSync(k)] = r.v;
                         else if (k[2] === ':' && cols[k.slice(0, 2)]) cols[k.slice(0, 2)].push(this.normIncoming(k.slice(0, 2), { ...r.v, id: k.slice(3) }));
                     }
+                    /* Bereiche, die in der Sicherung gar nicht vorkommen (z. B. weil es sie damals
+                       noch nicht gab), bleiben wie sie sind – sonst wären sie danach leer. */
+                    const vorhanden = new Set(Object.keys(items).filter(k => k[2] === ':').map(k => k.slice(0, 2)));
+                    for (const [pre, feld] of SYNC_COLLECTIONS) if (!vorhanden.has(pre) && pre !== 'ev') cols[pre] = this[feld];
+                    if (!vorhanden.has('ev')) cols.ev = this.events.filter(e => !e.isGoogle);
                     this.events = [...this.events.filter(e => e.isGoogle), ...cols.ev];
                     this.todos = cols.td; this.shoppingItems = cols.sh; this.shopLists = cols.sl; this.notes = cols.nt; this.recipes = cols.rc; this.meters = cols.mt; this.readings = cols.rd;
                     /* Wochenplan, Routinen, Vorrat, Geburtstage und Papierkorb gehören zur

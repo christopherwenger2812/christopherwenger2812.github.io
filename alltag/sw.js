@@ -9,6 +9,8 @@
  * v3: Umzug in den Ordner alltag/. Der Service Worker gilt damit nur noch für
  * /alltag/ und nicht mehr für andere Seiten im Repo (z. B. /darts/).
  *
+ * v15: Teilweise zurückholen mit Ersetzen, Einstellungen und Tresor.
+ * v14: Sicherung teilweise zurückholen.
  * v13: Raumklima mit Namen und Räumen aus der Tuya-App, neue Ansicht.
  * v12: Tuya-Abfragen sortiert signiert (zweite Geräteseite).
  * v11: Tuya-Test im Script.
@@ -24,7 +26,7 @@
  * v4: lib/tailwind.css neu erzeugt. Bibliotheken kommen zuerst aus dem Speicher,
  * ohne neuen Cache-Namen sähe man die neue Datei erst beim übernächsten Start.
  */
-const CACHE = 'tagwerk-cache-v13';
+const CACHE = 'tagwerk-cache-v15';
 const APP_URLS = [
     './', './index.html',
     './manifest.webmanifest', './icon-192.png', './icon-512.png',
