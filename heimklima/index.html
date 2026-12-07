@@ -3,468 +3,235 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="app-version" content="2026.12.07-1">
-<!-- Nur das Google-Script darf angesprochen werden (Apps Script leitet auf googleusercontent weiter) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#e3eaed" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0f171c" media="(prefers-color-scheme: dark)">
-<meta name="color-scheme" content="light dark">
-<title>Heimklima</title>
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0c1016">
+<meta name="color-scheme" content="dark">
+<title>Christophers Apps</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%233d8bfd'/%3E%3Crect x='14' y='14' width='15' height='15' rx='4' fill='white'/%3E%3Crect x='35' y='14' width='15' height='15' rx='4' fill='white' opacity='.75'/%3E%3Crect x='14' y='35' width='15' height='15' rx='4' fill='white' opacity='.75'/%3E%3Crect x='35' y='35' width='15' height='15' rx='4' fill='white' opacity='.5'/%3E%3C/svg%3E">
 <style>
-  /* Farben: kühles Kalkblau als Grund, die Temperatur selbst bringt die Farbe.
-     Kalt (#2f6fa3) bis warm (#c4572e) ist die einzige Akzentskala der App. */
   :root{
-    --grund:#e3eaed; --flaeche:#f5f8f9; --flaeche-2:#ecf1f3; --tinte:#14232c; --leise:#55666f; --linie:#c9d4d9;
-    --kalt:#2f6fa3; --mild:#b98a1e; --warm:#c4572e; --gut:#2f7d5b; --fokus:#2f6fa3;
-    --r-gross:22px; --r-klein:12px;
-  }
-  @media (prefers-color-scheme: dark){
-    :root{ --grund:#0f171c; --flaeche:#17232a; --flaeche-2:#1d2b33; --tinte:#e1e9ed; --leise:#8d9ea7;
-      --linie:#2a3a43; --kalt:#6aa5d8; --mild:#e0b44f; --warm:#ec8459; --gut:#5cc195; --fokus:#8cc0ee; }
+    --bg:#0c1016; --panel:#141a23; --panel-2:#19212c; --line:rgba(255,255,255,.08);
+    --text:#eef2f7; --soft:#b6c0cd; --mute:#8794a6; --focus:#9cc4ff;
   }
   *{box-sizing:border-box;margin:0;padding:0}
-  html{-webkit-text-size-adjust:100%}
-  body{background:var(--grund);color:var(--tinte);min-height:100vh;
-    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:16px;line-height:1.45;
-    padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
-  main{max-width:760px;margin:0 auto}
-  button,input,select{font:inherit;color:inherit}
-  :focus-visible{outline:2px solid var(--fokus);outline-offset:2px}
-  [hidden]{display:none!important}
+  html,body{min-height:100%}
+  body{background:var(--bg);color:var(--text);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.4;
+    padding:max(32px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(32px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
+  /* Ein einziger ruhiger Lichtschein oben – der Rest bleibt flach */
+  body::before{content:"";position:fixed;inset:0 0 auto 0;height:420px;pointer-events:none;z-index:-1;
+    background:radial-gradient(ellipse 70% 100% at 15% 0%,rgba(61,139,253,.16),transparent 70%)}
+  main{max-width:880px;margin:0 auto}
+  ::selection{background:#2b6cd4;color:#fff}
 
-  /* Kopf: Name links, Aktionen rechts, darunter ein Satz zum Stand der Wohnung */
-  .kopf{display:flex;align-items:center;gap:10px;margin:4px 0 18px}
-  .kopf h1{font-size:26px;font-weight:300;letter-spacing:-.02em;flex:1}
-  .kopf h1 b{font-weight:700}
-  .rund{width:46px;height:46px;border-radius:50%;border:1px solid var(--linie);background:var(--flaeche);display:grid;place-items:center;cursor:pointer}
-  .rund svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-  .rund:disabled{opacity:.5}
-  .dreht svg{animation:dreh 1s linear infinite}
-  @keyframes dreh{to{transform:rotate(360deg)}}
+  header{margin-bottom:34px}
+  h1{font-size:clamp(30px,6vw,44px);line-height:1.05;letter-spacing:-.025em;font-weight:750}
+  .sub{color:var(--soft);font-size:15.5px;margin-top:10px;max-width:46ch}
 
-  .stand{color:var(--leise);font-size:14px;margin:-8px 0 16px}
+  h2{font-size:13px;font-weight:650;color:var(--mute);margin:30px 0 12px;display:flex;align-items:center;gap:10px}
+  h2::after{content:"";flex:1;height:1px;background:var(--line)}
 
-  /* Flächen */
-  .karte{background:var(--flaeche);border:1px solid var(--linie);border-radius:var(--r-gross);padding:18px}
-  .karte + .karte{margin-top:12px}
-  h2{font-size:17px;font-weight:650;letter-spacing:-.01em}
-  .leise{color:var(--leise)}
-  .klein{font-size:13.5px}
-  p + p{margin-top:8px}
+  .grid{display:grid;gap:12px;grid-template-columns:1fr}
+  @media (min-width:640px){ .grid.zwei{grid-template-columns:1fr 1fr} }
 
-  /* Einrichtung: echte Reihenfolge, deshalb nummeriert */
-  .schritt{display:grid;grid-template-columns:34px 1fr;gap:12px}
-  .nr{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:15px;
-    background:var(--flaeche-2);border:1px solid var(--linie)}
-  .schritt.fertig .nr{background:var(--gut);border-color:var(--gut);color:#fff}
-  .schritt .inhalt > * + *{margin-top:10px}
+  /* Kachel: die ganze Fläche öffnet die App, der Installier-Knopf liegt darüber */
+  .tile{position:relative;display:flex;flex-direction:column;gap:14px;padding:16px;border-radius:20px;
+    background:var(--panel);border:1px solid var(--line);
+    transition:background .18s cubic-bezier(.16,1,.3,1),border-color .18s cubic-bezier(.16,1,.3,1),transform .18s cubic-bezier(.16,1,.3,1)}
+  .tile:hover{background:var(--panel-2);border-color:color-mix(in srgb,var(--acc) 35%,transparent)}
+  .tile:active{transform:scale(.99)}
+  .tile:focus-within{border-color:color-mix(in srgb,var(--acc) 55%,transparent)}
+  .top{display:flex;align-items:center;gap:14px}
+  .iconwrap{position:relative;flex-shrink:0}
+  .iconwrap::before{content:"";position:absolute;inset:-10px;border-radius:24px;
+    background:radial-gradient(circle,color-mix(in srgb,var(--acc) 45%,transparent),transparent 70%);opacity:.55;filter:blur(6px)}
+  .icon{position:relative;width:60px;height:60px;border-radius:15px;display:block;object-fit:cover;background:#1b2430}
+  .txt{flex:1;min-width:0}
+  .name{font-size:18px;font-weight:700;letter-spacing:-.01em}
+  .desc{font-size:13.5px;color:var(--soft);margin-top:3px;line-height:1.4}
+  a.open{color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}
+  a.open::after{content:"";position:absolute;inset:0;border-radius:20px}
+  a.open:focus-visible{outline:none}
+  .tile:has(a.open:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
 
-  label.feld{display:block}
-  label.feld span{display:block;font-size:13.5px;font-weight:600;margin-bottom:5px}
-  input[type=text],input[type=url],input[type=password],select{width:100%;min-height:48px;padding:10px 14px;border-radius:var(--r-klein);
-    border:1px solid var(--linie);background:var(--grund)}
-  .zeile{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .tag{font-size:12px;color:var(--mute);padding:4px 9px;border-radius:99px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+  .install{position:relative;z-index:1;margin-left:auto;font:inherit;font-size:13px;font-weight:600;color:var(--text);
+    background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:99px;padding:8px 14px;min-height:36px;cursor:pointer;
+    display:inline-flex;align-items:center;gap:7px;-webkit-tap-highlight-color:transparent}
+  .install:hover{background:rgba(255,255,255,.1)}
+  .install:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+  .install svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
-  .knopf{min-height:46px;padding:10px 18px;border-radius:99px;border:1px solid var(--linie);background:var(--flaeche-2);
-    font-weight:650;cursor:pointer;display:inline-flex;align-items:center;gap:8px;text-decoration:none}
-  .knopf.haupt{background:var(--tinte);color:var(--flaeche);border-color:var(--tinte)}
-  .knopf.weg{color:var(--warm)}
-  .knopf:disabled{opacity:.5;cursor:default}
-  .meldung{font-size:14px;font-weight:600}
-  .meldung.fehler{color:var(--warm)}
-  .meldung.ok{color:var(--gut)}
+  /* Hervorgehobene Kachel für die Alltags-App */
+  .tile.gross{padding:20px}
+  .tile.gross .icon{width:72px;height:72px;border-radius:18px}
+  .tile.gross .name{font-size:22px}
 
-  /* Räume: Die Zahl ist das Gesicht der App – groß, dünn, wie auf einem Thermostat.
-     Der Pegel am linken Rand zeigt Ist gegen Soll in der Temperaturfarbe. */
-  .raeume{display:grid;gap:12px}
-  @media (min-width:620px){ .raeume{grid-template-columns:1fr 1fr} }
-  .raum{position:relative;overflow:hidden;padding-left:24px}
-  .raum::before{content:"";position:absolute;left:0;top:0;bottom:0;width:7px;background:var(--pegel,var(--linie))}
-  .raum h2{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
-  .gross{font-size:52px;font-weight:200;letter-spacing:-.04em;line-height:1;font-variant-numeric:tabular-nums;margin:10px 0 4px}
-  .gross small{font-size:20px;font-weight:300;letter-spacing:0;margin-left:2px;color:var(--leise)}
-  .werte{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--leise)}
-  .werte b{color:var(--tinte);font-weight:600;font-variant-numeric:tabular-nums}
-  .offen{color:var(--warm)!important}
+  /* Installier-Hinweis */
+  dialog{margin:auto;width:min(440px,calc(100% - 28px));border:1px solid var(--line);border-radius:22px;background:var(--panel);color:var(--text);padding:22px;
+    box-shadow:0 30px 80px rgba(0,0,0,.55)}
+  dialog::backdrop{background:rgba(5,8,12,.7)}
+  .dhead{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+  .dhead img{width:44px;height:44px;border-radius:11px}
+  .dhead h3{font-size:18px;font-weight:700}
+  .dhead p{font-size:12.5px;color:var(--mute)}
+  .wege{display:grid;gap:10px}
+  .weg{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:rgba(255,255,255,.02)}
+  .weg.erst{border-color:rgba(156,196,255,.35)}
+  .weg b{display:block;font-size:13px;margin-bottom:6px}
+  .weg ol{padding-left:18px;font-size:13.5px;color:var(--soft);display:grid;gap:3px}
+  .hinweis{font-size:12.5px;color:var(--mute);margin-top:12px}
+  .dact{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+  .btn{font:inherit;font-size:14px;font-weight:650;border-radius:99px;padding:10px 16px;min-height:42px;cursor:pointer;border:1px solid var(--line);
+    background:rgba(255,255,255,.06);color:var(--text);text-decoration:none;display:inline-flex;align-items:center}
+  .btn.primaer{background:#3d8bfd;border-color:#3d8bfd;color:#fff}
+  .btn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 
-  .geraet{border-top:1px solid var(--linie);margin-top:12px;padding-top:10px}
-  .geraet summary{cursor:pointer;display:flex;justify-content:space-between;gap:10px;align-items:center;min-height:36px;list-style:none}
-  .geraet summary::-webkit-details-marker{display:none}
-  .geraet summary .art{font-size:12.5px;color:var(--leise)}
-  .geraet .aus{color:var(--warm);font-size:12.5px;font-weight:600}
-  .roh{margin-top:8px;font-size:12.5px;display:grid;grid-template-columns:auto 1fr;gap:3px 12px;color:var(--leise);word-break:break-all}
-  .roh dt{color:var(--tinte)}
-
-  .szenen{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-
-  /* Hinweis-Leiste unten */
-  .toast{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);opacity:0;
-    background:var(--tinte);color:var(--flaeche);padding:12px 18px;border-radius:99px;font-size:14.5px;font-weight:600;
-    max-width:calc(100% - 32px);transition:opacity .2s,transform .2s;pointer-events:none;z-index:9}
-  .toast.zeigen{opacity:1;transform:translateX(-50%) translateY(0)}
-  @media (prefers-reduced-motion:reduce){ *{transition:none!important;animation:none!important} }
+  footer{margin-top:30px;font-size:12px;color:var(--mute);line-height:1.5}
+  @media (prefers-reduced-motion:reduce){ *{transition:none!important} }
 </style>
 </head>
 <body>
 <main>
-  <header class="kopf">
-    <h1><b>Heim</b>klima</h1>
-    <button class="rund" id="btnLaden" type="button" aria-label="Aktualisieren" hidden>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
-    <button class="rund" id="btnEinst" type="button" aria-label="Einstellungen" hidden>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  <header>
+    <h1>Christophers Apps</h1>
+    <p class="sub">Eigene Web-Apps und Spiele. Jede läuft im Browser und lässt sich als eigene App aufs Handy legen.</p>
   </header>
 
-  <!-- Einrichtung (auch als Einstellungen genutzt) -->
-  <section id="einrichtung" hidden>
-    <div class="karte">
-      <h2>Einrichten</h2>
-      <p class="leise klein" style="margin-top:4px">Heimklima spricht über ein eigenes Google-Script mit der Tuya-Cloud. Das richtest du einmal ein.</p>
-    </div>
-
-    <div class="karte schritt" id="s1">
-      <div class="nr">1</div>
-      <div class="inhalt">
-        <h2>Script anlegen</h2>
-        <p class="leise klein">Auf script.google.com ein neues Projekt anlegen, den Code einfügen und speichern. Dann <b>Bereitstellen → Neue Bereitstellung → Web-App</b>, ausführen als „Ich“, Zugriff „Jeder“. Die angezeigte URL brauchst du gleich.</p>
-        <div class="zeile">
-          <button class="knopf" type="button" id="btnCode">Script-Code kopieren</button>
-          <a class="knopf" href="https://script.google.com/home/projects/create" target="_blank" rel="noopener noreferrer">script.google.com öffnen</a>
+  <h2>Apps</h2>
+  <div class="grid">
+    <article class="tile gross" style="--acc:#9bbd6f">
+      <div class="top">
+        <div class="iconwrap"><img class="icon" src="alltag/icon-192.png" alt=""></div>
+        <div class="txt">
+          <a class="open" href="alltag/"><div class="name">Tagwerk</div></a>
+          <div class="desc">Heute, Kalender, Aufgaben, Einkauf, Rezepte, Geburtstage, Haushaltsbuch, Verbrauch und Passwörter an einem Ort</div>
         </div>
       </div>
-    </div>
-
-    <form class="karte schritt" id="s2" autocomplete="off">
-      <div class="nr">2</div>
-      <div class="inhalt">
-        <h2>Verbinden</h2>
-        <label class="feld"><span>Script-URL</span>
-          <input type="url" id="inUrl" placeholder="https://script.google.com/macros/s/…/exec" spellcheck="false" autocapitalize="off" maxlength="300" required></label>
-        <label class="feld"><span>App-Passwort</span>
-          <input type="password" id="inPass" placeholder="Mindestens 10 Zeichen" autocomplete="new-password" minlength="10" maxlength="200"></label>
-        <p class="leise klein">Beim ersten Verbinden legt das Passwort den Zugang zum Script fest. Danach kommt nur noch durch, wer es kennt. Gespeichert wird auf diesem Gerät nur ein daraus berechneter Schlüssel, nicht das Passwort.</p>
-        <div class="zeile">
-          <button class="knopf haupt" type="submit" id="btnVerb">Verbinden</button>
-          <button class="knopf weg" type="button" id="btnTrennen" hidden>Auf diesem Gerät trennen</button>
-        </div>
-        <p class="meldung" id="m2" role="status"></p>
+      <div class="foot">
+        <span class="tag">Hoch- und Querformat</span>
+        <button class="install" type="button" data-app="tagwerk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>Installieren</button>
       </div>
-    </form>
-
-    <form class="karte schritt" id="s3" autocomplete="off">
-      <div class="nr">3</div>
-      <div class="inhalt">
-        <h2>Tuya-Zugang</h2>
-        <p class="leise klein">Access ID und Access Secret aus deinem Cloud-Projekt auf iot.tuya.com (Übersicht). Beides wird nur im Script gespeichert, nicht in der App. Ein neuer Zugang ersetzt den alten erst, wenn Tuya ihn annimmt.</p>
-        <p class="klein" id="tuyaStand"></p>
-        <label class="feld"><span>Access ID</span>
-          <input type="text" id="inTid" maxlength="64" spellcheck="false" autocapitalize="off" autocomplete="off"></label>
-        <label class="feld"><span>Access Secret</span>
-          <input type="password" id="inTsec" maxlength="64" autocomplete="new-password" spellcheck="false"></label>
-        <label class="feld"><span>Rechenzentrum</span>
-          <select id="inTreg">
-            <option value="eu">Mitteleuropa</option>
-            <option value="weu">Westeuropa</option>
-            <option value="us">USA West</option>
-            <option value="ueu">USA Ost</option>
-            <option value="cn">China</option>
-            <option value="in">Indien</option>
-          </select></label>
-        <div class="zeile">
-          <button class="knopf haupt" type="submit" id="btnTuya" disabled>Prüfen und speichern</button>
-          <button class="knopf weg" type="button" id="btnTuyaWeg" hidden>Zugang löschen</button>
+    </article>
+    <article class="tile" style="--acc:#6aa5d8">
+      <div class="top">
+        <div class="iconwrap"><img class="icon" src="heimklima/icon-192.png" alt=""></div>
+        <div class="txt">
+          <a class="open" href="heimklima/"><div class="name">Heimklima</div></a>
+          <div class="desc">Raumtemperatur, Thermostate und Fenster der Wohnung über die Tuya-Geräte</div>
         </div>
-        <p class="meldung" id="m3" role="status"></p>
       </div>
-    </form>
+      <div class="foot"><span class="tag">Hoch- und Querformat</span>
+        <button class="install" type="button" data-app="heimklima"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>Installieren</button></div>
+    </article>
+  </div>
 
-    <div class="karte" id="fertigKarte" hidden>
-      <button class="knopf haupt" type="button" id="btnFertig">Zu den Räumen</button>
-    </div>
-  </section>
+  <h2>Spiele</h2>
+  <div class="grid zwei">
+    <article class="tile" style="--acc:#f04a62">
+      <div class="top">
+        <div class="iconwrap"><img class="icon" src="darts/icon-192.png" alt=""></div>
+        <div class="txt">
+          <a class="open" href="darts/"><div class="name">Oche Stars</div></a>
+          <div class="desc">Darts-Karriere vom Jugend-Cup bis zum WM-Titel</div>
+        </div>
+      </div>
+      <div class="foot"><span class="tag">Hochformat</span>
+        <button class="install" type="button" data-app="darts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>Installieren</button></div>
+    </article>
+    <article class="tile" style="--acc:#2fbf71">
+      <div class="top">
+        <div class="iconwrap"><img class="icon" src="kickoff/icon-192.png" alt=""></div>
+        <div class="txt">
+          <a class="open" href="kickoff/"><div class="name">Kickoff Club Manager</div></a>
+          <div class="desc">Fußball-Manager von der Kreisliga A bis in die Bundesliga und den Europapokal</div>
+        </div>
+      </div>
+      <div class="foot"><span class="tag">Hochformat</span>
+        <button class="install" type="button" data-app="kickoff"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>Installieren</button></div>
+    </article>
+    <article class="tile" style="--acc:#f6a21c">
+      <div class="top">
+        <div class="iconwrap"><img class="icon" src="buehne/icon-192.png" alt=""></div>
+        <div class="txt">
+          <a class="open" href="buehne/"><div class="name">Applaus im Grünen</div></a>
+          <div class="desc">Vereinsleben auf der Freilichtbühne: Stücke wählen, proben, spielen und den Verein groß machen</div>
+        </div>
+      </div>
+      <div class="foot"><span class="tag">Hochformat</span>
+        <button class="install" type="button" data-app="buehne"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>Installieren</button></div>
+    </article>
+    <article class="tile" style="--acc:#5aa2ff">
+      <div class="top">
+        <div class="iconwrap"><img class="icon" src="city/icon-192.png" alt=""></div>
+        <div class="txt">
+          <a class="open" href="city/"><div class="name">Horizont City</div></a>
+          <div class="desc">Städtesimulation mit Kurvenstraßen, Zonen, Verkehr und Meilensteinen</div>
+        </div>
+      </div>
+      <div class="foot"><span class="tag">Querformat</span>
+        <button class="install" type="button" data-app="city"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>Installieren</button></div>
+    </article>
+  </div>
 
-  <!-- Räume -->
-  <section id="ansicht" hidden>
-    <p class="stand" id="stand" aria-live="polite"></p>
-    <div class="karte" id="fehlerKarte" hidden><p class="meldung fehler" id="fehlerText"></p></div>
-    <div class="raeume" id="raeume"></div>
-    <div class="karte" id="szenenKarte" style="margin-top:12px" hidden>
-      <h2>Szenen</h2>
-      <div class="szenen" id="szenen"></div>
-    </div>
-  </section>
+  <footer>Alle Daten bleiben im Browser des jeweiligen Geräts. Gehostet auf GitHub Pages.</footer>
 </main>
-<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<dialog id="installieren" aria-labelledby="dTitel">
+  <div class="dhead"><img id="dIcon" src="" alt=""><div><h3 id="dTitel"></h3><p id="dForm"></p></div></div>
+  <div class="wege">
+    <div class="weg" data-weg="android"><b>Android (Chrome)</b><ol><li>Unten auf „App öffnen“ tippen.</li><li>Oben rechts auf ⋮ tippen.</li><li>„App installieren“ bzw. „Zum Startbildschirm hinzufügen“ wählen.</li></ol></div>
+    <div class="weg" data-weg="pc"><b>PC (Chrome oder Edge)</b><ol><li>„App öffnen“ klicken.</li><li>In der Adressleiste rechts auf das Installier-Symbol klicken.</li><li>„Installieren“ bestätigen.</li></ol></div>
+    <div class="weg" data-weg="ios"><b>iPhone (Safari)</b><ol><li>„App öffnen“ tippen.</li><li>Unten auf Teilen tippen.</li><li>„Zum Home-Bildschirm“ wählen.</li></ol></div>
+  </div>
+  <p class="hinweis">Installieren geht nur auf der Seite der App selbst, nicht von hier aus. Deine Daten und Spielstände bleiben dabei erhalten.</p>
+  <div class="dact"><button class="btn" type="button" id="dZu">Schließen</button><a class="btn primaer" id="dOeffnen" href="#">App öffnen</a></div>
+</dialog>
 
 <script>
-'use strict';
-/* Heimklima – Phase 1: Einrichtung, Verbindung und alle Geräte mit ihren Rohwerten.
-   Die Rohwerte stehen bewusst bei jedem Gerät, damit wir mit deinen echten
-   Geräten prüfen können, welche Codes sie melden, bevor die Raumansicht darauf aufbaut. */
-
-const SPEICHER = 'heimklima_cfg';
-const $ = id => document.getElementById(id);
-
-/* Einstellungen: nur Script-URL und der abgeleitete Schlüssel. Kein Passwort,
-   kein Tuya-Secret – die liegen im Kopf bzw. im Script. */
-function cfgLesen() {
-  try { const c = JSON.parse(localStorage.getItem(SPEICHER) || '{}'); return { url: String(c.url || ''), key: /^[a-f0-9]{64}$/.test(c.key || '') ? c.key : '' }; }
-  catch (e) { return { url: '', key: '' }; }
-}
-function cfgSchreiben(c) { try { localStorage.setItem(SPEICHER, JSON.stringify({ url: c.url, key: c.key })); } catch (e) {} }
-let cfg = cfgLesen();
-let tuyaStand = null;
-
-/* Aus dem Passwort wird mit PBKDF2 ein Schlüssel. Die 200.000 Runden machen
-   Durchprobieren teuer, falls jemand den Schlüssel von diesem Gerät liest. */
-async function schluessel(pass) {
-  const enc = new TextEncoder();
-  const basis = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('heimklima-v1'), iterations: 200000 }, basis, 256);
-  return [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, '0')).join('');
+/* Früher lag hier eine alte Darts-Version mit eigenem Service Worker für die ganze Seite.
+   Diese Registrierung wird abgemeldet, damit die Startseite und alle Apps immer frisch laden.
+   Die Service Worker der Apps (/alltag/, /heimklima/, /darts/, /city/, /kickoff/, /buehne/) bleiben unberührt. */
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.getRegistrations().then(function (regs) {
+    var root = location.origin + '/';
+    regs.forEach(function (r) { if (r.scope === root) r.unregister(); });
+  }).catch(function () {});
 }
 
-function urlOk(u) { return /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(u); }
-
-/* Alle Aufrufe per POST: In einer GET-Adresse stünde der Schlüssel in
-   Verläufen und Protokollen. text/plain vermeidet die CORS-Vorabfrage,
-   die Apps Script nicht beantwortet. */
-async function rufen(payload, c = cfg) {
-  if (!urlOk(c.url)) throw new Error('Die Script-URL stimmt nicht. Sie beginnt mit https://script.google.com/macros/s/ und endet auf /exec.');
-  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 30000);
-  try {
-    let res;
-    try { res = await fetch(c.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...payload, key: c.key }), signal: ctl.signal, cache: 'no-store', credentials: 'omit' }); }
-    catch (e) { throw new Error(e.name === 'AbortError' ? 'Das Script antwortet nicht (Zeitüberschreitung).' : 'Keine Verbindung zum Script. Bist du online, und ist die Web-App für „Jeder“ freigegeben?'); }
-    if (!res.ok) throw new Error('Das Script antwortet mit Fehler ' + res.status + '.');
-    let d;
-    try { d = await res.json(); } catch (e) { throw new Error('Unerwartete Antwort. Ist die Web-App für „Jeder“ freigegeben und neu bereitgestellt?'); }
-    if (!d || d.ok !== true) { const f = new Error(String((d && d.error) || 'Das Script meldet einen Fehler.').slice(0, 300)); f.zugang = !!(d && d.zugang); throw f; }
-    return d;
-  } finally { clearTimeout(to); }
-}
-
-let toastZeit;
-function toast(t) {
-  const el = $('toast'); el.textContent = t; el.classList.add('zeigen');
-  clearTimeout(toastZeit); toastZeit = setTimeout(() => el.classList.remove('zeigen'), 3200);
-}
-function meldung(id, text, art) { const el = $(id); el.textContent = text || ''; el.className = 'meldung' + (art ? ' ' + art : ''); }
-
-/* DOM-Bausteine nur über textContent: Gerätenamen kommen aus der Tuya-App
-   und landen so nie als HTML auf der Seite. */
-function h(tag, attrs, ...kinder) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (k === 'class') el.className = v; else if (k === 'style') el.style.cssText = v;
-    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else el.setAttribute(k, v);
-  }
-  for (const k of kinder.flat()) if (k !== null && k !== undefined && k !== false) el.append(k instanceof Node ? k : String(k));
-  return el;
-}
-
-/* ---------- Einrichtung ---------- */
-function zeigeEinrichtung() {
-  $('einrichtung').hidden = false; $('ansicht').hidden = true;
-  $('btnLaden').hidden = true; $('btnEinst').hidden = !(cfg.key && tuyaStand && tuyaStand.hinterlegt);
-  $('inUrl').value = cfg.url;
-  const verbunden = !!cfg.key;
-  $('s2').classList.toggle('fertig', verbunden);
-  $('btnTrennen').hidden = !verbunden;
-  $('btnVerb').textContent = verbunden ? 'Neu verbinden' : 'Verbinden';
-  $('btnTuya').disabled = !verbunden;
-  const hat = !!(tuyaStand && tuyaStand.hinterlegt);
-  $('s3').classList.toggle('fertig', hat);
-  $('btnTuyaWeg').hidden = !hat;
-  $('tuyaStand').textContent = !verbunden ? 'Erst verbinden, dann den Zugang eintragen.' : hat ? 'Hinterlegt (ID endet auf …' + tuyaStand.idEnde + ').' : 'Noch kein Zugang hinterlegt.';
-  if (tuyaStand && tuyaStand.region) $('inTreg').value = tuyaStand.region;
-  $('fertigKarte').hidden = !(verbunden && hat);
-}
-
-$('btnCode').addEventListener('click', async () => {
-  try {
-    const res = await fetch('heimklima-script.gs', { cache: 'no-store' });
-    if (!res.ok) throw 0;
-    await navigator.clipboard.writeText(await res.text());
-    toast('Script-Code kopiert');
-  } catch (e) { toast('Kopieren hat nicht geklappt – die Datei heimklima-script.gs liegt im Ordner der App.'); }
-});
-
-$('s2').addEventListener('submit', async e => {
-  e.preventDefault();
-  const url = $('inUrl').value.trim(), pass = $('inPass').value;
-  if (!urlOk(url)) return meldung('m2', 'Die URL stimmt nicht. Sie beginnt mit https://script.google.com/macros/s/ und endet auf /exec.', 'fehler');
-  if (pass.length < 10) return meldung('m2', 'Das Passwort braucht mindestens 10 Zeichen.', 'fehler');
-  $('btnVerb').disabled = true; meldung('m2', 'Verbinde …');
-  try {
-    const neu = { url, key: await schluessel(pass) };
-    const d = await rufen({ action: 'stat' }, neu);
-    cfg = neu; cfgSchreiben(cfg); tuyaStand = d.tuya || null;
-    $('inPass').value = '';
-    meldung('m2', 'Verbunden.', 'ok');
-  } catch (err) { meldung('m2', err.message, 'fehler'); }
-  finally { $('btnVerb').disabled = false; zeigeEinrichtung(); }
-});
-
-$('btnTrennen').addEventListener('click', () => {
-  if (!confirm('Script-URL und Schlüssel werden von diesem Gerät entfernt. Script und Tuya-Zugang bleiben, wie sie sind.')) return;
-  cfg = { url: '', key: '' }; tuyaStand = null; cfgSchreiben(cfg);
-  meldung('m2', 'Auf diesem Gerät getrennt.'); zeigeEinrichtung();
-});
-
-$('s3').addEventListener('submit', async e => {
-  e.preventDefault();
-  const id = $('inTid').value.trim(), secret = $('inTsec').value.trim();
-  if (!/^[A-Za-z0-9]{10,64}$/.test(id)) return meldung('m3', 'Die Access ID sieht nicht richtig aus (nur Buchstaben und Ziffern).', 'fehler');
-  if (!/^[A-Za-z0-9]{16,64}$/.test(secret)) return meldung('m3', 'Das Access Secret sieht nicht richtig aus (nur Buchstaben und Ziffern).', 'fehler');
-  $('btnTuya').disabled = true; meldung('m3', 'Frage bei Tuya nach …');
-  try {
-    const d = await rufen({ action: 'tuyazugang', id, secret, region: $('inTreg').value });
-    tuyaStand = d.tuya; $('inTid').value = '';
-    meldung('m3', 'Zugang geprüft und im Script gespeichert.', 'ok');
-  } catch (err) { meldung('m3', err.message, 'fehler'); }
-  finally { $('inTsec').value = ''; zeigeEinrichtung(); }   // Secret nie im Feld stehen lassen
-});
-
-$('btnTuyaWeg').addEventListener('click', async () => {
-  if (!confirm('Access ID und Secret werden aus dem Script gelöscht. Heimklima zeigt dann nichts mehr, bis du sie neu einträgst.')) return;
-  try { const d = await rufen({ action: 'tuyaloeschen' }); tuyaStand = d.tuya; meldung('m3', 'Zugang gelöscht.'); }
-  catch (err) { meldung('m3', err.message, 'fehler'); }
-  zeigeEinrichtung();
-});
-
-$('btnFertig').addEventListener('click', () => { zeigeAnsicht(); laden(); });
-$('btnEinst').addEventListener('click', zeigeEinrichtung);
-
-/* ---------- Geräte ---------- */
-const ARTEN = { wkf: 'Heizkörperthermostat', wk: 'Thermostat', wsdcg: 'Temperatur- und Feuchtesensor', temp: 'Temperatursensor',
-  mcs: 'Fenster- oder Türkontakt', pir: 'Bewegungsmelder', hps: 'Präsenzsensor', wxkg: 'Taster', cz: 'Steckdose', pc: 'Steckdosenleiste', dj: 'Lampe', kg: 'Schalter' };
-
-/* Die Skala sagt, durch wie viel geteilt wird (215 mit Skala 1 = 21,5 °C).
-   Fehlt sie, gilt: Temperaturen über 60 bzw. Feuchte über 100 sind Zehntel. */
-function aufbereiten(g) {
-  const st = {};
-  for (const x of Array.isArray(g.status) ? g.status : []) if (x && typeof x.code === 'string') st[x.code] = x.value;
-  const faktor = c => { const s = g.skalen && g.skalen[c]; return s && Number.isFinite(Number(s.scale)) ? Math.pow(10, Number(s.scale)) : null; };
-  const zahl = (c, grenze = 60) => { const v = Number(st[c]); if (!(c in st) || !Number.isFinite(v)) return null; const f = faktor(c); return f ? v / f : (v > grenze ? v / 10 : v); };
-  const kat = String(g.kat || '');
-  const therm = kat === 'wkf' || kat === 'wk';
-  return {
-    id: String(g.id || ''), name: String(g.name || 'Gerät').slice(0, 60), raum: String(g.raum || '').slice(0, 40), kat, art: ARTEN[kat] || 'Gerät (' + (kat || 'unbekannt') + ')',
-    online: g.online !== false, st, therm,
-    temp: zahl('va_temperature') ?? zahl('temp_current_external') ?? (therm ? zahl('temp_current') : null),
-    feuchte: zahl('va_humidity', 100) ?? zahl('humidity_value', 100),
-    soll: therm ? zahl('temp_set') : null,
-    fenster: 'doorcontact_state' in st ? st.doorcontact_state === true : null,
-    praesenz: 'presence_state' in st ? (st.presence_state === 'presence' || st.presence_state === true) : ('pir' in st ? st.pir === 'pir' : null)
+/* Installier-Hinweis: Browser erlauben das Installieren nur auf der Seite der App
+   selbst, deshalb führt der Dialog dorthin und zeigt die passenden Schritte zuerst. */
+(function () {
+  var APPS = {
+    tagwerk: { name: 'Tagwerk', pfad: 'alltag/', form: 'Hoch- und Querformat' },
+    heimklima: { name: 'Heimklima', pfad: 'heimklima/', form: 'Hoch- und Querformat' },
+    darts:   { name: 'Oche Stars', pfad: 'darts/', form: 'Hochformat' },
+    kickoff: { name: 'Kickoff Club Manager', pfad: 'kickoff/', form: 'Hochformat' },
+    buehne:  { name: 'Applaus im Grünen', pfad: 'buehne/', form: 'Hochformat' },
+    city:    { name: 'Horizont City', pfad: 'city/', form: 'Querformat – am Handy quer halten' }
   };
-}
-
-const grad = t => t === null || t === undefined ? '–' : t.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-
-/* Farbe der Temperatur: unter 17 °C kalt, um 19 °C mild, ab 22 °C warm */
-function tempFarbe(t) { return t === null ? 'var(--linie)' : t < 17 ? 'var(--kalt)' : t < 21 ? 'var(--mild)' : 'var(--warm)'; }
-
-let daten = null, laedt = false;
-
-function zeigeAnsicht() {
-  $('einrichtung').hidden = true; $('ansicht').hidden = false;
-  $('btnLaden').hidden = false; $('btnEinst').hidden = false;
-}
-
-async function laden(manuell) {
-  if (laedt) return;
-  laedt = true; $('btnLaden').classList.add('dreht'); $('btnLaden').disabled = true;
-  try {
-    const d = await rufen({ action: 'geraete' });
-    daten = { zeit: Date.now(), geraete: (Array.isArray(d.geraete) ? d.geraete : []).slice(0, 150).map(aufbereiten),
-      szenen: (Array.isArray(d.szenen) ? d.szenen : []).filter(z => z && z.id && z.name).slice(0, 20) };
-    $('fehlerKarte').hidden = true;
-    zeichnen();
-    if (manuell) toast('Aktualisiert');
-  } catch (err) {
-    $('fehlerText').textContent = err.message; $('fehlerKarte').hidden = false;
-    if (err.zugang) { cfg.key = ''; cfgSchreiben(cfg); zeigeEinrichtung(); meldung('m2', err.message, 'fehler'); }
-  } finally { laedt = false; $('btnLaden').classList.remove('dreht'); $('btnLaden').disabled = false; }
-}
-$('btnLaden').addEventListener('click', () => laden(true));
-
-function zeichnen() {
-  const box = $('raeume'); box.replaceChildren();
-  const gruppen = new Map();
-  for (const g of daten.geraete) { const k = g.raum || 'Ohne Raum'; if (!gruppen.has(k)) gruppen.set(k, []); gruppen.get(k).push(g); }
-  const namen = [...gruppen.keys()].sort((a, b) => a === 'Ohne Raum' ? 1 : b === 'Ohne Raum' ? -1 : a.localeCompare(b, 'de'));
-  let offen = 0;
-  for (const n of namen) {
-    const liste = gruppen.get(n);
-    const temp = (liste.find(g => !g.therm && g.temp !== null) || liste.find(g => g.temp !== null) || {}).temp ?? null;
-    const feuchte = (liste.find(g => g.feuchte !== null) || {}).feuchte ?? null;
-    const soll = (liste.find(g => g.soll !== null) || {}).soll ?? null;
-    const fenster = liste.filter(g => g.fenster !== null);
-    const auf = fenster.filter(g => g.fenster).length; offen += auf;
-    const karte = h('article', { class: 'karte raum', style: '--pegel:' + tempFarbe(temp) },
-      h('h2', {}, n, h('span', { class: 'leise klein' }, liste.length + (liste.length === 1 ? ' Gerät' : ' Geräte'))),
-      temp !== null ? h('div', { class: 'gross' }, grad(temp), h('small', {}, '°C')) : null,
-      h('div', { class: 'werte' },
-        soll !== null ? h('span', {}, 'Soll ', h('b', {}, grad(soll) + ' °C')) : null,
-        feuchte !== null ? h('span', {}, 'Feuchte ', h('b', {}, Math.round(feuchte) + ' %')) : null,
-        fenster.length ? h('span', { class: auf ? 'offen' : '' }, auf ? (auf === 1 ? '1 Fenster offen' : auf + ' Fenster offen') : 'Fenster zu') : null),
-      liste.map(geraetZeile));
-    box.append(karte);
-  }
-  if (!namen.length) box.append(h('div', { class: 'karte' }, h('p', {}, 'Tuya meldet keine Geräte.'),
-    h('p', { class: 'leise klein' }, 'Ist dein Tuya-App-Konto im Cloud-Projekt unter „Devices → Link App Account“ verknüpft?')));
-
-  $('szenenKarte').hidden = !daten.szenen.length;
-  $('szenen').replaceChildren(...daten.szenen.map(z => h('button', { class: 'knopf', type: 'button', onclick: () => szene(z) }, String(z.name).slice(0, 40))));
-
-  const uhr = new Date(daten.zeit).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-  $('stand').textContent = daten.geraete.length + ' Geräte, ' + (offen ? (offen === 1 ? '1 Fenster offen' : offen + ' Fenster offen') : 'alle Fenster zu') + '. Stand ' + uhr + ' Uhr.';
-}
-
-/* Jedes Gerät mit seinen Rohwerten zum Aufklappen – Grundlage für Phase 2 */
-function geraetZeile(g) {
-  const roh = h('dl', { class: 'roh' });
-  const codes = Object.keys(g.st).sort();
-  for (const c of codes) roh.append(h('dt', {}, c), h('dd', {}, JSON.stringify(g.st[c])));
-  if (!codes.length) roh.append(h('dt', {}, '–'), h('dd', {}, 'keine Werte gemeldet'));
-  return h('details', { class: 'geraet' },
-    h('summary', {}, h('span', {}, g.name, h('br'), h('span', { class: 'art' }, g.art)), g.online ? null : h('span', { class: 'aus' }, 'offline')),
-    roh);
-}
-
-async function szene(z) {
-  try { await rufen({ action: 'szene', szene: String(z.id) }); toast('Szene „' + String(z.name).slice(0, 40) + '“ ausgelöst'); setTimeout(() => laden(), 5000); }
-  catch (err) { toast(err.message); }
-}
-
-/* Solange die App sichtbar ist, alle 2 Minuten neu holen. Seltener schont das
-   Tageskontingent bei Tuya und Google; im Hintergrund wird gar nicht abgerufen. */
-setInterval(() => { if (document.visibilityState === 'visible' && !$('ansicht').hidden) laden(); }, 120000);
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && !$('ansicht').hidden && daten && Date.now() - daten.zeit > 60000) laden();
-});
-
-/* ---------- Start ---------- */
-(async function start() {
-  if (!cfg.key) return zeigeEinrichtung();
-  try {
-    const d = await rufen({ action: 'stat' }); tuyaStand = d.tuya || null;
-    if (!tuyaStand || !tuyaStand.hinterlegt) return zeigeEinrichtung();
-    zeigeAnsicht(); laden();
-  } catch (err) {
-    /* Nur ein abgelehnter Schlüssel führt zurück zur Einrichtung. Ohne Netz
-       bleibt die Raumansicht stehen und zeigt den Grund. */
-    if (err.zugang) { cfg.key = ''; cfgSchreiben(cfg); zeigeEinrichtung(); meldung('m2', err.message, 'fehler'); return; }
-    zeigeAnsicht(); $('fehlerText').textContent = err.message; $('fehlerKarte').hidden = false;
-  }
+  var ua = navigator.userAgent;
+  var geraet = /iPhone|iPad|iPod/.test(ua) ? 'ios' : /Android/.test(ua) ? 'android' : 'pc';
+  var d = document.getElementById('installieren');
+  var wege = d.querySelector('.wege');
+  var erster = wege.querySelector('[data-weg="' + geraet + '"]');
+  wege.insertBefore(erster, wege.firstChild);
+  erster.classList.add('erst');
+  document.querySelectorAll('.install').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var a = APPS[b.dataset.app]; if (!a) return;
+      document.getElementById('dTitel').textContent = a.name + ' installieren';
+      document.getElementById('dForm').textContent = a.form;
+      document.getElementById('dIcon').src = a.pfad + 'icon-192.png';
+      document.getElementById('dOeffnen').href = a.pfad;
+      if (typeof d.showModal === 'function') d.showModal(); else location.href = a.pfad;
+    });
+  });
+  document.getElementById('dZu').addEventListener('click', function () { d.close(); });
+  d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
 })();
-
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
 </html>
