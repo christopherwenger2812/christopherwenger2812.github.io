@@ -7,11 +7,11 @@
  * Bereitstellen: Bereitstellen → Neue Bereitstellung → Web-App,
  * Ausführen als „Ich“, Zugriff „Jeder“. Die URL (endet auf /exec) kommt in die App.
  *
- * Geheimnisse (Tuya Access ID/Secret, später der Telegram-Bot) stehen nur in den
+ * Geheimnisse (Tuya Access ID/Secret, Telegram-Bot-Schlüssel) stehen nur in den
  * Script-Eigenschaften. Zurück an die App gehen sie nie.
  */
 
-var VERSION_ = '2026.12.07-3';
+var VERSION_ = '2026.12.07-4';
 
 function doGet(e) {
   return out_({ ok: true, app: 'heimklima', version: VERSION_ });
@@ -112,6 +112,14 @@ function handle_(p) {
     case 'verlauf':       return out_({ ok: true, raeume: verlaufLesen_(), sammeln: sammelnStand_() });
     case 'sammelnan':     return sammelnAn_();
     case 'sammelnaus':    return sammelnAus_();
+    case 'tuyapruefen':   return tuyaPruefen_();
+    case 'tgstand':       return out_({ ok: true, telegram: tgStand_() });
+    case 'tgzugang':      return tgZugang_(p);
+    case 'tgchat':        return tgChat_();
+    case 'tgtest':        return tgTest_();
+    case 'tgloeschen':    return tgLoeschen_();
+    case 'pushan':        return pushSchalten_(true);
+    case 'pushaus':       return pushSchalten_(false);
     default:              return out_({ ok: false, error: 'Unbekannte Aktion – ist das Script auf dem neuesten Stand?' });
   }
 }
@@ -277,20 +285,38 @@ function tuyaZugang_(p) {
     tuyaCacheLeeren_();
     return out_({ ok: false, error: 'Tuya hat den Zugang abgelehnt: ' + String(e.message || e).replace(/^Tuya: /, '') });
   }
+  props.deleteProperty('TUYA_PRUEFUNG');
   return out_({ ok: true, tuya: tuyaStand_() });
 }
 
 function tuyaLoeschen_() {
   var props = PropertiesService.getScriptProperties();
-  ['TUYA_ID', 'TUYA_SECRET', 'TUYA_REGION'].forEach(function (k) { props.deleteProperty(k); });
+  ['TUYA_ID', 'TUYA_SECRET', 'TUYA_REGION', 'TUYA_PRUEFUNG'].forEach(function (k) { props.deleteProperty(k); });
   tuyaCacheLeeren_();
   return out_({ ok: true, tuya: tuyaStand_() });
 }
 
-/* Die App erfährt nur, ob ein Zugang da ist, und die letzten 4 Zeichen der ID */
+/* Die App erfährt die Access ID, vom Secret aber nur die letzten 4 Zeichen –
+   das ganze Secret verlässt das Script nie. Dazu das Ergebnis der letzten Prüfung. */
 function tuyaStand_() {
-  var props = PropertiesService.getScriptProperties(), id = props.getProperty('TUYA_ID') || '';
-  return { hinterlegt: !!(id && props.getProperty('TUYA_SECRET')), idEnde: id ? id.slice(-4) : '', region: props.getProperty('TUYA_REGION') || 'eu' };
+  var props = PropertiesService.getScriptProperties(), id = props.getProperty('TUYA_ID') || '', sec = props.getProperty('TUYA_SECRET') || '';
+  var pr = null; try { pr = JSON.parse(props.getProperty('TUYA_PRUEFUNG') || 'null'); } catch (e) {}
+  return { hinterlegt: !!(id && sec), id: id, idEnde: id ? id.slice(-4) : '', secretEnde: sec ? sec.slice(-4) : '', region: props.getProperty('TUYA_REGION') || 'eu', pruefung: pr };
+}
+
+/* Verbindung prüfen: Anmeldung bei Tuya und Anzahl der Geräte im verknüpften Konto */
+function tuyaPruefen_() {
+  var props = PropertiesService.getScriptProperties(), pr;
+  try {
+    tuyaToken_(true);
+    var r = tuya_('GET', '/v1.0/iot-01/associated-users/devices?size=50', null) || {};
+    var n = (r.devices || r.list || []).length;
+    pr = { ok: true, zeit: Date.now(), geraete: n, mehr: !!r.has_more, fehler: '' };
+  } catch (e) {
+    pr = { ok: false, zeit: Date.now(), geraete: 0, fehler: String(e && e.message || e).replace(/^Tuya: /, '').slice(0, 200) };
+  }
+  props.setProperty('TUYA_PRUEFUNG', JSON.stringify(pr));
+  return out_({ ok: true, tuya: tuyaStand_() });
 }
 
 function tuyaCacheLeeren_() {
@@ -408,11 +434,26 @@ function szene_(p) {
   return out_({ ok: true });
 }
 
-/* ---------- Temperaturverlauf ----------
-   Ein Zeit-Auslöser ruft alle 10 Minuten sammeln() auf – auch wenn die App auf
-   keinem Gerät offen ist. Je Raum ein Wert pro 10 Minuten, 3 Tage lang, im
-   Format { Raum: [[Zehnminuten-Nummer, °C], …] }. Gestückelt wie die Dashboards,
-   weil ein Eintrag in den Script-Eigenschaften höchstens 9 KB groß sein darf. */
+/* ---------- Wächter: Verlauf und Fenster-Warnung ----------
+   Ein einziger Zeit-Auslöser ruft alle 5 Minuten waechter() auf – auch wenn die
+   App auf keinem Gerät offen ist. Ein Abruf bei Tuya bedient beides:
+   den Temperaturverlauf (je Raum ein Wert pro 10 Minuten, 3 Tage, Format
+   { Raum: [[Zehnminuten-Nummer, °C], …] }) und die Telegram-Warnung bei offenem
+   Fenster. Was davon läuft, steht in SAMMELN_AN bzw. PUSH_AN; der Auslöser existiert,
+   solange eins von beiden an ist. */
+
+/* Messwerte eines Geräts umrechnen. Die Skala sagt, durch wie viel geteilt wird
+   (215 mit Skala 1 = 21,5 °C); fehlt sie, gelten Temperaturen über 60 als Zehntel. */
+function werte_(g) {
+  var st = {};
+  for (var j = 0; j < g.status.length; j++) st[g.status[j].code] = g.status[j].value;
+  function zahl(c) {
+    if (!(c in st) || st[c] === null || !isFinite(Number(st[c]))) return null;
+    var sk = g.skalen && g.skalen[c] && isFinite(Number(g.skalen[c].scale)) ? Math.pow(10, Number(g.skalen[c].scale)) : null;
+    var v = Number(st[c]); return sk ? v / sk : (v > 60 ? v / 10 : v);
+  }
+  return { st: st, zahl: zahl, therm: g.kat === 'wkf' || g.kat === 'wk' };
+}
 
 /* Raumtemperatur wie in der App: bevorzugt vom Sensor, weil der Fühler im
    Thermostat direkt am warmen Heizkörper sitzt; sonst vom Thermostat. */
@@ -421,15 +462,10 @@ function raumTemperaturen_(d) {
   for (var i = 0; i < d.geraete.length; i++) {
     var g = d.geraete[i], raum = g.raum;
     if (!raum || !g.online) continue;
-    var st = {}; for (var j = 0; j < g.status.length; j++) st[g.status[j].code] = g.status[j].value;
-    var zahl = function (c) {
-      if (!(c in st) || !isFinite(Number(st[c])) || st[c] === null) return null;
-      var sk = g.skalen && g.skalen[c] && isFinite(Number(g.skalen[c].scale)) ? Math.pow(10, Number(g.skalen[c].scale)) : null;
-      var v = Number(st[c]); return sk ? v / sk : (v > 60 ? v / 10 : v);
-    };
-    var t = zahl('va_temperature'); if (t === null) t = zahl('temp_current_external');
-    if (t !== null && g.kat !== 'wkf' && g.kat !== 'wk') { if (!(raum in sensor)) sensor[raum] = t; continue; }
-    if (g.kat === 'wkf' || g.kat === 'wk') { var tt = t !== null ? t : zahl('temp_current'); if (tt !== null && !(raum in therm)) therm[raum] = tt; }
+    var w = werte_(g);
+    var t = w.zahl('va_temperature'); if (t === null) t = w.zahl('temp_current_external');
+    if (t !== null && !w.therm) { if (!(raum in sensor)) sensor[raum] = t; continue; }
+    if (w.therm) { var tt = t !== null ? t : w.zahl('temp_current'); if (tt !== null && !(raum in therm)) therm[raum] = tt; }
   }
   var aus = {};
   for (var r in therm) aus[r] = therm[r];
@@ -453,51 +489,197 @@ function verlaufSchreiben_(v) {
   for (var j = n; j < alt; j++) props.deleteProperty('VERLAUF_' + j);
 }
 
+function verlaufEintragen_(d) {
+  var temps = raumTemperaturen_(d);
+  var jetzt = Math.floor(Date.now() / 600000), grenze = jetzt - 3 * 144;
+  var v = verlaufLesen_(), aus = {};
+  for (var raum in v) {
+    var a = (v[raum] || []).filter(function (p) { return p && p[0] > grenze; });
+    if (a.length) aus[raum] = a;
+  }
+  for (var r in temps) {
+    var name = String(r).slice(0, 40), t = Math.round(temps[r] * 10) / 10;
+    var liste = aus[name] || [];
+    /* Zwei Läufe im selben 10-Minuten-Feld: der spätere Wert gilt */
+    if (liste.length && liste[liste.length - 1][0] === jetzt) liste[liste.length - 1][1] = t; else liste.push([jetzt, t]);
+    aus[name] = liste;
+  }
+  verlaufSchreiben_(aus);
+}
+
+/* Fenster-Warnung: Für jedes offene Fenster wird gemerkt, seit wann es offen ist.
+   Ist es 5 Minuten offen und soll die Heizung im selben Raum wärmer machen
+   (Soll über Ist), geht genau eine Nachricht raus. Wird es zugemacht, ist der
+   Eintrag weg – beim nächsten Öffnen gibt es wieder eine. */
+var FENSTER_MIN_ = 5;
+function fensterPruefen_(d) {
+  var props = PropertiesService.getScriptProperties();
+  var stand = {}; try { stand = JSON.parse(props.getProperty('FENSTER_STAND') || '{}'); } catch (e) { stand = {}; }
+  var jetzt = Date.now(), heizt = {}, neu = {}, meldungen = [];
+  for (var i = 0; i < d.geraete.length; i++) {
+    var g = d.geraete[i]; if (!g.online || !g.raum) continue;
+    var w = werte_(g);
+    if (!w.therm) continue;
+    var soll = w.zahl('temp_set'), ist = w.zahl('temp_current');
+    if (soll !== null && ist !== null && soll > ist) heizt[g.raum] = { soll: soll, ist: ist };
+  }
+  for (var k = 0; k < d.geraete.length; k++) {
+    var f = d.geraete[k];
+    var wf = werte_(f);
+    if (!('doorcontact_state' in wf.st) || wf.st.doorcontact_state !== true) continue;   // zu oder kein Fenster
+    var alt = stand[f.id] || { seit: jetzt, gemeldet: false };
+    var e = { seit: alt.seit, gemeldet: alt.gemeldet };
+    var minuten = Math.floor((jetzt - e.seit) / 60000);
+    var h = heizt[f.raum];
+    if (!e.gemeldet && h && minuten >= FENSTER_MIN_) {
+      meldungen.push('Fenster offen: ' + f.name + (f.raum ? ' im ' + f.raum : '') + ', seit ' + minuten + ' Minuten. Die Heizung läuft dort (Soll ' +
+        String(h.soll).replace('.', ',') + ' °C, Ist ' + String(h.ist).replace('.', ',') + ' °C).');
+      e.gemeldet = true;
+    }
+    neu[f.id] = e;
+  }
+  props.setProperty('FENSTER_STAND', JSON.stringify(neu));
+  if (meldungen.length) {
+    var r = tgSenden_('Heimklima', meldungen.join('\n'));
+    /* Ging die Nachricht nicht raus, beim nächsten Lauf noch einmal versuchen */
+    if (!r.ok) { for (var id in neu) if (neu[id].gemeldet && !(stand[id] && stand[id].gemeldet)) neu[id].gemeldet = false; props.setProperty('FENSTER_STAND', JSON.stringify(neu)); throw new Error(r.error); }
+  }
+}
+
 /* Wird vom Zeit-Auslöser gerufen. Fehler (z. B. Tuya kurz nicht erreichbar)
    werden nur gemerkt – der nächste Lauf versucht es einfach wieder. */
-function sammeln() {
+function waechter() {
   var props = PropertiesService.getScriptProperties();
+  var sammelnAn = props.getProperty('SAMMELN_AN') === '1', pushAn = props.getProperty('PUSH_AN') === '1';
+  if (!sammelnAn && !pushAn) return;
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) return;
   try {
-    var temps = raumTemperaturen_(geraete_());
-    var jetzt = Math.floor(Date.now() / 600000), grenze = jetzt - 3 * 144;
-    var v = verlaufLesen_(), aus = {};
-    for (var raum in v) {
-      var a = (v[raum] || []).filter(function (p) { return p && p[0] > grenze; });
-      if (a.length) aus[raum] = a;
+    var d = geraete_();
+    if (sammelnAn) {
+      try { verlaufEintragen_(d); props.setProperty('SAMMELN_ZULETZT', String(Date.now())); props.deleteProperty('SAMMELN_FEHLER'); }
+      catch (e1) { props.setProperty('SAMMELN_FEHLER', String(e1 && e1.message || e1).slice(0, 300)); }
     }
-    for (var r in temps) {
-      var name = String(r).slice(0, 40), t = Math.round(temps[r] * 10) / 10;
-      var liste = aus[name] || [];
-      if (liste.length && liste[liste.length - 1][0] === jetzt) liste[liste.length - 1][1] = t; else liste.push([jetzt, t]);
-      aus[name] = liste;
+    if (pushAn) {
+      try { fensterPruefen_(d); props.setProperty('PUSH_ZULETZT', String(Date.now())); props.deleteProperty('PUSH_FEHLER'); }
+      catch (e2) { props.setProperty('PUSH_FEHLER', String(e2 && e2.message || e2).slice(0, 300)); }
     }
-    verlaufSchreiben_(aus);
-    props.setProperty('SAMMELN_ZULETZT', String(Date.now()));
-    props.deleteProperty('SAMMELN_FEHLER');
   } catch (e) {
-    props.setProperty('SAMMELN_FEHLER', String(e && e.message || e).slice(0, 300));
+    var t = String(e && e.message || e).slice(0, 300);
+    if (sammelnAn) props.setProperty('SAMMELN_FEHLER', t);
+    if (pushAn) props.setProperty('PUSH_FEHLER', t);
   } finally { lock.releaseLock(); }
 }
+/* Ältere Fassung hieß sammeln() – ein noch vorhandener Auslöser darauf läuft so weiter */
+function sammeln() { waechter(); }
 
-function sammelnStand_() {
+/* Genau ein Auslöser für waechter(), solange Verlauf oder Push an ist. Alte
+   Auslöser (sammeln) und doppelte werden entfernt. */
+function ausloeserRichten_() {
   var props = PropertiesService.getScriptProperties();
-  var an = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'sammeln'; });
-  return { an: an, zuletzt: Number(props.getProperty('SAMMELN_ZULETZT') || 0), fehler: props.getProperty('SAMMELN_FEHLER') || '' };
+  var noetig = props.getProperty('SAMMELN_AN') === '1' || props.getProperty('PUSH_AN') === '1';
+  var da = 0;
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    var f = t.getHandlerFunction();
+    if (f === 'sammeln' || (f === 'waechter' && (!noetig || da++ > 0))) ScriptApp.deleteTrigger(t);
+  });
+  if (noetig && !da) ScriptApp.newTrigger('waechter').timeBased().everyMinutes(5).create();
 }
 
-/* Genau ein Auslöser: Vorhandene für sammeln() erst entfernen, damit
-   mehrfaches Einschalten nicht mehrfach abfragt */
+/* Wer noch den Auslöser der Vorversion hat, gilt als „Verlauf an“ */
+function sammelnStand_() {
+  var props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('SAMMELN_AN') && ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'sammeln'; })) {
+    props.setProperty('SAMMELN_AN', '1'); ausloeserRichten_();
+  }
+  return { an: props.getProperty('SAMMELN_AN') === '1', zuletzt: Number(props.getProperty('SAMMELN_ZULETZT') || 0), fehler: props.getProperty('SAMMELN_FEHLER') || '' };
+}
 function sammelnAn_() {
-  sammelnAus_();
-  ScriptApp.newTrigger('sammeln').timeBased().everyMinutes(10).create();
-  sammeln();
+  PropertiesService.getScriptProperties().setProperty('SAMMELN_AN', '1');
+  ausloeserRichten_(); waechter();
   return out_({ ok: true, sammeln: sammelnStand_() });
 }
 function sammelnAus_() {
-  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'sammeln') ScriptApp.deleteTrigger(t); });
-  return out_({ ok: true, sammeln: { an: false, zuletzt: 0, fehler: '' } });
+  PropertiesService.getScriptProperties().setProperty('SAMMELN_AN', '0');
+  ausloeserRichten_();
+  return out_({ ok: true, sammeln: sammelnStand_() });
+}
+
+/* ---------- Telegram ----------
+   Bot-Schlüssel und Chat stehen nur in den Script-Eigenschaften (TG_TOKEN,
+   TG_CHAT). Die App schickt den Schlüssel einmal zum Speichern und bekommt ihn
+   nie zurück – nur den Namen des Bots und des Chats. */
+function tgApi_(methode, nutzlast) {
+  var tok = PropertiesService.getScriptProperties().getProperty('TG_TOKEN') || '';
+  if (!tok) throw new Error('Kein Telegram-Bot hinterlegt.');
+  var opt = { method: nutzlast ? 'post' : 'get', muteHttpExceptions: true };
+  if (nutzlast) { opt.contentType = 'application/json'; opt.payload = JSON.stringify(nutzlast); }
+  var res = UrlFetchApp.fetch('https://api.telegram.org/bot' + tok + '/' + methode, opt);
+  var d = {}; try { d = JSON.parse(res.getContentText() || '{}'); } catch (e) {}
+  return d;
+}
+function tgSenden_(titel, text) {
+  var chat = PropertiesService.getScriptProperties().getProperty('TG_CHAT') || '';
+  if (!chat) return { ok: false, error: 'Kein Telegram-Chat verbunden.' };
+  var d = tgApi_('sendMessage', { chat_id: chat, text: titel + '\n' + text });
+  return d.ok ? { ok: true } : { ok: false, error: 'Telegram: ' + (d.description || 'Nachricht ging nicht raus') };
+}
+function tgStand_() {
+  var props = PropertiesService.getScriptProperties();
+  return { hinterlegt: !!props.getProperty('TG_TOKEN'), bot: props.getProperty('TG_BOT') || '', chat: !!props.getProperty('TG_CHAT'),
+           chatName: props.getProperty('TG_CHATNAME') || '', an: props.getProperty('PUSH_AN') === '1',
+           zuletzt: Number(props.getProperty('PUSH_ZULETZT') || 0), fehler: props.getProperty('PUSH_FEHLER') || '' };
+}
+/* Neuer Bot-Schlüssel: erst bei Telegram prüfen, dann speichern. Ein falscher
+   ersetzt den alten nicht. */
+function tgZugang_(p) {
+  var tok = String(p.token || '').trim();
+  if (!/^\d{5,15}:[A-Za-z0-9_-]{30,60}$/.test(tok)) return out_({ ok: false, error: 'Der Bot-Schlüssel sieht nicht richtig aus (Zahlen, Doppelpunkt, Buchstaben – so wie ihn BotFather schickt).' });
+  var res = UrlFetchApp.fetch('https://api.telegram.org/bot' + tok + '/getMe', { muteHttpExceptions: true });
+  var d = {}; try { d = JSON.parse(res.getContentText() || '{}'); } catch (e) {}
+  if (!d.ok || !d.result) return out_({ ok: false, error: 'Telegram kennt diesen Bot-Schlüssel nicht.' });
+  var props = PropertiesService.getScriptProperties();
+  props.setProperties({ TG_TOKEN: tok, TG_BOT: String(d.result.username || d.result.first_name || '').slice(0, 60) });
+  props.deleteProperty('TG_CHAT'); props.deleteProperty('TG_CHATNAME');
+  tgChatSuchen_();
+  return out_({ ok: true, telegram: tgStand_() });
+}
+/* Die Chat-Nummer kennt der Bot erst, wenn man ihm geschrieben hat. Genommen wird
+   der letzte private Chat – Gruppen nicht, damit keine Warnung woanders landet. */
+function tgChatSuchen_() {
+  var d = tgApi_('getUpdates');
+  var u = d && d.ok ? (d.result || []) : [];
+  for (var i = u.length - 1; i >= 0; i--) {
+    var m = u[i].message || u[i].edited_message;
+    if (m && m.chat && m.chat.type === 'private' && m.chat.id) {
+      var props = PropertiesService.getScriptProperties();
+      props.setProperties({ TG_CHAT: String(m.chat.id), TG_CHATNAME: String(m.chat.first_name || m.chat.username || 'privater Chat').slice(0, 60) });
+      return true;
+    }
+  }
+  return false;
+}
+function tgChat_() {
+  if (!tgChatSuchen_()) return out_({ ok: false, error: 'Der Bot hat noch keine Nachricht von dir. Schick ihm in Telegram „/start“ und versuch es dann noch einmal.' });
+  return out_({ ok: true, telegram: tgStand_() });
+}
+function tgTest_() {
+  var r = tgSenden_('Heimklima', 'Testnachricht: Die Warnung bei offenem Fenster kommt hier an.');
+  return out_(r.ok ? { ok: true, telegram: tgStand_() } : r);
+}
+function tgLoeschen_() {
+  var props = PropertiesService.getScriptProperties();
+  ['TG_TOKEN', 'TG_BOT', 'TG_CHAT', 'TG_CHATNAME', 'FENSTER_STAND'].forEach(function (k) { props.deleteProperty(k); });
+  props.setProperty('PUSH_AN', '0'); ausloeserRichten_();
+  return out_({ ok: true, telegram: tgStand_() });
+}
+function pushSchalten_(an) {
+  var props = PropertiesService.getScriptProperties();
+  if (an && !props.getProperty('TG_CHAT')) return out_({ ok: false, error: 'Erst den Telegram-Bot einrichten und den Chat verbinden.' });
+  props.setProperty('PUSH_AN', an ? '1' : '0');
+  if (!an) props.deleteProperty('FENSTER_STAND');
+  ausloeserRichten_();
+  return out_({ ok: true, telegram: tgStand_() });
 }
 
 /* Im Editor ausführen, wenn etwas nicht klappt. Prüft Anmeldung und Abrufe

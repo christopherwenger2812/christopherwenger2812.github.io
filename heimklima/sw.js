@@ -1,7 +1,7 @@
 /* Heimklima: Offline-Speicher für die App selbst. Gerätedaten kommen immer frisch
    vom Google-Script (andere Adresse) und werden hier nie zwischengespeichert.
    Bei jedem Update den Cache-Namen hochzählen. */
-const CACHE = 'heimklima-v3';
+const CACHE = 'heimklima-v4';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {

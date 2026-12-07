@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="app-version" content="2026.12.07-3">
+<meta name="app-version" content="2026.12.07-4">
 <!-- Nur das Google-Script (leitet auf googleusercontent weiter) und Firebase (Anmeldung, Token, Datenbank) dürfen angesprochen werden -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
 <meta name="referrer" content="no-referrer">
@@ -91,6 +91,10 @@
   .knopf.weg{color:var(--warm)}
   .knopf:disabled{opacity:.5;cursor:default}
   .meldung{font-size:14px;font-weight:600}
+  .status{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px;padding:12px 14px;border-radius:var(--r-klein);background:var(--flaeche-2);border:1px solid var(--linie)}
+  .status dt{color:var(--leise)}
+  .status dd{font-weight:600;overflow-wrap:break-word;min-width:0;font-variant-numeric:tabular-nums}
+  .status dd.lang{word-break:break-all}   /* nur die lange Access ID darf mitten im Wort umbrechen */
   .meldung.fehler{color:var(--warm)}
   .meldung.ok{color:var(--gut)}
 
@@ -236,8 +240,8 @@
             <li>Zahnrad → <b>Projekteinstellungen</b>: Dort steht die Projekt-ID. Unter „Meine Apps“ eine Web-App hinzufügen (Symbol &lt;/&gt;), danach siehst du den apiKey.</li>
             <li>Beides unten eintragen und einmal „Neu registrieren“.</li>
           </ol>
-          <div class="zeile"><button class="knopf" type="button" id="btnRegeln">Regeln kopieren</button></div>
         </details>
+        <div class="zeile" style="margin-top:6px"><button class="knopf btnRegeln" type="button">Firestore-Regeln kopieren</button></div>
         <form id="fbForm" autocomplete="on" style="display:grid;gap:10px;margin-top:10px">
           <label class="feld"><span>Projekt-ID</span><input type="text" id="fbPid" maxlength="40" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="heimklima-1a2b3"></label>
           <label class="feld"><span>apiKey</span><input type="text" id="fbKey" maxlength="60" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="AIza…"></label>
@@ -254,6 +258,7 @@
         <p class="klein" style="margin-top:4px" id="fbStatus"></p>
         <div class="zeile" style="margin-top:10px">
           <button class="knopf" type="button" id="btnFbJetzt">Jetzt abgleichen</button>
+          <button class="knopf btnRegeln" type="button">Firestore-Regeln kopieren</button>
           <button class="knopf weg" type="button" id="btnFbAb">Abmelden</button>
         </div>
       </div>
@@ -295,6 +300,14 @@
         <h2>Tuya-Zugang</h2>
         <p class="leise klein">Access ID und Access Secret aus deinem Cloud-Projekt auf iot.tuya.com (Übersicht). Beides wird nur im Script gespeichert, nicht in der App. Ein neuer Zugang ersetzt den alten erst, wenn Tuya ihn annimmt.</p>
         <p class="klein" id="tuyaStand"></p>
+        <dl class="status" id="tuyaStatus" hidden>
+          <dt>Access ID</dt><dd id="tsId" class="lang"></dd>
+          <dt>Access Secret</dt><dd id="tsSec"></dd>
+          <dt>Rechenzentrum</dt><dd id="tsReg"></dd>
+          <dt>Verbindung</dt><dd id="tsVerb"></dd>
+        </dl>
+        <div class="zeile" id="tuyaPruefZeile" hidden><button class="knopf" type="button" id="btnTuyaPruefen">Verbindung prüfen</button></div>
+        <p class="leise klein" id="tuyaNeuHinweis" hidden>Zum Ändern einfach neue Werte eintragen.</p>
         <label class="feld"><span>Access ID</span>
           <input type="text" id="inTid" maxlength="64" spellcheck="false" autocapitalize="off" autocomplete="off"></label>
         <label class="feld"><span>Access Secret</span>
@@ -319,9 +332,36 @@
     <!-- Verlauf im Script: sammelt auch, wenn die App auf keinem Gerät offen ist -->
     <div class="karte" id="sammelnKarte" hidden>
       <h2>Verlauf im Script</h2>
-      <p class="leise klein" style="margin-top:4px">Das Google-Script misst alle 10 Minuten die Raumtemperaturen, auch wenn die App zu ist. So hat der Verlauf keine Lücken. Das sind etwa 150 Abrufe bei Tuya am Tag.</p>
+      <p class="leise klein" style="margin-top:4px">Das Google-Script misst die Raumtemperaturen, auch wenn die App zu ist. So hat der Verlauf keine Lücken. Es schaut alle 5 Minuten nach (zusammen mit der Telegram-Warnung), das sind etwa 300 Abrufe bei Tuya am Tag.</p>
       <p class="klein" id="sammelnStand" style="margin-top:8px"></p>
       <div class="zeile" style="margin-top:10px"><button class="knopf" type="button" id="btnSammeln"></button></div>
+    </div>
+
+    <!-- Telegram: Warnung bei offenem Fenster, auch wenn die App zu ist -->
+    <div class="karte" id="tgKarte" hidden>
+      <h2>Warnung per Telegram</h2>
+      <p class="leise klein" style="margin-top:4px">Ist ein Fenster 5 Minuten offen und die Heizung im Raum läuft, schickt dir das Script eine Nachricht. Es schaut alle 5 Minuten nach, die Nachricht kommt also 5 bis 10 Minuten nach dem Öffnen.</p>
+      <dl class="status" id="tgStatus" style="margin-top:10px" hidden>
+        <dt>Bot</dt><dd id="tgsBot"></dd>
+        <dt>Chat</dt><dd id="tgsChat"></dd>
+        <dt>Warnung</dt><dd id="tgsAn"></dd>
+      </dl>
+      <form id="tgForm" autocomplete="off" style="display:grid;gap:10px;margin-top:10px">
+        <ol class="leise klein" style="padding-left:20px;display:grid;gap:4px">
+          <li>In Telegram <b>@BotFather</b> öffnen, <b>/newbot</b> schicken, Namen wählen.</li>
+          <li>Den Bot-Schlüssel (Zahlen:Buchstaben) hier eintragen und speichern. Er wird nur im Script gespeichert.</li>
+          <li>Deinem neuen Bot in Telegram <b>/start</b> schicken, dann „Chat verbinden“.</li>
+        </ol>
+        <label class="feld"><span>Bot-Schlüssel</span><input type="password" id="tgToken" maxlength="80" autocomplete="off" spellcheck="false" placeholder="123456789:AA…"></label>
+        <div class="zeile"><button class="knopf" type="submit" id="btnTgSpeichern">Prüfen und speichern</button></div>
+      </form>
+      <div class="zeile" style="margin-top:10px">
+        <button class="knopf" type="button" id="btnTgChat" hidden>Chat verbinden</button>
+        <button class="knopf" type="button" id="btnTgTest" hidden>Testnachricht</button>
+        <button class="knopf haupt" type="button" id="btnTgAn" hidden></button>
+        <button class="knopf weg" type="button" id="btnTgWeg" hidden>Bot entfernen</button>
+      </div>
+      <p class="meldung" id="mTg" role="status" style="margin-top:8px"></p>
     </div>
 
     <div class="karte" id="fertigKarte" hidden>
@@ -395,7 +435,7 @@
 /* Heimklima: Räume mit Steuerung für Heizkörper und Lampen, dazu eigene Dashboards.
    Alle Gerätedaten kommen über das eigene Google-Script von der Tuya-Cloud. */
 
-const SCRIPT_MIN = '2026.12.07-3';      // ältere Scripts kennen „befehl“, Dashboards bzw. den Verlauf nicht
+const SCRIPT_MIN = '2026.12.07-4';      // ältere Scripts kennen Befehle, Dashboards, Verlauf, Tuya-Prüfung bzw. Telegram nicht
 const SPEICHER = 'heimklima_cfg', DASH_LOKAL = 'heimklima_dash', VERLAUF = 'heimklima_verlauf', SICHT = 'heimklima_sicht';
 const CFG_STAND = 'heimklima_cfgstand', ABGELEHNT = 'heimklima_abgelehnt', FB_SPEICHER = 'heimklima_fb', FB_STAND = 'heimklima_fbstand';
 const $ = id => document.getElementById(id);
@@ -496,12 +536,15 @@ function zeigeEinrichtung() {
   const hat = !!(tuyaStand && tuyaStand.hinterlegt);
   $('s3').classList.toggle('fertig', hat);
   $('btnTuyaWeg').hidden = !hat;
-  $('tuyaStand').textContent = !verbunden ? 'Erst verbinden, dann den Zugang eintragen.' : hat ? 'Hinterlegt (ID endet auf …' + tuyaStand.idEnde + ').' : 'Noch kein Zugang hinterlegt.';
+  $('tuyaStand').textContent = !verbunden ? 'Erst verbinden, dann den Zugang eintragen.' : hat ? '' : 'Noch kein Zugang hinterlegt.';
+  $('tuyaStand').hidden = verbunden && hat;
+  tuyaStatusZeigen();
   if (tuyaStand && tuyaStand.region) $('inTreg').value = tuyaStand.region;
   $('fertigKarte').hidden = !(verbunden && hat);
   fbStatusZeigen();
   $('sammelnKarte').hidden = !(verbunden && hat);
-  if (verbunden && hat) sammelnStandHolen();
+  $('tgKarte').hidden = !(verbunden && hat);
+  if (verbunden && hat) { sammelnStandHolen(); tgStandHolen(); tuyaAutoPruefen(); }
   $('btnFertig').textContent = daten ? 'Zurück' : 'Zu den Räumen';
 }
 
@@ -1206,6 +1249,82 @@ $('btnSammeln').addEventListener('click', async () => {
   sammelnStandHolen();
 });
 
+/* ---------- Tuya-Status ----------
+   Das Script liefert die Access ID, vom Secret nur die letzten 4 Zeichen,
+   und das Ergebnis der letzten Verbindungsprüfung. */
+const REGIONEN = { eu: 'Mitteleuropa', weu: 'Westeuropa', us: 'USA West', ueu: 'USA Ost', cn: 'China', in: 'Indien' };
+const uhrzeit = ms => new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+function tuyaStatusZeigen() {
+  const t = tuyaStand, hat = !!(cfg.key && t && t.hinterlegt);
+  $('tuyaStatus').hidden = $('tuyaPruefZeile').hidden = $('tuyaNeuHinweis').hidden = !hat;
+  if (!hat) return;
+  $('tsId').textContent = t.id || ('…' + (t.idEnde || ''));
+  $('tsSec').textContent = '•••• ' + (t.secretEnde || '');
+  $('tsReg').textContent = REGIONEN[t.region] || t.region || 'Mitteleuropa';
+  const p = t.pruefung;
+  $('tsVerb').textContent = !p ? 'Noch nicht geprüft' : p.ok
+    ? 'Verbunden, ' + p.geraete + (p.mehr ? '+' : '') + (p.geraete === 1 ? ' Gerät' : ' Geräte') + ' (geprüft ' + uhrzeit(p.zeit) + ' Uhr)'
+    : 'Fehler: ' + p.fehler + ' (geprüft ' + uhrzeit(p.zeit) + ' Uhr)';
+  $('tsVerb').className = p && !p.ok ? 'offen' : '';
+}
+async function tuyaPruefen() {
+  $('btnTuyaPruefen').disabled = true; $('tsVerb').textContent = 'Prüfe …';
+  try { const d = await rufen({ action: 'tuyapruefen' }); tuyaStand = d.tuya; }
+  catch (e) { toast(e.message); }
+  finally { $('btnTuyaPruefen').disabled = false; tuyaStatusZeigen(); }
+}
+/* Beim Öffnen der Einstellungen automatisch prüfen, wenn die letzte Prüfung älter als 10 Minuten ist */
+function tuyaAutoPruefen() {
+  const p = tuyaStand && tuyaStand.pruefung;
+  if (!p || Date.now() - p.zeit > 600000) tuyaPruefen();
+}
+$('btnTuyaPruefen').addEventListener('click', tuyaPruefen);
+
+/* ---------- Telegram ----------
+   Der Bot-Schlüssel geht einmal ans Script und kommt nie zurück. Die App sieht
+   nur den Namen des Bots, des Chats und ob die Warnung an ist. */
+let tg = null;
+function tgZeigen() {
+  const t = tg, hat = !!(t && t.hinterlegt);
+  $('tgStatus').hidden = !t;
+  if (t) {
+    $('tgsBot').textContent = hat ? '@' + t.bot : 'Noch keiner';
+    $('tgsChat').textContent = !hat ? '–' : t.chat ? t.chatName : 'Noch nicht verbunden';
+    $('tgsAn').textContent = !t.an ? 'Aus'
+      : t.fehler ? 'An, letzte Prüfung fehlgeschlagen: ' + String(t.fehler).slice(0, 140)
+      : t.zuletzt ? 'An, zuletzt geprüft um ' + uhrzeit(t.zuletzt) + ' Uhr' : 'An';
+    $('tgsAn').className = t.an && t.fehler ? 'offen' : '';
+  }
+  $('tgForm').hidden = hat;
+  $('btnTgChat').hidden = !hat || !!(t && t.chat);
+  $('btnTgTest').hidden = $('btnTgAn').hidden = !(hat && t.chat);
+  $('btnTgWeg').hidden = !hat;
+  $('btnTgAn').textContent = t && t.an ? 'Warnung ausschalten' : 'Warnung einschalten';
+}
+async function tgAktion(payload, ok) {
+  meldung('mTg', '');
+  document.querySelectorAll('#tgKarte button').forEach(b => b.disabled = true);
+  try { const d = await rufen(payload); if (d.telegram) tg = d.telegram; if (ok) meldung('mTg', ok, 'ok'); return true; }
+  catch (e) { meldung('mTg', e.message, 'fehler'); return false; }
+  finally { document.querySelectorAll('#tgKarte button').forEach(b => b.disabled = false); tgZeigen(); }
+}
+async function tgStandHolen() { try { const d = await rufen({ action: 'tgstand' }); tg = d.telegram; } catch (e) { tg = null; } tgZeigen(); }
+$('tgForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const token = $('tgToken').value.trim();
+  if (!/^\d{5,15}:[A-Za-z0-9_-]{30,60}$/.test(token)) return meldung('mTg', 'Der Bot-Schlüssel sieht nicht richtig aus (Zahlen, Doppelpunkt, Buchstaben).', 'fehler');
+  await tgAktion({ action: 'tgzugang', token }, 'Bot gespeichert.');
+  $('tgToken').value = '';                                   // Schlüssel nie im Feld stehen lassen
+  if (tg && tg.hinterlegt && !tg.chat) meldung('mTg', 'Bot gespeichert. Schick ihm jetzt in Telegram „/start“ und tippe dann auf „Chat verbinden“.', 'ok');
+});
+$('btnTgChat').addEventListener('click', () => tgAktion({ action: 'tgchat' }, 'Chat verbunden. Schick dir zur Probe eine Testnachricht.'));
+$('btnTgTest').addEventListener('click', () => tgAktion({ action: 'tgtest' }, 'Testnachricht verschickt.'));
+$('btnTgAn').addEventListener('click', () => { const an = !(tg && tg.an); tgAktion({ action: an ? 'pushan' : 'pushaus' }, an ? 'Warnung eingeschaltet.' : 'Warnung ausgeschaltet.'); });
+$('btnTgWeg').addEventListener('click', async () => {
+  if (!await frage('Telegram-Bot entfernen?', 'Bot-Schlüssel und Chat werden aus dem Script gelöscht, die Warnung geht aus. Den Bot selbst löschst du bei Bedarf über BotFather.', 'Entfernen')) return;
+  tgAktion({ action: 'tgloeschen' }, 'Bot entfernt.');
+});
+
 /* ---------- Firebase ----------
    Bewusst ohne das Firebase-SDK, wie in Tagwerk: Die REST-Schnittstellen reichen
    für Anmeldung und Datenbank, und die App bleibt eine Datei ohne Fremdcode.
@@ -1458,9 +1577,9 @@ $('btnFbAb').addEventListener('click', async () => {
   if (!await frage('Bei Firebase abmelden?', 'Dieses Gerät gleicht dann nicht mehr ab. Die Daten in Firebase und auf diesem Gerät bleiben erhalten.', 'Abmelden')) return;
   fbAbmelden(); meldung('mFb', 'Abgemeldet.'); fbStatusZeigen();
 });
-$('btnRegeln').addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText(FB_REGELN); toast('Regeln kopiert'); } catch (e) { toast('Kopieren hat nicht geklappt'); }
-});
+document.querySelectorAll('.btnRegeln').forEach(b => b.addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(FB_REGELN); toast('Firestore-Regeln kopiert'); } catch (e) { toast('Kopieren hat nicht geklappt'); }
+}));
 
 /* Solange die App sichtbar ist, alle 2 Minuten neu holen. Seltener schont das
    Tageskontingent bei Tuya und Google; im Hintergrund wird gar nicht abgerufen. */
