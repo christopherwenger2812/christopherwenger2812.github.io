@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="app-version" content="2026.12.07-5">
+    <meta name="app-version" content="2026.12.07-6">
     <meta name="theme-color" content="#ede8dc">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -342,6 +342,35 @@
         .hhbudget > span.knapp { background: #b07a10; }
         .hhbudget > span.drueber { background: #b23a2a; }
         .hhwarn { color: #b23a2a; }
+        /* Raumklima: kompakte Raumliste und gemeinsames Diagramm */
+        .kl-fenster { display: flex; align-items: center; gap: .5rem; font-size: 12px; font-weight: 700; padding: .55rem .75rem; border-radius: .8rem; background: var(--surface2); color: var(--muted); }
+        .kl-fenster.warn { color: #b23a2a; background: color-mix(in srgb, #b23a2a 10%, var(--surface)); }
+        [data-theme="nacht"] .kl-fenster.warn, [data-theme="tinte"] .kl-fenster.warn { color: #eb7a6a; }
+        .kl-liste { border: 1px solid var(--border); border-radius: 1rem; overflow: hidden; }
+        .kl-raum + .kl-raum { border-top: 1px solid var(--border); }
+        .kl-kopf { width: 100%; display: grid; grid-template-columns: minmax(0,1fr) auto auto auto auto; align-items: center; gap: .75rem; padding: .7rem .9rem; min-height: 48px; text-align: left; }
+        .kl-kopf:hover { background: var(--hover); }
+        .kl-kopf:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+        .kl-name { font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .kl-wert { font-size: 14px; font-weight: 800; min-width: 4.2rem; text-align: right; }
+        .kl-feucht { font-size: 11px; font-weight: 700; min-width: 2.6rem; text-align: right; }
+        .kl-soll { font-size: 11px; font-weight: 700; color: var(--muted); min-width: 5rem; text-align: right; }
+        .kl-pfeil { transition: transform .2s; }
+        .kl-raum.auf .kl-pfeil { transform: rotate(180deg); }
+        .kl-details { padding: 0 .9rem .8rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+        @media (max-width: 420px) { .kl-soll { display: none; } .kl-kopf { gap: .5rem; } }
+        .kl-chart { position: relative; padding-left: 3.4rem; }
+        .kl-chart svg { width: 100%; height: 170px; display: block; overflow: visible; }
+        .kl-raster { stroke: var(--border); stroke-width: 1; vector-effect: non-scaling-stroke; }
+        .kl-fadenkreuz { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; opacity: .6; }
+        .kl-ring { stroke: var(--surface); stroke-width: 13; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+        .kl-achse { position: absolute; left: 0; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: space-between; font-size: 10px; font-weight: 700; color: var(--muted); padding: 2px 0; }
+        .kl-tipp { position: absolute; left: 3.4rem; right: 0; top: 0; height: 170px; display: flex; }
+        .kl-tipp button { flex: 1; height: 100%; background: transparent; cursor: crosshair; }
+        .kl-leg { display: inline-flex; align-items: center; gap: .4rem; font-size: 11.5px; font-weight: 600; padding: .4rem .65rem; border-radius: 99px; border: 1px solid var(--border); background: var(--surface); min-height: 34px; }
+        .kl-leg.aus { opacity: .45; }
+        .kl-leg.aus .kl-strich { background: var(--muted) !important; }
+        .kl-strich { width: 14px; height: 3px; border-radius: 2px; flex-shrink: 0; }
         [data-theme="nacht"] .hhwarn, [data-theme="tinte"] .hhwarn { color: #eb7a6a; }
         [data-theme="nacht"] .hhbudget > span.drueber, [data-theme="tinte"] .hhbudget > span.drueber { background: #d9604f; }
         /* Wetterstimmung: ein weicher Schleier von oben, mehr nicht. */
@@ -1659,48 +1688,91 @@
                             </form>
                         </details>
                     </template>
-                    <template x-if="cfg.klimaAn && klima.raeume.length">
-                        <div class="space-y-3">
+                    <template x-if="cfg.klimaAn && (klima.raeume.length || klima.weitere.length)">
+                        <div class="space-y-4">
+                            <!-- Fenster: nur offene nennen, sonst ein ruhiger Satz -->
+                            <p class="kl-fenster" :class="klimaOffen.some(f => f.heizt) ? 'warn' : ''">
+                                <i class="fa-solid" :class="klimaOffen.length ? 'fa-wind' : 'fa-check'"></i>
+                                <span x-text="!klimaOffen.length ? 'Alle Fenster zu' : 'Offen: ' + klimaOffen.map(f => f.raum === f.name ? f.name : f.raum + ' (' + f.name + ')').join(', ') + (klimaOffen.some(f => f.heizt) ? ' – die Heizung läuft dort' : '')"></span>
+                            </p>
                             <div x-show="klima.szenen.length" class="flex flex-wrap gap-2">
                                 <template x-for="z in klima.szenen" :key="z.id">
                                     <button type="button" class="chip !py-2 !px-3" @click="klimaSzene(z)"><i class="fa-solid fa-wand-magic-sparkles mr-1.5"></i><span x-text="z.name"></span></button>
                                 </template>
                             </div>
-                            <div class="flex justify-end">
-                                <div class="seg" role="group" aria-label="Verlauf">
-                                    <button type="button" :class="klimaSpanne === 14 ? 'on' : ''" @click="klimaSpanne = 14">14 Tage</button>
-                                    <button type="button" :class="klimaSpanne === 30 ? 'on' : ''" @click="klimaSpanne = 30">30 Tage</button>
-                                </div>
-                            </div>
-                            <template x-for="r in klima.raeume" :key="r.name">
-                                <div class="inner p-3 space-y-2.5">
-                                    <div class="flex items-baseline justify-between gap-2">
-                                        <p class="text-sm font-bold truncate" x-text="r.name"></p>
-                                        <p class="text-sm font-black num shrink-0"><span x-text="fmtGrad(r.temp)"></span><span x-show="r.feuchte !== null" class="text-[11px] muted font-bold ml-1.5" x-text="Math.round(r.feuchte) + ' % Luftfeuchte'"></span></p>
-                                    </div>
-                                    <p x-show="r.fenster.length" class="text-[11px] font-semibold" :class="r.heiztOffen ? 'hhwarn' : 'muted'">
-                                        <i class="fa-solid mr-1" :class="r.offen.length ? 'fa-wind' : 'fa-check'"></i>
-                                        <span x-text="r.offen.length ? 'Offen: ' + r.offen.join(', ') + (r.heiztOffen ? ' – die Heizung läuft' : '') : 'Fenster zu'"></span></p>
-                                    <template x-for="th in r.thermostate" :key="th.id">
-                                        <div class="flex items-center gap-2">
-                                            <i class="fa-solid fa-fire-flame-curved text-xs accent shrink-0"></i>
-                                            <span class="min-w-0 flex-1 text-[12px] font-semibold truncate"><span x-text="th.name"></span><span class="muted" x-show="th.ist !== null" x-text="' · ist ' + fmtGrad(th.ist)"></span><span class="muted" x-show="!th.online"> · offline</span></span>
-                                            <button type="button" class="icon-btn !w-8 !h-8" @click="klimaSoll(th, -0.5)" :aria-label="th.name + ' kälter'"><i class="fa-solid fa-minus text-xs"></i></button>
-                                            <span class="text-sm font-black num w-16 text-center" x-text="fmtGrad(th.soll)"></span>
-                                            <button type="button" class="icon-btn !w-8 !h-8" @click="klimaSoll(th, 0.5)" :aria-label="th.name + ' wärmer'"><i class="fa-solid fa-plus text-xs"></i></button>
+
+                            <!-- Raumliste: eine Zeile je Raum, Antippen klappt die Regler auf -->
+                            <div class="kl-liste" role="list">
+                                <template x-for="r in klima.raeume" :key="r.name">
+                                    <div role="listitem" class="kl-raum" :class="klimaOffenRaum === r.name ? 'auf' : ''">
+                                        <button type="button" class="kl-kopf" @click="klimaOffenRaum = klimaOffenRaum === r.name ? '' : r.name" :aria-expanded="klimaOffenRaum === r.name">
+                                            <span class="kl-name"><span x-text="r.name"></span>
+                                                <i x-show="r.offen.length" class="fa-solid fa-wind text-[11px] ml-1.5" :class="r.heiztOffen ? 'hhwarn' : 'muted'" title="Fenster offen"></i></span>
+                                            <span class="kl-wert num" x-text="fmtGrad(r.temp)"></span>
+                                            <span class="kl-feucht num muted" x-text="r.feuchte !== null ? Math.round(r.feuchte) + ' %' : ''"></span>
+                                            <span class="kl-soll num" x-text="r.thermostate.length ? (r.thermostate.length === 1 ? 'Soll ' + fmtGrad(r.thermostate[0].soll) : r.thermostate.length + ' Regler') : ''"></span>
+                                            <i class="fa-solid fa-chevron-down text-[10px] muted kl-pfeil"></i>
+                                        </button>
+                                        <div x-show="klimaOffenRaum === r.name" class="kl-details">
+                                            <template x-for="th in r.thermostate" :key="th.id">
+                                                <div class="flex items-center gap-2">
+                                                    <i class="fa-solid fa-fire-flame-curved text-xs accent shrink-0"></i>
+                                                    <span class="min-w-0 flex-1 text-[12px] font-semibold truncate"><span x-text="th.name"></span><span class="muted" x-show="th.ist !== null" x-text="' · ist ' + fmtGrad(th.ist)"></span><span class="muted" x-show="!th.online"> · offline</span></span>
+                                                    <button type="button" class="icon-btn !w-9 !h-9" @click="klimaSoll(th, -0.5)" :aria-label="th.name + ' kälter'"><i class="fa-solid fa-minus text-xs"></i></button>
+                                                    <span class="text-sm font-black num w-16 text-center" x-text="fmtGrad(th.soll)"></span>
+                                                    <button type="button" class="icon-btn !w-9 !h-9" @click="klimaSoll(th, 0.5)" :aria-label="th.name + ' wärmer'"><i class="fa-solid fa-plus text-xs"></i></button>
+                                                </div>
+                                            </template>
+                                            <p x-show="r.sensoren.length" class="text-[11px] muted"><i class="fa-solid fa-temperature-half mr-1"></i><span x-text="r.sensoren.join(', ')"></span></p>
+                                            <p x-show="r.fenster.length" class="text-[11px] muted"><i class="fa-solid fa-table-cells-large mr-1"></i><span x-text="r.fenster.map(f => f.name + (f.offen ? ' offen' : ' zu')).join(', ')"></span></p>
                                         </div>
-                                    </template>
-                                    <!-- Tagesschnitt der Temperatur; die Spalte ist die Tippfläche, Titel zeigt Min/Max -->
-                                    <div x-show="klimaTage(r.name).some(x => x.schnitt !== null)" class="hhchart !h-16 !border-b-0">
-                                        <template x-for="x in klimaTage(r.name)" :key="x.ds">
-                                            <span class="hhcol !pb-0" :title="shortDate(x.ds) + (x.schnitt === null ? ': keine Werte' : ': Schnitt ' + fmtGrad(x.schnitt) + ', ' + fmtGrad(x.min) + ' bis ' + fmtGrad(x.max) + (x.feuchte !== null ? ', ' + Math.round(x.feuchte) + ' %' : ''))">
-                                                <span class="hhbar" :style="'height:' + x.hoehe + '%'"></span>
-                                            </span>
+                                    </div>
+                                </template>
+                            </div>
+
+                            <!-- Gemeinsames Diagramm: Tagesschnitt je Raum, eine Linie je Raum -->
+                            <div x-show="klimaChart.reihen.length" class="space-y-2">
+                                <div class="flex items-center justify-between gap-3">
+                                    <p class="text-[12px] font-bold">Verlauf <span class="muted font-semibold">· Tagesschnitt</span></p>
+                                    <div class="seg" role="group" aria-label="Zeitraum">
+                                        <button type="button" :class="klimaSpanne === 14 ? 'on' : ''" @click="klimaSpanne = 14; klimaTag = -1">14 Tage</button>
+                                        <button type="button" :class="klimaSpanne === 30 ? 'on' : ''" @click="klimaSpanne = 30; klimaTag = -1">30 Tage</button>
+                                    </div>
+                                </div>
+                                <div class="kl-chart">
+                                    <!-- Linien als fertiges SVG (Vorlagen funktionieren in SVG nicht); darin stehen nur Zahlen und Farben aus der festen Liste -->
+                                    <svg viewBox="0 0 600 160" preserveAspectRatio="none" role="img" :aria-label="'Tagesschnitt der Temperatur je Raum, letzte ' + klimaSpanne + ' Tage'" x-html="klimaSvg"></svg>
+                                    <!-- Tippflächen je Tag, breiter als die Linie -->
+                                    <div class="kl-tipp">
+                                        <template x-for="(ds, i) in klimaChart.tage" :key="ds">
+                                            <button type="button" tabindex="-1" @mouseenter="klimaTag = i" @click="klimaTag = i" :aria-label="shortDate(ds)"></button>
                                         </template>
                                     </div>
+                                    <div class="kl-achse"><span x-text="fmtGrad(klimaChart.hi)"></span><span x-text="fmtGrad(klimaChart.lo)"></span></div>
                                 </div>
-                            </template>
-                            <p class="text-[10px] muted">Verlauf: Tagesschnitt der Temperatur, nur auf diesem Gerät gespeichert.</p>
+                                <p class="text-[11px] font-bold" x-text="shortDate(klimaChart.tage[klimaChart.tag])"></p>
+                                <!-- Legende = Werte des gewählten Tags; Antippen blendet einen Raum aus -->
+                                <div class="flex flex-wrap gap-1.5">
+                                    <template x-for="r in klimaChart.reihen" :key="r.name">
+                                        <button type="button" class="kl-leg" :class="r.an ? '' : 'aus'" :aria-pressed="r.an" @click="klimaReiheUm(r.name)">
+                                            <span class="kl-strich" :style="'background:' + r.farbe"></span>
+                                            <span x-text="r.name"></span>
+                                            <span class="num font-black" x-text="r.werte[klimaChart.tag] !== null ? fmtGrad(r.werte[klimaChart.tag]) : '–'"></span>
+                                        </button>
+                                    </template>
+                                </div>
+                                <p class="text-[10px] muted">Verlauf nur auf diesem Gerät gespeichert. Tippen auf einen Tag zeigt seine Werte, auf einen Raum blendet ihn aus.</p>
+                            </div>
+
+                            <details x-show="klima.weitere.length" class="inner p-3">
+                                <summary class="text-[12px] font-bold cursor-pointer">Weitere Geräte <span class="ct" x-text="klima.weitere.length"></span></summary>
+                                <div class="mt-2 space-y-1">
+                                    <template x-for="w in klima.weitere" :key="w.id">
+                                        <p class="text-[12px] flex justify-between gap-2"><span class="truncate"><span class="font-semibold" x-text="w.name"></span><span class="muted" x-show="w.raum" x-text="' · ' + w.raum"></span></span>
+                                            <span class="muted shrink-0" x-text="w.art + (w.online ? '' : ' · offline')"></span></p>
+                                    </template>
+                                </div>
+                            </details>
                         </div>
                     </template>
                 </div>
@@ -5549,19 +5621,36 @@ function tuya_(method, path, body) {
 /* Geräte, Status, Skalen und Räume. Skalen und Räume ändern sich selten
    und werden sechs Stunden zwischengespeichert. */
 function klima_() {
-  var geraete = [], last = '', seiten = 0;
-  do {
-    var r = tuya_('GET', '/v2.0/cloud/thing/device?page_size=20' + (last ? '&last_id=' + encodeURIComponent(last) : ''), null) || [];
-    for (var i = 0; i < r.length; i++) geraete.push(r[i]);
-    last = r.length === 20 ? (r[r.length - 1].id || '') : '';
-    seiten++;
-  } while (last && seiten < 5);
-  var status = {};
-  /* Stände gesammelt je 20 Geräte – einzeln wären es bei vielen Geräten zu
-     viele Abrufe für die Wartezeit der App. Klappt eine Sammelabfrage nicht,
-     werden ihre Geräte einzeln geholt. */
-  for (var s = 0; s < geraete.length && s < 100; s += 20) {
-    var gruppe = geraete.slice(s, s + 20);
+  /* Die Geräte des verknüpften App-Kontos kommen mit den Namen aus der Tuya-App,
+     dem Zuhause (owner_id) und gleich mit ihren Ständen. Die allgemeine Liste
+     der Cloud kennt nur die Werksnamen – sie bleibt als Rückweg. */
+  var geraete = [], key = '', seiten = 0;
+  try {
+    do {
+      var r = tuya_('GET', '/v1.0/iot-01/associated-users/devices?size=50' + (key ? '&last_row_key=' + key : ''), null) || {};
+      var ds = r.devices || r.list || [];
+      for (var i = 0; i < ds.length; i++) geraete.push(ds[i]);
+      key = r.has_more && r.last_row_key && /^[A-Za-z0-9_-]+$/.test(String(r.last_row_key)) ? String(r.last_row_key) : '';
+      seiten++;
+    } while (key && seiten < 6);
+  } catch (eA) { geraete = []; }
+  if (!geraete.length) {
+    var last = '';
+    seiten = 0;
+    do {
+      var r2 = tuya_('GET', '/v2.0/cloud/thing/device?page_size=20' + (last ? '&last_id=' + last : ''), null) || [];
+      for (var i2 = 0; i2 < r2.length; i2++) geraete.push(r2[i2]);
+      last = r2.length === 20 && /^[A-Za-z0-9_-]+$/.test(String(r2[r2.length - 1].id || '')) ? String(r2[r2.length - 1].id) : '';
+      seiten++;
+    } while (last && seiten < 6);
+  }
+  var status = {}, ohne = [];
+  for (var s0 = 0; s0 < geraete.length; s0++) {
+    if (Array.isArray(geraete[s0].status)) status[geraete[s0].id] = geraete[s0].status; else ohne.push(geraete[s0]);
+  }
+  /* Stände nur für Geräte, die sie nicht schon mitgebracht haben – gesammelt je 20 */
+  for (var s = 0; s < ohne.length && s < 100; s += 20) {
+    var gruppe = ohne.slice(s, s + 20);
     try {
       var st = tuya_('GET', '/v1.0/devices/status?device_ids=' + gruppe.map(function (g) { return g.id; }).join(','), null);
       if (!Array.isArray(st)) throw new Error('unerwartete Antwort');
@@ -5591,12 +5680,16 @@ function klima_() {
   if (neueSkalen) cache.put('TUYA_SKALEN', JSON.stringify(skalen), 21600);
   var raeume = null, szenen = [], heim = '';
   try { raeume = JSON.parse(cache.get('TUYA_RAEUME') || 'null'); szenen = JSON.parse(cache.get('TUYA_SZENEN') || '[]'); heim = cache.get('TUYA_HEIM') || ''; } catch (e4) {}
-  if (!raeume && geraete.length && geraete[0].uid) {
+  if (!raeume && geraete.length) {
     raeume = {};
     try {
-      var heime = tuya_('GET', '/v1.0/users/' + geraete[0].uid + '/homes', null) || [];
-      if (heime.length) {
-        heim = String(heime[0].home_id);
+      /* Das Zuhause steht als owner_id an den Geräten; nur wenn nicht, über den Nutzer */
+      var zaehl = {};
+      for (var o = 0; o < geraete.length; o++) if (geraete[o].owner_id) zaehl[geraete[o].owner_id] = (zaehl[geraete[o].owner_id] || 0) + 1;
+      var heimIds = Object.keys(zaehl).sort(function (a, b) { return zaehl[b] - zaehl[a]; });
+      if (!heimIds.length && geraete[0].uid) heimIds = (tuya_('GET', '/v1.0/users/' + geraete[0].uid + '/homes', null) || []).map(function (h) { return String(h.home_id); });
+      if (heimIds.length) {
+        heim = String(heimIds[0]);
         var rl = tuya_('GET', '/v1.0/homes/' + heim + '/rooms', null) || {};
         var rs = rl.rooms || [];
         for (var x = 0; x < rs.length; x++) {
@@ -5612,7 +5705,7 @@ function klima_() {
     cache.put('TUYA_HEIM', heim, 21600);
   }
   return out_({ ok: true, szenen: szenen, geraete: geraete.map(function (g) {
-    return { id: g.id, name: String(g.name || ''), kat: String(g.category || ''), online: g.isOnline !== false && g.online !== false,
+    return { id: g.id, name: String(g.custom_name || g.name || g.product_name || ''), kat: String(g.category || ''), online: g.isOnline !== false && g.online !== false,
              raum: (raeume && raeume[g.id]) || '', status: status[g.id] || [], skalen: skalen[g.id] || {} };
   }) });
 }
@@ -5657,11 +5750,17 @@ function tuyaTest() {
   z.push('Rechenzentrum: ' + tuyaBasis_() + ', ID endet auf ' + String(props.getProperty('TUYA_ID') || '').slice(-4));
   var tok = '';
   try { tok = tuyaToken_(true); z.push('Anmeldung: ok'); } catch (e) { z.push('Anmeldung: ' + e.message); }
-  var pfade = ['/v2.0/cloud/thing/device?page_size=20', '/v1.3/iot-03/devices?page_size=20', '/v1.0/iot-01/associated-users/devices?size=20'];
+  var pfade = ['/v1.0/iot-01/associated-users/devices?size=50', '/v2.0/cloud/thing/device?page_size=20'];
   for (var i = 0; i < pfade.length && tok; i++) {
     try { var r = tuyaRoh_('GET', pfade[i], null, tok); z.push(pfade[i] + ': ok, ' + (Array.isArray(r) ? r.length : JSON.stringify(r).length) + ' Einträge/Zeichen'); }
     catch (e) { z.push(pfade[i] + ': ' + e.message); }
   }
+  try {
+    var d = (tuyaRoh_('GET', '/v1.0/iot-01/associated-users/devices?size=50', null, tok) || {}).devices || [];
+    var heim = d.length ? d[0].owner_id : '';
+    z.push('Zuhause: ' + (heim ? 'gefunden' : 'keins an den Geräten'));
+    if (heim) { var rl = tuyaRoh_('GET', '/v1.0/homes/' + heim + '/rooms', null, tok) || {}; z.push('Räume: ' + (rl.rooms || []).map(function (x) { return x.name; }).join(', ')); }
+  } catch (e) { z.push('Räume: ' + e.message); }
   Logger.log(z.join(String.fromCharCode(10)));
   return z.join(' | ');
 }
@@ -6917,6 +7016,13 @@ function listBackups_(room) {
                 for (let i = 0; i < 600 && kuendigBis(ende) < heute; i++) ende = monatePlus(ende, v.verlaengerung);
             return { ende, ziel: v.gekuendigt ? '' : kuendigBis(ende) };
         };
+
+        /* Raumklima: Gerätearten für „Weitere Geräte“ und Linienfarben (geprüft mit dem
+           Farbprüfer gegen Papier- und Nacht-Fläche; Namen stehen immer dabei). */
+        const KLIMA_ARTEN = { cz: 'Steckdose', pc: 'Steckdosenleiste', kg: 'Schalter', dj: 'Licht', dd: 'Lichtstreifen', pir: 'Bewegungsmelder',
+            hps: 'Präsenzmelder', wxkg: 'Taster', wg2: 'Gateway', sp: 'Kamera', ywbj: 'Rauchmelder', sj: 'Wassermelder', cl: 'Rollladen', fs: 'Ventilator', ms: 'Schloss' };
+        const KLIMA_FARBEN_HELL = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
+        const KLIMA_FARBEN_DUNKEL = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
 
         /* Erkennt Geld in der Schnell-Eingabe: „+ 2000 Gehalt“, „- 12,50 Tanken“,
            „Tanken 12,50 €“ oder „€ 9,99 Netflix“. Ohne Zeichen bleibt alles beim Alten. */
@@ -9925,7 +10031,7 @@ function listBackups_(room) {
                 },
                 get startTilesOff() { return START_TILES.filter(t => !this.startTilesView.includes(t.id)); },
                 /* ---------- Raumklima (Tuya über das Sync-Script) ---------- */
-                klima: { raeume: [], szenen: [], zeit: 0, fehler: '', busy: false }, klimaVerlauf: {}, klimaSpanne: 14,
+                klima: { raeume: [], weitere: [], szenen: [], zeit: 0, fehler: '', busy: false }, klimaVerlauf: {}, klimaSpanne: 14, klimaAus: [], klimaTag: -1, klimaOffenRaum: '',
                 async klimaLaden(manuell = false) {
                     if (!this.cfg.klimaAn || this.klima.busy) return;
                     if (!this.syncCfg.url) { this.klima.fehler = 'Dafür braucht es das Sync-Script (Einstellungen → Abgleich).'; return; }
@@ -9933,7 +10039,8 @@ function listBackups_(room) {
                     this.klima.busy = true;
                     try {
                         const r = await this.gCall({ action: 'klima' });
-                        this.klima.raeume = this.klimaAufbereiten(Array.isArray(r.geraete) ? r.geraete : []);
+                        const auf = this.klimaAufbereiten(Array.isArray(r.geraete) ? r.geraete : []);
+                        this.klima.raeume = auf.raeume; this.klima.weitere = auf.weitere;
                         this.klima.szenen = (Array.isArray(r.szenen) ? r.szenen : []).filter(z => z && z.id && z.name).map(z => ({ id: String(z.id), name: String(z.name).slice(0, 40) })).slice(0, 20);
                         this.klima.zeit = Date.now(); this.klima.fehler = '';
                         this.klimaMerken();
@@ -9945,17 +10052,24 @@ function listBackups_(room) {
                    wie viel geteilt wird (215 mit Skala 1 = 21,5 °C). Fehlt sie, gilt:
                    Temperaturen über 60 bzw. Luftfeuchte über 100 sind Zehntel. */
                 klimaAufbereiten(geraete) {
-                    const raeume = new Map();
-                    for (const g of geraete.slice(0, 80)) {
+                    const raeume = new Map(), weitere = [];
+                    for (const g of geraete.slice(0, 150)) {
                         if (!g || typeof g !== 'object') continue;
                         const st = {}; for (const x of Array.isArray(g.status) ? g.status : []) if (x && x.code) st[x.code] = x.value;
                         const sk = c => { const s = g.skalen && g.skalen[c]; return s && Number.isFinite(Number(s.scale)) ? Math.pow(10, Number(s.scale)) : null; };
                         const zahl = (c, grenze = 60) => { const v = Number(st[c]); if (!Number.isFinite(v)) return null; const f = sk(c); return f ? v / f : (v > grenze ? v / 10 : v); };
-                        const name = String(g.name || 'Gerät').slice(0, 60), raumName = String(g.raum || '').slice(0, 40) || name;
-                        if (!raeume.has(raumName)) raeume.set(raumName, { name: raumName, temp: null, feuchte: null, fenster: [], thermostate: [] });
-                        const r = raeume.get(raumName), kat = String(g.kat || '');
+                        const name = String(g.name || 'Gerät').slice(0, 60), raumName = String(g.raum || '').slice(0, 40), kat = String(g.kat || '');
                         const t = zahl('va_temperature') ?? zahl('temp_current_external');
                         const h = zahl('va_humidity', 100) ?? zahl('humidity_value', 100);
+                        /* Geräte ohne Klimawert (Steckdosen, Bewegungsmelder …) kommen in „Weitere Geräte“ */
+                        if (t === null && h === null && !('doorcontact_state' in st) && kat !== 'wkf' && kat !== 'wk') {
+                            weitere.push({ id: String(g.id), name, raum: raumName, art: KLIMA_ARTEN[kat] || 'Gerät', online: g.online !== false });
+                            continue;
+                        }
+                        const raumKey = raumName || name;
+                        if (!raeume.has(raumKey)) raeume.set(raumKey, { name: raumKey, temp: null, feuchte: null, fenster: [], thermostate: [], sensoren: [] });
+                        const r = raeume.get(raumKey);
+                        if (t !== null || h !== null) r.sensoren.push(name);
                         if (t !== null && kat !== 'wkf') r.temp = t;
                         if (h !== null) r.feuchte = h;
                         if ('doorcontact_state' in st) r.fenster.push({ name, offen: st.doorcontact_state === true });
@@ -9966,10 +10080,53 @@ function listBackups_(room) {
                             if (r.temp === null && zahl('temp_current') !== null) r.temp = zahl('temp_current');
                         }
                     }
-                    return [...raeume.values()].filter(r => r.temp !== null || r.feuchte !== null || r.fenster.length || r.thermostate.length)
+                    const liste = [...raeume.values()]
                         .map(r => ({ ...r, offen: r.fenster.filter(x => x.offen).map(x => x.name), heiztOffen: r.fenster.some(x => x.offen) && r.thermostate.some(t => t.soll !== null && t.ist !== null && t.soll > t.ist) }))
                         .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+                    weitere.sort((a, b) => (a.raum || '~').localeCompare(b.raum || '~', 'de') || a.name.localeCompare(b.name, 'de'));
+                    return { raeume: liste, weitere };
                 },
+                /* Offene Fenster über alle Räume – für den Hinweis oben */
+                get klimaOffen() { return this.klima.raeume.flatMap(r => r.offen.map(n => ({ raum: r.name, name: n, heizt: r.heiztOffen }))); },
+                /* Ein gemeinsames Diagramm: Tagesschnitt je Raum als Linie. Farben folgen dem Raum
+                   (feste Reihenfolge nach Name), nicht der Auswahl – Abwählen färbt nichts um. */
+                get klimaChart() {
+                    const namen = this.klima.raeume.filter(r => r.temp !== null).map(r => r.name).slice(0, 8);
+                    const dunkel = ['nacht', 'tinte'].includes(document.documentElement.dataset.theme);
+                    const farben = dunkel ? KLIMA_FARBEN_DUNKEL : KLIMA_FARBEN_HELL;
+                    const tage = [];
+                    for (let i = this.klimaSpanne - 1; i >= 0; i--) tage.push(this.addDaysStr(this.today, -i));
+                    const reihen = namen.map((n, i) => {
+                        const v = this.klimaVerlauf[n] || {};
+                        return { name: n, farbe: farben[i], an: !this.klimaAus.includes(n), werte: tage.map(ds => v[ds] && v[ds].n ? v[ds].sum / v[ds].n : null) };
+                    }).filter(r => r.werte.some(x => x !== null));
+                    const sicht = reihen.filter(r => r.an), alle = sicht.flatMap(r => r.werte.filter(x => x !== null));
+                    const lo = alle.length ? Math.floor(Math.min(...alle) - .5) : 15, hi = alle.length ? Math.ceil(Math.max(...alle) + .5) : 25;
+                    const B = 600, H = 160, x = i => tage.length < 2 ? B / 2 : 8 + i * (B - 16) / (tage.length - 1), y = v => 8 + (hi - v) / ((hi - lo) || 1) * (H - 16);
+                    for (const r of reihen) {
+                        let d = '', zug = false;
+                        r.werte.forEach((v, i) => { if (v === null) { zug = false; return; } d += (zug ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1) + ' '; zug = true; });
+                        r.pfad = d; r.punkte = r.werte.map((v, i) => v === null ? null : { x: x(i), y: y(v) });
+                    }
+                    const tag = this.klimaTag >= 0 && this.klimaTag < tage.length ? this.klimaTag : tage.length - 1;
+                    return { tage, reihen, lo, hi, B, H, tag, xTag: x(tag), raster: [lo, (lo + hi) / 2, hi].map(v => ({ v, y: y(v) })),
+                        spalte: (B - 16) / Math.max(1, tage.length - 1) };
+                },
+                get klimaSvg() {
+                    const c = this.klimaChart, f = v => Number(v).toFixed(1);
+                    let h = c.raster.map(g => '<line x1="0" x2="' + c.B + '" y1="' + f(g.y) + '" y2="' + f(g.y) + '" class="kl-raster"/>').join('');
+                    h += '<line x1="' + f(c.xTag) + '" x2="' + f(c.xTag) + '" y1="0" y2="' + c.H + '" class="kl-fadenkreuz"/>';
+                    for (const r of c.reihen.filter(r => r.an)) {
+                        if (!/^#[0-9a-f]{6}$/i.test(r.farbe)) continue;
+                        h += '<path d="' + r.pfad.trim() + '" fill="none" stroke="' + r.farbe + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
+                        const pt = r.punkte[c.tag];
+                        /* Punkt als Linie der Länge 0: bleibt rund, obwohl das SVG in die Breite gezogen wird */
+                        if (pt) { const xy = 'x1="' + f(pt.x) + '" x2="' + f(pt.x) + '" y1="' + f(pt.y) + '" y2="' + f(pt.y) + '"';
+                            h += '<line ' + xy + ' class="kl-ring"/><line ' + xy + ' stroke="' + r.farbe + '" stroke-width="9" stroke-linecap="round" vector-effect="non-scaling-stroke"/>'; }
+                    }
+                    return h;
+                },
+                klimaReiheUm(n) { this.klimaAus = this.klimaAus.includes(n) ? this.klimaAus.filter(x => x !== n) : [...this.klimaAus, n]; },
                 /* Tageswerte je Raum (nur auf diesem Gerät, 120 Tage) */
                 klimaMerken() {
                     const v = this.klimaVerlauf, tag = this.today;
@@ -9982,16 +10139,6 @@ function listBackups_(room) {
                     const grenze = this.addDaysStr(tag, -120);
                     for (const k of Object.keys(v)) for (const d of Object.keys(v[k])) if (d < grenze) delete v[k][d];
                     try { localStorage.setItem('organizer_klima_verlauf', JSON.stringify(v)); } catch (e) {}
-                },
-                klimaTage(raum) {
-                    const v = this.klimaVerlauf[raum] || {}, aus = [];
-                    for (let i = this.klimaSpanne - 1; i >= 0; i--) {
-                        const ds = this.addDaysStr(this.today, -i), d = v[ds];
-                        aus.push({ ds, kurz: parseDate(ds).toLocaleDateString('de-DE', { weekday: 'short' }).slice(0, 2), schnitt: d && d.n ? d.sum / d.n : null, min: d ? d.min : null, max: d ? d.max : null, feuchte: d && d.hn ? d.hs / d.hn : null });
-                    }
-                    const werte = aus.filter(x => x.schnitt !== null).map(x => x.schnitt);
-                    const lo = Math.min(...werte, 30) - 1, hi = Math.max(...werte, 0) + 1;
-                    return aus.map(x => ({ ...x, hoehe: x.schnitt === null ? 0 : Math.max(4, Math.round((x.schnitt - lo) / ((hi - lo) || 1) * 100)) }));
                 },
                 fmtGrad(t) { return t === null || t === undefined ? '–' : t.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' °C'; },
                 async klimaSoll(th, d) {
