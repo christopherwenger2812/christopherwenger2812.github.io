@@ -147,7 +147,7 @@ Gebaut und saniert wird im Winter: Tribüne, Dach, Brandschutz, Parkplatz, Licht
 
 - Drei Speicherplätze. Der Vereinsname ist frei wählbar und lässt sich in den Einstellungen ändern.
 - Das Spiel speichert nach jeder Aktion, nach jeder Woche bzw. jedem Spieltag und wenn die App in den Hintergrund geht.
-- Spielstände tragen eine Formatnummer (aktuell 8), damit neue Versionen alte Spielstände übernehmen können. Spielstände aus älteren Versionen werden beim Laden automatisch umgewandelt.
+- Spielstände tragen eine Formatnummer (aktuell 10), damit neue Versionen alte Spielstände übernehmen können. Spielstände aus älteren Versionen werden beim Laden automatisch umgewandelt.
 - Im Pausemenü sicherst du den Spielstand mit „Als Datei sichern“. Im Hauptmenü holst du ihn mit „Datei importieren“ auf einen Speicherplatz zurück, auch auf einem anderen Gerät. Das Spiel prüft die Datei vorher und lehnt beschädigte, fremde, manipulierte oder zu große Dateien (über 3 MB) ab. Alle Werte, die später auf Knöpfen landen, werden streng geprüft.
 - Ein nicht lesbarer Spielstand wird nicht automatisch gelöscht. Löschen und Überschreiben gehen nur mit Sicherheitsabfrage.
 - Der Spielstand liegt im Browser des Geräts (localStorage), nicht auf GitHub. Wer die Browserdaten löscht, löscht den Spielstand.
@@ -171,7 +171,7 @@ buehne/
 ## Update einspielen
 
 1. Auf GitHub den Ordner `buehne/` öffnen.
-2. **Add file → Upload files**, die geänderten Dateien hochladen, dann **Commit changes**. Bei einem Update von `index.html` in `sw.js` den Cache-Namen hochzählen (zum Beispiel `buehnenzauber-v13`) und `sw.js` mit hochladen.
+2. **Add file → Upload files**, die geänderten Dateien hochladen, dann **Commit changes**. Bei einem Update von `index.html` in `sw.js` den Cache-Namen hochzählen (zum Beispiel `buehnenzauber-v16`) und `sw.js` mit hochladen.
 3. Nach ein bis zwei Minuten ist die Version online. Die installierte App einmal schließen und wieder öffnen. Die Versionsnummer steht im Hauptmenü.
 
 ## Hinweise
@@ -183,6 +183,9 @@ buehne/
 
 | Version | Neu |
 |---|---|
+| 2.3.0 | Kreisanzeiger-Wochenausgabe auf der Startseite; Wettbewerb mit laufender Tabelle, Tagesform, Profilen der Konkurrenz und ewiger Bestenliste; JHV als Versammlung (Tagesordnung, Entlastung, Wahlen, Anträge mit Abstimmung); Spielstand-Format 10 |
+| 2.2.0 | Stimmungsverlauf mit Ursachen, Spielerheim-Räume (8), Stammtisch, Dankeschön-Aktionen, Ehrenamts-Koordination; jede Person in genau einer Produktion, Aushilfe an Abenden des anderen Stücks (80 % Kraft); Cloud-Sync per Firebase (siehe FIREBASE.md); Spielstand-Format 9 |
+| 2.1.1 | Stress-Aufschlag großer Vereine höchstens ×1,5 (vorher bis ×3,3) |
 | 2.1.0 | Übersichtlicher: Tabs Start, Stücke, Projekte, Verein, Gelände (Karte + Bauen), Bilanz; einklappbare Abschnitte; Bauliste mit Filter „Jetzt möglich“; Tournee-Ensemble bindet seine 16 Leute ab dem Aufstellen; Saisonziel-Geld höchstens 25.000 € je Ziel |
 | 2.0.0 | Neuer Name „Applaus im Grünen“, eigenes Logo und eigener SVG-Icon-Satz statt Emojis, verfeinerter Stil; Vereinsalter ab 0 mit großer Jubiläumssaison alle 25 Jahre, Regencapes, Wetterstation, Kulturförderung; Gastspiel-Ereignis wird Tournee-Anfrage, Merchandising geht im Kiosk auf, „Neue Angebote anfordern“, Kostümverkauf und Weihnachtsmarkt-Stand entfallen; strengere Prüfung aller Aktionen und Importe; Spielstand-Format 8 |
 | 1.6.0 | „Wintermärchen“ statt „Weihnachtsmärchen“, Spielerheim bis Stufe 8, Zweitbesetzung, Zusatzvorstellungen mit eigenem Team, Tournee-Ensemble, zweite Kammer-Produktion, Handy-Ansicht ohne abgeschnittene Tabellen; Spielstand-Format 7 |
