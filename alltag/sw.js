@@ -1,5 +1,5 @@
 /**
- * Alltag – Offline-Unterstützung
+ * Tagwerk – Offline-Unterstützung
  *
  * Diese Datei gehört neben die index.html (Ordner alltag/ im GitHub-Repository).
  * Sie speichert die App und die benötigten Bibliotheken im Browser, damit alles
@@ -9,11 +9,16 @@
  * v3: Umzug in den Ordner alltag/. Der Service Worker gilt damit nur noch für
  * /alltag/ und nicht mehr für andere Seiten im Repo (z. B. /darts/).
  *
+ * v7: Geburtstage, Haushaltsbuch, Verträge, Raumklima, Tresor per Fingerabdruck –
+ * neue index.html und lib/tailwind.css, deshalb neuer Speichername.
+ * v6: Rebranding Tagwerk, Speicher heisst jetzt tagwerk-cache-vN. Beim Aufräumen
+ * werden nur noch eigene Speicher gelöscht – vorher traf es auch die anderer
+ * Seiten im selben Repo (z. B. /darts/), weil alle dieselbe Adresse teilen.
  * v5: PeerJS und pdf.js mit fester Version und Prüfsumme (pdf.js jetzt von jsDelivr).
  * v4: lib/tailwind.css neu erzeugt. Bibliotheken kommen zuerst aus dem Speicher,
  * ohne neuen Cache-Namen sähe man die neue Datei erst beim übernächsten Start.
  */
-const CACHE = 'space-cache-v5';
+const CACHE = 'tagwerk-cache-v7';
 const APP_URLS = [
     './', './index.html',
     './manifest.webmanifest', './icon-192.png', './icon-512.png',
@@ -25,7 +30,6 @@ const APP_URLS = [
 
 /* Nur diese fremden Adressen werden zwischengespeichert (Bibliotheken und Schriften). */
 const EXTERN = [
-    /^https:\/\/cdn\.tailwindcss\.com\//,
     /^https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/font-awesome\//,
     /^https:\/\/cdn\.jsdelivr\.net\/npm\//,
     /^https:\/\/fonts\.googleapis\.com\//,
@@ -43,7 +47,7 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
     e.waitUntil(
         caches.keys()
-            .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+            .then(keys => Promise.all(keys.filter(k => k !== CACHE && /^(space|tagwerk)-cache-/.test(k)).map(k => caches.delete(k))))
             .then(() => self.clients.claim())
     );
 });
@@ -57,7 +61,7 @@ self.addEventListener('fetch', e => {
     try { url = new URL(req.url); } catch (err) { return; }
     const own = url.origin === self.location.origin;
     const lib = EXTERN.some(r => r.test(req.url));
-    // Google-Script, Passwort-Prüfung und PeerJS-Server laufen immer direkt ins Netz
+    // Google-Script, Firebase und Passwort-Prüfung laufen immer direkt ins Netz
     if (!own && !lib) return;
     if (req.mode === 'navigate' || (own && (req.cache === 'reload' || req.cache === 'no-store'))) {
         e.respondWith(netzZuerst(req));
