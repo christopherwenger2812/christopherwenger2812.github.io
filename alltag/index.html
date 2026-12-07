@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="app-version" content="2026.12.07-3">
+    <meta name="app-version" content="2026.12.07-4">
     <meta name="theme-color" content="#ede8dc">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -5633,6 +5633,23 @@ function tuyaStat_() {
 function tuyaCacheLeeren_() {
   CacheService.getScriptCache().removeAll(['TUYA_TOKEN', 'TUYA_SKALEN', 'TUYA_RAEUME', 'TUYA_SZENEN', 'TUYA_HEIM']);
 }
+/* Im Editor ausführen, wenn das Raumklima nicht klappt. Prüft Anmeldung und
+   ein paar Abrufe einzeln und schreibt das Ergebnis ins Protokoll – ohne
+   Secret und ohne Token, die Ausgabe kann man also weitergeben. */
+function tuyaTest() {
+  var z = [], props = PropertiesService.getScriptProperties();
+  z.push('Rechenzentrum: ' + tuyaBasis_() + ', ID endet auf ' + String(props.getProperty('TUYA_ID') || '').slice(-4));
+  var tok = '';
+  try { tok = tuyaToken_(true); z.push('Anmeldung: ok'); } catch (e) { z.push('Anmeldung: ' + e.message); }
+  var pfade = ['/v2.0/cloud/thing/device?page_size=20', '/v1.3/iot-03/devices?page_size=20', '/v1.0/iot-01/associated-users/devices?size=20'];
+  for (var i = 0; i < pfade.length && tok; i++) {
+    try { var r = tuyaRoh_('GET', pfade[i], null, tok); z.push(pfade[i] + ': ok, ' + (Array.isArray(r) ? r.length : JSON.stringify(r).length) + ' Einträge/Zeichen'); }
+    catch (e) { z.push(pfade[i] + ': ' + e.message); }
+  }
+  Logger.log(z.join(String.fromCharCode(10)));
+  return z.join(' | ');
+}
+
 /* Solltemperatur setzen: nur Thermostate, nur temp_set, nur im erlaubten Bereich */
 function klimaSetzen_(p) {
   var id = String(p.id || '');
