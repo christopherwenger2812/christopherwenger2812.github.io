@@ -4,10 +4,11 @@ Meine persönlichen Web-Apps, gehostet auf GitHub Pages. Jede App liegt in einem
 
 | App | Wofür | Adresse | Doku |
 |---|---|---|---|
-| **Alltag** | Kalender, To-Dos, Einkauf und Tresor in einer App | https://christopherwenger2812.github.io/alltag/ | [alltag/README.md](alltag/README.md) |
+| **Tagwerk** (früher Alltag) | Heute, Kalender, Aufgaben, Einkauf, Rezepte, Geburtstage, Haushaltsbuch, Verbrauch und Tresor in einer App | https://christopherwenger2812.github.io/alltag/ | [alltag/README.md](alltag/README.md) |
 | **Oche Stars** | Darts-Karrierespiel | https://christopherwenger2812.github.io/darts/ | [darts/README.md](darts/README.md) |
 | **Horizont City** | Städtesimulation | https://christopherwenger2812.github.io/city/ | [city/README.md](city/README.md) |
 | **Kickoff Club Manager** | Fußball-Manager im Stil von Top Eleven | https://christopherwenger2812.github.io/kickoff/ | [kickoff/README.md](kickoff/README.md) |
+| **Applaus im Grünen** | Idle-Spiel über das Vereinsleben auf der Freilichtbühne | https://christopherwenger2812.github.io/buehne/ | [buehne/README.md](buehne/README.md) |
 
 Die Startseite https://christopherwenger2812.github.io/ verlinkt auf alle Apps.
 
@@ -15,10 +16,10 @@ Die Startseite https://christopherwenger2812.github.io/ verlinkt auf alle Apps.
 
 ```
 /
-├── index.html              Startseite mit Links zu allen Apps
+├── index.html              Startseite: App und Spiele mit Installier-Hinweis
 ├── README.md               diese Übersicht
 │
-├── alltag/                 Alltag
+├── alltag/                 Tagwerk (Ordnername bleibt alltag/)
 │   ├── index.html
 │   ├── manifest.webmanifest
 │   ├── sw.js
@@ -39,9 +40,16 @@ Die Startseite https://christopherwenger2812.github.io/ verlinkt auf alle Apps.
 │   ├── icon-192.png, icon-512.png
 │   └── README.md
 │
-└── kickoff/                Kickoff Club Manager
+├── kickoff/                Kickoff Club Manager
+│   ├── index.html          das komplette Spiel in einer Datei
+│   ├── manifest.json
+│   ├── sw.js               Offline-Cache, Name wird bei jedem Update hochgezählt
+│   ├── icon-192.png, icon-512.png
+│   └── README.md
+│
+└── buehne/                 Applaus im Grünen
     ├── index.html          das komplette Spiel in einer Datei
-    ├── manifest.json
+    ├── manifest.webmanifest
     ├── sw.js               Offline-Cache, Name wird bei jedem Update hochgezählt
     ├── icon-192.png, icon-512.png
     └── README.md
@@ -49,7 +57,7 @@ Die Startseite https://christopherwenger2812.github.io/ verlinkt auf alle Apps.
 
 ## Updates einspielen
 
-1. Den Ordner der App öffnen (`alltag/`, `darts/`, `city/` oder `kickoff/`).
+1. Den Ordner der App öffnen (`alltag/`, `darts/`, `city/`, `kickoff/` oder `buehne/`).
 2. **Add file → Upload files** und nur die geänderten Dateien hochladen. Gleichnamige Dateien werden ersetzt.
 3. Mit **Commit changes** speichern. Nach ein bis zwei Minuten ist die neue Version online.
 4. Die App einmal schließen und wieder öffnen. Der Service Worker lädt dann die neue Version.
