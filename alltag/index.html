@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="app-version" content="2026.12.07-1">
+    <meta name="app-version" content="2026.12.07-2">
     <meta name="theme-color" content="#ede8dc">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1626,13 +1626,39 @@
                         <div class="min-w-0">
                             <p class="label"><i class="fa-solid fa-temperature-half mr-2"></i>Raumklima</p>
                             <p class="text-[11px] muted mt-0.5" x-show="cfg.klimaAn" x-text="klima.busy ? 'Wird geladen …' : klima.fehler ? klima.fehler : klima.zeit ? 'Stand ' + new Date(klima.zeit).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr' : ''"></p>
-                            <p class="text-[11px] muted mt-0.5" x-show="!cfg.klimaAn">Temperatur, Luftfeuchte, Fenster und Thermostate aus der Tuya-App. Braucht das Sync-Script mit Tuya-Zugang (siehe Anleitung).</p>
+                            <p class="text-[11px] muted mt-0.5" x-show="!cfg.klimaAn">Temperatur, Luftfeuchte, Fenster und Thermostate aus der Tuya-App. Braucht das Sync-Script; den Tuya-Zugang trägst du nach dem Einschalten hier ein.</p>
                         </div>
                         <div class="flex items-center gap-2 shrink-0">
                             <button x-show="cfg.klimaAn" type="button" class="icon-btn" @click="klimaLaden(true)" :disabled="klima.busy" aria-label="Jetzt abrufen"><i class="fa-solid fa-rotate" :class="klima.busy ? 'spin' : ''"></i></button>
                             <button type="button" role="switch" aria-label="Raumklima" :aria-checked="cfg.klimaAn" class="switch" :class="cfg.klimaAn ? 'on' : ''" @click="klimaSchalten(!cfg.klimaAn)"></button>
                         </div>
                     </div>
+                    <template x-if="cfg.klimaAn">
+                        <details class="inner p-3" :open="tuya.hinterlegt === false">
+                            <summary class="text-[12px] font-bold cursor-pointer flex items-center gap-2">
+                                <i class="fa-solid fa-key text-xs accent"></i>Tuya-Zugang
+                                <span class="muted font-semibold" x-text="tuya.hinterlegt === null ? '' : tuya.hinterlegt ? '· hinterlegt (ID …' + tuya.idEnde + ')' : '· noch nicht eingetragen'"></span>
+                            </summary>
+                            <form class="space-y-2.5 mt-3" @submit.prevent="tuyaSpeichern()" autocomplete="off">
+                                <p class="text-[11px] muted">Access ID und Secret aus deinem Projekt auf iot.tuya.com (Übersicht). Sie werden direkt im Google-Script gespeichert – nicht in der App und nicht im Abgleich. Ein neuer Zugang ersetzt den alten erst, wenn Tuya ihn annimmt.</p>
+                                <input type="text" x-model="tuya.id" class="field !py-2 !text-sm" placeholder="Access ID" aria-label="Tuya Access ID" maxlength="64" autocomplete="off" spellcheck="false" autocapitalize="off">
+                                <input type="password" x-model="tuya.secret" class="field !py-2 !text-sm" placeholder="Access Secret" aria-label="Tuya Access Secret" maxlength="64" autocomplete="new-password" spellcheck="false">
+                                <select x-model="tuya.region" class="field !py-2 !text-sm" aria-label="Rechenzentrum">
+                                    <option value="eu">Europa (Central Europe)</option>
+                                    <option value="weu">Westeuropa (Western Europe)</option>
+                                    <option value="us">USA (Western America)</option>
+                                    <option value="ueu">USA Ost (Eastern America)</option>
+                                    <option value="cn">China</option>
+                                    <option value="in">Indien</option>
+                                </select>
+                                <div class="flex flex-wrap gap-2 items-center">
+                                    <button type="submit" class="btn btn-primary !py-2" :disabled="tuya.busy || !tuya.id || !tuya.secret"><i class="fa-solid" :class="tuya.busy ? 'fa-circle-notch spin' : 'fa-check'"></i>Prüfen und speichern</button>
+                                    <button type="button" x-show="tuya.hinterlegt" class="btn btn-ghost !py-2 !text-rose-400" :disabled="tuya.busy" @click="tuyaLoeschen()"><i class="fa-solid fa-trash"></i>Löschen</button>
+                                </div>
+                                <p x-show="tuya.msg" class="text-[12px] font-bold" x-text="tuya.msg"></p>
+                            </form>
+                        </details>
+                    </template>
                     <template x-if="cfg.klimaAn && klima.raeume.length">
                         <div class="space-y-3">
                             <div x-show="klima.szenen.length" class="flex flex-wrap gap-2">
@@ -5331,7 +5357,7 @@ function sigOk_(room, p) {
    Empfänger oder Bot auf sich umstellen. Deshalb darf das nur ein Raum: der,
    der die Morgenmail schon nutzt, sonst der erste, der danach fragt.
    Die Empfänger-Adresse kann deshalb auch nur dieser Raum festlegen. */
-var NUR_BESITZER_ = { agenda: 1, kalender: 1, klima: 1, klimasetzen: 1, klimaszene: 1, mailon: 1, mailoff: 1, mailtest: 1, mailstat: 1, wochenon: 1, wochenoff: 1,
+var NUR_BESITZER_ = { agenda: 1, kalender: 1, klima: 1, klimasetzen: 1, klimaszene: 1, tuyazugang: 1, tuyaloeschen: 1, tuyastat: 1, mailon: 1, mailoff: 1, mailtest: 1, mailstat: 1, wochenon: 1, wochenoff: 1,
   wochentest: 1, wochenstat: 1, pushon: 1, pushoff: 1, tgchat: 1, pushtest: 1, pushstat: 1 };
 function besitzerOk_(room) {
   var props = PropertiesService.getScriptProperties();
@@ -5357,6 +5383,9 @@ function handle2_(p) {
   if (p.action === 'agenda') return agendaPut_(room, p);
   if (p.action === 'kalender') return kalender_(p);
   if (p.action === 'klima') return klima_();
+  if (p.action === 'tuyazugang') return tuyaZugang_(p);
+  if (p.action === 'tuyaloeschen') return tuyaLoeschen_();
+  if (p.action === 'tuyastat') return tuyaStat_();
   if (p.action === 'klimasetzen') return klimaSetzen_(p);
   if (p.action === 'klimaszene') return klimaSzene_(p);
   if (p.action === 'mailon') return mailOn_(room, p);
@@ -5464,7 +5493,8 @@ function agendaPut_(room, p) {
 /* ---------- Raumklima über die Tuya-Cloud ----------
    Zugang (Access ID und Secret) steht nur in den Script-Eigenschaften
    TUYA_ID, TUYA_SECRET und optional TUYA_REGION (eu, us, cn, in; Standard eu).
-   Die App bekommt sie nie zu sehen. Nur der Besitzer-Raum darf lesen und steuern. */
+   Eintragen geht im Editor oder einmalig aus der App (tuyazugang); zurück
+   an die App geht das Secret nie. Nur der Besitzer-Raum darf lesen und steuern. */
 function tuyaBasis_() {
   var r = String(PropertiesService.getScriptProperties().getProperty('TUYA_REGION') || 'eu').toLowerCase();
   var hosts = { eu: 'openapi.tuyaeu.com', us: 'openapi.tuyaus.com', cn: 'openapi.tuyacn.com', in: 'openapi.tuyain.com', weu: 'openapi-weaz.tuyaeu.com', ueu: 'openapi-ueaz.tuyaus.com' };
@@ -5479,7 +5509,7 @@ function hex_(bytes) {
 function tuyaRoh_(method, path, body, token) {
   var props = PropertiesService.getScriptProperties();
   var id = props.getProperty('TUYA_ID'), secret = props.getProperty('TUYA_SECRET');
-  if (!id || !secret) throw new Error('TUYA_ID und TUYA_SECRET fehlen in den Script-Eigenschaften');
+  if (!id || !secret) throw new Error('Kein Tuya-Zugang hinterlegt – bitte bei Verbrauch → Raumklima eintragen');
   var text = body ? JSON.stringify(body) : '';
   var t = String(Date.now());
   var zuSignieren = method + String.fromCharCode(10) + hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text, Utilities.Charset.UTF_8))
@@ -5567,6 +5597,39 @@ function klima_() {
     return { id: g.id, name: String(g.name || ''), kat: String(g.category || ''), online: g.isOnline !== false && g.online !== false,
              raum: (raeume && raeume[g.id]) || '', status: status[g.id] || [], skalen: skalen[g.id] || {} };
   }) });
+}
+/* Tuya-Zugang aus der App: nur schreiben, nie zurückgeben. Die App erfährt
+   danach nur, ob ein Zugang hinterlegt ist und die letzten Zeichen der ID. */
+function tuyaZugang_(p) {
+  var id = String(p.id || '').trim(), secret = String(p.secret || '').trim(), region = String(p.region || 'eu').toLowerCase();
+  if (!/^[A-Za-z0-9]{10,64}$/.test(id)) return out_({ ok: false, error: 'Die Access ID sieht nicht richtig aus (nur Buchstaben und Ziffern).' });
+  if (!/^[A-Za-z0-9]{16,64}$/.test(secret)) return out_({ ok: false, error: 'Das Access Secret sieht nicht richtig aus (nur Buchstaben und Ziffern).' });
+  if (['eu', 'us', 'cn', 'in', 'weu', 'ueu'].indexOf(region) === -1) region = 'eu';
+  var props = PropertiesService.getScriptProperties();
+  var alt = { TUYA_ID: props.getProperty('TUYA_ID'), TUYA_SECRET: props.getProperty('TUYA_SECRET'), TUYA_REGION: props.getProperty('TUYA_REGION') };
+  props.setProperties({ TUYA_ID: id, TUYA_SECRET: secret, TUYA_REGION: region });
+  tuyaCacheLeeren_();
+  /* Gleich ausprobieren: Ein falscher Zugang soll nicht den alten ersetzen */
+  try { tuyaToken_(true); }
+  catch (e) {
+    for (var k in alt) { if (alt[k]) props.setProperty(k, alt[k]); else props.deleteProperty(k); }
+    tuyaCacheLeeren_();
+    return out_({ ok: false, error: 'Tuya hat den Zugang abgelehnt: ' + String(e.message || e).replace(/^Tuya: /, '') });
+  }
+  return out_({ ok: true, hinterlegt: true, idEnde: id.slice(-4), region: region });
+}
+function tuyaLoeschen_() {
+  var props = PropertiesService.getScriptProperties();
+  ['TUYA_ID', 'TUYA_SECRET', 'TUYA_REGION'].forEach(function (k) { props.deleteProperty(k); });
+  tuyaCacheLeeren_();
+  return out_({ ok: true, hinterlegt: false });
+}
+function tuyaStat_() {
+  var props = PropertiesService.getScriptProperties(), id = props.getProperty('TUYA_ID') || '';
+  return out_({ ok: true, hinterlegt: !!(id && props.getProperty('TUYA_SECRET')), idEnde: id ? id.slice(-4) : '', region: props.getProperty('TUYA_REGION') || 'eu' });
+}
+function tuyaCacheLeeren_() {
+  CacheService.getScriptCache().removeAll(['TUYA_TOKEN', 'TUYA_SKALEN', 'TUYA_RAEUME', 'TUYA_SZENEN', 'TUYA_HEIM']);
 }
 /* Solltemperatur setzen: nur Thermostate, nur temp_set, nur im erlaubten Bereich */
 function klimaSetzen_(p) {
@@ -7206,6 +7269,7 @@ function listBackups_(room) {
                     /* Egal ob über das Menü, die Suche oder einen Link: wer die Mail-Einstellungen
                        öffnet, sieht den Stand des Scripts. */
                     this.$watch(() => this.activeTab === 'settings' && this.setCat === 'notify', an => { if (an) this.mailStandHolen(); });
+                    this.$watch(() => this.activeTab === 'usage' && this.cfg.klimaAn, an => { if (an && this.tuya.hinterlegt === null) this.tuyaStand(); });
                     const groups = readJSON('organizer_todo_groups', null), lists = readJSON('organizer_todo_lists', null);
                     this.loadTodoData(readJSON('organizer_todos', []), lists, lists ? null : (groups ?? ['Arbeit', 'Privat', 'Haushalt']));
                     this.shoppingItems = readJSON('organizer_shopping', []).filter(i => i && i.name).map(normShop);
@@ -9907,7 +9971,35 @@ function listBackups_(room) {
                     try { await this.gCall({ action: 'klimaszene', szene: z.id }); this.toast('Szene „' + z.name + '“ ausgelöst'); setTimeout(() => this.klimaLaden(true), 5000); }
                     catch (e) { this.toast(String(e.message || e)); }
                 },
-                klimaSchalten(an) { this.cfg.klimaAn = an; this.saveCfg(); if (an) this.klimaLaden(true); },
+                /* Tuya-Zugang: Das Secret wird nur ans Script geschickt und auf dem Gerät
+                   weder gespeichert noch abgeglichen. Das Feld wird danach geleert. */
+                tuya: { hinterlegt: null, idEnde: '', region: 'eu', id: '', secret: '', busy: false, msg: '' },
+                async tuyaStand() {
+                    if (!this.mailDayReady) return;
+                    try { const r = await this.gCall({ action: 'tuyastat' }); Object.assign(this.tuya, { hinterlegt: !!r.hinterlegt, idEnde: String(r.idEnde || ''), region: String(r.region || 'eu') }); }
+                    catch (e) { this.tuya.msg = this.mailDayErr(e); }
+                },
+                async tuyaSpeichern() {
+                    const id = this.tuya.id.trim(), secret = this.tuya.secret.trim();
+                    if (!/^[A-Za-z0-9]{10,64}$/.test(id)) return this.toast('Die Access ID sieht nicht richtig aus');
+                    if (!/^[A-Za-z0-9]{16,64}$/.test(secret)) return this.toast('Das Access Secret sieht nicht richtig aus');
+                    this.tuya.busy = true; this.tuya.msg = '';
+                    try {
+                        const r = await this.gCall({ action: 'tuyazugang', id, secret, region: this.tuya.region });
+                        Object.assign(this.tuya, { hinterlegt: true, idEnde: String(r.idEnde || ''), id: '', msg: 'Zugang geprüft und im Script gespeichert.' });
+                        this.klima.zeit = 0;
+                        if (this.cfg.klimaAn) this.klimaLaden(true);
+                    } catch (e) { this.tuya.msg = this.mailDayErr(e); }
+                    finally { this.tuya.secret = ''; this.tuya.busy = false; }
+                },
+                async tuyaLoeschen() {
+                    if (!await this.ask('Access ID und Secret werden aus dem Script gelöscht. Das Raumklima funktioniert dann nicht mehr, bis du sie neu einträgst.', { title: 'Tuya-Zugang löschen', ok: 'Löschen' })) return;
+                    this.tuya.busy = true;
+                    try { await this.gCall({ action: 'tuyaloeschen' }); Object.assign(this.tuya, { hinterlegt: false, idEnde: '', msg: 'Zugang gelöscht.' }); this.klima.raeume = []; }
+                    catch (e) { this.tuya.msg = this.mailDayErr(e); }
+                    finally { this.tuya.busy = false; }
+                },
+                klimaSchalten(an) { this.cfg.klimaAn = an; this.saveCfg(); if (an) { this.tuyaStand(); this.klimaLaden(true); } },
 
                 /* Kündigungsfristen und Ablaufdaten in den nächsten 60 Tagen, dazu Zähler-Verträge */
                 get fristenBald() {
