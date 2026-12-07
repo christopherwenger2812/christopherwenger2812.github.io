@@ -171,7 +171,7 @@ buehne/
 ## Update einspielen
 
 1. Auf GitHub den Ordner `buehne/` öffnen.
-2. **Add file → Upload files**, die geänderten Dateien hochladen, dann **Commit changes**. Bei einem Update von `index.html` in `sw.js` den Cache-Namen hochzählen (zum Beispiel `buehnenzauber-v16`) und `sw.js` mit hochladen.
+2. **Add file → Upload files**, die geänderten Dateien hochladen, dann **Commit changes**. Bei einem Update von `index.html` in `sw.js` den Cache-Namen hochzählen (zum Beispiel `buehnenzauber-v17`) und `sw.js` mit hochladen.
 3. Nach ein bis zwei Minuten ist die Version online. Die installierte App einmal schließen und wieder öffnen. Die Versionsnummer steht im Hauptmenü.
 
 ## Hinweise
@@ -183,6 +183,7 @@ buehne/
 
 | Version | Neu |
 |---|---|
+| 2.3.1 | Cloud-Sync mit Firebase-Projekt verbunden |
 | 2.3.0 | Kreisanzeiger-Wochenausgabe auf der Startseite; Wettbewerb mit laufender Tabelle, Tagesform, Profilen der Konkurrenz und ewiger Bestenliste; JHV als Versammlung (Tagesordnung, Entlastung, Wahlen, Anträge mit Abstimmung); Spielstand-Format 10 |
 | 2.2.0 | Stimmungsverlauf mit Ursachen, Spielerheim-Räume (8), Stammtisch, Dankeschön-Aktionen, Ehrenamts-Koordination; jede Person in genau einer Produktion, Aushilfe an Abenden des anderen Stücks (80 % Kraft); Cloud-Sync per Firebase (siehe FIREBASE.md); Spielstand-Format 9 |
 | 2.1.1 | Stress-Aufschlag großer Vereine höchstens ×1,5 (vorher bis ×3,3) |
