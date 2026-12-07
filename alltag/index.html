@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="app-version" content="2026.12.07-2">
+    <meta name="app-version" content="2026.12.07-3">
     <meta name="theme-color" content="#ede8dc">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -5520,7 +5520,8 @@ function tuyaRoh_(method, path, body, token) {
   var opt = { method: method.toLowerCase(), headers: headers, muteHttpExceptions: true };
   if (body) { opt.contentType = 'application/json'; opt.payload = text; }
   var res = JSON.parse(UrlFetchApp.fetch(tuyaBasis_() + path, opt).getContentText() || '{}');
-  if (!res.success) throw new Error('Tuya: ' + (res.msg || res.code || 'unbekannter Fehler'));
+  /* Mit Pfad in der Meldung sieht man, welcher Abruf scheitert (ohne Geheimnisse) */
+  if (!res.success) throw new Error('Tuya: ' + (res.msg || res.code || 'unbekannter Fehler') + ' (' + method + ' ' + path.split('?')[0] + ')');
   return res.result;
 }
 function tuyaToken_(neu) {
@@ -5549,10 +5550,11 @@ function klima_() {
     seiten++;
   } while (last && seiten < 5);
   var status = {};
-  for (var s = 0; s < geraete.length; s += 20) {
-    var ids = geraete.slice(s, s + 20).map(function (g) { return g.id; }).join(',');
-    var st = tuya_('GET', '/v1.0/devices/status?device_ids=' + ids, null) || [];
-    for (var j = 0; j < st.length; j++) status[st[j].id] = st[j].status || [];
+  /* Status je Gerät ohne Abfrage-Parameter: Die Sammelabfrage mit Kommas in der
+     Adresse kann die Signatur verfälschen, wenn Google die Adresse umkodiert. */
+  for (var s = 0; s < geraete.length && s < 60; s++) {
+    try { status[geraete[s].id] = tuya_('GET', '/v1.0/devices/' + geraete[s].id + '/status', null) || []; }
+    catch (eS) { status[geraete[s].id] = []; }
   }
   var cache = CacheService.getScriptCache();
   var skalen = {};

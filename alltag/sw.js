@@ -9,6 +9,7 @@
  * v3: Umzug in den Ordner alltag/. Der Service Worker gilt damit nur noch für
  * /alltag/ und nicht mehr für andere Seiten im Repo (z. B. /darts/).
  *
+ * v10: Raumklima-Abruf je Gerät, Fehlermeldungen mit Pfad.
  * v9: Tuya-Zugang in der App eintragbar.
  * v8: Mail-Einstellungen kommen vom Script, Hinweistext aktualisiert.
  * v7: Geburtstage, Haushaltsbuch, Verträge, Raumklima, Tresor per Fingerabdruck –
@@ -20,7 +21,7 @@
  * v4: lib/tailwind.css neu erzeugt. Bibliotheken kommen zuerst aus dem Speicher,
  * ohne neuen Cache-Namen sähe man die neue Datei erst beim übernächsten Start.
  */
-const CACHE = 'tagwerk-cache-v9';
+const CACHE = 'tagwerk-cache-v10';
 const APP_URLS = [
     './', './index.html',
     './manifest.webmanifest', './icon-192.png', './icon-512.png',
