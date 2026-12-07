@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="app-version" content="2026.12.07-4">
+<meta name="app-version" content="2026.12.07-5">
 <!-- Nur das Google-Script (leitet auf googleusercontent weiter) und Firebase (Anmeldung, Token, Datenbank) dürfen angesprochen werden -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
 <meta name="referrer" content="no-referrer">
@@ -145,6 +145,26 @@
   .roh dt{color:var(--tinte)}
 
   .szenen{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .abwesend{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+  .abwesend.aktiv{border-color:var(--kalt);background:color-mix(in srgb,var(--kalt) 10%,var(--flaeche))}
+  .hinweisliste{list-style:none;display:grid;gap:8px;margin-top:8px;font-size:14px}
+  .hinweisliste li{display:flex;gap:10px;align-items:flex-start}
+  .hinweisliste li::before{content:"";width:8px;height:8px;border-radius:50%;margin-top:7px;flex-shrink:0;background:var(--leise)}
+  .hinweisliste li.warm::before{background:var(--warm)}
+  .hinweisliste li.gut::before{background:var(--gut)}
+  .zeile-auto{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--linie)}
+  .zeile-auto:first-child{border-top:0}
+  /* Heizdauer: waagerechte Balken, Wert steht als Text daneben, nicht nur als Länge */
+  .balken{display:grid;gap:10px;margin-top:12px}
+  .balken .b{display:grid;grid-template-columns:minmax(90px,30%) 1fr auto;gap:10px;align-items:center;font-size:14px}
+  .balken .spur{height:12px;border-radius:0 4px 4px 0;background:var(--flaeche-2);overflow:hidden}
+  .balken .fill{height:100%;border-radius:0 4px 4px 0;background:var(--warm);min-width:2px}
+  .balken .wert{font-variant-numeric:tabular-nums;color:var(--leise);min-width:64px;text-align:right}
+  .luft{padding:10px 0;border-top:1px solid var(--linie);font-size:14px}
+  .luft:first-child{border-top:0}
+  .luft b{display:block}
+  #statistikAnsicht .karte + .karte{margin-top:12px}
+  .protokoll{margin-top:8px;font-size:12.5px;display:grid;gap:3px;color:var(--leise)}
 
   /* Dashboards: Raster aus Kacheln. Klein = 1 Spalte, breit = 2, groß = 2 × 2.
      „dense“ füllt Lücken, die große Kacheln hinterlassen. */
@@ -331,8 +351,8 @@
 
     <!-- Verlauf im Script: sammelt auch, wenn die App auf keinem Gerät offen ist -->
     <div class="karte" id="sammelnKarte" hidden>
-      <h2>Verlauf im Script</h2>
-      <p class="leise klein" style="margin-top:4px">Das Google-Script misst die Raumtemperaturen, auch wenn die App zu ist. So hat der Verlauf keine Lücken. Es schaut alle 5 Minuten nach (zusammen mit der Telegram-Warnung), das sind etwa 300 Abrufe bei Tuya am Tag.</p>
+      <h2>Verlauf und Statistik im Script</h2>
+      <p class="leise klein" style="margin-top:4px">Das Google-Script misst Raumtemperaturen, Heizdauer und Lüften, auch wenn die App zu ist. Es schaut alle 5 Minuten nach (zusammen mit den Telegram-Nachrichten), das sind etwa 300 Abrufe bei Tuya am Tag.</p>
       <p class="klein" id="sammelnStand" style="margin-top:8px"></p>
       <div class="zeile" style="margin-top:10px"><button class="knopf" type="button" id="btnSammeln"></button></div>
     </div>
@@ -340,11 +360,12 @@
     <!-- Telegram: Warnung bei offenem Fenster, auch wenn die App zu ist -->
     <div class="karte" id="tgKarte" hidden>
       <h2>Warnung per Telegram</h2>
-      <p class="leise klein" style="margin-top:4px">Ist ein Fenster 5 Minuten offen und die Heizung im Raum läuft, schickt dir das Script eine Nachricht. Es schaut alle 5 Minuten nach, die Nachricht kommt also 5 bis 10 Minuten nach dem Öffnen.</p>
+      <p class="leise klein" style="margin-top:4px">Ist ein Fenster 5 Minuten offen und die Heizung im Raum läuft, schickt dir das Script eine Nachricht. Es schaut alle 5 Minuten nach, die Nachricht kommt also 5 bis 10 Minuten nach dem Öffnen. Mit eingeschalteter Warnung meldet es auch Geräte, die seit 30 Minuten offline sind, und schwache Batterien (einmal am Tag je Gerät).</p>
       <dl class="status" id="tgStatus" style="margin-top:10px" hidden>
         <dt>Bot</dt><dd id="tgsBot"></dd>
         <dt>Chat</dt><dd id="tgsChat"></dd>
         <dt>Warnung</dt><dd id="tgsAn"></dd>
+        <dt>Morgen</dt><dd id="tgsMorgen"></dd>
       </dl>
       <form id="tgForm" autocomplete="off" style="display:grid;gap:10px;margin-top:10px">
         <ol class="leise klein" style="padding-left:20px;display:grid;gap:4px">
@@ -359,6 +380,7 @@
         <button class="knopf" type="button" id="btnTgChat" hidden>Chat verbinden</button>
         <button class="knopf" type="button" id="btnTgTest" hidden>Testnachricht</button>
         <button class="knopf haupt" type="button" id="btnTgAn" hidden></button>
+        <button class="knopf" type="button" id="btnTgMorgen" hidden></button>
         <button class="knopf weg" type="button" id="btnTgWeg" hidden>Bot entfernen</button>
       </div>
       <p class="meldung" id="mTg" role="status" style="margin-top:8px"></p>
@@ -378,14 +400,32 @@
       <div><b id="warnTitel"></b><span class="klein leise" id="warnText"></span></div>
     </div>
     <div class="karte hinweis" id="fehlerKarte" hidden><p class="meldung fehler" id="fehlerText"></p></div>
+    <div class="karte hinweis" id="hinweise" hidden><h2>Hinweise</h2><ul class="hinweisliste" id="hinweisListe"></ul></div>
     <p class="stand" id="stand" aria-live="polite"></p>
 
     <div id="raumAnsicht">
+      <!-- Abwesend: alle Heizkörper auf 16 °C, „Zurück“ stellt die alten Werte wieder her -->
+      <div class="karte abwesend" id="abwesendKarte" style="margin-bottom:12px" hidden>
+        <div><h2 id="abwTitel">Abwesend</h2><p class="leise klein" id="abwText"></p></div>
+        <button class="knopf haupt" type="button" id="btnAbwesend"></button>
+      </div>
       <div class="raeume" id="raeume"></div>
       <div class="karte" id="szenenKarte" style="margin-top:12px" hidden>
         <h2>Szenen</h2>
         <div class="szenen" id="szenen"></div>
       </div>
+      <div class="karte" id="autoKarte" style="margin-top:12px" hidden>
+        <h2>Automationen</h2>
+        <p class="leise klein" style="margin-top:4px">Aus der Tuya-App. Hier nur ein- und ausschalten; was sie tun, stellst du in der Tuya-App ein.</p>
+        <div id="autoListe" style="margin-top:6px"></div>
+      </div>
+    </div>
+
+    <div id="statistikAnsicht" hidden>
+      <div class="karte" id="statLeer" hidden><p class="leise">Noch keine Statistik. Schalte in den Einstellungen „Verlauf und Statistik im Script“ ein, dann sammelt das Script Heizdauer und Lüften – auch wenn die App zu ist.</p></div>
+      <div class="karte" id="statHeiz"><h2>Heizdauer</h2><p class="leise klein" id="heizText" style="margin-top:4px"></p><div class="balken" id="heizBalken"></div></div>
+      <div class="karte" id="statLuft"><h2>Lüften, letzte 14 Tage</h2><p class="leise klein" style="margin-top:4px">Gemessen alle 5 Minuten, Zeiten sind deshalb auf etwa 5 Minuten genau.</p><div id="luftListe"></div></div>
+      <div class="karte" id="statGesund"><h2>Geräte</h2><p class="leise klein" style="margin-top:4px">Batterie und Erreichbarkeit</p><div id="gesundListe"></div></div>
     </div>
 
     <div id="seitenAnsicht" hidden>
@@ -407,6 +447,7 @@
     <button class="chip" type="button" data-art="raum" aria-pressed="false">Raum</button>
     <button class="chip" type="button" data-art="szene" aria-pressed="false">Szene</button>
     <button class="chip" type="button" data-art="verlauf" aria-pressed="false">Verlauf</button>
+    <button class="chip" type="button" data-art="aktion" aria-pressed="false">Aktion</button>
   </div>
   <div class="auswahl" id="dkListe"></div>
   <div class="dact"><button class="knopf" type="button" id="dkZu">Schließen</button></div>
@@ -435,7 +476,7 @@
 /* Heimklima: Räume mit Steuerung für Heizkörper und Lampen, dazu eigene Dashboards.
    Alle Gerätedaten kommen über das eigene Google-Script von der Tuya-Cloud. */
 
-const SCRIPT_MIN = '2026.12.07-4';      // ältere Scripts kennen Befehle, Dashboards, Verlauf, Tuya-Prüfung bzw. Telegram nicht
+const SCRIPT_MIN = '2026.12.07-5';      // ältere Scripts kennen Befehle, Dashboards, Verlauf, Tuya-Prüfung bzw. Telegram nicht
 const SPEICHER = 'heimklima_cfg', DASH_LOKAL = 'heimklima_dash', VERLAUF = 'heimklima_verlauf', SICHT = 'heimklima_sicht';
 const CFG_STAND = 'heimklima_cfgstand', ABGELEHNT = 'heimklima_abgelehnt', FB_SPEICHER = 'heimklima_fb', FB_STAND = 'heimklima_fbstand';
 const $ = id => document.getElementById(id);
@@ -642,7 +683,17 @@ function aufbereiten(g) {
     o.sollBar = !!(t.schreib || 'temp_set' in st);
     o.modus = 'mode' in st ? String(st.mode) : null;
     o.modi = sp.mode && sp.mode.schreib && Array.isArray(sp.mode.range) ? sp.mode.range.slice(0, 8) : [];
+    /* Nur zeigen, was das Thermostat meldet und schalten lässt */
+    o.fensterErk = sp.window_check && sp.window_check.schreib ? st.window_check === true : null;
+    if (sp.holiday_temp_set && sp.holiday_temp_set.schreib) {
+      const hs = sp.holiday_temp_set, hf = faktor('holiday_temp_set') || 1;
+      o.urlaub = { soll: zahl('holiday_temp_set'), faktor: hf, min: Number.isFinite(Number(hs.min)) ? hs.min / hf : 5, max: Number.isFinite(Number(hs.max)) ? hs.max / hf : 30 };
+    }
   }
+  /* Batterie: Prozent oder grober Zustand, je nach Gerät */
+  const bc = ['battery_percentage', 'va_battery', 'battery_value', 'residual_electricity'].find(c => c in st && Number.isFinite(Number(st[c])));
+  o.batterie = bc ? { prozent: Number(st[bc]), schwach: Number(st[bc]) <= 20 }
+    : 'battery_state' in st ? { zustand: String(st.battery_state), schwach: String(st.battery_state).toLowerCase() === 'low' } : null;
   if (lampe) {
     /* Je nach Modell heißt der Schalter switch_led oder switch_led_1 (Dimmer),
        die Helligkeit bright_value_v2 (10–1000), bright_value (25–255) oder bright_value_1 */
@@ -678,11 +729,11 @@ function raeumeBilden(geraete) {
     const heizt = therms.some(t => t.soll !== null && t.temp !== null && t.soll > t.temp);
     return { name, liste, temp, feuchte, therms, lampen, fenster, offen, heizt,
       soll: (therms.find(t => t.soll !== null) || {}).soll ?? null,
-      praesenz: liste.some(g => g.praesenz === true) };
+      praesenz: liste.some(g => g.praesenz === true), feucht: feuchte !== null && feuchte > 60 };
   }).sort((a, b) => a.name === 'Ohne Raum' ? 1 : b.name === 'Ohne Raum' ? -1 : a.name.localeCompare(b.name, 'de'));
 }
 
-let daten = null, laedt = false;
+let daten = null, laedt = false, abwesend = null;
 
 async function laden(manuell) {
   if (laedt) return;
@@ -690,6 +741,7 @@ async function laden(manuell) {
   try {
     const d = await rufen({ action: 'geraete' });
     const geraete = (Array.isArray(d.geraete) ? d.geraete : []).slice(0, 150).map(aufbereiten);
+    abwesend = d.abwesend && typeof d.abwesend === 'object' ? d.abwesend : null;
     daten = { zeit: Date.now(), geraete, nachId: new Map(geraete.map(g => [g.id, g])), raeume: raeumeBilden(geraete),
       szenen: (Array.isArray(d.szenen) ? d.szenen : []).filter(z => z && z.id && z.name).slice(0, 20).map(z => ({ id: String(z.id), name: String(z.name).slice(0, 40) })) };
     verlaufMerken();
@@ -697,6 +749,7 @@ async function laden(manuell) {
     zeichnen();
     if (dashOffen) dashSpeichernJetzt();
     scriptVerlaufHolen().then(() => fbAbgleichAlles());
+    statistikLaden();
     if (manuell) toast('Aktualisiert');
   } catch (err) {
     $('fehlerText').textContent = err.message; $('fehlerKarte').hidden = false;
@@ -787,7 +840,9 @@ function zeichnen() {
   if (!daten || ziehen) return;
   warnungZeigen();
   standZeigen();
-  if (sicht === 'raeume') raeumeZeichnen(); else seiteZeichnen();
+  hinweiseZeigen();
+  abwesendZeigen();
+  if (sicht === 'raeume') raeumeZeichnen(); else if (sicht === 'statistik') statistikZeichnen(); else seiteZeichnen();
 }
 
 function standZeigen() {
@@ -819,7 +874,7 @@ function raeumeZeichnen() {
 function raumWerte(r) {
   return h('div', { class: 'werte' },
     r.soll !== null ? h('span', {}, 'Soll ', h('b', {}, grad(r.soll) + ' °C')) : null,
-    r.feuchte !== null ? h('span', {}, 'Feuchte ', h('b', {}, Math.round(r.feuchte) + ' %')) : null,
+    r.feuchte !== null ? h('span', { class: r.feucht ? 'offen' : '' }, 'Feuchte ', h('b', { class: r.feucht ? 'offen' : '' }, Math.round(r.feuchte) + ' %'), r.feucht ? ', lüften' : '') : null,
     r.fenster.length ? h('span', { class: r.offen.length ? 'offen' : '' }, r.offen.length ? (r.offen.length === 1 ? '1 Fenster offen' : r.offen.length + ' Fenster offen') : 'Fenster zu') : null,
     r.praesenz ? h('span', {}, 'Jemand da') : null);
 }
@@ -828,7 +883,27 @@ function thermZeile(g) {
   return h('div', { class: 'steuer' },
     h('div', { class: 'steuer-kopf' }, h('span', { class: 'name' }, g.name, h('span', { class: 'art' }, 'Heizkörper, Ist ' + grad(g.temp) + ' °C')),
       g.online ? null : h('span', { class: 'aus' }, 'offline')),
-    sollSteuer(g), modusSteuer(g));
+    sollSteuer(g), modusSteuer(g), extraSteuer(g));
+}
+/* Eingebaute Fenster-offen-Erkennung und Urlaubstemperatur – nur wenn das Modell sie hat */
+function extraSteuer(g) {
+  const teile = [];
+  if (g.fensterErk !== null && g.fensterErk !== undefined)
+    teile.push(h('div', { class: 'steuer-kopf bedienen' }, h('span', { class: 'klein' }, 'Fenster-Erkennung des Thermostats'),
+      h('button', { class: 'schalter', type: 'button', role: 'switch', 'aria-checked': String(g.fensterErk), 'aria-label': 'Fenster-Erkennung ' + g.name, disabled: !g.online,
+        onclick: async () => { const neu = !g.fensterErk; g.fensterErk = neu; zeichnen(); if (await befehl(g, 'window_check', neu)) toast(g.name + ': Fenster-Erkennung ' + (neu ? 'an' : 'aus')); else { g.fensterErk = !neu; zeichnen(); } } })));
+  if (g.urlaub && g.urlaub.soll !== null) {
+    const u = g.urlaub, out = h('output', {}); sollText(out, u.soll);
+    const stellen = async d => {
+      const neu = Math.min(u.max, Math.max(u.min, Math.round((u.soll + d) * 2) / 2)); if (neu === u.soll) return;
+      const alt = u.soll; u.soll = neu; sollText(out, neu);
+      if (await befehl(g, 'holiday_temp_set', Math.round(neu * u.faktor))) toast(g.name + ': Urlaub ' + grad(neu) + ' °C'); else { u.soll = alt; sollText(out, alt); }
+    };
+    teile.push(h('div', { class: 'steuer-kopf bedienen' }, h('span', { class: 'klein' }, 'Urlaubstemperatur'),
+      h('div', { class: 'soll' }, h('button', { type: 'button', 'aria-label': 'Urlaubstemperatur ' + g.name + ' kälter', disabled: !g.online, onclick: () => stellen(-0.5) }, '−'), out,
+        h('button', { type: 'button', 'aria-label': 'Urlaubstemperatur ' + g.name + ' wärmer', disabled: !g.online, onclick: () => stellen(0.5) }, '+'))));
+  }
+  return teile;
 }
 function lampenZeile(g) {
   return h('div', { class: 'steuer' },
@@ -852,7 +927,18 @@ function geraetRoh(g) {
   const codes = Object.keys(g.st).sort();
   for (const c of codes) roh.append(h('dt', {}, c), h('dd', {}, JSON.stringify(g.st[c])));
   if (!codes.length) roh.append(h('dt', {}, '–'), h('dd', {}, 'keine Werte gemeldet'));
-  return h('div', { class: 'geraet' }, h('div', { class: 'steuer-kopf' }, h('span', {}, g.name, h('span', { class: 'art' }, g.art)), g.online ? null : h('span', { class: 'aus' }, 'offline')), roh);
+  const prot = h('div', { class: 'protokoll' });
+  const knopf = h('button', { class: 'chip', type: 'button', onclick: async () => {
+    knopf.disabled = true; prot.replaceChildren('Lade …');
+    try {
+      const d = await rufen({ action: 'protokoll', id: g.id });
+      const e = (Array.isArray(d.eintraege) ? d.eintraege : []).sort((a, b) => b.zeit - a.zeit);
+      prot.replaceChildren(...(e.length ? e.map(x => h('span', {}, uhrzeit(x.zeit) + ' Uhr  ' + String(x.code) + ' = ' + String(x.wert).slice(0, 60)))
+        : [h('span', {}, 'Tuya hat für die letzten 24 Stunden nichts gespeichert. Je nach Tarif des Cloud-Projekts gibt es kein Protokoll.')]));
+    } catch (err) { prot.replaceChildren(err.message); }
+    finally { knopf.disabled = false; }
+  } }, 'Protokoll 24 h');
+  return h('div', { class: 'geraet' }, h('div', { class: 'steuer-kopf' }, h('span', {}, g.name, h('span', { class: 'art' }, g.art + (g.batterie ? ', Batterie ' + battText(g.batterie) : ''))), g.online ? null : h('span', { class: 'aus' }, 'offline')), roh, h('div', { style: 'margin-top:6px' }, knopf), prot);
 }
 
 async function szene(z) {
@@ -860,11 +946,166 @@ async function szene(z) {
   catch (err) { toast(err.message); }
 }
 
+/* ---------- Abwesend ----------
+   Das Script stellt alle Heizkörper auf 16 °C und merkt sich die alten Werte –
+   so klappt „Zurück“ auch von einem anderen Gerät oder per Schnellzugriff. */
+function abwesendZeigen() {
+  const hat = daten && daten.geraete.some(g => g.therm);
+  $('abwesendKarte').hidden = !hat;
+  if (!hat) return;
+  const an = !!(abwesend && abwesend.an);
+  $('abwesendKarte').classList.toggle('aktiv', an);
+  $('abwTitel').textContent = an ? 'Abwesend ist an' : 'Abwesend';
+  $('abwText').textContent = an ? 'Alle Heizkörper stehen auf ' + (abwesend.grad || 16) + ' °C' + (abwesend.seit ? ', seit ' + uhrzeit(abwesend.seit) + ' Uhr' : '') + '. „Zurück“ stellt die vorherigen Werte wieder her.'
+    : 'Ein Tipp stellt alle Heizkörper auf 16 °C. Die jetzigen Werte merkt sich das Script.';
+  $('btnAbwesend').textContent = an ? 'Zurück' : 'Abwesend';
+  $('btnAbwesend').classList.toggle('haupt', !an);
+}
+let abwesendLaeuft = false;
+async function abwesendSchalten(an) {
+  if (abwesendLaeuft) return;
+  abwesendLaeuft = true; $('btnAbwesend').disabled = true;
+  try {
+    const d = await rufen({ action: 'abwesend', an });
+    abwesend = d.abwesend || null;
+    const f = Array.isArray(d.fehler) ? d.fehler : [];
+    toast(f.length ? 'Nicht alle Heizkörper geklappt: ' + String(f[0]).slice(0, 90) : an ? 'Abwesend: alle Heizkörper auf 16 °C' : 'Zurück: vorherige Werte wiederhergestellt');
+    zeichnen(); baldNachladen();
+  } catch (e) { toast(e.message); }
+  finally { abwesendLaeuft = false; $('btnAbwesend').disabled = false; }
+}
+$('btnAbwesend').addEventListener('click', () => abwesendSchalten(!(abwesend && abwesend.an)));
+
+/* ---------- Automationen ---------- */
+let autos = null, autosZeit = 0;
+async function automationenLaden(erzwingen) {
+  if (!erzwingen && Date.now() - autosZeit < 300000) return autosZeichnen();
+  autosZeit = Date.now();
+  try { const d = await rufen({ action: 'automationen' }); autos = Array.isArray(d.automationen) ? d.automationen : []; }
+  catch (e) { autos = null; }
+  autosZeichnen();
+}
+function autosZeichnen() {
+  $('autoKarte').hidden = !(autos && autos.length);
+  if (!autos) return;
+  $('autoListe').replaceChildren(...autos.map(a => h('div', { class: 'zeile-auto' }, h('span', {}, a.name),
+    h('button', { class: 'schalter', type: 'button', role: 'switch', 'aria-checked': String(a.an), 'aria-label': 'Automation ' + a.name,
+      onclick: async () => {
+        const neu = !a.an; a.an = neu; autosZeichnen();
+        try { await rufen({ action: 'automation', id: a.id, an: neu }); toast('„' + a.name + '“ ' + (neu ? 'eingeschaltet' : 'ausgeschaltet')); }
+        catch (e) { a.an = !neu; autosZeichnen(); toast(e.message); }
+      } }))));
+}
+
+/* ---------- Hinweise ----------
+   Batterie, offline, hohe Luftfeuchte und das Ergebnis des letzten Lüftens.
+   Die Warnung „Fenster offen bei laufender Heizung“ hat ihre eigene Karte oben. */
+function hinweiseZeigen() {
+  const li = [];
+  for (const g of daten.geraete) {
+    if (g.batterie && g.batterie.schwach) li.push(['warm', 'Batterie schwach: ' + g.name + (g.raum ? ' (' + g.raum + ')' : '') + (g.batterie.prozent != null ? ', ' + g.batterie.prozent + ' %' : '')]);
+    if (!g.online) li.push(['warm', 'Offline: ' + g.name + (g.raum ? ' (' + g.raum + ')' : '')]);
+  }
+  for (const r of daten.raeume) if (r.feucht && !r.offen.length) li.push(['warm', 'Hohe Luftfeuchte im ' + r.name + ' (' + Math.round(r.feuchte) + ' %). Kurz lüften hilft gegen Schimmel.']);
+  /* Lüft-Ergebnis: das letzte Lüften der vergangenen 3 Stunden je Raum, wenn Feuchte vorher und nachher bekannt ist */
+  const letzte = new Map();
+  for (const e of (stat && stat.lueften) || []) if (e.bis > Date.now() - 3 * 3600000 && e.fVor != null && e.fNach != null) letzte.set(e.raum || e.name, e);
+  for (const e of letzte.values()) {
+    const besser = e.fNach < e.fVor;
+    li.push([e.fNach > 60 ? 'warm' : 'gut', 'Gelüftet im ' + (e.raum || e.name) + ' (' + dauer((e.bis - e.von) / 60000) + '): Feuchte ' + e.fVor + ' % → ' + e.fNach + ' %' +
+      (e.fNach > 60 ? '. Noch hoch, nochmal lüften.' : besser ? '. Hat gereicht.' : '.')]);
+  }
+  $('hinweise').hidden = !li.length || sicht === 'statistik';
+  $('hinweisListe').replaceChildren(...li.slice(0, 12).map(([art, t]) => h('li', { class: art }, t)));
+}
+
+/* ---------- Statistik ---------- */
+let stat = null, statZeit = 0;
+/* Satzende ohne doppelten Punkt, wenn der Text schon auf „Min.“ endet */
+const satz = t => /[.!?]$/.test(t) ? t : t + '.';
+const BATT_ZUSTAND = { low: 'niedrig', middle: 'mittel', high: 'voll' };
+const battText = b => b.prozent != null ? b.prozent + ' %' : (BATT_ZUSTAND[String(b.zustand).toLowerCase()] || b.zustand);
+function dauer(min) {
+  min = Math.round(min);
+  return min < 60 ? min + ' Min.' : Math.floor(min / 60) + ':' + String(min % 60).padStart(2, '0') + ' h';
+}
+async function statistikLaden(erzwingen) {
+  if (!erzwingen && Date.now() - statZeit < 300000) { if (sicht === 'statistik') statistikZeichnen(); return; }
+  statZeit = Date.now();
+  try {
+    const d = await rufen({ action: 'statistik' });
+    stat = { heute: String(d.heute || ''), heizdauer: d.heizdauer && typeof d.heizdauer === 'object' ? d.heizdauer : {},
+      lueften: (Array.isArray(d.lueften) ? d.lueften : []).filter(e => e && Number.isFinite(e.von) && Number.isFinite(e.bis)).slice(-800) };
+  } catch (e) { /* älteres Script oder offline */ }
+  if (daten) { hinweiseZeigen(); if (sicht === 'statistik') statistikZeichnen(); }
+}
+
+function balkenListe(werte) {
+  const max = Math.max(60, ...werte.map(w => w[1]));
+  return werte.map(([name, min]) => h('div', { class: 'b' }, h('span', {}, name),
+    h('div', { class: 'spur', role: 'img', 'aria-label': name + ': ' + dauer(min) }, h('div', { class: 'fill', style: 'width:' + Math.max(1, min / max * 100).toFixed(1) + '%' })),
+    h('span', { class: 'wert' }, dauer(min))));
+}
+
+function statistikZeichnen() {
+  if (!daten) return;
+  const hd = (stat && stat.heizdauer) || {}, lf = (stat && stat.lueften) || [];
+  $('statLeer').hidden = !!(Object.keys(hd).length || lf.length);
+  /* Heizdauer: heute und Summe der letzten 7 Tage je Raum */
+  const tage = Object.keys(hd).sort(), heute = (stat && stat.heute) || tage[tage.length - 1];
+  const heuteW = Object.entries(hd[heute] || {}).sort((a, b) => b[1] - a[1]);
+  const woche = {};
+  for (const t of tage.slice(-7)) for (const [r, m] of Object.entries(hd[t] || {})) woche[r] = (woche[r] || 0) + Number(m || 0);
+  const wocheW = Object.entries(woche).sort((a, b) => b[1] - a[1]);
+  $('statHeiz').hidden = !tage.length;
+  $('heizText').textContent = 'Zeit, in der das Thermostat wärmer wollte, als es im Raum war (Soll über Ist).';
+  $('heizBalken').replaceChildren(
+    h('p', { class: 'klein', style: 'font-weight:650' }, 'Heute'), ...(heuteW.length ? balkenListe(heuteW) : [h('p', { class: 'leise klein' }, 'Heute hat noch kein Raum geheizt.')]),
+    h('p', { class: 'klein', style: 'font-weight:650;margin-top:8px' }, 'Letzte ' + Math.min(7, tage.length) + ' Tage'), ...(wocheW.length ? balkenListe(wocheW) : [h('p', { class: 'leise klein' }, 'Noch keine Werte.')]));
+  /* Lüften je Fenster */
+  const jeF = new Map();
+  for (const e of lf) { const k = e.id || e.name; if (!jeF.has(k)) jeF.set(k, []); jeF.get(k).push(e); }
+  $('statLuft').hidden = !lf.length;
+  $('luftListe').replaceChildren(...[...jeF.values()].sort((a, b) => b.length - a.length).map(l => {
+    const summe = l.reduce((n, e) => n + (e.bis - e.von) / 60000, 0), geheizt = l.filter(e => e.geheizt).length, letzt = l[l.length - 1];
+    const tag = new Date(letzt.bis).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
+    return h('div', { class: 'luft' }, h('b', {}, letzt.name + (letzt.raum ? ' (' + letzt.raum + ')' : '')),
+      h('span', { class: 'leise' }, satz(l.length + '× gelüftet, zusammen ' + dauer(summe)) + ' '),
+      geheizt ? h('span', { class: 'offen' }, geheizt + '× lief dabei die Heizung. ') : null,
+      h('span', { class: 'leise' }, satz('Zuletzt ' + tag + ' ' + uhrzeit(letzt.bis) + ' Uhr, ' + dauer((letzt.bis - letzt.von) / 60000) +
+        (letzt.fVor != null && letzt.fNach != null ? ', Feuchte ' + letzt.fVor + ' % → ' + letzt.fNach + ' %' : ''))));
+  }));
+  /* Geräte: Batterie und Erreichbarkeit, Probleme zuerst */
+  const ger = daten.geraete.filter(g => g.batterie || !g.online)
+    .sort((a, b) => ((b.batterie && b.batterie.schwach) || !b.online) - ((a.batterie && a.batterie.schwach) || !a.online) || a.name.localeCompare(b.name, 'de'));
+  $('statGesund').hidden = !ger.length;
+  $('gesundListe').replaceChildren(...ger.map(g => h('div', { class: 'luft' }, h('b', { class: (!g.online || (g.batterie && g.batterie.schwach)) ? 'offen' : '' }, g.name + (g.raum ? ' (' + g.raum + ')' : '')),
+    h('span', { class: 'leise' }, (g.online ? 'Online' : 'Offline') + (g.batterie ? ', Batterie ' + battText(g.batterie) + (g.batterie.schwach ? ' – bald wechseln' : '') : '')))));
+}
+
+/* ---------- Schnellzugriff ----------
+   Langer Druck aufs App-Symbol bietet „Abwesend“, „Zurück“ und „Nacht“ an
+   (manifest.webmanifest → shortcuts). Weil so ein Link auch von woanders
+   kommen könnte, fragt die App vor dem Schalten einmal nach. */
+async function aktionAusAdresse() {
+  const a = new URLSearchParams(location.search).get('aktion');
+  if (!a) return;
+  history.replaceState(null, '', location.pathname);
+  if (a === 'abwesend' && await frage('Abwesend einschalten?', 'Alle Heizkörper gehen auf 16 °C. „Zurück“ stellt die jetzigen Werte wieder her.', 'Einschalten')) return abwesendSchalten(true);
+  if (a === 'zurueck' && await frage('Zurück von abwesend?', 'Die Heizkörper bekommen ihre vorherigen Werte zurück.', 'Zurückstellen')) return abwesendSchalten(false);
+  if (a === 'nacht') {
+    if (!daten) await laden();
+    const z = daten && daten.szenen.find(x => /nacht/i.test(x.name));
+    if (!z) return toast('Keine Szene mit „Nacht“ im Namen gefunden.');
+    if (await frage('Szene „' + z.name + '“ auslösen?', 'Die Szene aus der Tuya-App wird ausgeführt.', 'Auslösen')) szene(z);
+  }
+}
+
 /* ---------- Seiten und Dashboards ----------
    Aufbau: { v: 1, seiten: [{ id, name, kacheln: [{ id, typ, ref, groesse }] }] }
    typ: geraet (ref = Geräte-ID), raum (ref = Raumname), szene (ref = Szenen-ID), verlauf (ref = Raumname)
    groesse: k (klein), b (breit), g (groß) */
-const TYPEN = ['geraet', 'raum', 'szene', 'verlauf'], GROESSEN = ['k', 'b', 'g'];
+const TYPEN = ['geraet', 'raum', 'szene', 'verlauf', 'aktion'], AKTIONEN = ['abwesend'], GROESSEN = ['k', 'b', 'g'];
 const neueId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
 /* Alles, was vom Script oder aus dem Speicher kommt, wird hier geprüft und
@@ -877,6 +1118,7 @@ function dashNorm(d) {
     const kacheln = [];
     for (const k of (Array.isArray(sx.kacheln) ? sx.kacheln : []).slice(0, 80)) {
       if (!k || !TYPEN.includes(k.typ) || typeof k.ref !== 'string' || !k.ref || k.ref.length > 60) continue;
+      if (k.typ === 'aktion' && !AKTIONEN.includes(k.ref)) continue;
       kacheln.push({ id: /^[a-z0-9]{4,20}$/.test(k.id) ? k.id : neueId(), typ: k.typ, ref: k.ref, groesse: GROESSEN.includes(k.groesse) ? k.groesse : 'k' });
     }
     seiten.push({ id, name: String(sx.name || 'Seite').slice(0, 30), kacheln });
@@ -923,7 +1165,7 @@ async function dashSpeichernJetzt() {
     if (err.antwort && err.antwort.konflikt) {
       /* Ein anderes Gerät war schneller: dessen Fassung übernehmen, damit nichts überschrieben wird */
       dash = dashNorm(err.antwort.dash); dashStand = String(err.antwort.stand || ''); dashOffen = false; dashLokal();
-      if (sicht !== 'raeume' && !dash.seiten.some(x => x.id === sicht)) sicht = 'raeume';
+      if (!festeSicht(sicht) && !dash.seiten.some(x => x.id === sicht)) sicht = 'raeume';
       leisteZeichnen(); zeichnen();
       toast('Auf einem anderen Gerät geändert – diese Fassung wurde übernommen');
     } else if (!err.zugang) toast('Noch nicht gespeichert – wird nachgeholt, sobald das Script erreichbar ist');
@@ -931,19 +1173,22 @@ async function dashSpeichernJetzt() {
 }
 
 function aktSeite() { return dash.seiten.find(x => x.id === sicht) || null; }
+function festeSicht(id) { return id === 'raeume' || id === 'statistik'; }
 
 function leisteZeichnen() {
-  if (sicht !== 'raeume' && !aktSeite()) sicht = 'raeume';
+  if (!festeSicht(sicht) && !aktSeite()) sicht = 'raeume';
   const reiter = (id, text) => h('button', { class: 'reiter', type: 'button', 'aria-current': sicht === id ? 'page' : null, onclick: () => sichtWechseln(id) }, text);
-  $('leiste').replaceChildren(reiter('raeume', 'Räume'), ...dash.seiten.map(x => reiter(x.id, x.name)),
+  $('leiste').replaceChildren(reiter('raeume', 'Räume'), reiter('statistik', 'Statistik'), ...dash.seiten.map(x => reiter(x.id, x.name)),
     h('button', { class: 'reiter neu', type: 'button', onclick: seiteNeu, 'aria-label': 'Neue Seite anlegen' }, '+ Seite'));
-  $('btnBearb').hidden = sicht === 'raeume';
+  $('btnBearb').hidden = festeSicht(sicht);
   $('btnBearb').setAttribute('aria-pressed', String(bearbeiten));
 }
 
 function sichtWechseln(id) {
   sicht = id; bearbeiten = false; schreiben(SICHT, id);
-  $('raumAnsicht').hidden = id !== 'raeume'; $('seitenAnsicht').hidden = id === 'raeume';
+  $('raumAnsicht').hidden = id !== 'raeume'; $('statistikAnsicht').hidden = id !== 'statistik'; $('seitenAnsicht').hidden = festeSicht(id);
+  if (id === 'statistik') statistikLaden();
+  if (id === 'raeume') automationenLaden();
   leisteZeichnen(); zeichnen();
 }
 
@@ -1016,6 +1261,12 @@ function svgIcon(d) { const v = s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 
 function kachelBauen(k) {
   const g = k.groesse;
   const huelle = (klasse, ...inhalt) => h('article', { class: 'karte kachel ' + g + (klasse ? ' ' + klasse : ''), 'data-id': k.id }, werkzeug(k), ...inhalt);
+  if (k.typ === 'aktion' && k.ref === 'abwesend') {
+    const an = !!(abwesend && abwesend.an);
+    return huelle(an ? 'lampe-an' : '', h('p', { class: 'unter' }, 'Aktion'), h('h3', {}, an ? 'Abwesend ist an' : 'Abwesend'),
+      h('p', { class: 'unter' }, an ? 'Heizkörper auf ' + (abwesend.grad || 16) + ' °C' : 'Alle Heizkörper auf 16 °C'),
+      h('div', { class: 'fuss bedienen' }, h('button', { class: 'knopf' + (an ? '' : ' haupt'), type: 'button', onclick: () => abwesendSchalten(!an) }, an ? 'Zurück' : 'Einschalten')));
+  }
   if (k.typ === 'szene') {
     const z = daten.szenen.find(x => x.id === k.ref);
     if (!z) return huelle('fehlt', h('h3', {}, 'Szene nicht gefunden'), h('p', { class: 'unter' }, 'Wurde sie in der Tuya-App gelöscht?'));
@@ -1078,6 +1329,7 @@ function dkListeZeichnen() {
     .map(g => ({ ref: g.id, name: g.name, unter: (g.raum ? g.raum + ', ' : '') + g.art }));
   else if (dkArt === 'raum' || dkArt === 'verlauf') eintraege = daten.raeume.filter(r => r.name !== 'Ohne Raum' && (dkArt === 'raum' || r.temp !== null))
     .map(r => ({ ref: r.name, name: r.name, unter: r.liste.length + ' Geräte' + (r.temp !== null ? ', ' + grad(r.temp) + ' °C' : '') }));
+  else if (dkArt === 'aktion') eintraege = [{ ref: 'abwesend', name: 'Abwesend', unter: 'Alle Heizkörper auf 16 °C und zurück' }];
   else eintraege = daten.szenen.map(z => ({ ref: z.id, name: z.name, unter: 'Szene aus der Tuya-App' }));
   $('dkListe').replaceChildren(...(eintraege.length ? eintraege.map(x => h('button', { type: 'button', onclick: () => kachelDazu(dkArt, x.ref, x.name) }, x.name, h('span', {}, x.unter)))
     : [h('p', { class: 'leise klein' }, dkArt === 'szene' ? 'Tuya meldet keine Szenen. Lege sie in der Tuya-App unter „Szenen“ an.' : 'Nichts gefunden.')]));
@@ -1227,6 +1479,7 @@ async function scriptVerlaufHolen(erzwingen) {
     sammelnInfo = d.sammeln || null;
     schreiben(VERLAUF, verlaufVereinen(lesen(VERLAUF, {}), d.raeume));
     if (sicht !== 'raeume') zeichnen();
+    if (sicht === 'statistik') statistikLaden();
   } catch (e) { /* älteres Script oder offline: dann eben nur die eigenen Werte */ }
 }
 
@@ -1300,6 +1553,9 @@ function tgZeigen() {
   $('btnTgTest').hidden = $('btnTgAn').hidden = !(hat && t.chat);
   $('btnTgWeg').hidden = !hat;
   $('btnTgAn').textContent = t && t.an ? 'Warnung ausschalten' : 'Warnung einschalten';
+  $('btnTgMorgen').hidden = !(hat && t.chat);
+  $('btnTgMorgen').textContent = t && t.morgen ? 'Morgen-Nachricht aus' : 'Morgen-Nachricht um 7 Uhr';
+  if (t) { $('tgsMorgen').textContent = !t.morgen ? 'Aus' : t.morgenFehler ? 'An, zuletzt fehlgeschlagen: ' + String(t.morgenFehler).slice(0, 120) : 'An, täglich um 7:00 Uhr'; $('tgsMorgen').className = t.morgen && t.morgenFehler ? 'offen' : ''; }
 }
 async function tgAktion(payload, ok) {
   meldung('mTg', '');
@@ -1319,6 +1575,7 @@ $('tgForm').addEventListener('submit', async e => {
 });
 $('btnTgChat').addEventListener('click', () => tgAktion({ action: 'tgchat' }, 'Chat verbunden. Schick dir zur Probe eine Testnachricht.'));
 $('btnTgTest').addEventListener('click', () => tgAktion({ action: 'tgtest' }, 'Testnachricht verschickt.'));
+$('btnTgMorgen').addEventListener('click', () => { const an = !(tg && tg.morgen); tgAktion({ action: an ? 'morgenan' : 'morgenaus' }, an ? 'Morgen-Nachricht kommt täglich um 7 Uhr.' : 'Morgen-Nachricht ausgeschaltet.'); });
 $('btnTgAn').addEventListener('click', () => { const an = !(tg && tg.an); tgAktion({ action: an ? 'pushan' : 'pushaus' }, an ? 'Warnung eingeschaltet.' : 'Warnung ausgeschaltet.'); });
 $('btnTgWeg').addEventListener('click', async () => {
   if (!await frage('Telegram-Bot entfernen?', 'Bot-Schlüssel und Chat werden aus dem Script gelöscht, die Warnung geht aus. Den Bot selbst löschst du bei Bedarf über BotFather.', 'Entfernen')) return;
@@ -1482,7 +1739,7 @@ function dashMischen(r, zeit) {
   const ueberschrieben = dashOffen;
   return { danach() {
     dash = dashNorm(r); fertig();
-    if (sicht !== 'raeume' && !dash.seiten.some(x => x.id === sicht)) sicht = 'raeume';
+    if (!festeSicht(sicht) && !dash.seiten.some(x => x.id === sicht)) sicht = 'raeume';
     if (!ziehen) { leisteZeichnen(); zeichnen(); }
     if (ueberschrieben) toast('Auf einem anderen Gerät geändert – diese Fassung wurde übernommen');
   } };
@@ -1595,7 +1852,7 @@ document.addEventListener('visibilitychange', () => {
   try {
     const d = await rufen({ action: 'stat' }); tuyaStand = d.tuya || null; versionPruefen(d.version);
     if (!tuyaStand || !tuyaStand.hinterlegt) return zeigeEinrichtung();
-    zeigeAnsicht(); laden(); dashLaden();
+    zeigeAnsicht(); laden().then(aktionAusAdresse); dashLaden();
   } catch (err) {
     /* Nur ein abgelehnter Schlüssel führt zurück zur Einrichtung. Ohne Netz
        bleibt die Ansicht stehen und zeigt den Grund. */

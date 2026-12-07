@@ -11,7 +11,7 @@
  * Script-Eigenschaften. Zurück an die App gehen sie nie.
  */
 
-var VERSION_ = '2026.12.07-4';
+var VERSION_ = '2026.12.07-5';
 
 function doGet(e) {
   return out_({ ok: true, app: 'heimklima', version: VERSION_ });
@@ -104,7 +104,7 @@ function handle_(p) {
     case 'stat':          return out_({ ok: true, version: VERSION_, tuya: tuyaStand_() });
     case 'tuyazugang':    return tuyaZugang_(p);
     case 'tuyaloeschen':  return tuyaLoeschen_();
-    case 'geraete':       return out_(geraete_());
+    case 'geraete':       var gd = geraete_(); gd.abwesend = abwesendStand_(); return out_(gd);
     case 'befehl':        return befehl_(p);
     case 'szene':         return szene_(p);
     case 'dashlesen':     var dl = dashLesen_(); return out_({ ok: true, dash: dl.dash, stand: dl.stand });
@@ -120,6 +120,13 @@ function handle_(p) {
     case 'tgloeschen':    return tgLoeschen_();
     case 'pushan':        return pushSchalten_(true);
     case 'pushaus':       return pushSchalten_(false);
+    case 'morgenan':      return morgenSchalten_(true);
+    case 'morgenaus':     return morgenSchalten_(false);
+    case 'abwesend':      return abwesend_(p);
+    case 'automationen':  return automationen_();
+    case 'automation':    return automation_(p);
+    case 'protokoll':     return protokoll_(p);
+    case 'statistik':     return statistik_();
     default:              return out_({ ok: false, error: 'Unbekannte Aktion – ist das Script auf dem neuesten Stand?' });
   }
 }
@@ -328,7 +335,7 @@ function tuyaCacheLeeren_() {
    Alles andere (Kindersicherung, Kalibrierung, Werkseinstellungen …) bleibt
    der Tuya-App vorbehalten – auch wenn jemand die App-Anfrage verändert. */
 var BEFEHLE_ = {
-  wkf: ['temp_set', 'mode'], wk: ['temp_set', 'mode'],
+  wkf: ['temp_set', 'mode', 'window_check', 'holiday_temp_set'], wk: ['temp_set', 'mode', 'window_check', 'holiday_temp_set'],
   dj: ['switch_led', 'bright_value_v2', 'bright_value'], dd: ['switch_led', 'bright_value_v2', 'bright_value'],
   xdd: ['switch_led', 'bright_value_v2', 'bright_value'], fwd: ['switch_led', 'bright_value_v2', 'bright_value'],
   dc: ['switch_led', 'bright_value_v2', 'bright_value'], gyd: ['switch_led', 'bright_value_v2', 'bright_value'],
@@ -356,31 +363,122 @@ function spezLesen_(id) {
   return aus;
 }
 
-function befehl_(p) {
-  var id = String(p.id || ''), code = String(p.code || '');
-  if (!/^[A-Za-z0-9]{6,40}$/.test(id)) return out_({ ok: false, error: 'Unbekanntes Gerät' });
+/* Einen Befehl prüfen und ausführen. Gibt '' zurück, wenn er rausging, sonst
+   den Grund. Geprüft wird gegen Freigabeliste und Spezifikation des Geräts,
+   nicht gegen Annahmen der App. Wird auch vom Abwesend-Knopf benutzt. */
+function befehlAusfuehren_(id, code, wert) {
+  if (!/^[A-Za-z0-9]{6,40}$/.test(id)) return 'Unbekanntes Gerät';
   var cache = CacheService.getScriptCache(), kats = {}, skalen = {};
   try { kats = JSON.parse(cache.get('TUYA_KATS') || '{}'); skalen = JSON.parse(cache.get('TUYA_SPEZ') || '{}'); } catch (e) {}
   var kat = kats[id];
   if (!kat) kat = String((tuya_('GET', '/v1.0/devices/' + id, null) || {}).category || '');
   var erlaubt = BEFEHLE_[kat] || [];
-  if (erlaubt.indexOf(code) === -1) return out_({ ok: false, error: 'Das lässt sich bei diesem Gerät nicht aus Heimklima steuern.' });
+  if (erlaubt.indexOf(code) === -1) return 'Das lässt sich bei diesem Gerät nicht aus Heimklima steuern.';
   var spez = skalen[id] && skalen[id][code] ? skalen[id] : spezLesen_(id);
   var s = spez[code];
-  if (!s || !s.schreib) return out_({ ok: false, error: 'Das Gerät kennt diese Einstellung nicht.' });
-  var wert = p.wert;
-  /* Wert gegen die Spezifikation des Geräts prüfen, nicht gegen Annahmen der App */
+  if (!s || !s.schreib) return 'Das Gerät kennt diese Einstellung nicht.';
   if (s.typ === 'Boolean') {
-    if (typeof wert !== 'boolean') return out_({ ok: false, error: 'Ungültiger Wert' });
+    if (typeof wert !== 'boolean') return 'Ungültiger Wert';
   } else if (s.typ === 'Integer') {
     wert = Math.round(Number(wert));
-    if (!isFinite(wert) || (s.min != null && wert < s.min) || (s.max != null && wert > s.max)) return out_({ ok: false, error: 'Wert außerhalb des erlaubten Bereichs' });
+    if (!isFinite(wert) || (s.min != null && wert < s.min) || (s.max != null && wert > s.max)) return 'Wert außerhalb des erlaubten Bereichs';
   } else if (s.typ === 'Enum') {
     wert = String(wert);
-    if (!s.range || s.range.indexOf(wert) === -1) return out_({ ok: false, error: 'Diesen Modus kennt das Gerät nicht.' });
-  } else return out_({ ok: false, error: 'Diese Einstellung wird nicht unterstützt.' });
+    if (!s.range || s.range.indexOf(wert) === -1) return 'Diesen Modus kennt das Gerät nicht.';
+  } else return 'Diese Einstellung wird nicht unterstützt.';
   tuya_('POST', '/v1.0/devices/' + id + '/commands', { commands: [{ code: code, value: wert }] });
+  return '';
+}
+
+function befehl_(p) {
+  var fehler = befehlAusfuehren_(String(p.id || ''), String(p.code || ''), p.wert);
+  return out_(fehler ? { ok: false, error: fehler } : { ok: true });
+}
+
+/* ---------- Abwesend ----------
+   Stellt alle erreichbaren Thermostate auf 16 °C und merkt sich vorher deren
+   Soll-Werte (im Script, damit „Zurück“ auch von einem anderen Gerät oder per
+   Schnellzugriff klappt). Hat jemand in der Zwischenzeit von Hand verstellt,
+   überschreibt „Zurück“ das wieder mit dem gemerkten Wert. */
+var ABWESEND_GRAD_ = 16;
+function abwesendStand_() {
+  var props = PropertiesService.getScriptProperties(), alt = {};
+  try { alt = JSON.parse(props.getProperty('ABWESEND_ALT') || '{}'); } catch (e) {}
+  return { an: props.getProperty('ABWESEND_AN') === '1', seit: Number(props.getProperty('ABWESEND_SEIT') || 0), anzahl: Object.keys(alt).length, grad: ABWESEND_GRAD_ };
+}
+function abwesend_(p) {
+  var props = PropertiesService.getScriptProperties();
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var an = p.an === true, fehler = [];
+    if (an) {
+      if (props.getProperty('ABWESEND_AN') === '1') return out_({ ok: true, abwesend: abwesendStand_() });
+      var d = geraete_(), alt = {};
+      for (var i = 0; i < d.geraete.length; i++) {
+        var g = d.geraete[i];
+        if ((g.kat !== 'wkf' && g.kat !== 'wk') || !g.online) continue;
+        var w = werte_(g), s = (g.skalen || {}).temp_set;
+        if (!('temp_set' in w.st) || !s) continue;
+        var f = Math.pow(10, Number(s.scale) || 0), ziel = Math.round(ABWESEND_GRAD_ * f);
+        if (s.min != null) ziel = Math.max(ziel, s.min);
+        if (s.max != null) ziel = Math.min(ziel, s.max);
+        try { var x = befehlAusfuehren_(g.id, 'temp_set', ziel); if (x) fehler.push(g.name + ': ' + x); else alt[g.id] = Number(w.st.temp_set); }
+        catch (e) { fehler.push(g.name + ': ' + String(e.message || e)); }
+      }
+      props.setProperties({ ABWESEND_ALT: JSON.stringify(alt), ABWESEND_AN: '1', ABWESEND_SEIT: String(Date.now()) });
+    } else {
+      var merk = {}; try { merk = JSON.parse(props.getProperty('ABWESEND_ALT') || '{}'); } catch (e2) {}
+      var offen = {};
+      for (var id in merk) {
+        try { var y = befehlAusfuehren_(id, 'temp_set', merk[id]); if (y) { fehler.push(y); offen[id] = merk[id]; } }
+        catch (e3) { fehler.push(String(e3.message || e3)); offen[id] = merk[id]; }
+      }
+      /* Was nicht zurückgestellt werden konnte (Gerät offline …), bleibt gemerkt für den nächsten Versuch */
+      if (Object.keys(offen).length) props.setProperty('ABWESEND_ALT', JSON.stringify(offen));
+      else { props.deleteProperty('ABWESEND_ALT'); props.setProperty('ABWESEND_AN', '0'); props.deleteProperty('ABWESEND_SEIT'); }
+    }
+    return out_({ ok: true, abwesend: abwesendStand_(), fehler: fehler.slice(0, 10) });
+  } finally { lock.releaseLock(); }
+}
+
+/* ---------- Automationen der Tuya-App ----------
+   Nur auflisten und ein-/ausschalten. Was sie tun, bleibt in der Tuya-App. */
+function heimId_() {
+  var heim = CacheService.getScriptCache().get('TUYA_HEIM') || '';
+  if (!heim) { geraete_(); heim = CacheService.getScriptCache().get('TUYA_HEIM') || ''; }
+  if (!heim) throw new Error('Kein Zuhause in der Tuya-App gefunden.');
+  return heim;
+}
+function automationen_() {
+  var heim = heimId_();
+  var liste = tuya_('GET', '/v1.0/homes/' + heim + '/automations', null) || [];
+  var aus = (Array.isArray(liste) ? liste : []).slice(0, 50).map(function (a) {
+    return { id: String(a.automation_id || a.id || ''), name: String(a.name || 'Automation').slice(0, 60), an: a.enabled !== false };
+  }).filter(function (a) { return /^[A-Za-z0-9]{1,40}$/.test(a.id); });
+  CacheService.getScriptCache().put('TUYA_AUTOS', JSON.stringify(aus.map(function (a) { return a.id; })), 21600);
+  return out_({ ok: true, automationen: aus });
+}
+function automation_(p) {
+  var id = String(p.id || ''), bekannt = [];
+  try { bekannt = JSON.parse(CacheService.getScriptCache().get('TUYA_AUTOS') || '[]'); } catch (e) {}
+  if (bekannt.indexOf(id) === -1) return out_({ ok: false, error: 'Automation unbekannt – bitte zuerst aktualisieren.' });
+  tuya_('PUT', '/v1.0/homes/' + heimId_() + '/automations/' + id + '/actions/' + (p.an === true ? 'enable' : 'disable'), null);
   return out_({ ok: true });
+}
+
+/* ---------- Geräteprotokoll ----------
+   Zustandswechsel der letzten 24 Stunden, wie Tuya sie speichert. Wie weit Tuya
+   zurück speichert, hängt vom Tarif des Cloud-Projekts ab. */
+function protokoll_(p) {
+  var id = String(p.id || ''), kats = {};
+  try { kats = JSON.parse(CacheService.getScriptCache().get('TUYA_KATS') || '{}'); } catch (e) {}
+  if (!/^[A-Za-z0-9]{6,40}$/.test(id) || !kats[id]) return out_({ ok: false, error: 'Unbekanntes Gerät – bitte zuerst aktualisieren.' });
+  var bis = Date.now(), von = bis - 24 * 3600000;
+  var r = tuya_('GET', '/v1.0/devices/' + id + '/logs?type=7&start_time=' + von + '&end_time=' + bis + '&size=100', null) || {};
+  var logs = (r.logs || []).slice(0, 100).map(function (l) {
+    return { code: String(l.code || ''), wert: typeof l.value === 'object' ? JSON.stringify(l.value) : String(l.value), zeit: Number(l.event_time) || 0 };
+  });
+  return out_({ ok: true, eintraege: logs });
 }
 
 /* ---------- Dashboards ----------
@@ -434,13 +532,14 @@ function szene_(p) {
   return out_({ ok: true });
 }
 
-/* ---------- Wächter: Verlauf und Fenster-Warnung ----------
+/* ---------- Wächter: Verlauf, Statistik, Warnungen ----------
    Ein einziger Zeit-Auslöser ruft alle 5 Minuten waechter() auf – auch wenn die
-   App auf keinem Gerät offen ist. Ein Abruf bei Tuya bedient beides:
-   den Temperaturverlauf (je Raum ein Wert pro 10 Minuten, 3 Tage, Format
-   { Raum: [[Zehnminuten-Nummer, °C], …] }) und die Telegram-Warnung bei offenem
-   Fenster. Was davon läuft, steht in SAMMELN_AN bzw. PUSH_AN; der Auslöser existiert,
-   solange eins von beiden an ist. */
+   App auf keinem Gerät offen ist. Ein Abruf bei Tuya bedient alles:
+   Temperaturverlauf (je Raum ein Wert pro 10 Minuten, 3 Tage, Format
+   { Raum: [[Zehnminuten-Nummer, °C], …] }), Heizdauer und Lüften (14 Tage),
+   Telegram-Warnungen (offenes Fenster, offline, Batterie) und die Morgen-Nachricht.
+   Was davon läuft, steht in SAMMELN_AN, PUSH_AN und MORGEN_AN; der Auslöser
+   existiert, solange eins davon an ist. */
 
 /* Messwerte eines Geräts umrechnen. Die Skala sagt, durch wie viel geteilt wird
    (215 mit Skala 1 = 21,5 °C); fehlt sie, gelten Temperaturen über 60 als Zehntel. */
@@ -507,83 +606,224 @@ function verlaufEintragen_(d) {
   verlaufSchreiben_(aus);
 }
 
-/* Fenster-Warnung: Für jedes offene Fenster wird gemerkt, seit wann es offen ist.
-   Ist es 5 Minuten offen und soll die Heizung im selben Raum wärmer machen
-   (Soll über Ist), geht genau eine Nachricht raus. Wird es zugemacht, ist der
-   Eintrag weg – beim nächsten Öffnen gibt es wieder eine. */
-var FENSTER_MIN_ = 5;
-function fensterPruefen_(d) {
+/* Daten, die größer als ein Eintrag (9 KB) werden können, gestückelt speichern */
+function speicherLesen_(name, leer) {
   var props = PropertiesService.getScriptProperties();
-  var stand = {}; try { stand = JSON.parse(props.getProperty('FENSTER_STAND') || '{}'); } catch (e) { stand = {}; }
-  var jetzt = Date.now(), heizt = {}, neu = {}, meldungen = [];
+  var n = Number(props.getProperty(name + '_N') || 0), text = '';
+  for (var i = 0; i < n; i++) text += props.getProperty(name + '_' + i) || '';
+  try { return text ? JSON.parse(text) : leer; } catch (e) { return leer; }
+}
+function speicherSchreiben_(name, obj) {
+  var text = JSON.stringify(obj), props = PropertiesService.getScriptProperties();
+  var alt = Number(props.getProperty(name + '_N') || 0), neu = {}, n = 0;
+  for (var i = 0; i < text.length; i += 8000) neu[name + '_' + (n++)] = text.slice(i, i + 8000);
+  neu[name + '_N'] = String(n);
+  props.setProperties(neu);
+  for (var j = n; j < alt; j++) props.deleteProperty(name + '_' + j);
+}
+var TZ_ = 'Europe/Berlin';
+function tag_(ms) { return Utilities.formatDate(new Date(ms), TZ_, 'yyyy-MM-dd'); }
+function komma_(x) { return String(Math.round(x * 10) / 10).replace('.', ','); }
+
+/* Wo heizt es gerade (Soll über Ist), und wie feucht ist es je Raum */
+function lage_(d) {
+  var heizt = {}, feuchte = {};
   for (var i = 0; i < d.geraete.length; i++) {
     var g = d.geraete[i]; if (!g.online || !g.raum) continue;
     var w = werte_(g);
-    if (!w.therm) continue;
-    var soll = w.zahl('temp_set'), ist = w.zahl('temp_current');
-    if (soll !== null && ist !== null && soll > ist) heizt[g.raum] = { soll: soll, ist: ist };
+    if (w.therm) {
+      var soll = w.zahl('temp_set'), ist = w.zahl('temp_current');
+      if (soll !== null && ist !== null && soll > ist) heizt[g.raum] = { soll: soll, ist: ist };
+    }
+    var h = null;
+    if ('va_humidity' in w.st || 'humidity_value' in w.st) {
+      var roh = Number('va_humidity' in w.st ? w.st.va_humidity : w.st.humidity_value);
+      var sk = g.skalen && (g.skalen.va_humidity || g.skalen.humidity_value);
+      if (isFinite(roh)) h = sk && isFinite(Number(sk.scale)) ? roh / Math.pow(10, Number(sk.scale)) : (roh > 100 ? roh / 10 : roh);
+    }
+    if (h !== null && !(g.raum in feuchte)) feuchte[g.raum] = Math.round(h);
   }
+  return { heizt: heizt, feuchte: feuchte };
+}
+
+/* Fenster verfolgen: seit wann offen, ob dabei geheizt wurde, Feuchte beim Öffnen.
+   Beim Schließen entsteht ein Lüft-Eintrag (für Statistik und „hat das Lüften
+   gereicht?“). Mit Push: eine Nachricht, wenn 5 Minuten offen und die Heizung läuft. */
+var FENSTER_MIN_ = 5;
+function fensterVerfolgen_(d, lage, pushAn, statAn) {
+  var props = PropertiesService.getScriptProperties();
+  var stand = {}; try { stand = JSON.parse(props.getProperty('FENSTER_STAND') || '{}'); } catch (e) { stand = {}; }
+  var jetzt = Date.now(), neu = {}, meldungen = [], fertig = [], gesehen = {};
   for (var k = 0; k < d.geraete.length; k++) {
-    var f = d.geraete[k];
-    var wf = werte_(f);
-    if (!('doorcontact_state' in wf.st) || wf.st.doorcontact_state !== true) continue;   // zu oder kein Fenster
-    var alt = stand[f.id] || { seit: jetzt, gemeldet: false };
-    var e = { seit: alt.seit, gemeldet: alt.gemeldet };
+    var f = d.geraete[k], wf = werte_(f);
+    if (!('doorcontact_state' in wf.st)) continue;
+    gesehen[f.id] = f;
+    if (wf.st.doorcontact_state !== true) continue;                 // zu
+    var alt = stand[f.id] || { seit: jetzt, gemeldet: false, geheizt: false, fVor: lage.feuchte[f.raum] };
+    var e = { seit: alt.seit, gemeldet: !!alt.gemeldet, geheizt: !!alt.geheizt, fVor: alt.fVor };
+    var h = lage.heizt[f.raum];
+    if (h) e.geheizt = true;
     var minuten = Math.floor((jetzt - e.seit) / 60000);
-    var h = heizt[f.raum];
-    if (!e.gemeldet && h && minuten >= FENSTER_MIN_) {
+    if (pushAn && !e.gemeldet && h && minuten >= FENSTER_MIN_) {
       meldungen.push('Fenster offen: ' + f.name + (f.raum ? ' im ' + f.raum : '') + ', seit ' + minuten + ' Minuten. Die Heizung läuft dort (Soll ' +
-        String(h.soll).replace('.', ',') + ' °C, Ist ' + String(h.ist).replace('.', ',') + ' °C).');
+        komma_(h.soll) + ' °C, Ist ' + komma_(h.ist) + ' °C).');
       e.gemeldet = true;
     }
     neu[f.id] = e;
   }
+  /* Eben noch offen, jetzt zu: Lüften beendet */
+  for (var id in stand) if (!neu[id] && gesehen[id]) {
+    var g = gesehen[id], s = stand[id];
+    fertig.push({ id: id, name: String(g.name).slice(0, 60), raum: String(g.raum || '').slice(0, 40), von: s.seit, bis: jetzt, geheizt: !!s.geheizt,
+                  fVor: s.fVor == null ? null : s.fVor, fNach: lage.feuchte[g.raum] == null ? null : lage.feuchte[g.raum] });
+  }
   props.setProperty('FENSTER_STAND', JSON.stringify(neu));
+  if (statAn && fertig.length) {
+    var grenze = jetzt - 14 * 86400000;
+    var liste = speicherLesen_('LUEFTEN', []).filter(function (x) { return x && x.bis > grenze; }).concat(fertig).slice(-800);
+    speicherSchreiben_('LUEFTEN', liste);
+  }
   if (meldungen.length) {
     var r = tgSenden_('Heimklima', meldungen.join('\n'));
     /* Ging die Nachricht nicht raus, beim nächsten Lauf noch einmal versuchen */
-    if (!r.ok) { for (var id in neu) if (neu[id].gemeldet && !(stand[id] && stand[id].gemeldet)) neu[id].gemeldet = false; props.setProperty('FENSTER_STAND', JSON.stringify(neu)); throw new Error(r.error); }
+    if (!r.ok) { for (var id2 in neu) if (neu[id2].gemeldet && !(stand[id2] && stand[id2].gemeldet)) neu[id2].gemeldet = false; props.setProperty('FENSTER_STAND', JSON.stringify(neu)); throw new Error(r.error); }
   }
+}
+
+/* Heizdauer: Minuten je Raum und Tag, in denen Soll über Ist lag. Gezählt wird
+   die Zeit seit dem letzten Lauf (höchstens 10 Minuten), damit ein zusätzlicher
+   Lauf nichts doppelt zählt und eine Pause nichts erfindet. */
+function heizdauerZaehlen_(lage) {
+  var props = PropertiesService.getScriptProperties(), jetzt = Date.now();
+  var letzt = Number(props.getProperty('HEIZ_ZULETZT') || 0);
+  var min = letzt ? Math.min(10, Math.max(0, (jetzt - letzt) / 60000)) : 5;
+  props.setProperty('HEIZ_ZULETZT', String(jetzt));
+  var hd = speicherLesen_('HEIZDAUER', {}), heute = tag_(jetzt);
+  var tage = Object.keys(hd).sort();
+  while (tage.length > 14) delete hd[tage.shift()];
+  var t = hd[heute] || (hd[heute] = {});
+  for (var raum in lage.heizt) t[raum] = Math.round(((t[raum] || 0) + min) * 10) / 10;
+  speicherSchreiben_('HEIZDAUER', hd);
+}
+
+/* Gerätegesundheit: offline seit mindestens 30 Minuten oder Batterie schwach
+   (höchstens 20 % bzw. „low“). Je Gerät und Problem höchstens eine Nachricht pro Tag. */
+function batterie_(g) {
+  var w = werte_(g), st = w.st;
+  var codes = ['battery_percentage', 'va_battery', 'battery_value', 'residual_electricity'];
+  for (var i = 0; i < codes.length; i++) if (codes[i] in st && isFinite(Number(st[codes[i]]))) {
+    var v = Number(st[codes[i]]); return { prozent: v, schwach: v <= 20 };
+  }
+  if ('battery_state' in st) return { zustand: String(st.battery_state), schwach: String(st.battery_state).toLowerCase() === 'low' };
+  return null;
+}
+function gesundheit_(d, pushAn) {
+  var props = PropertiesService.getScriptProperties(), jetzt = Date.now(), heute = tag_(jetzt);
+  var stand = {}; try { stand = JSON.parse(props.getProperty('GESUND_STAND') || '{}'); } catch (e) {}
+  var neu = {}, meldungen = [];
+  for (var i = 0; i < d.geraete.length; i++) {
+    var g = d.geraete[i], alt = stand[g.id] || {};
+    var e = {};
+    if (!g.online) {
+      e.offSeit = alt.offSeit || jetzt;
+      if (jetzt - e.offSeit >= 30 * 60000 && alt.offGemeldet !== heute) { meldungen.push(g.name + (g.raum ? ' (' + g.raum + ')' : '') + ' ist seit ' + Math.round((jetzt - e.offSeit) / 60000) + ' Minuten offline.'); e.offGemeldet = heute; }
+      else if (alt.offGemeldet) e.offGemeldet = alt.offGemeldet;
+    }
+    var b = batterie_(g);
+    if (b && b.schwach) {
+      if (alt.battGemeldet !== heute) { meldungen.push('Batterie schwach: ' + g.name + (g.raum ? ' (' + g.raum + ')' : '') + (b.prozent != null ? ', ' + b.prozent + ' %' : '') + '.'); e.battGemeldet = heute; }
+      else e.battGemeldet = alt.battGemeldet;
+    }
+    if (Object.keys(e).length) neu[g.id] = e;
+  }
+  if (pushAn && meldungen.length) {
+    var r = tgSenden_('Heimklima', meldungen.join('\n'));
+    if (!r.ok) throw new Error(r.error);                              // Stand nicht speichern: nächster Lauf versucht es wieder
+  }
+  if (!pushAn) for (var id in neu) { delete neu[id].offGemeldet; delete neu[id].battGemeldet; }
+  props.setProperty('GESUND_STAND', JSON.stringify(neu));
+}
+
+/* Morgen-Nachricht: einmal am Tag ab 7:00 Uhr (deutsche Zeit, unabhängig von der
+   Zeitzone des Script-Projekts). Kommt der Lauf um 7 Uhr nicht durch, holt ein
+   späterer bis 9 Uhr sie nach. */
+var MORGEN_STUNDE_ = 7;
+function morgen_(d, lage) {
+  var props = PropertiesService.getScriptProperties(), jetzt = Date.now();
+  var heute = tag_(jetzt), stunde = Number(Utilities.formatDate(new Date(jetzt), TZ_, 'H'));
+  if (stunde < MORGEN_STUNDE_ || stunde >= MORGEN_STUNDE_ + 2 || props.getProperty('MORGEN_TAG') === heute) return;
+  var z = ['Guten Morgen!'];
+  /* Nachtwerte (0–7 Uhr) aus dem Verlauf; ohne Verlauf die aktuellen Temperaturen */
+  var v = verlaufLesen_(), nacht = [];
+  for (var raum in v) {
+    var w = (v[raum] || []).filter(function (p) { var ms = p[0] * 600000; return tag_(ms) === heute && Number(Utilities.formatDate(new Date(ms), TZ_, 'H')) < MORGEN_STUNDE_; }).map(function (p) { return p[1]; });
+    if (w.length) nacht.push(raum + ' ' + komma_(Math.min.apply(null, w)) + '–' + komma_(Math.max.apply(null, w)) + ' °C');
+  }
+  if (nacht.length) z.push('Heute Nacht: ' + nacht.sort().join(', ') + '.');
+  else {
+    var temps = raumTemperaturen_(d), jetztListe = [];
+    for (var r in temps) jetztListe.push(r + ' ' + komma_(temps[r]) + ' °C');
+    if (jetztListe.length) z.push('Gerade: ' + jetztListe.sort().join(', ') + '.');
+  }
+  var offen = [], schwach = [], aus = [], feucht = [];
+  for (var i = 0; i < d.geraete.length; i++) {
+    var g = d.geraete[i], wg = werte_(g);
+    if (wg.st.doorcontact_state === true) offen.push(g.name);
+    var b = batterie_(g); if (b && b.schwach) schwach.push(g.name);
+    if (!g.online) aus.push(g.name);
+  }
+  for (var fr in lage.feuchte) if (lage.feuchte[fr] > 60) feucht.push(fr + ' ' + lage.feuchte[fr] + ' %');
+  z.push(offen.length ? 'Offen: ' + offen.join(', ') + '.' : 'Alle Fenster sind zu.');
+  if (feucht.length) z.push('Hohe Luftfeuchte, lüften: ' + feucht.join(', ') + '.');
+  if (schwach.length) z.push('Batterie schwach: ' + schwach.join(', ') + '.');
+  if (aus.length) z.push('Offline: ' + aus.join(', ') + '.');
+  if (props.getProperty('ABWESEND_AN') === '1') z.push('Abwesend ist eingeschaltet (' + ABWESEND_GRAD_ + ' °C).');
+  var res = tgSenden_('Heimklima', z.slice(1).join('\n') ? z[0] + '\n' + z.slice(1).join('\n') : z[0]);
+  if (!res.ok) throw new Error(res.error);
+  props.setProperty('MORGEN_TAG', heute);
 }
 
 /* Wird vom Zeit-Auslöser gerufen. Fehler (z. B. Tuya kurz nicht erreichbar)
    werden nur gemerkt – der nächste Lauf versucht es einfach wieder. */
 function waechter() {
   var props = PropertiesService.getScriptProperties();
-  var sammelnAn = props.getProperty('SAMMELN_AN') === '1', pushAn = props.getProperty('PUSH_AN') === '1';
-  if (!sammelnAn && !pushAn) return;
+  var sammelnAn = props.getProperty('SAMMELN_AN') === '1', pushAn = props.getProperty('PUSH_AN') === '1', morgenAn = props.getProperty('MORGEN_AN') === '1';
+  if (!sammelnAn && !pushAn && !morgenAn) return;
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) return;
+  var merke = function (schluessel, fn) {
+    try { fn(); props.deleteProperty(schluessel); } catch (e) { props.setProperty(schluessel, String(e && e.message || e).slice(0, 300)); }
+  };
   try {
-    var d = geraete_();
-    if (sammelnAn) {
-      try { verlaufEintragen_(d); props.setProperty('SAMMELN_ZULETZT', String(Date.now())); props.deleteProperty('SAMMELN_FEHLER'); }
-      catch (e1) { props.setProperty('SAMMELN_FEHLER', String(e1 && e1.message || e1).slice(0, 300)); }
-    }
-    if (pushAn) {
-      try { fensterPruefen_(d); props.setProperty('PUSH_ZULETZT', String(Date.now())); props.deleteProperty('PUSH_FEHLER'); }
-      catch (e2) { props.setProperty('PUSH_FEHLER', String(e2 && e2.message || e2).slice(0, 300)); }
-    }
+    var d = geraete_(), lage = lage_(d);
+    if (sammelnAn) merke('SAMMELN_FEHLER', function () { verlaufEintragen_(d); heizdauerZaehlen_(lage); props.setProperty('SAMMELN_ZULETZT', String(Date.now())); });
+    merke(pushAn ? 'PUSH_FEHLER' : 'SAMMELN_FEHLER', function () { fensterVerfolgen_(d, lage, pushAn, sammelnAn); gesundheit_(d, pushAn); if (pushAn) props.setProperty('PUSH_ZULETZT', String(Date.now())); });
+    if (morgenAn) merke('MORGEN_FEHLER', function () { morgen_(d, lage); });
   } catch (e) {
     var t = String(e && e.message || e).slice(0, 300);
     if (sammelnAn) props.setProperty('SAMMELN_FEHLER', t);
     if (pushAn) props.setProperty('PUSH_FEHLER', t);
+    if (morgenAn) props.setProperty('MORGEN_FEHLER', t);
   } finally { lock.releaseLock(); }
 }
 /* Ältere Fassung hieß sammeln() – ein noch vorhandener Auslöser darauf läuft so weiter */
 function sammeln() { waechter(); }
 
-/* Genau ein Auslöser für waechter(), solange Verlauf oder Push an ist. Alte
-   Auslöser (sammeln) und doppelte werden entfernt. */
+/* Genau ein Auslöser für waechter(), solange Verlauf, Push oder Morgen-Nachricht
+   an ist. Alte Auslöser (sammeln) und doppelte werden entfernt. */
 function ausloeserRichten_() {
   var props = PropertiesService.getScriptProperties();
-  var noetig = props.getProperty('SAMMELN_AN') === '1' || props.getProperty('PUSH_AN') === '1';
+  var noetig = props.getProperty('SAMMELN_AN') === '1' || props.getProperty('PUSH_AN') === '1' || props.getProperty('MORGEN_AN') === '1';
   var da = 0;
   ScriptApp.getProjectTriggers().forEach(function (t) {
     var f = t.getHandlerFunction();
     if (f === 'sammeln' || (f === 'waechter' && (!noetig || da++ > 0))) ScriptApp.deleteTrigger(t);
   });
   if (noetig && !da) ScriptApp.newTrigger('waechter').timeBased().everyMinutes(5).create();
+}
+
+function statistik_() {
+  return out_({ ok: true, heute: tag_(Date.now()), heizdauer: speicherLesen_('HEIZDAUER', {}), lueften: speicherLesen_('LUEFTEN', []) });
 }
 
 /* Wer noch den Auslöser der Vorversion hat, gilt als „Verlauf an“ */
@@ -628,7 +868,8 @@ function tgStand_() {
   var props = PropertiesService.getScriptProperties();
   return { hinterlegt: !!props.getProperty('TG_TOKEN'), bot: props.getProperty('TG_BOT') || '', chat: !!props.getProperty('TG_CHAT'),
            chatName: props.getProperty('TG_CHATNAME') || '', an: props.getProperty('PUSH_AN') === '1',
-           zuletzt: Number(props.getProperty('PUSH_ZULETZT') || 0), fehler: props.getProperty('PUSH_FEHLER') || '' };
+           zuletzt: Number(props.getProperty('PUSH_ZULETZT') || 0), fehler: props.getProperty('PUSH_FEHLER') || '',
+           morgen: props.getProperty('MORGEN_AN') === '1', morgenFehler: props.getProperty('MORGEN_FEHLER') || '' };
 }
 /* Neuer Bot-Schlüssel: erst bei Telegram prüfen, dann speichern. Ein falscher
    ersetzt den alten nicht. */
@@ -670,7 +911,15 @@ function tgTest_() {
 function tgLoeschen_() {
   var props = PropertiesService.getScriptProperties();
   ['TG_TOKEN', 'TG_BOT', 'TG_CHAT', 'TG_CHATNAME', 'FENSTER_STAND'].forEach(function (k) { props.deleteProperty(k); });
-  props.setProperty('PUSH_AN', '0'); ausloeserRichten_();
+  props.setProperty('PUSH_AN', '0'); props.setProperty('MORGEN_AN', '0'); ausloeserRichten_();
+  return out_({ ok: true, telegram: tgStand_() });
+}
+function morgenSchalten_(an) {
+  var props = PropertiesService.getScriptProperties();
+  if (an && !props.getProperty('TG_CHAT')) return out_({ ok: false, error: 'Erst den Telegram-Bot einrichten und den Chat verbinden.' });
+  props.setProperty('MORGEN_AN', an ? '1' : '0');
+  if (!an) props.deleteProperty('MORGEN_FEHLER');
+  ausloeserRichten_();
   return out_({ ok: true, telegram: tgStand_() });
 }
 function pushSchalten_(an) {
