@@ -128,6 +128,18 @@ Bei „Neues Spiel“ wählst du ein freies Spiel oder eine Herausforderung: Sch
 - Mit Feuerwehr in Reichweite brennt es viel seltener. Ein Löschzug fährt mit Blaulicht los, gelöscht wird, sobald er ankommt. Stau verzögert das, das Feuer kann dann übergreifen. Ohne Feuerwehr bleibt nach sechs Tagen eine Ruine.
 - Polizei und Krankenwagen fahren sichtbar Streife. Das ist Deko ohne Spielwirkung.
 
+## Parks
+
+Das Werkzeug „Parks“ hat fünf Arten. Jede Art hat eigene Kosten, Reichweite und Wirkung. Für ein Gebäude zählen die zwei besten verschiedenen Arten in Reichweite. Zwei gleiche Parks bringen also nicht mehr als einer, ein Park und ein Spielplatz schon.
+
+| Park | Kosten | Reichweite | Zufriedenheit | Landwert | ab |
+|---|---|---|---|---|---|
+| Kleiner Platz | 800 ₵ | 140 m | +3 | +5 | Start |
+| Stadtpark | 2.500 ₵ | 260 m | +6 | +12 | Start |
+| Spielplatz | 1.500 ₵ | 220 m | +6, nur Wohnen | +6 | Start |
+| Sportplatz | 6.000 ₵ | 400 m | +5, Wohnen +3 extra (Gesundheit) | +8 | Kleinstadt |
+| Botanischer Garten | 22.000 ₵ | 600 m | +7 | +18 | Stadt |
+
 ## Landwert
 
 - Wohn- und Gewerbegebäude haben einen Landwert von 0 bis 100. Park, Bus oder Straßenbahn, Wahrzeichen, Schule, Gymnasium, Uni, Polizei, Klinik und Wasserlage heben ihn, Verschmutzung und Müll senken ihn.
@@ -225,6 +237,7 @@ city/
 
 | Version | Neu |
 |---|---|
+| 0.8.1 | Fünf Parkarten im eigenen Werkzeug „Parks“ |
 | 0.8.0 | Raster und 45°/90°-Einrasten beim Straßenbau, Comic-Stil mit Konturen; Sandbox, Fotomodus, Erfolge; Landwert; Löschzüge mit echter Wirkung; Abwasser und Kläranlage; Hochwasser und Deiche; Güterbahnhof; Bürger verfolgen |
 | 0.7.0 | Detailgrafik mit Fassaden, Gärten und neuen Versorgungs- und Dienstgebäuden, realistischere Autos; Müllabfuhr; Statistik und Stadtfunk; Bezirke mit Richtlinien; Kreisverkehre und Ampeln; Straßenbahn; Wahrzeichen; Gymnasium und Uni; Wetter, Jahreszeiten, Tag und Nacht; Herausforderungen |
 | 0.6.0 | Buslinien, Brände, Info-Ansichten, Straßen aufwerten, Spielstand als Datei sichern und importieren; Strombedarf sinkt mit der Gebäudestufe, Steuereinnahmen gesenkt; neue Grafik mit weichem Boden, Strand, Schatten und Zebrastreifen |

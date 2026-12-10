@@ -2,6 +2,7 @@
 <!--
   Horizont City – Städtesimulation (Vorbild: moderne Städtebau-Simulationen)
   Änderungsprotokoll:
+  v0.8.1 – Fünf Parkarten (Kleiner Platz, Stadtpark, Spielplatz, Sportplatz, Botanischer Garten) im eigenen Werkzeug „Parks“; je Gebäude wirken die zwei besten verschiedenen Arten
   v0.8.0 – Straßenbau mit Raster (8 m) und 45°/90°-Einrasten, Comic-Stil mit Konturen; Sandbox, Fotomodus, Erfolge; Landwert; Löschzüge mit echter Wirkung, Polizei- und Krankenwagen; Abwasser, Kläranlage, Gewässerverschmutzung; Hochwasser mit Warnung und Deichen; Güterbahnhof; Bürger antippen und verfolgen; weniger Zeichenaufwand je Fassade (Spielstand-Format 4)
   v0.7.0 – Detailgrafik (Fassaden mit Fenstern, Gärten, warme Farben), neue Versorgungs- und Dienstgebäude, realistischere Autos; Müllabfuhr (Deponie mit Füllstand, Verbrennung, Müllwagen, Müllsäcke); Statistik-Diagramme, Stadtfunk; Bezirke mit Richtlinien; Kreisverkehre und Ampeln (Kreuzungen bremsen jetzt); Straßenbahn auf Alleen; Wahrzeichen mit Tourismus; Gymnasium und Uni (Stufe 3 für Büros/Industrie braucht Bildung); Jahreszeiten, Wetter, Tag/Nacht (abschaltbar); Herausforderungen (Spielstand-Format 3)
   v0.6.0 – Balancing (Strom nach Gebäudestufe, Einnahmen), Info-Ansichten, Straßen aufwerten, Spielstand-Export/Import mit Prüfung, CSP, Brände, Buslinien (Spielstand-Format 2 mit Migration); Grafik: weicher Boden, Wassertiefe mit Strand, Gebäudeschatten, Zebrastreifen, Erdkante am Kartenrand, Himmel per CSS, Bäume in der Fernansicht als Punkte
@@ -212,7 +213,7 @@
    1. CONFIG – alle Balancing-Werte und Konstanten
    ===================================================================== */
 const CONFIG = {
-  VERSION: '0.8.0',
+  VERSION: '0.8.1',
   DEBUG: false,
 
   // Karte
@@ -302,7 +303,12 @@ const CONFIG = {
     fire:   { cat:'svc', label:'Feuerwehr', icon:'flame', cost:9000,  upkeep:700, w:20, d:16, h:8,  range:520, bonus:6, bit:2,  wall:'#ead8d0', roof:'#b8402f' },
     clinic: { cat:'svc', label:'Klinik',    icon:'cross', cost:12000, upkeep:900, w:20, d:18, h:11, range:560, bonus:7, bit:4,  wall:'#f2f4f6', roof:'#d9dde2' },
     school: { cat:'svc', label:'Schule',    icon:'cap', cost:11000, upkeep:800, w:22, d:18, h:8,  range:520, bonus:7, bit:8,  wall:'#efe0c4', roof:'#8a6b4a' },
-    park:   { cat:'svc', label:'Park',      icon:'tree', cost:2500,  upkeep:120, w:16, d:16, h:0,  range:260, bonus:6, bit:16 },
+    // Parks: eigene Bits, damit verschiedene Arten zählen; je Gebäude wirken die zwei besten verschiedenen Arten
+    plaza:  { cat:'park', label:'Kleiner Platz', icon:'tree', cost:800,  upkeep:40,  w:8,  d:8,  h:0, range:140, bonus:3, bit:512,  land:5 },
+    park:   { cat:'park', label:'Stadtpark', icon:'tree', cost:2500,  upkeep:120, w:16, d:16, h:0,  range:260, bonus:6, bit:16, land:12 },
+    playground:{ cat:'park', label:'Spielplatz', icon:'happy', cost:1500, upkeep:80, w:12, d:12, h:0, range:220, bonus:6, bit:1024, land:6, onlyR:true },
+    sports: { cat:'park', label:'Sportplatz', icon:'trophy', cost:6000, upkeep:300, w:30, d:20, h:0, range:400, bonus:5, bit:2048, land:8, health:3 },
+    botanic:{ cat:'park', label:'Botanischer Garten', icon:'tree', cost:22000, upkeep:900, w:34, d:28, h:6, range:600, bonus:7, bit:4096, land:18, wall:'#dfe9e4', roof:'#9fc7c2' },
     gym:    { cat:'svc', label:'Gymnasium', icon:'cap', cost:18000, upkeep:1300, w:26, d:20, h:10, range:700, bonus:5, bit:128, edu:2, wall:'#e3d2b4', roof:'#7c6a58' },
     uni:    { cat:'svc', label:'Universität', icon:'book', cost:42000, upkeep:2600, w:34, d:28, h:14, range:1000, bonus:6, bit:256, edu:3, unique:true, wall:'#d9c3a0', roof:'#6f5e4c' },
     townhall:{ cat:'landmark', label:'Rathaus', icon:'home', cost:20000, upkeep:600, w:24, d:20, h:12, range:900, bonus:6, bit:64, unique:true, income:900, wall:'#e8dcc4', roof:'#5c6b7a' },
@@ -362,10 +368,10 @@ const CONFIG = {
 
   // Meilensteine (Einwohner)
   MILESTONES: [
-    { name:'Siedlung',   pop:0,     bonus:0,      unlock:['road_small','coal','wind','pump','park'] },
+    { name:'Siedlung',   pop:0,     bonus:0,      unlock:['road_small','coal','wind','pump','park','plaza','playground'] },
     { name:'Dorf',       pop:300,   bonus:15000,  unlock:['road_avenue','police','fire','dump','city','outlet','sewage'] },
-    { name:'Kleinstadt', pop:800,   bonus:25000,  unlock:['road_oneway','clinic','school','bus','townhall'] },
-    { name:'Stadt',      pop:2000,  bonus:40000,  unlock:['level3','incin','gym','museum','cargo'] },
+    { name:'Kleinstadt', pop:800,   bonus:25000,  unlock:['road_oneway','clinic','school','bus','townhall','sports'] },
+    { name:'Stadt',      pop:2000,  bonus:40000,  unlock:['level3','incin','gym','museum','cargo','botanic'] },
     { name:'Großstadt',  pop:5000,  bonus:75000,  unlock:['uni','stadium','tram'] },
     { name:'Metropole',  pop:10000, bonus:120000, unlock:['tower'] },
   ],
@@ -1352,9 +1358,20 @@ function drawReach(path){
   ctx.strokeStyle='rgba(120,230,160,.55)'; ctx.lineWidth=14; ctx.lineCap='round'; ctx.lineJoin='round';
   ctx.stroke(path);
 }
+const PARK_TYPES=Object.values(CONFIG.SERVICES).filter(S=>S.cat==='park');
+// Summe der zwei größten Werte unter den Parkarten in Reichweite (gleiche Art zählt nur einmal)
+function parkTop2(b,key){
+  const m=b.cov||0; let a=0, c=0;
+  for (const S of PARK_TYPES){
+    if (!(m&S.bit) || (S.onlyR && b.zone!=='R')) continue;
+    let v=S[key]||0; if (key==='bonus' && S.health && b.zone==='R') v+=S.health;
+    if (v>a){ c=a; a=v; } else if (v>c) c=v;
+  }
+  return a+c;
+}
 function serviceBonus(b){
-  const m=b.cov||0; let t=0;
-  for (const S of Object.values(CONFIG.SERVICES)) if (S.bit && (m&S.bit)) t+=S.bonus;
+  const m=b.cov||0; let t=parkTop2(b,'bonus');
+  for (const S of Object.values(CONFIG.SERVICES)) if (S.bit && S.cat!=='park' && (m&S.bit)) t+=S.bonus;
   if (b.tram) t+=CONFIG.TRAM.BONUS; else if (b.bus) t+=CONFIG.BUS.BONUS;
   return t;
 }
@@ -1602,7 +1619,7 @@ function landTarget(b){
   const L=CONFIG.LAND, c=b.cov||0;
   let v=L.BASE;
   if (c&1) v+=L.POLICE; if (c&4) v+=L.CLINIC;
-  if (c&16) v+=L.PARK; if (c&64) v+=L.LANDMARK; if (c&8) v+=L.SCHOOL; if (c&128) v+=L.GYM; if (c&256) v+=L.UNI;
+  v+=parkTop2(b,'land'); if (c&64) v+=L.LANDMARK; if (c&8) v+=L.SCHOOL; if (c&128) v+=L.GYM; if (c&256) v+=L.UNI;
   if (b.tram) v+=L.TRAM; else if (b.bus) v+=L.BUS;
   if (b.nearW===undefined) b.nearW = nearWater(b.x,b.y,40)||nearWater(b.x,b.y,70);
   if (b.nearW) v+=L.WATER;
@@ -2620,7 +2637,7 @@ function achievementTick(){
     road: [...state.segs.values()].some(s=>s.type!=='highway'),
     village: state.milestone>=1, town: state.milestone>=3, metro: state.milestone>=5,
     bus: state.busLines.some(l=>l.mode!=='tram'), tram: state.busLines.some(l=>l.mode==='tram'),
-    parks: svc.filter(b=>b.type==='park').length>=5,
+    parks: svc.filter(b=>CONFIG.SERVICES[b.type].cat==='park').length>=5,
     district: state.districts.length>0,
     landmark: svc.some(b=>CONFIG.SERVICES[b.type].cat==='landmark'),
     allmarks: ['townhall','museum','stadium','tower'].every(t=>svc.some(b=>b.type===t)),
@@ -2903,7 +2920,7 @@ function drawShadows(){
   if (cam.zoom<0.35) return;
   const path=new Path2D(); let any=false;
   for (const b of state.buildings.values()){
-    const h = b.kind==='svc' ? (b.type==='wind'?3:(b.type==='park'?0:Math.max(b.h,8))) : b.h;
+    const h = b.kind==='svc' ? (b.type==='wind'?3:(CONFIG.SERVICES[b.type].cat==='park'?(b.type==='botanic'?6:0):Math.max(b.h,8))) : b.h;
     if (h<1) continue;
     proj(b.x,b.y,0); const r=(b.hw+b.hd+h)*cam.zoom*1.6+20;
     if (PX<-r||PX>W+r||PY<-r||PY>H+r) continue;
@@ -3575,7 +3592,7 @@ function drawTrash(b){
 }
 function drawSvcBuilding(b){
   const c=b.cols, S=CONFIG.SERVICES[b.type], z=cam.zoom;
-  if (b.type==='park') return drawSvcGeneric(b);
+  if (CONFIG.SERVICES[b.type].cat==='park') return drawSvcGeneric(b);
   if (!TILES) TILES=buildTiles();
   const parts=[], add=(u,v,fn)=>parts.push({d:lotX(b,u,v)+lotY(b,u,v),fn});
   if (b.type==='coal'){
@@ -3738,8 +3755,23 @@ function drawSvcBuilding(b){
   }
 }
 function lineW(x0,y0,x1,y1,h){ proj(x0,y0,h); ctx.moveTo(PX,PY); proj(x1,y1,h); ctx.lineTo(PX,PY); }
+const PARK_TREES={
+  park:[[-0.62,-0.55],[0.62,-0.6],[-0.6,0.62],[0.65,0.55],[0.1,0.8],[-0.15,-0.8]],
+  plaza:[[-0.7,-0.7],[0.7,0.7]],
+  playground:[[0.65,-0.7],[0.7,0.65],[-0.75,0.75]],
+  sports:[[-0.95,-0.95],[0.95,0.95],[0.95,-0.95],[-0.95,0.95]],
+  botanic:[[0.6,0.4],[0.8,0.75],[0.35,0.8],[-0.85,0.15],[0.1,0.55],[-0.2,0.85],[0.85,0.1]],
+};
 function drawSvcGeneric(b){
-  if (!b.ptrees){ b.ptrees=[]; for (const [u,v] of [[-0.62,-0.55],[0.62,-0.6],[-0.6,0.62],[0.65,0.55],[0.1,0.8],[-0.15,-0.8]]) b.ptrees.push({x:lotX(b,u,v), y:lotY(b,u,v), s:0.9+Math.random()*0.4, v:0.4+Math.random()*0.6}); }
+  if (!b.ptrees){ b.ptrees=[]; for (const [u,v] of PARK_TREES[b.type]||PARK_TREES.park) b.ptrees.push({x:lotX(b,u,v), y:lotY(b,u,v), s:0.9+hash01(b.id*3.1+u)*0.4, v:0.4+hash01(b.id*1.7+v)*0.6}); }
+  const z=cam.zoom, c=b.cols;
+  if (b.type==='botanic'){ if (!TILES) TILES=buildTiles(); const cx=lotX(b,-0.45,0.05), cy=lotY(b,-0.45,0.05), hw=b.hw*0.42, hd=b.hd*0.34;
+    gfxFaces(b,cx,cy,hw,hd,6,'#cfe6e3',TILES.glass,null); drawGableRoof({x:cx,y:cy,tx:b.tx,ty:b.ty,nx:b.nx,ny:b.ny,hw,hd},6,3.5,{faces:c.faces,roofFaces:faceColors(b,'#a9d6d2')}); }
+  if (b.type==='playground' && z>0.7){
+    const eq=(u,v,hw,hd,h,col)=>drawBoxAt(lotX(b,u,v),lotY(b,u,v),b.tx,b.ty,b.nx,b.ny,hw,hd,0,h,[shade(col,0.8),col,shade(col,0.8),col],shade(col,1.15));
+    eq(-0.45,-0.45,1.4,0.5,2.2,'#e2553c'); eq(-0.1,0.0,0.4,1.6,1.8,'#2f6fb3'); eq(0.0,-0.6,0.9,0.9,0.6,'#f2c14e');
+  }
+  if (b.type==='sports' && z>0.7){ for (const u of [-0.76,0.76]) drawBoxAt(lotX(b,u,0),lotY(b,u,0),b.tx,b.ty,b.nx,b.ny,0.12,1.2,0,1.8,['#f4f4f4','#ffffff','#f4f4f4','#ffffff'],'#ffffff'); }
   for (const t of b.ptrees) drawTree(t);
   if (cam.zoom>1.2){ // Bänke
     for (const [u,v] of [[-0.35,0.1],[0.35,-0.12]]){ drawBoxAt(lotX(b,u,v),lotY(b,u,v),b.tx,b.ty,b.nx,b.ny,0.9,0.25,0.3,0.6,['#7a5a3c','#8f6a48','#7a5a3c','#8f6a48'],'#9c7650'); }
@@ -3753,10 +3785,37 @@ function emblemSprite(name){
   strokeIcon(g,name,12,12,24,'#ffffff',2.2);
   return iconCache[k]=cv;
 }
+function parkGroundOther(b,P){
+  const quad=(u0,v0,u1,v1,col)=>{ ctx.fillStyle=col; ctx.beginPath(); ctx.moveTo(...P(u0,v0)); ctx.lineTo(...P(u1,v0)); ctx.lineTo(...P(u1,v1)); ctx.lineTo(...P(u0,v1)); ctx.closePath(); ctx.fill(); };
+  const line=(u0,v0,u1,v1)=>{ ctx.beginPath(); ctx.moveTo(...P(u0,v0)); ctx.lineTo(...P(u1,v1)); ctx.stroke(); };
+  const r=Math.min(b.hw,b.hd);
+  if (b.type==='plaza'){
+    quad(-1,-1,1,1,'#d9cfbd');
+    ctx.strokeStyle='rgba(120,100,80,.35)'; ctx.lineWidth=0.25; for (let k=-0.5;k<=0.51;k+=0.5){ line(k,-1,k,1); line(-1,k,1,k); }
+    const [fx,fy]=P(0,0); ctx.fillStyle='#c9c2b2'; ctx.beginPath(); ctx.arc(fx,fy,r*0.42,0,Math.PI*2); ctx.fill(); ctx.fillStyle='#8ccbe8'; ctx.beginPath(); ctx.arc(fx,fy,r*0.32,0,Math.PI*2); ctx.fill();
+  } else if (b.type==='playground'){
+    quad(-1,-1,1,1,'#6db04e'); quad(-0.8,-0.8,0.3,0.3,'#e8d6a4');
+    ctx.strokeStyle='#e9e2cf'; ctx.lineWidth=1; line(0.3,-1,0.3,1);
+  } else if (b.type==='sports'){
+    quad(-1,-1,1,1,'#c2593f'); quad(-0.82,-0.75,0.82,0.75,'#55a43f');
+    ctx.strokeStyle='rgba(255,255,255,.9)'; ctx.lineWidth=0.35;
+    line(-0.72,-0.62,0.72,-0.62); line(0.72,-0.62,0.72,0.62); line(0.72,0.62,-0.72,0.62); line(-0.72,0.62,-0.72,-0.62); line(0,-0.62,0,0.62);
+    const [fx,fy]=P(0,0); ctx.beginPath(); ctx.arc(fx,fy,r*0.18,0,Math.PI*2); ctx.stroke();
+    ctx.strokeStyle='rgba(255,255,255,.55)'; ctx.lineWidth=0.25; for (const k of [0.88,0.94]){ line(-k,-k,k,-k); line(k,-k,k,k); line(k,k,-k,k); line(-k,k,-k,-k); }
+  } else if (b.type==='botanic'){
+    quad(-1,-1,1,1,'#5d9e45');
+    ctx.strokeStyle='#ddd2b6'; ctx.lineWidth=1.4; ctx.lineCap='round'; line(0,-1,0,0.2); line(-0.9,-0.4,0.9,-0.4);
+    const cols=['#e05a6d','#f2c14e','#b065d6','#f08a3c','#ff8fb3','#ffffff'];
+    for (let i=0;i<12;i++){ const u=-0.85+(i%4)*0.22+(i>=8?1.05:0), v=-0.9+Math.floor((i%8)/4)*0.32; if (u>0.9) continue; quad(u,v,u+0.16,v+0.2,cols[(i+b.id)%cols.length]); }
+    const [px,py]=P(-0.55,0.55); ctx.fillStyle='#5b9fcb'; ctx.beginPath(); ctx.ellipse(px,py,r*0.3,r*0.2,0.4,0,Math.PI*2); ctx.fill();
+  }
+  ctx.strokeStyle='rgba(40,32,52,.35)'; ctx.lineWidth=0.5; ctx.beginPath(); ctx.moveTo(...P(-1,-1)); ctx.lineTo(...P(1,-1)); ctx.lineTo(...P(1,1)); ctx.lineTo(...P(-1,1)); ctx.closePath(); ctx.stroke();
+}
 function drawParksGround(){
   for (const b of state.buildings.values()){
-    if (b.kind!=='svc'||b.type!=='park') continue;
+    if (b.kind!=='svc'||CONFIG.SERVICES[b.type].cat!=='park') continue;
     const ax=b.tx*b.hw, ay=b.ty*b.hw, bx=b.nx*b.hd, by=b.ny*b.hd, P=(u,v)=>[b.x+ax*u+bx*v, b.y+ay*u+by*v];
+    if (b.type!=='park'){ parkGroundOther(b,P); continue; }
     ctx.fillStyle='#62a047';
     ctx.beginPath(); ctx.moveTo(...P(-1,-1)); ctx.lineTo(...P(1,-1)); ctx.lineTo(...P(1,1)); ctx.lineTo(...P(-1,1)); ctx.closePath(); ctx.fill();
     ctx.strokeStyle='#4f8a3a'; ctx.lineWidth=1.2; ctx.stroke();
@@ -4127,6 +4186,7 @@ const TOOLS=[
   {id:'zone', icon:'zones', label:'Zonen'},
   {id:'util', icon:'bolt', label:'Versorgung'},
   {id:'svc', icon:'services', label:'Dienste'},
+  {id:'park', icon:'tree', label:'Parks'},
   {id:'landmark', icon:'trophy', label:'Wahrzeichen'},
   {id:'city', icon:'map', label:'Stadt'},
   {id:'bulldoze', icon:'trash', label:'Abriss'},
