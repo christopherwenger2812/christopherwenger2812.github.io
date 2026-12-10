@@ -2,6 +2,9 @@
 <!--
   Horizont City – Städtesimulation (Vorbild: moderne Städtebau-Simulationen)
   Änderungsprotokoll:
+  v0.9.0 – Bahnübergänge mit haltenden Autos, Schiffe, Deich als Erdwall und Hochwasserschutzmauer, Tutorial, Solarpark/Wasserkraft/Batteriespeicher mit Stromausfällen, Friedhof und Krematorium mit Leichenwagen, Aussichtsturm, Strandpromenade, Flughafen, Hafen, Verordnungen, Tourismus (Besucher, Hotels/Restaurants, Sterne, Abgabe, Ansicht), Cloud-Sync (Firebase)
+  v0.8.11 – Vorverlegte zweigleisige Bahnstrecke parallel zur Autobahn über die ganze Karte (Brücken, Bahnübergänge mit Schranken), Güterbahnhof und neuer Personenbahnhof (ab „Stadt“) direkt an der Strecke, Güter-, Personen- und Durchgangszüge
+  v0.8.10 – Kartenwahl bei „Neues Spiel“: Flusstal, Seenplatte, Insel, Küste, Seed-Feld mit Würfeln und Vorschau der ganzen Karte
   v0.8.9 – Große Karte: 3 × 3 Gebiete (4.608 m), Startgebiet in der Mitte, Gebiete kaufen (Werkzeug „Gebiete“, 40.000 ₵ steigend, Freischaltung nach Meilenstein), Fluss und Wald laufen weiter, Autobahn bis zum Kartenrand, nicht gekaufte Gebiete abgedunkelt; Spielstand-Format 5 (alte Städte werden ins mittlere Gebiet verschoben)
   v0.8.8 – 3 Speicherplätze: bisheriger Spielstand liegt auf Platz 1, „Weiterspielen“ lädt den zuletzt gespielten Platz, Liste mit Karte, Modus, Einwohnern, Tag und Speicherzeit, Löschen je Platz mit Sicherheitsabfrage
   v0.8.7 – Leistung: Bildschlüssel als Zahlen (weniger Speichermüll pro Frame); Testszene zeigt die Spielrechenzeit im langsamsten Frame
@@ -27,7 +30,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#1b2430">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.googleapis.com https://www.gstatic.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src https://buehne-6fb88.firebaseapp.com">
 <meta name="referrer" content="no-referrer">
 <title>Horizont City</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -110,6 +113,12 @@
   .feedList li{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.08)}
   .feedList b{color:#9cc6ff;font-weight:600}
   .feedList small{opacity:.6;margin-left:6px}
+  #tut{position:fixed;left:max(10px,env(safe-area-inset-left));top:64px;max-width:min(330px,60vw);padding:10px 12px;border-radius:14px;z-index:6;display:none;font-size:13px;line-height:1.35}
+  #tut.show{display:block}
+  #tut b{display:block;font-size:14px;margin-bottom:3px}
+  #tut .row{display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:8px}
+  #tut small{opacity:.7}
+  body.photo #tut,
   body.photo #top, body.photo #bar, body.photo #sub, body.photo #hint, body.photo #feed, body.photo #toasts, body.photo #info, body.photo #debug{display:none!important}
   #photoBar{position:fixed;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20;display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:14px}
   #photoBar label{display:flex;align-items:center;gap:6px;padding:0 6px}
@@ -217,6 +226,7 @@
 <div id="hint" class="panel"><span id="hintT"></span><button id="hintX" title="Abbrechen"><i data-ic="x"></i></button></div>
 <div id="sub" class="panel"></div>
 <div id="bar" class="panel"></div>
+<div id="tut" class="panel"></div>
 <div id="roadOk" class="panel"><button id="roadBuild"><i data-ic="check"></i><span id="roadBuildT">Bauen</span></button><button id="roadDrop"><i data-ic="x"></i>Verwerfen</button></div>
 <button id="undoBtn" class="panel" title="Rückgängig (Strg+Z)"><i data-ic="undo"></i><span>Zurück</span></button>
 <div id="toasts"></div>
@@ -233,7 +243,7 @@
    1. CONFIG – alle Balancing-Werte und Konstanten
    ===================================================================== */
 const CONFIG = {
-  VERSION: '0.8.9',
+  VERSION: '0.9.0',
   DEBUG: false,
 
   // Karte
@@ -242,6 +252,7 @@ const CONFIG = {
   TILES: 3,                // Gebiete je Richtung
   TILE_PRICE: 40000,       // Preis je gekauftem Gebiet steigt: 40.000, 80.000, … 320.000
   TILE_LIMITS: [1,1,3,5,9,9], // höchstens so viele Gebiete je Meilenstein (Siedlung, Dorf, Kleinstadt, Stadt, Großstadt, Metropole)
+  MAP_TYPES: { river:'Flusstal', lakes:'Seenplatte', island:'Insel', coast:'Küste' },
   TILE_PREVIEW_RES: 0.25,  // nicht gekaufte Gebiete: Boden mit ¼ Auflösung, abgedunkelt (spart Speicher)
   GRID: 8,                 // Terrain-Raster in Metern
   RIVER_WIDTH: [38, 64],
@@ -325,8 +336,13 @@ const CONFIG = {
   SERVICES: {
     coal: { cat:'util', label:'Kraftwerk',   icon:'plant', cost:16000, upkeep:1400, w:30, d:24, h:14, power:32, pollution:3, pollRadius:150, wall:'#9c7a64', roof:'#6d6e70' },
     wind: { cat:'util', label:'Windrad',     icon:'wind', cost:3500,  upkeep:220,  w:10, d:10, h:3,  power:3.2 },
+    solar:{ cat:'util', label:'Solarpark',   icon:'sun', cost:9000,  upkeep:300,  w:30, d:24, h:1,  power:6 },
+    hydro:{ cat:'util', label:'Wasserkraftwerk', icon:'drop', cost:28000, upkeep:900, w:26, d:18, h:9, power:24, needsWater:true, needsRiver:true, wall:'#c9c3b6', roof:'#55606b' },
+    battery:{ cat:'util', label:'Batteriespeicher', icon:'battery', cost:12000, upkeep:500, w:14, d:12, h:4, battery:true, wall:'#e3e6ea', roof:'#3f6d4f' },
     pump: { cat:'util', label:'Wasserpumpe', icon:'drop', cost:6000,  upkeep:550,  w:16, d:14, h:6,  water:1400, needsWater:true, wall:'#d9d4c8', roof:'#7d838a' },
-    cargo:  { cat:'util', label:'Güterbahnhof', icon:'train', cost:30000, upkeep:1500, w:40, d:22, h:9, edge:true, wall:'#c7744c', roof:'#6d6e70' },
+    harbor: { cat:'util', label:'Hafen', icon:'anchor', cost:45000, upkeep:1600, w:50, d:26, h:8, needsWater:true, deepWater:true, wall:'#9aa3ab', roof:'#5d6a75' },
+    cargo:  { cat:'util', label:'Güterbahnhof', icon:'train', cost:30000, upkeep:1500, w:40, d:22, h:9, rail:true, wall:'#c7744c', roof:'#6d6e70' },
+    station:{ cat:'util', label:'Personenbahnhof', icon:'train', cost:18000, upkeep:400, w:36, d:14, h:7, rail:true, range:400, bonus:0, bit:8192, wall:'#e6d9c2', roof:'#8a4b3a' },
     outlet: { cat:'util', label:'Abwasserauslass', icon:'pipe', cost:3000, upkeep:250, w:12, d:10, h:3, sewer:1500, needsWater:true, outlet:true, wall:'#a9a59b', roof:'#6f6c66' },
     sewage: { cat:'util', label:'Kläranlage', icon:'pipe', cost:16000, upkeep:1200, w:26, d:22, h:5, sewer:1600, wall:'#cfd3d6', roof:'#7c8389' },
     police: { cat:'svc', label:'Polizei',   icon:'shield', cost:9000,  upkeep:700, w:18, d:16, h:7,  range:520, bonus:6, bit:1,  wall:'#d3dbe8', roof:'#3f5f9e' },
@@ -334,6 +350,7 @@ const CONFIG = {
     clinic: { cat:'svc', label:'Klinik',    icon:'cross', cost:12000, upkeep:900, w:20, d:18, h:11, range:560, bonus:7, bit:4,  wall:'#f2f4f6', roof:'#d9dde2' },
     school: { cat:'svc', label:'Schule',    icon:'cap', cost:11000, upkeep:800, w:22, d:18, h:8,  range:520, bonus:7, bit:8,  wall:'#efe0c4', roof:'#8a6b4a' },
     // Parks: eigene Bits, damit verschiedene Arten zählen; je Gebäude wirken die zwei besten verschiedenen Arten
+    promenade:{ cat:'park', label:'Strandpromenade', icon:'sun', cost:9000, upkeep:300, w:40, d:12, h:0, range:300, bonus:4, bit:65536, land:10, needsWater:true, attract:8 },
     plaza:  { cat:'park', label:'Kleiner Platz', icon:'tree', cost:800,  upkeep:40,  w:8,  d:8,  h:0, range:140, bonus:3, bit:512,  land:5 },
     park:   { cat:'park', label:'Stadtpark', icon:'tree', cost:2500,  upkeep:120, w:16, d:16, h:0,  range:260, bonus:6, bit:16, land:12 },
     playground:{ cat:'park', label:'Spielplatz', icon:'happy', cost:1500, upkeep:80, w:12, d:12, h:0, range:220, bonus:6, bit:1024, land:6, onlyR:true },
@@ -344,7 +361,11 @@ const CONFIG = {
     townhall:{ cat:'landmark', label:'Rathaus', icon:'home', cost:20000, upkeep:600, w:24, d:20, h:12, range:900, bonus:6, bit:64, unique:true, income:900, wall:'#e8dcc4', roof:'#5c6b7a' },
     museum: { cat:'landmark', label:'Museum', icon:'book', cost:35000, upkeep:900, w:28, d:22, h:11, range:900, bonus:6, bit:64, unique:true, income:2200, wall:'#ece6da', roof:'#8a8f96' },
     stadium:{ cat:'landmark', label:'Stadion', icon:'trophy', cost:60000, upkeep:1800, w:44, d:36, h:14, range:1000, bonus:7, bit:64, unique:true, income:4200, wall:'#cfd4da', roof:'#9aa1a9' },
+    viewtower:{ cat:'landmark', label:'Aussichtsturm', icon:'radio', cost:24000, upkeep:500, w:14, d:14, h:40, range:600, bonus:4, bit:64, unique:true, income:1400, attract:10, wall:'#b98a5e', roof:'#6d4f36' },
+    airport:{ cat:'landmark', label:'Flughafen', icon:'plane', cost:150000, upkeep:4000, w:150, d:56, h:10, range:600, bonus:0, unique:true, income:5000, attract:0, airport:true, wall:'#dfe4ea', roof:'#7d8a96' },
     tower:  { cat:'landmark', label:'Fernsehturm', icon:'radio', cost:90000, upkeep:1500, w:20, d:20, h:80, range:1200, bonus:8, bit:64, unique:true, income:6500, wall:'#d8dde2', roof:'#9aa1a9' },
+    cemetery:{ cat:'svc', label:'Friedhof', icon:'grave', cost:7000, upkeep:400, w:30, d:26, h:0, range:700, bonus:0, bit:16384, cap:1800, deathcare:true },
+    crematorium:{ cat:'svc', label:'Krematorium', icon:'grave', cost:20000, upkeep:1200, w:20, d:16, h:8, range:900, bonus:0, bit:32768, deathcare:true, wall:'#d8d2c6', roof:'#5d5a63' },
     dump:   { cat:'svc', label:'Mülldeponie', icon:'trash', cost:7000, upkeep:500, w:28, d:24, h:4, range:640, bonus:0, bit:32, garbage:true, cap:15000, pollution:1.2, pollRadius:110, wall:'#cbbfa6', roof:'#7a7468' },
     incin:  { cat:'svc', label:'Müllverbrennung', icon:'trash', cost:24000, upkeep:1600, w:28, d:22, h:12, range:780, bonus:0, bit:32, garbage:true, power:6, pollution:1.4, pollRadius:120, wall:'#a9b0b6', roof:'#6c7178' },
   },
@@ -356,10 +377,21 @@ const CONFIG = {
   // Abwasser: Bedarf wie Wasser; Auslass verschmutzt Gewässer im Umkreis (Wasserzellen), Pumpen dort liefern schmutziges Wasser
   SEWAGE: { FROM_MILESTONE:1, PENALTY:14, DIRTY_PENALTY:12, POLL_RANGE:320, DIRTY_AT:0.15 },
   // Hochwasser: Warnung bei Starkregen im Frühling/Herbst, überflutete Gebäude stehen leer (keine Zerstörung)
-  FLOOD: { FROM_MILESTONE:1, P_PER_RAIN_DAY:0.12, WARN_DAYS:3, DAYS:4, RISK_DIST:24, DYKE_PROTECT:22, DYKE_COST:9, MAX_DYKES:200 },
+  FLOOD: { FROM_MILESTONE:1, P_PER_RAIN_DAY:0.12, WARN_DAYS:3, DAYS:4, RISK_DIST:24, DYKE_PROTECT:22, DYKE_COST:9, WALL_COST:22, MAX_DYKES:200 },   // Schutzmauer: teurer, aber schmal
+  BOATS: { RIVER_PER_M:1/450, LAKE_MAX:6, SEA_MAX:8, MIN_ZOOM:0.3 },   // Schiffe als Kulisse
   // Güterverkehr: Lkw der Industrie fahren zum nächsten Güterbahnhof statt zur Autobahn
-  CARGO: { EDGE_DIST:170, SHARE:0.85, TRAIN_PERIOD:26 },
+  CARGO: { SHARE:0.85, TRAIN_PERIOD:26 },
+  TOURISM: { TAX:[5,25], TAX_DEFAULT:10, TAX_EFFECT:0.035, SPEND:5, VISIT_K:0.55, ATTR_LANDMARK:14, ATTR_PARK:0.8, ATTR_PARK_MAX:14, ATTR_SEA:6,
+             ACCESS:{rail:0.25, air:0.6, ship:0.2}, HOTEL_LV:50, HOTEL_DIST:260, HOTEL_GUESTS:60, OVER_RATIO:1.6, OVER_PENALTY:6 },
+  AIRPORT: { NOISE_DIST:420, NOISE_LAND:15, FLIGHT_PERIOD:20 },
+  POLICIES: { recycle:{label:'Recyclingpflicht', desc:'30 % weniger Müll, kostet 0,25 ₵ je Einwohner und Monat', perPop:0.25, garbage:0.7},
+              transit:{label:'Kostenloser ÖPNV', desc:'keine Fahrkarten-Einnahmen, 50 % mehr Fahrgäste statt Autos, Bus-Anwohner +3 Zufriedenheit', carSave:1.5, happy:3},
+              smoke:{label:'Rauchmelderpflicht', desc:'halb so viele Brände, kostet 1,5 ₵ je Gebäude und Monat', perBld:1.5, fire:0.5} },
+  ENERGY: { OUTAGE_P:0.3, FROM_MILESTONE:2, RIVER_DIST:70 },   // Gewitter: Stromausfall je Netz 30 % pro Tag, ab „Kleinstadt“; Speicher überbrückt
+  RAIL: { OFFSETS:[120,-120,170,-170,220,-220,90,-90], TRACK:2.2, BED:9, NEAR:20, CLEAR:7,   // Strecke neben der Autobahn; Bahnhöfe höchstens 20 m daneben
+          TRAIN_SHARE:0.25, PAX_PERIOD:18, THROUGH_PERIOD:40, SPEED:38, CLOSE_DIST:110, STOP_GAP:9 },                    // Personenbahnhof: 25 % weniger Autofahrten aus versorgten Wohnhäusern
   // Müllabfuhr: Müll pro Bewohner/Arbeitsplatz und Tag; ohne Abholung sammelt er sich (Tage) und senkt die Zufriedenheit
+  DEATH: { FROM_MILESTONE:1, RATE:0.0005, FREE_DAYS:4, PENALTY:2, MAX_PENALTY:16, HEARSES:1 },   // Bestattungen: Sterberate je Einwohner und Tag; ohne Friedhof/Krematorium sinkt die Zufriedenheit
   GARBAGE: { FROM_MILESTONE:1, PER_CAP:0.012, BASE_SHARE:0.2, GROW:1, CLEAR:6, MAX:60, FREE_DAYS:12, PENALTY:0.8, MAX_PENALTY:28, BAGS_AT:10, TRUCKS_PER_FAC:3, TRUCK_EVERY:5 },
   // Buslinien
   BUS: { STOP_COST:600, BUS_UPKEEP:450, FARE:0.5, STOP_RANGE:320, BONUS:4, CAR_SAVE:0.5, MAX_LINES:8, MAX_STOPS:12,
@@ -391,7 +423,7 @@ const CONFIG = {
   CAR_DETAIL_ZOOM: 1.5,       // ab diesem Zoom Autos mit Fensterkabine
   SANDBOX_MONEY: 1e9,
   // Landwert 0–100: Basis plus Boni/Abzüge, nähert sich täglich dem Zielwert an
-  LAND: { BASE:40, PARK:12, BUS:6, TRAM:10, LANDMARK:12, SCHOOL:4, GYM:4, UNI:4, POLICE:3, CLINIC:3, WATER:10, POLL:8, TRASH:12,
+  LAND: { RAIL:8, BASE:40, PARK:12, BUS:6, TRAM:10, LANDMARK:12, SCHOOL:4, GYM:4, UNI:4, POLICE:3, CLINIC:3, WATER:10, POLL:8, TRASH:12,
           SMOOTH:0.1, L2:35, L3:60, TAX_MIN:0.8, TAX_MAX:1.2 },
   HISTORY_MAX: 120,           // Monatswerte (10 Jahre)
   FEED: { EVERY_DAYS:9, SHOW_SEC:9, MAX:30 },
@@ -399,10 +431,10 @@ const CONFIG = {
   // Meilensteine (Einwohner)
   MILESTONES: [
     { name:'Siedlung',   pop:0,     bonus:0,      unlock:['road_small','coal','wind','pump','park','plaza','playground'] },
-    { name:'Dorf',       pop:300,   bonus:15000,  unlock:['road_avenue','police','fire','dump','city','outlet','sewage'] },
-    { name:'Kleinstadt', pop:800,   bonus:25000,  unlock:['road_oneway','clinic','school','bus','townhall','sports'] },
-    { name:'Stadt',      pop:2000,  bonus:40000,  unlock:['level3','incin','gym','museum','cargo','botanic'] },
-    { name:'Großstadt',  pop:5000,  bonus:75000,  unlock:['uni','stadium','tram'] },
+    { name:'Dorf',       pop:300,   bonus:15000,  unlock:['road_avenue','police','fire','dump','city','outlet','sewage','solar','cemetery'] },
+    { name:'Kleinstadt', pop:800,   bonus:25000,  unlock:['road_oneway','clinic','school','bus','townhall','sports','hydro','battery'] },
+    { name:'Stadt',      pop:2000,  bonus:40000,  unlock:['level3','incin','gym','museum','cargo','station','botanic','crematorium','harbor','viewtower','promenade'] },
+    { name:'Großstadt',  pop:5000,  bonus:75000,  unlock:['uni','stadium','tram','airport'] },
     { name:'Metropole',  pop:10000, bonus:120000, unlock:['tower'] },
   ],
 
@@ -424,6 +456,11 @@ const CONFIG = {
 const state = {
   seed: 0,
   tiles: [0,0,0,0,1,0,0,0,0], // gekaufte Gebiete (3 × 3, Mitte = Startgebiet)
+  mapType: 'river',           // Kartentyp (CONFIG.MAP_TYPES)
+  rail: null,                 // vorverlegte Bahnstrecke {axis, c}
+  tour: {A:0, V:0, stars:1, good:[], bad:[], income:0, origin:{car:1}, over:false, hotels:0, rests:0},   // Tourismus (wird täglich berechnet)
+  tourTax: 10,                // Tourismusabgabe in %
+  policies: {},               // Verordnungen (Rathaus): recycle, transit, smoke
   treeTiles: [],              // Bäume je Gebiet (fürs Zeichnen)
   money: 0,
   day: 0,              // vergangene Spieltage (Gleitkomma)
@@ -510,8 +547,8 @@ function fbm(noise, x, y){ return noise(x,y)*0.55 + noise(x*2.1+17,y*2.1+9)*0.3 
    Zufallsstrom: Fluss und Wald laufen weiter, dazu eigene Seen. */
 function tileOf(x,y){ const T=CONFIG.TILE, N=CONFIG.TILES; return clamp(Math.floor(y/T),0,N-1)*N + clamp(Math.floor(x/T),0,N-1); }
 function ownedAt(x,y){ return x>=0 && y>=0 && x<CONFIG.MAP_SIZE && y<CONFIG.MAP_SIZE && state.tiles[tileOf(x,y)]===1; }
-function generateMap(seed){
-  const rng = mulberry32(seed), rng2 = mulberry32((seed^0x5bd1e995)>>>0);
+function generateMap(seed, type='river', noTrees=false){
+  const rng = mulberry32(seed), rng2 = mulberry32((seed^0x5bd1e995)>>>0), rng3 = mulberry32((seed^0x2c1b3c6d)>>>0);
   const T = CONFIG.TILE, S = CONFIG.MAP_SIZE, G = CONFIG.GRID, n = S/G, O = T, N = CONFIG.TILES;
   const water = new Uint8Array(n*n), forest = new Uint8Array(n*n);
   const noise = makeNoise(rng, 64);
@@ -520,7 +557,7 @@ function generateMap(seed){
   const horizontal = rng() < 0.5;
   const sideLow = rng() < 0.5;
   const base = (sideLow ? lerp(0.12,0.27,rng()) : lerp(0.73,0.88,rng())) * T;
-  const rw = lerp(CONFIG.RIVER_WIDTH[0], CONFIG.RIVER_WIDTH[1], rng());
+  const rw = lerp(CONFIG.RIVER_WIDTH[0], CONFIG.RIVER_WIDTH[1], rng()) * (type==='lakes'?0.6:1);
   const mid = [];
   let lat = base, drift = 0;
   for (let a=-40; a<=T+40; a+=24){
@@ -546,6 +583,7 @@ function generateMap(seed){
     }
   };
   for (let i=0;i<river.length-1;i++){
+    if (type==='island') break;   // Insel: kein Fluss
     const [ax,ay]=river[i], [bx,by]=river[i+1];
     const steps=Math.ceil(dist(ax,ay,bx,by)/4), wi=i-pre;   // wi: gleiche Breitenschwankung wie früher im Startgebiet
     for (let k=0;k<=steps;k++){
@@ -572,7 +610,39 @@ function generateMap(seed){
     do { cx = lerp(120,T-120,rng()); cy = lerp(120,T-120,rng()); tries++; }
     while (dist(cx,cy,T/2,T/2) < 330 && tries<40);
     const R = lerp(CONFIG.LAKE_RADIUS[0], CONFIG.LAKE_RADIUS[1], rng());
-    lake(cx+O, cy+O, R, rng()*10);
+    lake(cx+O, cy+O, R*(type==='lakes'?1.3:1), rng()*10);
+  }
+  // Kartentypen: zusätzliche Formen aus einem eigenen Zufallsstrom (Flusstal bleibt dadurch unverändert)
+  if (type==='lakes'){
+    for (let ti=0; ti<N*N; ti++){
+      const ox=(ti%N)*T, oy=Math.floor(ti/N)*T, cnt=2+Math.floor(rng3()*3);
+      for (let l=0;l<cnt;l++){
+        let cx=ox+lerp(150,T-150,rng3()), cy=oy+lerp(150,T-150,rng3());
+        if (ti===4 && dist(cx,cy,S/2,S/2)<330) continue;   // Startplatz frei lassen
+        const R=lerp(CONFIG.LAKE_RADIUS[0], CONFIG.LAKE_RADIUS[1], rng3())*1.3;
+        lake(cx,cy,R,rng3()*10);
+        if (rng3()<0.5){ const a=rng3()*Math.PI*2; lake(cx+Math.cos(a)*R*1.6, cy+Math.sin(a)*R*1.6, R*0.7, rng3()*10); }   // zusammenhängende Seen
+      }
+    }
+  }
+  if (type==='island'){
+    // Meer außen herum: abgerundetes Quadrat um die Kartenmitte mit welligem Rand
+    const ph=rng3()*10, R0=T*0.5+T*0.45;
+    for (let gy=0;gy<n;gy++) for (let gx=0;gx<n;gx++){
+      const dx=gx*G+G/2-S/2, dy=gy*G+G/2-S/2, d=Math.pow(Math.pow(Math.abs(dx),3)+Math.pow(Math.abs(dy),3),1/3);
+      const a=Math.atan2(dy,dx), R=R0+180*(noise(Math.cos(a)*3+ph, Math.sin(a)*3+ph)-0.5)*2;
+      if (d>R) water[gy*n+gx]=1;
+    }
+  }
+  if (type==='coast'){
+    // eine Kartenseite ist Meer: in Fließrichtung des Flusses, damit er ins Meer mündet; die Küste reicht ins Startgebiet
+    const hi=rng3()<0.5, ph=rng3()*10, depth=T*1.28;
+    for (let gy=0;gy<n;gy++) for (let gx=0;gx<n;gx++){
+      const along=horizontal?gx*G+G/2:gy*G+G/2, across=horizontal?gy*G+G/2:gx*G+G/2;
+      const fromEdge=hi ? S-along : along;   // Abstand zur Meeresseite
+      const coast=depth + 140*(noise(across/260+ph,7)-0.5)*2 + 60*(noise(across/70+ph,11)-0.5);
+      if (fromEdge<coast) water[gy*n+gx]=1;
+    }
   }
   for (let ti=0; ti<N*N; ti++){          // äußere Gebiete
     if (ti===4) continue;
@@ -610,6 +680,7 @@ function generateMap(seed){
       }
     }
   };
+  if (noTrees) return trees;
   plant(O,O,rng);
   for (let ti=0; ti<N*N; ti++) if (ti!==4) plant((ti%N)*T, Math.floor(ti/N)*T, rng2);
   return trees;
@@ -667,6 +738,36 @@ function placeHighway(){
   return b;
 }
 
+/* ---------- Vorverlegte Bahnstrecke ----------
+   Gerade, zweigleisig, parallel zur Autobahn quer über die ganze Karte. Lage: state.rail = {axis:'x'|'y', c}
+   axis 'y': Strecke läuft entlang y bei x=c; 'x': entlang x bei y=c. Gespeichert, damit sie sich nie verschiebt. */
+function railDist(x,y){ const r=state.rail; return r ? (r.axis==='y' ? x-r.c : y-r.c) : 1e9; }
+function railPoint(t){ const r=state.rail; return r.axis==='y' ? {x:r.c, y:t} : {x:t, y:r.c}; }   // t: Position entlang der Strecke
+function railT(x,y){ return state.rail.axis==='y' ? y : x; }
+function computeRail(blds){
+  const out=[...state.nodes.values()].find(n=>n.outside); if (!out) return null;
+  const sg=state.segs.get(out.segs[0]); const inn=state.nodes.get(sg.a===out.id?sg.b:sg.a);
+  const axis = Math.abs(out.x-inn.x)>Math.abs(out.y-inn.y) ? 'x' : 'y', base = axis==='y' ? inn.x : inn.y;
+  const T=CONFIG.TILE, S=CONFIG.MAP_SIZE;
+  let best=null, bs=1e18;
+  // neue Karte: feste Abstände; alter Spielstand mit Gebäuden: breit suchen, damit die Strecke möglichst nichts trifft
+  const offs = (blds&&blds.length) ? CONFIG.RAIL.OFFSETS.concat(Array.from({length:141},(_,i)=>-700+i*10)) : CONFIG.RAIL.OFFSETS;
+  for (const off of offs){
+    const c=base+off; if (c<40||c>S-40) continue;
+    let sc=Math.abs(Math.abs(off)-120)*0.02;
+    for (let t=T; t<=2*T; t+=8){ const x=axis==='y'?c:t, y=axis==='y'?t:c; if (isWater(x,y)) sc+=2; }
+    for (const b of blds||[]){ if (!b || typeof b.x!=='number') continue; const d=Math.abs((axis==='y'?b.x:b.y)-c); if (d<(b.hw||10)+(b.hd||10)+6) sc+=100; }
+    for (const g of state.segs.values()) for (let i=0;i+1<g.pts.length;i+=2){ const d=Math.abs((axis==='y'?g.pts[i]:g.pts[i+1])-c); if (d<6) sc+=3; }
+    if (sc<bs){ bs=sc; best={axis, c}; }
+  }
+  return best;
+}
+function railClearTrees(){
+  const C=CONFIG.RAIL.CLEAR;
+  for (const t of state.trees) if (t.alive && Math.abs(railDist(t.x,t.y))<C) t.alive=false;
+}
+/* Haltepunkt eines Bahnhofs auf der Strecke */
+function railStop(b){ const p=railPoint(railT(b.x,b.y)); return p; }
 /* Autobahn-Einfahrt bis zum Rand der großen Karte verlängern (auch bei alten Spielständen) */
 function extendHighway(){
   const S=CONFIG.MAP_SIZE;
@@ -1168,6 +1269,7 @@ function bulldozeAt(wx,wy,sx,sy){
 
 function onNetworkChanged(){
   netVersion++;
+  setTimeout(computeRailCrossings,0);
   setTimeout(rebuildCrosswalks,0);
   rebuildRoadHash();
   removeTreesOnRoads();
@@ -1274,6 +1376,7 @@ function cellValid(x,y,hash){
   const C=CONFIG.CELL, S=CONFIG.MAP_SIZE;
   if (x<C/2||y<C/2||x>S-C/2||y>S-C/2) return false;
   if (!ownedAt(x,y)) return false;   // Zonen nur in gekauften Gebieten
+  if (Math.abs(railDist(x,y))<C*0.5+CONFIG.RAIL.BED*0.5+2) return false;   // nicht auf der Bahnstrecke
   if (nearWater(x,y,C*0.45)) return false;
   const rc=roadClearance(x,y,C+14);
   if (rc && rc.c < C*0.5-0.6) return false;
@@ -1363,6 +1466,8 @@ function buildingColors(b){
   if (b.kind==='svc') pal={wall:[CONFIG.SERVICES[b.type].wall||'#c9ced4'], roof:[CONFIG.SERVICES[b.type].roof||'#8a9099']};
   else if (b.abandoned) pal=PALETTE.AB;
   else if (b.zone==='R') pal = b.lvl===1?PALETTE.R1:PALETTE.R2;
+  else if (b.zone==='C' && b.tz===1) pal={wall:['#f3e7cf','#efe2c2'], roof:['#2f6fb3','#3d7fc4']};   // Hotel
+  else if (b.zone==='C' && b.tz===2) pal={wall:['#f6d8c4','#f2cdb6'], roof:['#b8402f','#c95a3c']};   // Restaurant
   else if (b.zone==='C') pal = b.lvl===3?PALETTE.C3:PALETTE.C;
   else pal=PALETTE.I;
   const wall=pal.wall[Math.floor(b.v*pal.wall.length)], roof=pal.roof[Math.floor(b.v2*pal.roof.length)];
@@ -1428,11 +1533,12 @@ function computeCoverage(){
   for (const b of svcs){
     const S=CONFIG.SERVICES[b.type]; if (!S.bit || !b.seg) continue;
     if (S.garbage){ b.load=0; b.gt=[]; if (S.cap && (b.fill||0)>=S.cap) continue; } // volle Deponie nimmt nichts mehr an
+    else if (S.deathcare && S.cap && (b.fill||0)>=S.cap) continue;   // voller Friedhof
     else b.cl=[];
     const dm=netDistFrom(b.seg, b.segS, S.range);
     for (const z of zones) if (pointNetDist(dm, z.seg, z.segS, b.seg, b.segS)<=S.range){
       z.cov|=S.bit; if (b.cl && b.cl.length<60) b.cl.push(z.id);
-      if (S.garbage && !z._gb && z.built>=1 && !z.abandoned){ z._gb=b.id; b.load+=(z.occ+z.cap*G.BASE_SHARE)*G.PER_CAP; if (b.gt.length<60) b.gt.push(z.id); }
+      if (S.garbage && !z._gb && z.built>=1 && !z.abandoned){ z._gb=b.id; b.load+=(z.occ+z.cap*G.BASE_SHARE)*G.PER_CAP*(state.policies.recycle?CONFIG.POLICIES.recycle.garbage:1); if (b.gt.length<60) b.gt.push(z.id); }
     }
   }
   busStopCoverage(zones);
@@ -1569,17 +1675,53 @@ function drawFlood(){
   if (act){ ctx.fillStyle=`rgba(70,130,190,${(0.55+0.08*Math.sin(animT*2)).toFixed(2)})`; ctx.fill(floodPaths.risk); }
   if (show){ ctx.fillStyle='rgba(225,70,60,.35)'; ctx.fill(floodPaths.risk); ctx.fillStyle='rgba(60,170,90,.35)'; ctx.fill(floodPaths.prot); }
 }
+/* Deich: Erdwall mit Böschungen, hellem Weg oben und Steinschüttung zur Wasserseite. Schutzmauer: schmale Betonwand. */
 function drawDykes(){
-  if (!state.dykes.length && !(tool.kind==='city' && tool.cityMode==='dyke' && tool.dykeA)) return;
-  ctx.lineCap='round';
-  const line=(x1,y1,x2,y2)=>{ ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke(); };
-  for (const [x1,y1,x2,y2] of state.dykes){
-    ctx.strokeStyle='#6f6a4c'; ctx.lineWidth=4.2; line(x1,y1,x2,y2);
-    ctx.strokeStyle='#8fb45c'; ctx.lineWidth=3; line(x1,y1,x2,y2);
-    ctx.strokeStyle='rgba(255,255,255,.35)'; ctx.lineWidth=0.6; line(x1,y1,x2,y2);
+  const pv = tool.kind==='city' && (tool.cityMode==='dyke'||tool.cityMode==='wall') && tool.dykeA && tool.zoneHover;
+  if (!state.dykes.length && !pv) return;
+  setScreenTransform();
+  for (const d of state.dykes){
+    const [x1,y1,x2,y2]=d;
+    if (Math.max(x1,x2)<VIEW.x0-20||Math.min(x1,x2)>VIEW.x1+20||Math.max(y1,y2)<VIEW.y0-20||Math.min(y1,y2)>VIEW.y1+20) continue;
+    if (d[4]===1) drawFloodWall(x1,y1,x2,y2); else drawDykeBody(x1,y1,x2,y2);
   }
-  if (tool.kind==='city' && tool.cityMode==='dyke' && tool.dykeA && tool.zoneHover){
-    ctx.strokeStyle='rgba(143,180,92,.75)'; ctx.lineWidth=3; ctx.setLineDash([3,2]); line(tool.dykeA.x,tool.dykeA.y,tool.zoneHover.x,tool.zoneHover.y); ctx.setLineDash([]);
+  setWorldTransform();
+  if (pv){
+    ctx.lineCap='round'; ctx.strokeStyle=tool.cityMode==='wall'?'rgba(190,193,198,.85)':'rgba(143,180,92,.75)'; ctx.lineWidth=3; ctx.setLineDash([3,2]);
+    ctx.beginPath(); ctx.moveTo(tool.dykeA.x,tool.dykeA.y); ctx.lineTo(tool.zoneHover.x,tool.zoneHover.y); ctx.stroke(); ctx.setLineDash([]);
+  }
+}
+function dykePoly(pts,fill){
+  ctx.beginPath();
+  for (let i=0;i<pts.length;i++){ const p=pts[i]; proj(p[0],p[1],p[2]); if (i) ctx.lineTo(PX,PY); else ctx.moveTo(PX,PY); }
+  ctx.closePath(); ctx.fillStyle=fill; ctx.fill();
+  if (OUTLINE && cam.zoom>0.8){ ctx.strokeStyle=OUT_COL; ctx.lineWidth=Math.max(0.5,0.12*cam.zoom); ctx.stroke(); }
+}
+function drawDykeBody(x1,y1,x2,y2){
+  const L=Math.hypot(x2-x1,y2-y1)||1, ux=(x2-x1)/L, uy=(y2-y1)/L, nx=-uy, ny=ux, B=3.6, T=1.1, H=2.4;
+  // Wasserseite: dort, wo in der Nähe Wasser ist
+  const mx=(x1+x2)/2, my=(y1+y2)/2; let wet=0;
+  for (const k of [10,20,35]){ if (isWater(mx+nx*k,my+ny*k)) wet++; if (isWater(mx-nx*k,my-ny*k)) wet--; }
+  const side=(sg)=>[[x1+nx*B*sg,y1+ny*B*sg,0],[x2+nx*B*sg,y2+ny*B*sg,0],[x2+nx*T*sg,y2+ny*T*sg,H],[x1+nx*T*sg,y1+ny*T*sg,H]];
+  const top=[[x1+nx*T,y1+ny*T,H],[x2+nx*T,y2+ny*T,H],[x2-nx*T,y2-ny*T,H],[x1-nx*T,y1-ny*T,H]];
+  // zuerst die vom Betrachter abgewandte Böschung (Blick von +x+y)
+  const front = (nx+ny)>0 ? 1 : -1;
+  const col=(sg)=> (wet!==0 && Math.sign(wet)===sg) ? '#9c968a' : (sg===front ? '#86b552' : '#6f9a45');
+  dykePoly(side(-front), col(-front));
+  dykePoly(top, '#d9cfae');
+  dykePoly(side(front), col(front));
+  if (cam.zoom>1.2 && wet!==0){   // Steine auf der Wasserseite
+    const sg=Math.sign(wet); ctx.fillStyle='rgba(70,66,58,.55)';
+    for (let t=2;t<L-1;t+=2.6){ const k=((t*7.3)%1.6)-0.8, px=x1+ux*t+nx*sg*(T+1.3+k*0.6), py=y1+uy*t+ny*sg*(T+1.3+k*0.6); proj(px,py,1.1); ctx.fillRect(PX-0.6*cam.zoom,PY-0.4*cam.zoom,1.2*cam.zoom,0.8*cam.zoom); }
+  }
+}
+function drawFloodWall(x1,y1,x2,y2){
+  const L=Math.hypot(x2-x1,y2-y1)||1, ux=(x2-x1)/L, uy=(y2-y1)/L;
+  drawBoxAt((x1+x2)/2,(y1+y2)/2,ux,uy,-uy,ux,L/2,0.45,0,3.2,['#9da1a6','#c3c6ca','#9da1a6','#c3c6ca'],'#d9dbde');
+  if (cam.zoom>1.2){   // Fugen
+    ctx.strokeStyle='rgba(60,64,70,.45)'; ctx.lineWidth=Math.max(0.4,0.1*cam.zoom); ctx.beginPath();
+    for (let t=4;t<L;t+=4){ const px=x1+ux*t, py=y1+uy*t; proj(px,py,0); ctx.moveTo(PX,PY); proj(px,py,3.2); ctx.lineTo(PX,PY); }
+    ctx.stroke();
   }
 }
 function dykeTap(wx,wy){
@@ -1587,19 +1729,20 @@ function dykeTap(wx,wy){
   if (tool.cityMode==='dykeDel'){
     let bi=-1, bd=10/cam.zoom+4;
     state.dykes.forEach((d,i)=>{ const dd=distPointSeg(wx,wy,...d); if (dd<bd){ bd=dd; bi=i; } });
-    if (bi<0){ toast('Hier ist kein Deich','bad'); return; }
-    state.dykes.splice(bi,1); updateFloodProtection(); sfx('demolish'); toast('Deich abgerissen','good'); return;
+    if (bi<0){ toast('Hier ist kein Deich und keine Mauer','bad'); return; }
+    const w=state.dykes[bi][4]===1; state.dykes.splice(bi,1); updateFloodProtection(); sfx('demolish'); toast(w?'Schutzmauer abgerissen':'Deich abgerissen','good'); return;
   }
   if (!ownedAt(wx,wy)){ toast('Gebiet nicht gekauft (Werkzeug „Gebiete“)','bad'); sfx('err'); return; }
   if (!tool.dykeA){ tool.dykeA={x:wx,y:wy}; updateHint(); return; }
   const a=tool.dykeA, len=dist(a.x,a.y,wx,wy);
   if (len<6){ toast('Deich zu kurz','bad'); return; }
   if (state.dykes.length>=F.MAX_DYKES){ toast(`Höchstens ${F.MAX_DYKES} Deichstücke`,'bad'); return; }
-  const cost=Math.round(len*F.DYKE_COST);
+  const wall=tool.cityMode==='wall', cost=Math.round(len*(wall?F.WALL_COST:F.DYKE_COST));
   if (state.money<cost){ toast('Nicht genug Geld','bad'); sfx('err'); return; }
-  state.money-=cost; state.dykes.push([Math.round(a.x*10)/10,Math.round(a.y*10)/10,Math.round(wx*10)/10,Math.round(wy*10)/10]);
+  const seg=[Math.round(a.x*10)/10,Math.round(a.y*10)/10,Math.round(wx*10)/10,Math.round(wy*10)/10]; if (wall) seg.push(1);
+  state.money-=cost; state.dykes.push(seg);
   tool.dykeA={x:wx,y:wy}; // nächstes Stück schließt an
-  updateFloodProtection(); sfx('build'); toast(`Deich ${Math.round(len)} m · ${fmtMoney(cost)}`,'good'); updateHint();
+  updateFloodProtection(); sfx('build'); toast(`${wall?'Schutzmauer':'Deich'} ${Math.round(len)} m · ${fmtMoney(cost)}`,'good'); updateHint();
 }
 let waterPoll=null, waterPollPaths=null;
 function sewageOn(){ return state.milestone>=CONFIG.SEWAGE.FROM_MILESTONE; }
@@ -1668,7 +1811,7 @@ function computeUtilities(){
   for (const b of state.buildings.values()){
     if (!b.seg) continue;
     const u=get(compOfSeg(b.seg));
-    if (b.kind==='svc'){ const S=CONFIG.SERVICES[b.type]; if (S.power) u.pp+=S.power; if (S.sewer) u.sp+=S.sewer;
+    if (b.kind==='svc'){ const S=CONFIG.SERVICES[b.type]; if (S.power && !(b.out>0)) u.pp+=S.power; if (S.battery) u.bat=(u.bat||0)+1; if (S.sewer) u.sp+=S.sewer;
       if (S.water){ u.wp+=S.water; b.dirty = waterDirtyAt(b.x,b.y,CONFIG.PUMP_REACH+Math.max(b.hw,b.hd))>CONFIG.SEWAGE.DIRTY_AT; if (b.dirty) u.wd+=S.water; } }
     else if (!b.abandoned && b.built>=1){
       const use=CONFIG.USE[b.zone], amt=(b.occ+b.cap*CONFIG.BASE_USE_SHARE)*CONFIG.USE_LEVEL[b.lvl-1];
@@ -1689,6 +1832,31 @@ function computeUtilities(){
   }
 }
 
+/* Stromausfall bei Gewitter: je Stromnetz mit Gewissem Risiko 1–2 Tage ohne Erzeugung, außer ein Batteriespeicher hängt dran */
+function energyDay(){
+  const E=CONFIG.ENERGY;
+  for (const b of state.buildings.values()) if (b.out>0) b.out--;
+  if (state.weather.type!=='storm' || state.milestone<E.FROM_MILESTONE || bench.on || !utilByComp) return;
+  const comps=new Map();
+  for (const b of state.buildings.values()){
+    if (b.kind!=='svc' || !b.seg) continue; const S=CONFIG.SERVICES[b.type], c=compOfSeg(b.seg);
+    let k=comps.get(c); if (!k){ k={prod:[], bat:false}; comps.set(c,k); }
+    if (S.power) k.prod.push(b); if (S.battery) k.bat=true;
+  }
+  let hit=0, saved=0;
+  for (const k of comps.values()){
+    if (!k.prod.length || Math.random()>=E.OUTAGE_P) continue;
+    if (k.bat){ saved++; continue; }
+    const days=1+(Math.random()<0.5?1:0); for (const b of k.prod) b.out=days; hit++;
+  }
+  if (hit) { toast('Gewitter: Stromausfall für 1–2 Tage. Ein Batteriespeicher im Netz hätte ihn überbrückt.','bad'); }
+  else if (saved) toast('Gewitter: Der Batteriespeicher hat einen Stromausfall verhindert','good');
+}
+function nearRiver(x,y,r){
+  const R=terrain.river; if (!R || state.mapType==='island') return false;
+  for (let i=0;i+1<R.length;i++) if (distPointSeg(x,y,R[i][0],R[i][1],R[i+1][0],R[i+1][1])<r) return true;
+  return false;
+}
 /* ---------- Tagessimulation ---------- */
 /* Tagesberechnung in Schritten: dieselbe Reihenfolge wie früher, nur mit Pausen dazwischen,
    damit ein Frame nie die ganze Rechnung tragen muss (vorher ein Ruckler pro Spieltag) */
@@ -1696,6 +1864,7 @@ function* dayTickSteps(){
   if (netDirty) computeNetwork();
   computePollution();
   computeWaterPollution();
+  energyDay();
   computeUtilities();
   if (state.sandbox) state.money=Math.max(state.money,CONFIG.SANDBOX_MONEY);
   yield;
@@ -1715,6 +1884,8 @@ function* dayTickSteps(){
     if (++k%CONFIG.DAY_SPLIT.CHUNK===0) yield;
   }
   st.occC=occC; st.occI=occI; st.occIBan=occIBan;
+  deathDay();
+  tourismDay();
   yield;
   fireTick();
   growth();
@@ -1736,20 +1907,37 @@ function landTarget(b){
   if (c&1) v+=L.POLICE; if (c&4) v+=L.CLINIC;
   v+=parkTop2(b,'land'); if (c&64) v+=L.LANDMARK; if (c&8) v+=L.SCHOOL; if (c&128) v+=L.GYM; if (c&256) v+=L.UNI;
   if (b.tram) v+=L.TRAM; else if (b.bus) v+=L.BUS;
+  if (c&8192) v+=L.RAIL;
+  if (airportAt && dist(b.x,b.y,airportAt.x,airportAt.y)<CONFIG.AIRPORT.NOISE_DIST) v-=CONFIG.AIRPORT.NOISE_LAND;   // Fluglärm
   if (b.nearW===undefined) b.nearW = nearWater(b.x,b.y,40)||nearWater(b.x,b.y,70);
   if (b.nearW) v+=L.WATER;
   v-=Math.min(3,pollutionAt(b.x,b.y))*L.POLL;
   if ((b.trash||0)>CONFIG.GARBAGE.FREE_DAYS) v-=L.TRASH;
   return clamp(v,0,100);
 }
+let airportAt=null;
 function updateLandValues(){
   const L=CONFIG.LAND;
+  airportAt=[...state.buildings.values()].find(b=>b.type==='airport')||null;
   for (const b of state.buildings.values()){
     if (b.kind!=='zone') continue;
     const t=landTarget(b); b.lv = b.lv===undefined ? t : b.lv+(t-b.lv)*L.SMOOTH;
   }
 }
 function garbageOn(){ return state.milestone>=CONFIG.GARBAGE.FROM_MILESTONE; }
+/* Bestattungen: Friedhöfe füllen sich (nächster mit Platz), Krematorien nicht */
+let deathsToCemetery=[];
+function deathDay(){
+  const cap=CONFIG.SERVICES.cemetery.cap, cems=[...state.buildings.values()].filter(b=>b.type==='cemetery');
+  for (const [x,y,n] of deathsToCemetery){
+    let best=null, bd=1e9; for (const c of cems){ if ((c.fill||0)>=cap) continue; const d=dist(c.x,c.y,x,y); if (d<bd){ bd=d; best=c; } }
+    if (!best) continue;
+    const was=best.fill||0; best.fill=Math.min(cap,was+n);
+    if (was<cap*0.9 && best.fill>=cap*0.9) toast('Ein Friedhof ist fast voll','bad');
+    if (was<cap && best.fill>=cap) toast('Friedhof voll: Baue einen neuen oder ab „Stadt“ ein Krematorium','bad');
+  }
+  deathsToCemetery=[];
+}
 function garbageDay(){
   for (const b of state.buildings.values()){
     if (b.kind!=='svc' || b.type!=='dump' || !b.load) continue;
@@ -1796,6 +1984,15 @@ function updateBuilding(b, fill){
     b.trash = (b.cov&32) ? Math.max(0,(b.trash||0)-G.CLEAR) : Math.min(G.MAX,(b.trash||0)+G.GROW);
     t -= Math.min(G.MAX_PENALTY, Math.max(0,b.trash-G.FREE_DAYS)*G.PENALTY);
   } else b.trash=0;
+  if (Z==='R' && state.tour.over && (b.cov&64)) t-=CONFIG.TOURISM.OVER_PENALTY;
+  if (Z==='R' && state.policies.transit && b.bus) t+=CONFIG.POLICIES.transit.happy;
+  if (Z==='R' && state.milestone>=CONFIG.DEATH.FROM_MILESTONE){
+    const D=CONFIG.DEATH;
+    b.dead=(b.dead||0)+b.occ*D.RATE;
+    if (b.cov&(16384|32768)){ if (b.dead>=1){ const n=Math.floor(b.dead); b.dead-=n; if (!(b.cov&32768)) deathsToCemetery.push([b.x,b.y,n]); } b.deadDays=0; }
+    else if (b.dead>=1) b.deadDays=(b.deadDays||0)+1;
+    t -= Math.min(D.MAX_PENALTY, Math.max(0,(b.deadDays||0)-D.FREE_DAYS)*D.PENALTY);
+  }
   b.commute += (1-b.commute)*0.03;
   if (b.commute>CONFIG.TRAFFIC.JAM_START) t -= Math.min(CONFIG.TRAFFIC.JAM_PENALTY,(b.commute-CONFIG.TRAFFIC.JAM_START)*30);
   if (!b.seg || !outsideRoots.has(compOfSeg(b.seg))) t-=30;
@@ -1844,17 +2041,68 @@ function computeExpenses(){
   B.svc=0; for (const b of state.buildings.values()) if (b.kind==='svc') B.svc+=CONFIG.SERVICES[b.type].upkeep;
   B.loans=0; for (const l of state.loans) B.loans+=l.payment;
   B.bus=(busCount-tramCount)*CONFIG.BUS.BUS_UPKEEP+tramCount*CONFIG.TRAM.UPKEEP;
-  return B.roads+B.svc+B.loans+B.bus;
+  const P=CONFIG.POLICIES; let nb=0; if (state.policies.smoke) for (const b of state.buildings.values()) if (b.kind==='zone') nb++;
+  B.pol=(state.policies.recycle?(state.stats.pop||0)*P.recycle.perPop:0)+nb*P.smoke.perBld;
+  return B.roads+B.svc+B.loans+B.bus+B.pol;
 }
 /* Fahrkarten: Einwohner mit Haltestelle in Reichweite */
 function busFares(){
-  if (!busCount) return 0;
+  if (!busCount || state.policies.transit) return 0;
   let p=0; for (const b of state.buildings.values()) if (b.kind==='zone' && b.zone==='R' && b.bus) p+=b.occ*(b.tram?CONFIG.TRAM.FARE:CONFIG.BUS.FARE);
   return p;
 }
 function segUpkeep(s){ return (s.len+(s.waterLen||0)*(CONFIG.BRIDGE_UPKEEP_MULT-1))*CONFIG.ROAD_UPKEEP[s.type]; }
-function tourismIncome(){ let t=0; for (const b of state.buildings.values()) if (b.kind==='svc' && b.seg){ const S=CONFIG.SERVICES[b.type]; if (S.income) t+=S.income*Math.min(1,0.4+state.stats.pop/20000); } return t; }
-function monthlyNet(){ const B=state.budget; return B.incR+B.incC+B.incI+(B.fares||0)+(B.tour||0)-B.roads-B.svc-B.loans-(B.bus||0); }
+/* ---------- Tourismus ----------
+   Attraktivität aus Sehenswürdigkeiten, Parks und Meer, minus Müll, Kriminalität und Stau. Daraus Besucher je Monat
+   (mehr mit Bahnhof, Flughafen, Hafen; weniger bei hoher Abgabe). Gewerbe mit hohem Landwert nahe Attraktionen wird zu
+   Hotels und Restaurants. Zu viele Besucher je Einwohner stören die Anwohner nahe den Sehenswürdigkeiten. */
+const PARK_BITS=16|512|1024|2048|4096|65536;
+function tourismDay(){
+  const T=CONFIG.TOURISM, st=state.stats, pop=st.pop||0, good=[], bad=[];
+  const svc=[...state.buildings.values()].filter(b=>b.kind==='svc' && b.seg);
+  let A=0, marks=0, parks=0;
+  for (const b of svc){ const S=CONFIG.SERVICES[b.type]; if (S.cat==='landmark' && !S.airport){ A+=S.attract||T.ATTR_LANDMARK; marks++; } if (S.cat==='park'){ parks++; if (S.attract) A+=S.attract; } }
+  const pa=Math.min(T.ATTR_PARK_MAX, parks*T.ATTR_PARK); A+=pa;
+  if (marks) good.push(`${marks} Sehenswürdigkeit${marks>1?'en':''}`); if (pa>=5) good.push('viele Parks');
+  if (state.mapType==='coast'||state.mapType==='island'){ A+=T.ATTR_SEA; good.push('Lage am Meer'); }
+  // Abzüge
+  const zr=[...state.buildings.values()].filter(b=>b.kind==='zone' && b.built>=1 && !b.abandoned);
+  const trash=zr.length ? zr.filter(b=>(b.trash||0)>CONFIG.GARBAGE.FREE_DAYS).length/zr.length : 0;
+  const pol=zr.length ? zr.filter(b=>b.cov&1).length/zr.length : 0;
+  const com=zr.length ? zr.reduce((a,b)=>a+(b.commute||1),0)/zr.length : 1;
+  if (trash>0.15){ A-=10; bad.push('Müll in den Straßen'); }
+  if (pop>500 && pol<0.5){ A-=6; bad.push('wenig Polizei'); }
+  if (com>1.3){ A-=6; bad.push('Stau'); }
+  A=clamp(A,0,100);
+  // Anreise
+  const has=t=>svc.some(b=>b.type===t), acc={car:1, rail:has('station')?T.ACCESS.rail:0, air:has('airport')?T.ACCESS.air:0, ship:has('harbor')?T.ACCESS.ship:0};
+  const accSum=acc.car+acc.rail+acc.air+acc.ship;
+  const taxF=Math.max(0.2,1-(state.tourTax-T.TAX_DEFAULT)*T.TAX_EFFECT);
+  const V=Math.round(A*Math.sqrt(pop)*T.VISIT_K*accSum*taxF);
+  // Hotels und Restaurants
+  const sights=svc.filter(b=>{ const S=CONFIG.SERVICES[b.type]; return (S.cat==='landmark' && !S.airport) || S.attract; });
+  let hotels=0, rests=0;
+  for (const b of state.buildings.values()){
+    if (b.kind!=='zone' || b.zone!=='C') continue;
+    let tz=0;
+    if (b.built>=1 && !b.abandoned && (b.lv||0)>=T.HOTEL_LV && V>0){
+      const near = sights.some(s=>dist(s.x,s.y,b.x,b.y)<T.HOTEL_DIST) || (b.cov&PARK_BITS) || b.nearW;
+      if (near) tz = hash01(b.id*7+3)<0.45 ? 1 : 2;
+    }
+    if (tz!==(b.tz||0)){ b.tz=tz; b.cols=buildingColors(b); }
+    if (tz===1) hotels++; else if (tz===2) rests++;
+  }
+  const beds=hotels*T.HOTEL_GUESTS*30, hF=V>0?Math.min(1,beds/V):0;
+  const income=V*T.SPEND*(state.tourTax/10)*(0.5+0.5*hF);
+  if (hotels) good.push(`${hotels} Hotel${hotels>1?'s':''}`); else if (V>200) bad.push('keine Hotels');
+  const over = pop>300 && V/pop>T.OVER_RATIO;
+  if (over) bad.push('überlaufen – Anwohner genervt');
+  const stars=clamp(1+Math.floor(A/20),1,5);
+  const o={}; for (const k in acc) o[k]=acc[k]/accSum;
+  state.tour={A:Math.round(A), V, stars, good, bad, income, origin:o, over, hotels, rests};
+}
+function tourismIncome(){ let t=0; for (const b of state.buildings.values()) if (b.kind==='svc' && b.seg){ const S=CONFIG.SERVICES[b.type]; if (S.income) t+=S.income*Math.min(1,0.4+state.stats.pop/20000); } return t+(state.tour.income||0); }
+function monthlyNet(){ const B=state.budget; return B.incR+B.incC+B.incI+(B.fares||0)+(B.tour||0)-B.roads-B.svc-B.loans-(B.bus||0)-(B.pol||0); }
 function takeLoan(i){
   if (state.loans.length>=CONFIG.MAX_LOANS){ toast('Maximal '+CONFIG.MAX_LOANS+' Kredite gleichzeitig','bad'); return; }
   scenarioBreak('loan'); state.everLoan=true;
@@ -1882,9 +2130,11 @@ function computePlacement(wx,wy,type){
   res.x=q.x+nx*(rw+res.hd+1.2); res.y=q.y+ny*(rw+res.hd+1.2);
   res.seg=ns.seg.id; res.segS=ns.sArc;
   const Sz=CONFIG.MAP_SIZE;
-  let waterHit=false, roadHit=false, out=false;
+  let waterHit=false, roadHit=false, out=false, railHit=false, rMin=1e9, rNeg=false, rPos=false;
   for (let a=-1;a<=1.001;a+=0.25) for (let b=-1;b<=1.001;b+=0.25){
     const px=res.x+res.tx*res.hw*a+nx*res.hd*b, py=res.y+res.ty*res.hw*a+ny*res.hd*b;
+    const rd=railDist(px,py); rMin=Math.min(rMin,Math.abs(rd)); if (rd<0) rNeg=true; else rPos=true;
+    if (Math.abs(rd)<CONFIG.RAIL.BED*0.5+1) railHit=true;
     if (px<2||py<2||px>Sz-2||py>Sz-2 || !ownedAt(px,py)) out=true;
     if (isWater(px,py)) waterHit=true;
     const rc=roadClearance(px,py,30); if (rc && rc.c<0.2) roadHit=true;
@@ -1892,15 +2142,25 @@ function computePlacement(wx,wy,type){
   if (out) res.reason='Gebiet nicht gekauft (Werkzeug „Gebiete“)';
   else if (waterHit) res.reason='Nicht auf Wasser';
   else if (roadHit) res.reason='Überlappt eine Straße';
+  else if (railHit || (rNeg&&rPos)) res.reason='Liegt auf der Bahnstrecke';
   else if (S.needsWater && !waterBehind(res)) res.reason='Muss nah am Wasser stehen';
+  else if (S.needsRiver && !nearRiver(res.x,res.y,CONFIG.ENERGY.RIVER_DIST)) res.reason='Muss direkt am Fluss stehen';
+  else if (S.deepWater && !deepWaterBehind(res)) res.reason='Braucht tiefes Wasser dahinter (großer See, Fluss oder Meer)';
   else if (overlapsSvc(res)) res.reason='Überlappt ein anderes Gebäude';
   else if (S.unique && [...state.buildings.values()].some(b=>b.kind==='svc' && b.type===type)) res.reason='Gibt es nur einmal pro Stadt';
-  else if (S.edge && edgeInfo(res.x,res.y).d>CONFIG.CARGO.EDGE_DIST) res.reason='Muss nah am Kartenrand stehen (Gleisanschluss)';
+  else if (S.rail && rMin>CONFIG.RAIL.NEAR) res.reason='Muss direkt an der Bahnstrecke stehen';
   else if (state.money<S.cost) res.reason='Nicht genug Geld';
   else res.ok=true;
   return res;
 }
 /* Wasser hinter oder neben dem Gebäude (nicht auf der Straßenseite) in Reichweite */
+function deepWaterBehind(r){
+  const n=terrain.n, G=CONFIG.GRID;
+  let near=false, deep=false;   // Kai direkt am Ufer, dahinter offenes Wasser
+  for (const dd of [6,14,24,40,60]) for (const a of [-0.6,0,0.6]){ const x=r.x+r.nx*(r.hd+dd)+r.tx*r.hw*a, y=r.y+r.ny*(r.hd+dd)+r.ty*r.hw*a; if (!isWater(x,y)) continue;
+    if (dd<=24) near=true; const gx=Math.floor(x/G), gy=Math.floor(y/G); if (groundDepth && groundDepth[gy*n+gx]>=2) deep=true; }
+  return near && deep;
+}
 function waterBehind(r){
   const R=CONFIG.PUMP_REACH;
   for (const dd of [3,R*0.5,R]){
@@ -2199,17 +2459,118 @@ function outsideEnd(){
   return null;
 }
 function bldEnd(b){ const s=state.segs.get(b.seg); if (!s) return null; return {seg:s, s:clamp(b.segS,1,s.len-1)}; }
+function railTrack(x0,y0,x1,y1,bed){
+  ctx.lineCap='butt';
+  ctx.strokeStyle=bed||'#8a7f72'; ctx.lineWidth=3.4; ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.stroke();
+  ctx.strokeStyle='#5b4a3a'; ctx.lineWidth=2.6; ctx.setLineDash([0.5,1.2]); ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.stroke(); ctx.setLineDash([]);
+  ctx.strokeStyle='#c9ccd1'; ctx.lineWidth=0.3;
+  const dx=x1-x0, dy=y1-y0, L=Math.hypot(dx,dy)||1, px=-dy/L*0.75, py=dx/L*0.75;
+  ctx.beginPath(); ctx.moveTo(x0+px,y0+py); ctx.lineTo(x1+px,y1+py); ctx.moveTo(x0-px,y0-py); ctx.lineTo(x1-px,y1-py); ctx.stroke();
+}
 function drawRails(){
-  for (const b of state.buildings.values()){
-    if (b.kind!=='svc' || b.type!=='cargo') continue;
-    const e=edgeInfo(b.x,b.y);
-    ctx.lineCap='butt';
-    ctx.strokeStyle='#8a7f72'; ctx.lineWidth=3.4; ctx.beginPath(); ctx.moveTo(b.x,b.y); ctx.lineTo(e.ex,e.ey); ctx.stroke();
-    ctx.strokeStyle='#5b4a3a'; ctx.lineWidth=2.6; ctx.setLineDash([0.5,1.2]); ctx.beginPath(); ctx.moveTo(b.x,b.y); ctx.lineTo(e.ex,e.ey); ctx.stroke(); ctx.setLineDash([]);
-    ctx.strokeStyle='#c9ccd1'; ctx.lineWidth=0.3;
-    const dx=e.ex-b.x, dy=e.ey-b.y, L=Math.hypot(dx,dy)||1, px=-dy/L*0.75, py=dx/L*0.75;
-    ctx.beginPath(); ctx.moveTo(b.x+px,b.y+py); ctx.lineTo(e.ex+px,e.ey+py); ctx.moveTo(b.x-px,b.y-py); ctx.lineTo(e.ex-px,e.ey-py); ctx.stroke();
+  const r=state.rail; if (!r) return;
+  const S=CONFIG.MAP_SIZE, R=CONFIG.RAIL, k=r.axis==='y';
+  // sichtbarer Abschnitt
+  const t0=Math.max(0,Math.floor((k?VIEW.y0:VIEW.x0)/16)*16), t1=Math.min(S,(k?VIEW.y1:VIEW.x1)+16);
+  if (t1<=t0 || (k?(r.c<VIEW.x0-20||r.c>VIEW.x1+20):(r.c<VIEW.y0-20||r.c>VIEW.y1+20))) return;
+  const P=(t,o)=>k?[r.c+o,t]:[t,r.c+o];
+  // Schotterbett, über Wasser eine Brücke
+  ctx.lineCap='butt';
+  for (let t=t0;t<t1;t+=16){
+    const [ax,ay]=P(t,0), [bx,by]=P(Math.min(t+16,t1),0), w=isWater((ax+bx)/2,(ay+by)/2);
+    ctx.strokeStyle=w?'#9aa0a6':'#b5aa98'; ctx.lineWidth=R.BED; ctx.beginPath(); ctx.moveTo(ax,ay); ctx.lineTo(bx,by); ctx.stroke();
+    if (w && cam.zoom>0.6){ ctx.strokeStyle='#6c7279'; ctx.lineWidth=0.5; ctx.beginPath(); const [cx,cy]=P(t,R.BED*0.5), [dx,dy]=P(t,-R.BED*0.5); ctx.moveTo(cx,cy); ctx.lineTo(dx,dy); ctx.stroke(); }
   }
+  for (const o of [-R.TRACK,R.TRACK]){ const [ax,ay]=P(t0,o), [bx,by]=P(t1,o); railTrack(ax,ay,bx,by,'#8a7f72'); }
+  // Anschlussgleise der Bahnhöfe
+  for (const b of state.buildings.values()){
+    if (b.kind!=='svc' || !CONFIG.SERVICES[b.type].rail) continue;
+    const st=railStop(b); railTrack(b.x,b.y,st.x,st.y);
+  }
+}
+/* Züge: Güter- und Personenzüge fahren zu ihrem Bahnhof, halten und fahren weiter; dazu ab und zu ein Durchgangszug */
+function trainAt(t0,len,dir,track,cars,col,loco){
+  const R=CONFIG.RAIL, r=state.rail, k=r.axis==='y', ux=k?0:dir, uy=k?dir:0;
+  for (let w=0;w<cars;w++){
+    const t=t0-dir*w*len; if (t<-20||t>CONFIG.MAP_SIZE+20) continue;
+    const p=railPoint(t), x=p.x+(k?track:0), y=p.y+(k?0:track);
+    const c=w===0?loco:col;
+    drawBoxAt(x,y,ux,uy,-uy,ux,len*0.46,1.3,0.4,w===0?3.4:2.9,[c[0],c[1],c[0],c[1]],w===0?'#c9ccd1':c[2]);
+  }
+}
+/* Bahnübergänge: wo eine Straße die Strecke kreuzt. Schranken sind zu, solange ein Zug nah ist (nur Optik). */
+let railCross=[], trainTs=[];
+function computeRailCrossings(){
+  railCross=[]; for (const g of state.segs.values()) g.rx=null;
+  if (!state.rail) return;
+  for (const g of state.segs.values()){
+    if (g.type==='highway') continue;
+    const P=g.pts; let prev=railDist(P[0],P[1]);
+    for (let i=2;i+1<P.length;i+=2){
+      const d=railDist(P[i],P[i+1]);
+      if ((prev<0)!==(d<0)){
+        const t=prev/(prev-d), x=lerp(P[i-2],P[i],t), y=lerp(P[i-1],P[i+1],t), dx=P[i]-P[i-2], dy=P[i+1]-P[i-1], L=Math.hypot(dx,dy)||1;
+        railCross.push({x, y, tx:dx/L, ty:dy/L, w:CONFIG.ROAD[g.type].width});
+        (g.rx||(g.rx=[])).push(lerp(g.cum[i/2-1],g.cum[i/2],t));   // Lage auf der Straße (Bogenlänge) für haltende Autos
+      }
+      prev=d;
+    }
+  }
+}
+function segPoint(g,s){ segAt(g,s,_sp); return [_sp.x,_sp.y]; }
+const _sp={x:0,y:0,tx:0,ty:0};
+function drawRailCrossings(){
+  if (!railCross.length || cam.zoom<0.5) return;
+  const R=CONFIG.RAIL, k=state.rail.axis==='y';
+  for (const c of railCross){
+    if (c.x<VIEW.x0-30||c.x>VIEW.x1+30||c.y<VIEW.y0-30||c.y>VIEW.y1+30) continue;
+    const L=c.w*0.5+3, t=railT(c.x,c.y);
+    for (const o of [-R.TRACK,R.TRACK]){ const a=railPoint(t-L), b=railPoint(t+L); railTrack(a.x+(k?o:0),a.y+(k?0:o),b.x+(k?o:0),b.y+(k?0:o),'rgba(0,0,0,0)'); }
+    const closed=crossingClosed(t);
+    for (const sgn of [-1,1]){   // Schranken beidseits der Gleise
+      const off=R.BED*0.5+2.2, bx=c.x+c.tx*off*sgn, by=c.y+c.ty*off*sgn, nx=-c.ty, ny=c.tx, half=c.w*0.5;
+      ctx.lineCap='round';
+      if (closed){ ctx.lineWidth=0.7; ctx.strokeStyle='#d83a32'; ctx.setLineDash([1.2,1.2]); ctx.beginPath(); ctx.moveTo(bx-nx*half,by-ny*half); ctx.lineTo(bx+nx*half,by+ny*half); ctx.stroke();
+        ctx.strokeStyle='#ffffff'; ctx.lineDashOffset=1.2; ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset=0; }
+      ctx.fillStyle='#3a3d42'; ctx.beginPath(); ctx.arc(bx+nx*(half+0.8),by+ny*(half+0.8),0.6,0,Math.PI*2); ctx.arc(bx-nx*(half+0.8),by-ny*(half+0.8),0.6,0,Math.PI*2); ctx.fill();
+    }
+  }
+}
+/* Alle Züge zum Zeitpunkt animT: Lage t auf der Strecke, Richtung, Aussehen. Auch ohne Zeichnen (Schranken, haltende Autos). */
+const TRAIN_LOOK={ cargo:{cars:7, len:8, col:['#7a5a3c','#94704d','#5b4a3a'], loco:['#2b4f9e','#3d6ac0']},
+  pax:{cars:4, len:9, col:['#d8dde3','#eef1f4','#c8323a'], loco:['#c8323a','#e2474f']}, through:{cars:8, len:8, col:['#4f5a63','#66727c','#3a434a'], loco:['#3d8a55','#4fa36a']} };
+let trainCacheT=-1;
+function updateTrains(){
+  if (trainCacheT===animT) return; trainCacheT=animT; trainTs.length=0;
+  if (!state.rail) return;
+  const R=CONFIG.RAIL, S=CONFIG.MAP_SIZE;
+  const run=(stopT, period, phase, look)=>{
+    // Ankunft vom einen Ende, Halt, Weiterfahrt zum anderen Ende
+    const ph=((animT+phase)%period)/period, dir=(Math.floor((animT+phase)/period)%2)?1:-1, from=dir>0?-60:S+60, to=dir>0?S+60:-60;
+    let t;
+    if (ph<0.4) t=lerp(from,stopT,1-Math.pow(1-ph/0.4,2)); else if (ph<0.6) t=stopT; else t=lerp(stopT,to,Math.pow((ph-0.6)/0.4,2));
+    trainTs.push({t, dir, look});
+  };
+  for (const b of state.buildings.values()){
+    if (b.kind!=='svc') continue;
+    if (b.type==='cargo') run(railT(b.x,b.y), CONFIG.CARGO.TRAIN_PERIOD, b.id*3, TRAIN_LOOK.cargo);
+    else if (b.type==='station') run(railT(b.x,b.y), R.PAX_PERIOD, b.id*2, TRAIN_LOOK.pax);
+  }
+  // Durchgangszug ohne Halt
+  const ph=(animT%R.THROUGH_PERIOD)/R.THROUGH_PERIOD, dir=(Math.floor(animT/R.THROUGH_PERIOD)%2)?1:-1;
+  trainTs.push({t:dir>0?lerp(-200,S+200,ph):lerp(S+200,-200,ph), dir, look:TRAIN_LOOK.through});
+}
+/* Schranke zu: ein Zug ist weniger als RAIL.CLOSE_DIST entfernt (Zuglänge eingerechnet) */
+function crossingClosed(t){
+  updateTrains();
+  for (const tr of trainTs){ const tail=tr.t-tr.dir*tr.look.cars*tr.look.len; if (Math.min(Math.abs(tr.t-t),Math.abs(tail-t),(t-tr.t)*(t-tail)<0?0:1e9)<CONFIG.RAIL.CLOSE_DIST) return true; }
+  return false;
+}
+function drawTrains(){
+  if (!state.rail || cam.zoom<0.3) return;
+  updateTrains();
+  const R=CONFIG.RAIL;
+  for (const tr of trainTs) trainAt(tr.t, tr.look.len, tr.dir, tr.dir>0?-R.TRACK:R.TRACK, tr.look.cars, tr.look.col, tr.look.loco);
 }
 /* Nächster Rand des eigenen Gebiets (Rechteck um alle gekauften Gebiete) – bis die vorverlegte Bahnstrecke kommt */
 function ownedRect(){
@@ -2225,7 +2586,7 @@ function edgeInfo(x,y){
 function cargoEnd(ob){
   let best=null, bd=1e9;
   for (const b of state.buildings.values()){
-    if (b.kind!=='svc' || b.type!=='cargo' || !b.seg) continue;
+    if (b.kind!=='svc' || (b.type!=='cargo' && b.type!=='harbor') || !b.seg) continue;
     if (netComp.get(state.segs.get(b.seg).a)!==netComp.get(state.segs.get(ob.seg).a)) continue;
     const d=dist(b.x,b.y,ob.x,ob.y); if (d<bd){ bd=d; best=b; }
   }
@@ -2241,6 +2602,7 @@ function spawnTrip(){
   else if (r<0.82){ ob=pickWeighted(L.I); if (ob){ truck=true; const cg=Math.random()<CONFIG.CARGO.SHARE?cargoEnd(ob):null, x=cg||out; if (Math.random()<0.5){ o=bldEnd(ob); d=x; } else { o=x; d=bldEnd(ob); } } }
   else { const c=pickWeighted(L.C)||pickWeighted(L.R); if (c){ ob=c; truck=Math.random()<0.3; if (Math.random()<0.5){ o=out; d=bldEnd(c);} else { o=bldEnd(c); d=out; } } }
   if (!o||!d||o.seg===d.seg&&Math.abs(o.s-d.s)<20) return;
+  if (ob && ob.zone==='R' && (ob.cov&8192) && Math.random()<CONFIG.RAIL.TRAIN_SHARE) return;   // nimmt den Zug
   if (netComp.get(o.seg.a)!==netComp.get(d.seg.a)) return;
   const legs=findPath(o.seg,o.s,d.seg,d.s);
   if (!legs||!legs.length||legs.length>120) return;
@@ -2270,7 +2632,8 @@ function updateTraffic(dt){
   // Neue Fahrten
   const st=state.stats;
   // Busse: Liegen Start und Ziel an einer Haltestelle (Anteil busShare je Seite), fährt ein Teil mit dem Bus statt mit dem Auto
-  const busFactor=(1-CONFIG.BUS.CAR_SAVE*busShare*busShare)*(1-CONFIG.TRAM.CAR_SAVE*tramShare);
+  const tf=state.policies.transit?CONFIG.POLICIES.transit.carSave:1;
+  const busFactor=Math.max(0.3,(1-CONFIG.BUS.CAR_SAVE*tf*busShare*busShare)*(1-CONFIG.TRAM.CAR_SAVE*tf*tramShare));
   const target=Math.round(Math.min(T.MAX_CARS, st.pop*T.CARS_PER_POP+(st.jobsC+st.jobsI)*T.CARS_PER_JOB)*busFactor);
   spawnAcc+=dt*T.SPAWN_PER_SEC*Math.min(sp,2.5);
   garbAcc+=dt*Math.min(sp,2.5);
@@ -2307,6 +2670,10 @@ function updateTraffic(dt){
       if (c.v<0) c.v=0;
       let np=c.p+c.v*sdt;
       if (i>0 && np>a[i-1].p-T.GAP*0.6) np=Math.max(c.p,a[i-1].p-T.GAP*0.6);
+      if (seg.rx) for (const xs of seg.rx){   // Bahnübergang: vor geschlossener Schranke halten
+        const pc=(l.dir>0?xs:seg.len-xs)-CONFIG.RAIL.STOP_GAP;
+        if (c.p<=pc+0.5 && np>pc && crossingClosed(railT(...segPoint(seg,xs)))){ np=Math.max(c.p,pc); c.v=0; }
+      }
       c.t+=sdt;
       if (np>=endP){
         if (c.bus){
@@ -2482,10 +2849,10 @@ let patrolAcc=0;
 function patrolTick(dt){
   patrolAcc+=dt; if (patrolAcc<CONFIG.FIRE.PATROL_EVERY) return; patrolAcc=0;
   for (const s of state.buildings.values()){
-    if (s.kind!=='svc' || (s.type!=='police' && s.type!=='clinic') || !s.cl || !s.cl.length) continue;
-    const svc=s.type==='police'?'police':'ambulance';
+    if (s.kind!=='svc' || (s.type!=='police' && s.type!=='clinic' && !CONFIG.SERVICES[s.type].deathcare) || !s.cl || !s.cl.length) continue;
+    const svc=s.type==='police'?'police':s.type==='clinic'?'ambulance':'hearse';
     let n=0; for (const c of state.cars) if (c.svc===svc && c.home===s.id && !c.dead) n++;
-    if (n>=CONFIG.FIRE.PATROLS_PER_STATION) continue;
+    if (n>=(svc==='hearse'?CONFIG.DEATH.HEARSES:CONFIG.FIRE.PATROLS_PER_STATION)) continue;
     const t=state.buildings.get(s.cl[Math.floor(Math.random()*s.cl.length)]); if (!t) continue;
     spawnSvcVehicle(s,t,svc,{home:s.id, siren:svc==='ambulance' && Math.random()<0.5});
   }
@@ -2551,7 +2918,7 @@ function fireTick(){
   for (const b of state.buildings.values()){
     if (b.kind!=='zone' || b.built<1 || b.abandoned) continue;
     if (b.fire){ burning.push(b); continue; }
-    if (Math.random() < (fireCovered(b)?F.P_COVERED:F.P_UNCOVERED)*wxFire()) ignite.push(b);
+    if (Math.random() < (fireCovered(b)?F.P_COVERED:F.P_UNCOVERED)*wxFire()*(state.policies.smoke?CONFIG.POLICIES.smoke.fire:1)) ignite.push(b);
   }
   // Übergreifen auf Nachbargebäude
   for (const f of burning){
@@ -2718,14 +3085,49 @@ function openNewGameMenu(){
     ${opt('free','Freies Spiel','Ohne Ziel, baue nach Lust und Laune')}
     ${opt('sandbox','Sandbox','Unbegrenztes Geld, alles freigeschaltet, keine Erfolge')}
     ${CONFIG.SCENARIOS.map(s=>opt(s.id,'Herausforderung: '+s.name,s.desc)).join('')}</div>`);
-  for (const b of document.querySelectorAll('[data-sc]')) b.onclick=()=>{
-    const id=b.dataset.sc, S=CONFIG.SCENARIOS.find(s=>s.id===id);
-    newGame((Math.random()*2**32)>>>0);
-    if (S){ state.scenario={id, start:0, done:0}; if (S.money) state.money=S.money; }
-    if (id==='sandbox'){ state.sandbox=true; state.money=CONFIG.SANDBOX_MONEY; }
-    startPlaying(); saveGame(true);
-    toast(S?`Herausforderung: ${S.desc}`:id==='sandbox'?'Sandbox: alles freigeschaltet, Geld unbegrenzt':'Verbinde zuerst den Autobahnanschluss mit einer Straße','good');
+  for (const b of document.querySelectorAll('[data-sc]')) b.onclick=()=>openMapMenu(b.dataset.sc);
+}
+/* Zweiter Schritt: Kartentyp und Seed wählen, mit Vorschau der ganzen Karte */
+function openMapMenu(mode){
+  let type='river', seed=(Math.random()*2**32)>>>0;
+  openModal(`<h2>${ico('map')}Karte wählen</h2>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start">
+      <canvas id="mapPrev" width="288" height="288" style="width:144px;height:144px;border-radius:10px;background:#20303f"></canvas>
+      <div style="display:flex;flex-direction:column;gap:6px;flex:1;min-width:180px">
+        <div style="display:flex;gap:6px;flex-wrap:wrap">${Object.entries(CONFIG.MAP_TYPES).map(([k,v])=>`<button class="btn ${k===type?'':'sec'}" data-mt="${k}">${v}</button>`).join('')}</div>
+        <div style="display:flex;gap:6px;align-items:center"><span style="font-size:13px">Seed</span>
+          <input id="mapSeed" inputmode="numeric" maxlength="10" style="width:120px;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.25);color:inherit;font:inherit">
+          <button class="btn sec" id="mapDice" title="Neuer Zufalls-Seed">${ico('dice')}Würfeln</button></div>
+        <small id="mapDesc" style="opacity:.75"></small>
+        <button class="btn big" id="mapGo">${ico('play')}Spiel starten</button>
+      </div></div>`);
+  const DESC={river:'Ein Fluss zieht sich durch die ganze Karte.', lakes:'Schmaler Fluss, viele Seen – auch zusammenhängende.', island:'Insel im Meer, die Autobahn kommt über eine lange Brücke.', coast:'Eine Kartenseite ist Meer, dein Startgebiet hat einen Strand.'};
+  const draw=()=>{
+    $('mapSeed').value=String(seed); $('mapDesc').textContent=DESC[type];
+    document.querySelectorAll('[data-mt]').forEach(b=>b.className='btn '+(b.dataset.mt===type?'':'sec'));
+    const keep=terrain; generateMap(seed,type,true); const t=terrain; terrain=keep;   // laufendes Spiel nicht anfassen
+    const cv=$('mapPrev'), g=cv.getContext('2d'), n=t.n, k=n/cv.width, img=g.createImageData(cv.width,cv.height);
+    for (let y=0;y<cv.height;y++) for (let x=0;x<cv.width;x++){
+      const i=Math.floor(y*k)*n+Math.floor(x*k), o=(y*cv.width+x)*4, c=t.water[i]?[70,140,200]:t.forest[i]?[70,118,58]:[132,178,90];
+      img.data[o]=c[0]; img.data[o+1]=c[1]; img.data[o+2]=c[2]; img.data[o+3]=255;
+    }
+    g.putImageData(img,0,0);
+    g.strokeStyle='rgba(255,233,140,.95)'; g.lineWidth=3; g.setLineDash([8,6]); g.strokeRect(cv.width/3,cv.height/3,cv.width/3,cv.height/3);   // Startgebiet
   };
+  document.querySelectorAll('[data-mt]').forEach(b=>b.onclick=()=>{ type=b.dataset.mt; draw(); });
+  $('mapDice').onclick=()=>{ seed=(Math.random()*2**32)>>>0; draw(); };
+  $('mapSeed').onchange=()=>{ const v=parseInt($('mapSeed').value.replace(/\D/g,''),10); seed=Number.isFinite(v)?(v%4294967296)>>>0:seed; draw(); };
+  $('mapGo').onclick=()=>startNewGame(mode,type,seed);
+  draw();
+}
+function startNewGame(mode,type,seed){
+  const S=CONFIG.SCENARIOS.find(s=>s.id===mode);
+  newGame(seed,type);
+  if (S){ state.scenario={id:mode, start:0, done:0}; if (S.money) state.money=S.money; }
+  if (mode==='sandbox'){ state.sandbox=true; state.money=CONFIG.SANDBOX_MONEY; }
+  startPlaying(); saveGame(true);
+  if (mode==='free' && !tutDone()) tutStart();
+  toast(S?`Herausforderung: ${S.desc}`:mode==='sandbox'?'Sandbox: alles freigeschaltet, Geld unbegrenzt':'Verbinde zuerst den Autobahnanschluss mit einer Straße','good');
 }
 /* ---------- Erfolge (gespeichert unabhängig vom Spielstand) ---------- */
 const ACH_KEY='horizontcity.achievements';
@@ -2745,6 +3147,7 @@ const ACHIEVEMENTS=[
   {id:'allmarks', tier:3, name:'Sehenswürdig',        desc:'Alle vier Wahrzeichen in einer Stadt'},
   {id:'debtfree', tier:3, name:'Schuldenfrei',        desc:'10 Spieljahre ohne einen einzigen Kredit'},
   {id:'challenge',tier:3, name:'Herausforderer',      desc:'Eine Herausforderung meistern'},
+  {id:'stars5',   tier:3, name:'Fünf-Sterne-Reiseziel', desc:'Als Reiseziel mit 5 Sternen bewertet'},
 ];
 let achDone={};
 function loadAchievements(){ try { const d=JSON.parse(localStorage.getItem(ACH_KEY)||'{}'); achDone = (d && typeof d==='object') ? d : {}; } catch(e){ achDone={}; } }
@@ -2767,6 +3170,7 @@ function achievementTick(){
     rich: state.money>=500000,
     debtfree: !state.everLoan && state.day>=3600,
     challenge: !!(state.scenario && state.scenario.done===1),
+    stars5: state.tour.stars>=5,
   };
   for (const a of ACHIEVEMENTS){
     if (achDone[a.id] || !test[a.id]) continue;
@@ -3006,6 +3410,7 @@ function bakeGround(){
   lg.putImageData(img,0,0);
   groundLo=lo; groundDepth=depth;
   for (let i=0;i<CONFIG.TILES*CONFIG.TILES;i++) bakeTile(i);
+  initBoats();
 }
 function bakeTile(i){
   const T=CONFIG.TILE, S=CONFIG.MAP_SIZE, G=CONFIG.GRID, n=terrain.n, N=CONFIG.TILES;
@@ -3020,7 +3425,7 @@ function bakeTile(i){
   if (own){
     // Wasserzellen dieses Gebiets (mit Rand), daraus Strand und scharfe Uferlinie
     const m=3, gx0=Math.max(0,ox/G-m), gx1=Math.min(n-1,(ox+T)/G+m), gy0=Math.max(0,oy/G-m), gy1=Math.min(n-1,(oy+T)/G+m);
-    const shape=(r)=>{ const p=new Path2D(); for (let gy=gy0;gy<=gy1;gy++) for (let gx=gx0;gx<=gx1;gx++){ if (!terrain.water[gy*n+gx]) continue; const cx=gx*G+G/2, cy=gy*G+G/2; p.moveTo(cx+r,cy); p.arc(cx,cy,r,0,Math.PI*2); } return p; };
+    const shape=(r)=>{ const p=new Path2D(); for (let gy=gy0;gy<=gy1;gy++) for (let gx=gx0;gx<=gx1;gx++){ const k=gy*n+gx; if (!terrain.water[k] || groundDepth[k]>3) continue; const cx=gx*G+G/2, cy=gy*G+G/2; p.moveTo(cx+r,cy); p.arc(cx,cy,r,0,Math.PI*2); } return p; };   // nur der Uferstreifen: tiefes Wasser zeigt schon das Grundbild
     g.fillStyle='#e3d39a'; g.fill(shape(G*1.22));
     g.fillStyle='#cdbd84'; g.fill(shape(G*1.02));
     const sh=shape(G*0.86);
@@ -3032,6 +3437,90 @@ function bakeTile(i){
     g.fillStyle='rgba(28,34,48,.38)'; g.fillRect(ox,oy,T,T);   // nicht gekauft: abgedunkelt
   }
   groundTiles[i]={cv, res, ox, oy};
+}
+/* Flugzeug: Rumpf, Flügel, Leitwerk. h in Metern, s = Größe */
+function drawPlane(x,y,h,tx,ty,s){
+  const nx=-ty, ny=tx;
+  drawBoxAt(x,y,tx,ty,nx,ny,9*s,1.3*s,h,h+2.6*s,['#d9dde2','#f4f6f8','#d9dde2','#f4f6f8'],'#ffffff');
+  drawBoxAt(x+tx*1*s,y+ty*1*s,nx,ny,tx,ty,10*s,1.6*s,h+0.9*s,h+1.3*s,['#c9ced4','#e9ecef','#c9ced4','#e9ecef'],'#e9ecef');
+  drawBoxAt(x-tx*8*s,y-ty*8*s,tx,ty,nx,ny,1.2*s,0.3*s,h+2.6*s,h+5.5*s,['#2f6fb3','#3d7fc4','#2f6fb3','#3d7fc4'],'#3d7fc4');
+}
+/* Starts und Landungen am Flughafen: rollt über die Bahn, hebt ab, verschwindet; ein anderes landet */
+function drawPlanes(){
+  if (cam.zoom<0.25) return;
+  const ap=[...state.buildings.values()].find(b=>b.type==='airport'); if (!ap) return;
+  setScreenTransform();
+  const P=CONFIG.AIRPORT.FLIGHT_PERIOD;
+  for (const k of [0,1]){
+    const ph=((animT+k*P/2)%P)/P, land=k===1;
+    const q=land?1-ph:ph, along=-ap.hw*0.9+q*ap.hw*1.8+Math.max(0,q-0.6)*900, hgt=Math.max(0,(q-0.55))*160;
+    const dir=land?-1:1, x=lotX(ap,0,0.45)+ap.tx*along, y=lotY(ap,0,0.45)+ap.ty*along;
+    if (x<VIEW.x0-60||x>VIEW.x1+60||y<VIEW.y0-60||y>VIEW.y1+60) continue;
+    drawPlane(x,y,hgt,ap.tx*dir,ap.ty*dir,1);
+  }
+  setWorldTransform();
+}
+/* ---------- Schiffe (Kulisse) ----------
+   Frachtkähne und Ausflugsboote fahren den Fluss auf und ab, Segelboote ziehen Kreise auf Seen und Meer.
+   Bewegung hängt nur an animT, gespeichert wird nichts. Gezeichnet vor den Straßen: Brücken liegen darüber. */
+let boats=[];
+function waterCircleOk(cx,cy,r){ for (let a=0;a<6.28;a+=0.5) if (!isWater(cx+Math.cos(a)*(r+10),cy+Math.sin(a)*(r+10))) return false; return true; }
+function initBoats(){
+  boats=[];
+  const B=CONFIG.BOATS, rng=mulberry32((state.seed^0x7f4a7c15)>>>0), river=terrain.river;
+  if (state.mapType!=='island' && river && river.length>2){
+    // Flussweg: nur Punkte auf Wasser
+    const path=river.filter(p=>isWater(p[0],p[1]));
+    let L=0; const cum=[0]; for (let i=1;i<path.length;i++){ L+=dist(path[i-1][0],path[i-1][1],path[i][0],path[i][1]); cum.push(L); }
+    const n=Math.max(2,Math.round(L*B.RIVER_PER_M));
+    for (let i=0;i<n;i++) boats.push({kind:i%3===2?'tour':'barge', path, cum, L, off:rng()*L*2, v:rng()<0.5?5:7});
+  }
+  // Seen und Meer: Kreise, wo genug Wasser ist
+  const n=terrain.n, G=CONFIG.GRID; let lake=0, sea=0, tries=0;
+  while ((lake<B.LAKE_MAX || sea<B.SEA_MAX) && tries++<600){
+    const gx=Math.floor(rng()*n), gy=Math.floor(rng()*n), i=gy*n+gx; if (!terrain.water[i] || groundDepth[i]<4) continue;
+    const cx=gx*G+G/2, cy=gy*G+G/2, big=groundDepth[i]>12, r=big?lerp(60,140,rng()):lerp(20,45,rng());
+    if (!waterCircleOk(cx,cy,r)) continue;
+    if (big){ if (sea>=B.SEA_MAX) continue; sea++; } else { if (lake>=B.LAKE_MAX) continue; lake++; }
+    boats.push({kind:big&&rng()<0.4?'tour':'sail', cx, cy, r, off:rng()*10, w:(rng()<0.5?1:-1)*lerp(0.05,0.12,rng())*(big?0.6:1)});
+  }
+}
+function boatPos(b,out){
+  if (b.path){
+    const L=b.L, d=(animT*b.v+b.off)%(2*L), fwd=d<L, s=fwd?d:2*L-d;
+    let i=1; while (i<b.cum.length-1 && b.cum[i]<s) i++;
+    const t=(s-b.cum[i-1])/((b.cum[i]-b.cum[i-1])||1), a=b.path[i-1], c=b.path[i];
+    const dx=(c[0]-a[0])*(fwd?1:-1), dy=(c[1]-a[1])*(fwd?1:-1), l=Math.hypot(dx,dy)||1;
+    const side=fwd?7:-7;   // Gegenverkehr fährt auf der anderen Flussseite
+    out.x=lerp(a[0],c[0],t)-dy/l*side; out.y=lerp(a[1],c[1],t)+dx/l*side; out.tx=dx/l; out.ty=dy/l;
+  } else {
+    const ang=animT*b.w+b.off; out.x=b.cx+Math.cos(ang)*b.r; out.y=b.cy+Math.sin(ang)*b.r;
+    out.tx=-Math.sin(ang)*Math.sign(b.w); out.ty=Math.cos(ang)*Math.sign(b.w);
+  }
+  return out;
+}
+const _bp={x:0,y:0,tx:1,ty:0};
+function drawBoats(){
+  if (!boats.length || cam.zoom<CONFIG.BOATS.MIN_ZOOM) return;
+  setScreenTransform();
+  for (const b of boats){
+    const p=boatPos(b,_bp);
+    if (p.x<VIEW.x0-20||p.x>VIEW.x1+20||p.y<VIEW.y0-20||p.y>VIEW.y1+20) continue;
+    const tx=p.tx, ty=p.ty, nx=-ty, ny=tx;
+    if (b.kind==='barge'){
+      drawBoxAt(p.x,p.y,tx,ty,nx,ny,9,2.4,-0.3,1.1,['#3b3f46','#525862','#3b3f46','#525862'],'#7a5a3c');
+      drawBoxAt(p.x-tx*7,p.y-ty*7,tx,ty,nx,ny,1.6,2,1.1,3.2,['#d9dde2','#f1f3f5','#d9dde2','#f1f3f5'],'#c8323a');
+    } else if (b.kind==='tour'){
+      drawBoxAt(p.x,p.y,tx,ty,nx,ny,6,1.9,-0.3,1.2,['#e9eef2','#ffffff','#e9eef2','#ffffff'],'#2f6fb3');
+      drawBoxAt(p.x,p.y,tx,ty,nx,ny,4,1.5,1.2,2.6,['#2f6fb3','#4a86c8','#2f6fb3','#4a86c8'],'#f4f6f8');
+    } else {
+      drawBoxAt(p.x,p.y,tx,ty,nx,ny,4,1.3,-0.2,0.9,['#e9eef2','#ffffff','#e9eef2','#ffffff'],'#c9a16b');
+      proj(p.x+tx*0.8,p.y+ty*0.8,0.9); const bx=PX, by=PY; proj(p.x+tx*0.8,p.y+ty*0.8,12); const mx=PX, my=PY; proj(p.x-tx*3.4,p.y-ty*3.4,1.6);
+      ctx.fillStyle='#fdfcf7'; ctx.beginPath(); ctx.moveTo(mx,my); ctx.lineTo(bx,by); ctx.lineTo(PX,PY); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle='rgba(60,60,60,.6)'; ctx.lineWidth=Math.max(0.5,0.12*cam.zoom); ctx.beginPath(); ctx.moveTo(bx,by); ctx.lineTo(mx,my); ctx.stroke();
+    }
+  }
+  setWorldTransform();
 }
 function drawGround(){
   if (bench.noGround) return;
@@ -3241,6 +3730,12 @@ const ICONS={
   brush:'M20 4 11 13M11 13c-2-2-6-1-6 3 0 2-1 3-2 4h6c3 0 4-4 2-7',
   fill:'M5 11l7-7 7 7-7 7zM5 11h14M20 14c1 2 1.5 3 1.5 4a1.5 1.5 0 0 1-3 0c0-1 .5-2 1.5-4z',
   bolt:'M13 2 4 14h7l-1 8 9-12h-7l1-8z',
+  cloud:'M7 18a4 4 0 0 1-.6-7.95A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z',
+  plane:'M2 13l20-6-4 7-6 1-3 5-2-1 1-4-5-1z',
+  anchor:'M12 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM12 7v14M5 13a7 7 0 0 0 14 0M8 10h8',
+  star:'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
+  grave:'M7 21V9a5 5 0 0 1 10 0v12zM12 9v6M9.5 11.5h5M4 21h16',
+  battery:'M3 8h15v9H3zM18 11h3v3h-3M7 10v5M11 10v5',
   plant:'M3 21V12l6 3v-3l6 3V5h4v16M3 21h18M17 3v-1',
   wind:'M12 11v10M9 21h6M12 11V3M12 11l7.5 4.3M12 11l-7.5 4.3',
   drop:'M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z',
@@ -3293,6 +3788,7 @@ const ICONS={
   light:'M9 2h6v14H9zM12 16v6M12 5.5h.01M12 9h.01M12 12.5h.01',
   map:'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14',
   tiles:'M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18',
+  dice:'M4 4h16v16H4zM8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01',
   radio:'M12 13a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8',
   gauge:'M4 17a8 8 0 1 1 16 0M12 17l4-5M3 20h18',
   layers:'M12 3 2 8l10 5 10-5zM2 13l10 5 10-5M2 18l10 5 10-5',
@@ -3409,6 +3905,7 @@ const OV_SVC=['#8a9099','#c8423a','#e3893b','#d7c23f','#8fc04a','#3a9a52'];
 function overlayHex(b){
   if (state.overlay==='happy') return b.abandoned ? '#5d5955' : OV_HAPPY[clamp(Math.floor(b.happy/100*OV_HAPPY.length),0,OV_HAPPY.length-1)];
   if (state.overlay==='land') return OV_LAND[clamp(Math.floor((b.lv??50)/100*OV_LAND.length),0,OV_LAND.length-1)];
+  if (state.overlay==='tourism'){ if (b.tz===1) return '#2f6fb3'; if (b.tz===2) return '#c95a3c'; const m=b.cov||0; return (m&64)?'#e3b23c':(m&PARK_BITS)||b.nearW?'#ead9a6':'#d3d7dc'; }
   if (state.overlay==='services'){ let n=0, m=b.cov||0; while (m){ n+=m&1; m>>=1; } return OV_SVC[Math.min(5,n)]; }
   return '#c9ccd1'; // Umwelt: Gebäude neutral, die Belastung liegt als Fläche am Boden
 }
@@ -3814,7 +4311,7 @@ function coolingTower(x,y,R,H){
 // Fahrzeug mit Karosserie und Fensterkabine (auch für abgestellte Dienstwagen)
 const GLASS=['#26303c','#3a4757','#26303c','#3a4757'];
 function carCols(col){ return { faces:[shade(col,0.78),shade(col,0.95),shade(col,0.78),shade(col,0.95)], top:shade(col,1.12) }; }
-const SVC_CARS={ police:carCols('#f4f5f7'), fire:carCols('#c8231c'), clinic:carCols('#f2f2ec') };
+const SVC_CARS={ police:carCols('#f4f5f7'), fire:carCols('#c8231c'), clinic:carCols('#f2f2ec'), hearse:carCols('#2a2a30') };
 function carShadow(x,y,tx,ty,L,Wd){
   const nx=-ty, ny=tx; ctx.beginPath();
   proj(x-tx*L-nx*Wd,y-ty*L-ny*Wd,0); ctx.moveTo(PX,PY); proj(x+tx*L-nx*Wd,y+ty*L-ny*Wd,0); ctx.lineTo(PX,PY);
@@ -3947,12 +4444,49 @@ function drawSvcBuilding(b){
     add(-0.45,-0.45,()=>{ const cx=lotX(b,-0.45,-0.45), cy=lotY(b,-0.45,-0.45), hw=b.hw*0.45, hd=b.hd*0.4; gfxFaces(b,cx,cy,hw,hd,8,c.wall,TILES.ind,null); gfxFlatRoof(cx,cy,b,hw,hd,8,c.top); });
     const ccol=[['#d24b3e','#a9372d'],['#2f6fb3','#245890'],['#e3b23c','#b88f2c'],['#3d9a5a','#2f7a47']];
     for (let i=0;i<5;i++){ const u=0.15+i*0.16, k=(b.id+i)%4; add(u,-0.5,()=>drawBoxAt(lotX(b,u,-0.5),lotY(b,u,-0.5),b.tx,b.ty,b.nx,b.ny,1.2,3,0,2.6+(i%2)*2.6,[ccol[k][1],ccol[k][0],ccol[k][1],ccol[k][0]],ccol[k][0])); }
-    // Zug: fährt vom Kartenrand ein, hält, fährt wieder aus
-    const e=edgeInfo(b.x,b.y), P=CONFIG.CARGO.TRAIN_PERIOD, ph=((animT+b.id*3)%P)/P;
-    const dx=e.ex-b.x, dy=e.ey-b.y, L=Math.hypot(dx,dy)||1, ux=dx/L, uy=dy/L;
-    const pos = ph<0.35 ? (1-ph/0.35)*(L+120) : ph<0.6 ? 0 : (ph-0.6)/0.4*(L+120);
-    add(0.5,0.6,()=>{ for (let w=0;w<6;w++){ const off=pos+w*7.5; if (off>L+2) continue; const x=b.x+ux*off, y=b.y+uy*off;
-      const col=w===0?['#2b4f9e','#3d6ac0']:['#7a5a3c','#94704d']; drawBoxAt(x,y,ux,uy,-uy,ux,3.4,1.3,0.4,w===0?3.4:2.8,[col[0],col[1],col[0],col[1]],w===0?'#c9ccd1':'#5b4a3a'); } });
+  } else if (b.type==='viewtower'){
+    lotQuad(b,-0.98,-0.98,0.98,0.98,'#c9c0a8');
+    add(0,0,()=>{ cyl(b.x,b.y,2.2,0,34,'#b98a5e','#8e6744',null); drawBoxAt(b.x,b.y,b.tx,b.ty,b.nx,b.ny,4.8,4.8,34,36.5,['#8e6744','#b98a5e','#8e6744','#b98a5e'],'#d7c29a');
+      drawBoxAt(b.x,b.y,b.tx,b.ty,b.nx,b.ny,3.2,3.2,36.5,39.5,['#6d4f36','#8e6744','#6d4f36','#8e6744'],'#6d4f36'); });
+  } else if (b.type==='airport'){
+    lotQuad(b,-0.98,-0.98,0.98,0.98,'#9cb37c');
+    lotQuad(b,-0.97,0.15,0.97,0.75,'#5b5f66');   // Start- und Landebahn
+    ctx.strokeStyle='rgba(255,255,255,.85)'; ctx.lineWidth=Math.max(0.6,0.5*z); ctx.setLineDash([3*z,3*z]); ctx.beginPath(); lotLine(b,-0.92,0.45,0.92,0.45); ctx.stroke(); ctx.setLineDash([]);
+    lotQuad(b,-0.6,-0.98,0.6,0.1,'#8e939a');      // Vorfeld
+    add(-0.35,-0.6,()=>{ const cx=lotX(b,-0.35,-0.6), cy=lotY(b,-0.35,-0.6), hw=b.hw*0.3, hd=b.hd*0.32; gfxFaces(b,cx,cy,hw,hd,10,c.wall,TILES.office,null,'#3d7fb4'); gfxFlatRoof(cx,cy,b,hw,hd,10,c.top); });
+    add(0.35,-0.7,()=>{ const x=lotX(b,0.35,-0.7), y=lotY(b,0.35,-0.7); cyl(x,y,1.6,0,22,'#e3e6ea','#b9bec4',null); drawBoxAt(x,y,b.tx,b.ty,b.nx,b.ny,2.6,2.6,22,25,['#3d6ea8','#5a8bc9','#3d6ea8','#5a8bc9'],'#dfe4ea'); });
+    add(0.1,-0.35,()=>drawPlane(lotX(b,0.1,-0.35),lotY(b,0.1,-0.35),0,b.tx,b.ty,0.9));
+  } else if (b.type==='harbor'){
+    lotQuad(b,-0.98,-0.98,0.98,0.98,'#a7a49c');
+    ctx.strokeStyle='#4f4a44'; ctx.lineWidth=Math.max(0.8,0.6*z); ctx.beginPath(); lotLine(b,-0.98,0.98,0.98,0.98); ctx.stroke();   // Kaimauer
+    const ccol=[['#d24b3e','#a9372d'],['#2f6fb3','#245890'],['#e3b23c','#b88f2c'],['#3d9a5a','#2f7a47']];
+    for (let i=0;i<8;i++){ const u=-0.8+i*0.2, k=(b.id+i)%4, h=2.6*(1+(i%3)); add(u,-0.3,()=>drawBoxAt(lotX(b,u,-0.3),lotY(b,u,-0.3),b.tx,b.ty,b.nx,b.ny,1.2,3,0,h,[ccol[k][1],ccol[k][0],ccol[k][1],ccol[k][0]],ccol[k][0])); }
+    for (const u of [-0.45,0.35]) add(u,0.7,()=>{ const x=lotX(b,u,0.75), y=lotY(b,u,0.75); drawBoxAt(x,y,b.tx,b.ty,b.nx,b.ny,0.6,0.6,0,22,['#d9a62a','#f0c040','#d9a62a','#f0c040'],'#f0c040');
+      drawBoxAt(x+b.nx*6,y+b.ny*6,b.nx,b.ny,b.tx,b.ty,9,0.6,22,23.5,['#d9a62a','#f0c040','#d9a62a','#f0c040'],'#f0c040'); });
+    // Frachter: liegt am Kai, legt regelmäßig ab und kommt wieder
+    const P=36, ph=((animT+b.id*5)%P)/P, off = ph<0.5 ? 0 : (ph<0.75 ? (ph-0.5)/0.25 : (1-ph)/0.25)*160;
+    if (b.dockD===undefined){ b.dockD=9; for (let dd=4;dd<=90;dd+=3) if (isWater(b.x+b.nx*(b.hd+dd),b.y+b.ny*(b.hd+dd))){ b.dockD=dd+8; break; } }   // Liegeplatz: erstes Wasser hinter dem Kai
+    add(0,1.6,()=>{ const x=b.x+b.nx*(b.hd+b.dockD+off), y=b.y+b.ny*(b.hd+b.dockD+off);
+      drawBoxAt(x,y,b.tx,b.ty,b.nx,b.ny,22,5,-0.5,2.5,['#2f3a46','#44515f','#2f3a46','#44515f'],'#7a3a2f');
+      drawBoxAt(x-b.tx*16,y-b.ty*16,b.tx,b.ty,b.nx,b.ny,3.5,4,2.5,8,['#e9eef2','#ffffff','#e9eef2','#ffffff'],'#c8323a');
+      for (let i=0;i<5;i++){ const u=-8+i*5.5, k=(b.id+i)%4; drawBoxAt(x+b.tx*u,y+b.ty*u,b.tx,b.ty,b.nx,b.ny,2.4,3.6,2.5,4.9+(i%2)*2.4,[ccol[k][1],ccol[k][0],ccol[k][1],ccol[k][0]],ccol[k][0]); } });
+  } else if (b.type==='cemetery'){
+    lotQuad(b,-0.98,-0.98,0.98,0.98,'#7fa860');
+    ctx.strokeStyle='#d9cfae'; ctx.lineWidth=Math.max(0.8,1.2*z); ctx.beginPath(); lotLine(b,0,-0.98,0,0.98); lotLine(b,-0.98,0,0.98,0); ctx.stroke();
+    const full=Math.min(1,(b.fill||0)/S.cap);
+    for (let i=0;i<24;i++){ if (i/24>full+0.15) break; const u=-0.85+(i%6)*0.32+(i%6>2?0.1:0), v=-0.85+Math.floor(i/6)*0.44+(Math.floor(i/6)>1?0.12:0);
+      add(u,v,()=>drawBoxAt(lotX(b,u,v),lotY(b,u,v),b.tx,b.ty,b.nx,b.ny,0.5,0.15,0,1.3,['#8d8f93','#b4b6ba','#8d8f93','#b4b6ba'],'#c9cbcf')); }
+  } else if (b.type==='solar'){
+    lotQuad(b,-0.98,-0.98,0.98,0.98,'#b9c4a8');
+    for (let r=0;r<5;r++){ const v=-0.8+r*0.4;   // Modulreihen, leicht schräg
+      add(0,v,()=>{ const cx=lotX(b,0,v), cy=lotY(b,0,v); drawBoxAt(cx,cy,b.tx,b.ty,b.nx,b.ny,b.hw*0.88,b.hd*0.12,0.5,1.4,['#1f3557','#2f5487','#1f3557','#2f5487'],'#3d6eb0'); }); }
+  } else if (b.type==='hydro'){
+    lotQuad(b,-0.98,-0.98,0.98,0.98,'#b6b3aa');
+    lotQuad(b,-0.25,0.2,0.25,0.98,'#4f8fb8');   // Wasserkanal
+    add(0,-0.25,()=>{ const cx=lotX(b,0,-0.25), cy=lotY(b,0,-0.25), hw=b.hw*0.85, hd=b.hd*0.5; gfxFaces(b,cx,cy,hw,hd,9,c.wall,TILES.ind,null); gfxFlatRoof(cx,cy,b,hw,hd,9,c.top); });
+  } else if (b.type==='battery'){
+    lotQuad(b,-0.98,-0.98,0.98,0.98,'#a8aba6');
+    for (let i=0;i<3;i++){ const u=-0.6+i*0.6; add(u,0.1,()=>drawBoxAt(lotX(b,u,0.1),lotY(b,u,0.1),b.tx,b.ty,b.nx,b.ny,b.hw*0.25,b.hd*0.7,0,4,['#dfe3e7','#f3f5f7','#dfe3e7','#f3f5f7'],'#3f6d4f')); }
   } else if (b.type==='outlet'){
     lotQuad(b,-0.95,-0.95,0.95,0.95,'#b9b5ab');
     add(0,-0.3,()=>{ const cx=lotX(b,0,-0.3), cy=lotY(b,0,-0.3); drawBoxAt(cx,cy,b.tx,b.ty,b.nx,b.ny,b.hw*0.6,b.hd*0.4,0,3,c.faces,c.top); });
@@ -4442,10 +4976,13 @@ function render(){
   drawWaterPollution();
   drawWeatherGround();
   drawFlood();
+  drawBoats();
   drawDykes();
   drawRails();
   drawBuildGrid();
   drawRoads();
+  drawRailCrossings();
+  setScreenTransform(); drawTrains(); setWorldTransform();
   drawParksGround();
   drawZones();
   drawDistricts();
@@ -4461,6 +4998,7 @@ function render(){
   updateDayNight();
   if (NIGHT_K>0.01){ ctx.fillStyle=nightFill(); ctx.fillRect(0,0,W,H); }
   drawUpright();
+  drawPlanes();
   drawNightLights();
   drawPrecip(frameDt);
   drawPreviewLabel();
@@ -4475,6 +5013,7 @@ const $=id=>document.getElementById(id);
 let hudTimer=0;
 function updateHUD(){
   if (undoStack.length) updateUndoBtn();
+  tutTick();
   $('moneyV').textContent=state.sandbox?'∞ Sandbox':fmtMoney(state.money);
   $('money').classList.toggle('neg', state.money<0);
   const net=monthlyNet();
@@ -4563,13 +5102,14 @@ function svcButtons(sub, cat){
       }, locked));
   }
 }
-const VIEWS=[[null,'x','Aus'],['traffic','traffic','Verkehr'],['happy','happy','Zufriedenheit'],['land','coins','Landwert'],['flood','rain','Hochwasser'],['pollution','factory','Umwelt'],['services','services','Dienste']];
+const VIEWS=[[null,'x','Aus'],['traffic','traffic','Verkehr'],['happy','happy','Zufriedenheit'],['land','coins','Landwert'],['flood','rain','Hochwasser'],['pollution','factory','Umwelt'],['services','services','Dienste'],['tourism','star','Tourismus']];
 const LEGEND={
   traffic:'Verkehr: <i class="zdot" style="background:#3fae5a"></i>frei <i class="zdot" style="background:#e3c13b"></i>zäh <i class="zdot" style="background:#d6403a"></i>Stau',
   happy:'Zufriedenheit: <i class="zdot" style="background:#c8423a"></i>niedrig <i class="zdot" style="background:#d7c23f"></i>mittel <i class="zdot" style="background:#3a9a52"></i>hoch',
   pollution:'Umwelt: je dunkler der Boden, desto stärker die Belastung durch Industrie und Kraftwerke',
   land:'Landwert: <i class="zdot" style="background:#e8eef7"></i>niedrig <i class="zdot" style="background:#7fa8dc"></i>mittel (Stufe 2 ab 35) <i class="zdot" style="background:#1f4f9a"></i>hoch (Stufe 3 ab 60)',
   flood:'Hochwasser: <i class="zdot" style="background:#e1463c"></i>gefährdet <i class="zdot" style="background:#3caa5a"></i>durch Deich geschützt. Deiche baust du im Werkzeug „Stadt“',
+  tourism:'Tourismus: <i class="zdot" style="background:#2f6fb3"></i>Hotel <i class="zdot" style="background:#c95a3c"></i>Restaurant <i class="zdot" style="background:#e3b23c"></i>viele Besucher <i class="zdot" style="background:#d3d7dc"></i>wenige. Bewertung und Zahlen im Budget',
   services:'Dienste in Reichweite: <i class="zdot" style="background:#8a9099"></i>keiner <i class="zdot" style="background:#e3893b"></i>2 <i class="zdot" style="background:#3a9a52"></i>alle 5',
 };
 function buildSubmenu(){
@@ -4613,7 +5153,8 @@ function buildSubmenu(){
     sub.appendChild(optButton(`${ico('erase')}<span>Kreuzung normal</span>`, tool.cityMode==='plain', ()=>{ tool.cityMode='plain'; buildSubmenu(); updateHint(); }));
     sep();
     sub.appendChild(optButton(`${ico('wall')}<span>Deich</span><small>${CONFIG.FLOOD.DYKE_COST} ₵/m</small>`, tool.cityMode==='dyke', ()=>{ tool.cityMode='dyke'; tool.dykeA=null; state.overlay='flood'; buildSubmenu(); updateHint(); }));
-    sub.appendChild(optButton(`${ico('erase')}<span>Deich weg</span>`, tool.cityMode==='dykeDel', ()=>{ tool.cityMode='dykeDel'; tool.dykeA=null; buildSubmenu(); updateHint(); }));
+    sub.appendChild(optButton(`${ico('wall')}<span>Schutzmauer</span><small>${CONFIG.FLOOD.WALL_COST} ₵/m</small>`, tool.cityMode==='wall', ()=>{ tool.cityMode='wall'; tool.dykeA=null; state.overlay='flood'; buildSubmenu(); updateHint(); }));
+    sub.appendChild(optButton(`${ico('erase')}<span>Abreißen</span>`, tool.cityMode==='dykeDel', ()=>{ tool.cityMode='dykeDel'; tool.dykeA=null; buildSubmenu(); updateHint(); }));
     sep();
     for (const d of state.districts) sub.appendChild(optButton(`${ico('brush')}<span><i class="zdot" style="background:${d.color}"></i>${d.name}</span>`, tool.cityMode==='paint' && tool.dist===d.id, ()=>{ tool.cityMode='paint'; tool.dist=d.id; buildSubmenu(); updateHint(); }));
     if (state.districts.length<D.MAX) sub.appendChild(optButton(`${ico('map')}<span>Neuer Bezirk</span>`, false, ()=>{ const d=newDistrict(); tool.cityMode='paint'; tool.dist=d.id; buildSubmenu(); updateHint(); }));
@@ -4660,7 +5201,8 @@ function updateHint(){
   if (tool.kind==='city'){
     const m=tool.cityMode;
     if (m==='dyke') t = tool.dykeA ? 'Endpunkt antippen. Das nächste Stück schließt an. Grüne Ufer sind geschützt, rote gefährdet' : 'Anfang des Deichs am Ufer antippen';
-    else if (m==='dykeDel') t='Deich antippen, um ihn abzureißen';
+    else if (m==='wall') t = tool.dykeA ? 'Endpunkt antippen. Die Mauer ist schmal und schützt wie ein Deich' : 'Anfang der Schutzmauer antippen';
+    else if (m==='dykeDel') t='Deich oder Mauer antippen, um sie abzureißen';
     else if (m==='round') t='Kreuzung mit mindestens drei Straßen antippen: Kreisverkehr. Der Verkehr fließt ohne Halt, solange es nicht zu voll ist';
     else if (m==='signal') t='Kreuzung antippen: Ampel. Gegenüberliegende Straßen haben gleichzeitig grün';
     else if (m==='plain') t='Kreuzung antippen, um Kreisverkehr oder Ampel zu entfernen';
@@ -4792,9 +5334,10 @@ let modalKind=null;
 $('modalX').onclick=closeModal;
 $('modal').addEventListener('pointerdown',e=>{ if (e.target.id==='modal') closeModal(); });
 function openBudget(){
+  tut.budget=true;
   modalKind='budget';
   const B=state.budget, f=v=>fmtMoney(v);
-  const inc=B.incR+B.incC+B.incI+(B.fares||0)+(B.tour||0), exp=B.roads+B.svc+B.loans+(B.bus||0), net=inc-exp;
+  const inc=B.incR+B.incC+B.incI+(B.fares||0)+(B.tour||0), exp=B.roads+B.svc+B.loans+(B.bus||0)+(B.pol||0), net=inc-exp;
   let h=`<h2>${ico('chart')}Budget</h2><div class="cols2"><div><h4>Einnahmen / Monat</h4>
     <div class="line"><span>Wohnen</span><span class="pos">${f(B.incR)}</span></div>
     <div class="line"><span>Gewerbe</span><span class="pos">${f(B.incC)}</span></div>
@@ -4807,13 +5350,30 @@ function openBudget(){
     <div class="line"><span>Gebäude & Dienste</span><span class="negc">${f(B.svc)}</span></div>
     <div class="line"><span>Busse & Bahnen</span><span class="negc">${f(B.bus||0)}</span></div>
     <div class="line"><span>Kredite</span><span class="negc">${f(B.loans)}</span></div>
+    <div class="line"><span>Verordnungen</span><span class="negc">${f(B.pol||0)}</span></div>
     <div class="line sum"><span>Summe</span><span class="negc">${f(exp)}</span></div></div></div>
     <div class="line sum" style="font-size:15px"><span>Bilanz pro Monat</span><span class="${net>=0?'pos':'negc'}">${net>=0?'+':''}${f(net)}</span></div>
     <h4>Steuersätze</h4>`;
   for (const z of ['R','C','I']){
     h+=`<div class="slider"><label>${CONFIG.ZONES[z].label}</label><input type="range" min="${CONFIG.TAX_MIN}" max="${CONFIG.TAX_MAX}" value="${state.tax[z]}" data-z="${z}"><b id="tx${z}">${state.tax[z]} %</b></div>`;
   }
-  h+=`<p style="font-size:11px;opacity:.65">Höhere Steuern bringen mehr Geld, senken aber Nachfrage und Zufriedenheit.</p><h4>Kredite</h4>`;
+  h+=`<p style="font-size:11px;opacity:.65">Höhere Steuern bringen mehr Geld, senken aber Nachfrage und Zufriedenheit.</p>`;
+  // Tourismus
+  const TT=state.tour, TC=CONFIG.TOURISM, stars='★'.repeat(TT.stars)+'☆'.repeat(5-TT.stars);
+  h+=`<h4>Tourismus</h4>
+    <div class="line"><span>Bewertung als Reiseziel</span><span style="color:#e3b23c;letter-spacing:1px">${stars}</span></div>
+    <div class="line"><span>Besucher pro Monat</span><span>${TT.V.toLocaleString('de-DE')}</span></div>
+    <div class="line"><span>Hotels · Restaurants</span><span>${TT.hotels} · ${TT.rests}</span></div>
+    <div class="line"><span>Anreise</span><span style="font-size:12px">Auto ${Math.round(TT.origin.car*100)} %${TT.origin.rail?` · Bahn ${Math.round(TT.origin.rail*100)} %`:''}${TT.origin.air?` · Flug ${Math.round(TT.origin.air*100)} %`:''}${TT.origin.ship?` · Schiff ${Math.round(TT.origin.ship*100)} %`:''}</span></div>
+    ${TT.good.length?`<p style="font-size:12px;margin:4px 0"><span class="pos">+</span> ${TT.good.join(', ')}</p>`:''}${TT.bad.length?`<p style="font-size:12px;margin:4px 0"><span class="negc">−</span> ${TT.bad.join(', ')}</p>`:''}
+    <div class="slider"><label>Tourismusabgabe</label><input type="range" min="${TC.TAX[0]}" max="${TC.TAX[1]}" value="${state.tourTax}" id="tourTax"><b id="tourTaxV">${state.tourTax} %</b></div>
+    <p style="font-size:11px;opacity:.65">Mehr Abgabe bringt mehr je Gast, schreckt aber Besucher ab.</p>`;
+  // Verordnungen
+  const hall=[...state.buildings.values()].some(b=>b.type==='townhall');
+  h+=`<h4>Verordnungen</h4>`;
+  if (!hall) h+=`<p style="font-size:13px;opacity:.7">Verordnungen erlässt das Rathaus (Wahrzeichen).</p>`;
+  else for (const [k,P] of Object.entries(CONFIG.POLICIES)) h+=`<div class="line" style="align-items:center;gap:8px"><span>${P.label}<br><small style="opacity:.65">${P.desc}</small></span><button class="btn ${state.policies[k]?'':'sec'}" data-pol="${k}">${state.policies[k]?'An':'Aus'}</button></div>`;
+  h+=`<h4>Kredite</h4>`;
   if (!state.loans.length) h+=`<p style="font-size:13px;opacity:.7">Keine laufenden Kredite.</p>`;
   state.loans.forEach((l,i)=>{
     h+=`<div class="loanrow"><span>${fmtMoney(l.amount)} · Rest ${fmtMoney(l.remaining)} · ${fmtMoney(l.payment)}/M (noch ${Math.ceil(l.remaining/l.payment)} M)</span><button class="btn sec" data-repay="${i}">Tilgen</button></div>`;
@@ -4829,6 +5389,8 @@ function openBudget(){
     inp.oninput=()=>{ const z=inp.dataset.z; state.tax[z]=+inp.value; $('tx'+z).textContent=inp.value+' %'; economyPreview(); };
   });
   $('modalC').querySelectorAll('[data-loan]').forEach(b=>b.onclick=()=>{ takeLoan(+b.dataset.loan); openBudget(); });
+  if ($('tourTax')) $('tourTax').oninput=()=>{ state.tourTax=+$('tourTax').value; $('tourTaxV').textContent=state.tourTax+' %'; };
+  $('modalC').querySelectorAll('[data-pol]').forEach(b=>b.onclick=()=>{ const k=b.dataset.pol; if (state.policies[k]) delete state.policies[k]; else state.policies[k]=true; sfx('click'); computeExpenses(); openBudget(); });
   $('modalC').querySelectorAll('[data-repay]').forEach(b=>b.onclick=()=>{ repayLoan(+b.dataset.repay); openBudget(); });
 }
 function economyPreview(){
@@ -5056,7 +5618,7 @@ function onToolTap(sx,sy){
     refreshPreview(); updateHint();
   } else if (tool.kind==='city'){
     if (tool.cityMode!=='dyke') tool.dykeA=null;
-    if (tool.cityMode==='paint'||tool.cityMode==='erase') paintDistrictAt(w.x,w.y); else if (tool.cityMode==='dyke'||tool.cityMode==='dykeDel') undoable(()=>dykeTap(w.x,w.y)); else undoable(()=>junctionAt(w.x,w.y));
+    if (tool.cityMode==='paint'||tool.cityMode==='erase') paintDistrictAt(w.x,w.y); else if (tool.cityMode==='dyke'||tool.cityMode==='wall'||tool.cityMode==='dykeDel') undoable(()=>dykeTap(w.x,w.y)); else undoable(()=>junctionAt(w.x,w.y));
     if (lastPointerType!=='mouse') tool.zoneHover=null;
   } else if (tool.kind==='zone'){
     if (tool.zoneMode==='fill') fillZoneAt(w.x,w.y); else paintZoneAt(w.x,w.y);
@@ -5157,7 +5719,7 @@ function serialize(){
   const r1=v=>Math.round(v*100)/100;
   return {
     v: CONFIG.SAVE_VERSION, gameVersion: CONFIG.VERSION, savedAt: Date.now(),
-    seed: state.seed, tiles: state.tiles.slice(), money: Math.round(state.money), day: state.day, lastDay: state.lastDay, nextId: state.nextId,
+    seed: state.seed, mapType: state.mapType, tiles: state.tiles.slice(), rail: state.rail, tourTax: state.tourTax, policies: {...state.policies}, money: Math.round(state.money), day: state.day, lastDay: state.lastDay, nextId: state.nextId,
     tax: state.tax, loans: state.loans, demand: state.demand, milestone: state.milestone, highwayInner: state.highwayInner,
     cam: {x:r1(cam.x), y:r1(cam.y), zoom:r1(cam.zoom)},
     nodes: [...state.nodes.values()].map(n=>[n.id, r1(n.x), r1(n.y), n.outside?1:0, n.ctrl||0]),
@@ -5171,7 +5733,7 @@ function serialize(){
       ? {k:'s', id:b.id, type:b.type, x:r1(b.x), y:r1(b.y), tx:b.tx, ty:b.ty, nx:b.nx, ny:b.ny, hw:b.hw, hd:b.hd, v:b.v, v2:b.v2, fill:r1(b.fill||0)}
       : {k:'z', id:b.id, zone:b.zone, x:r1(b.x), y:r1(b.y), tx:b.tx, ty:b.ty, nx:b.nx, ny:b.ny, hw:b.hw, hd:b.hd, n:b.cellsN,
          lvl:b.lvl, built:b.built, occ:r1(b.occ), happy:r1(b.happy), ab:b.abandoned?1:0, abD:b.abDays, hi:b.hiDays, lo:b.loDays,
-         v:b.v, v2:b.v2, roof:b.roof, com:r1(b.commute), fi:b.fire||0, tr:b.trash|0, fl:b.flood|0}),
+         v:b.v, v2:b.v2, roof:b.roof, com:r1(b.commute), fi:b.fire||0, tr:b.trash|0, fl:b.flood|0, de:r1(b.dead||0), dd:b.deadDays|0}),
   };
 }
 let lastSaveOk=0;
@@ -5180,11 +5742,11 @@ let curSlot=1;
 function slotKey(n){ return n===1 ? CONFIG.SAVE_KEY : CONFIG.SAVE_KEY+'.'+n; }
 function setSlot(n){ curSlot=n; try { localStorage.setItem(CONFIG.LAST_SLOT_KEY, String(n)); } catch(e){} }
 function lastSlot(){ try { const n=parseInt(localStorage.getItem(CONFIG.LAST_SLOT_KEY),10); return n>=1&&n<=CONFIG.SAVE_SLOTS ? n : 1; } catch(e){ return 1; } }
-function saveGame(silent){
+function saveGame(silent, noCloud){
   if (bench.on) return false; // Testszene speichert nie
   try {
     localStorage.setItem(slotKey(curSlot), JSON.stringify(serialize()));
-    lastSaveOk=Date.now();
+    lastSaveOk=Date.now(); if (!noCloud) Cloud.soon();
     if (!silent) toast('Spiel gespeichert','good');
     return true;
   } catch(e){
@@ -5237,8 +5799,12 @@ function validateSave(d){
     const did=new Set(d.districts.map(x=>x.id));
     for (const c of d.dcells) if (!Array.isArray(c) || !inMap(c[0],c[1]) || !did.has(c[2])) return 'Bezirke fehlerhaft';
   }
+  if (d.mapType!==undefined && !Object.hasOwn(CONFIG.MAP_TYPES, d.mapType)) return 'Kartentyp unbekannt';
+  if (d.tourTax!==undefined && !(int(d.tourTax) && d.tourTax>=CONFIG.TOURISM.TAX[0] && d.tourTax<=CONFIG.TOURISM.TAX[1])) return 'Tourismusabgabe fehlerhaft';
+  if (d.policies!==undefined && (typeof d.policies!=='object' || d.policies===null || Object.keys(d.policies).some(k=>!Object.hasOwn(CONFIG.POLICIES,k)))) return 'Verordnungen fehlerhaft';
+  if (d.rail!==undefined && d.rail!==null && (typeof d.rail!=='object' || !['x','y'].includes(d.rail.axis) || !num(d.rail.c) || d.rail.c<0 || d.rail.c>S)) return 'Bahnstrecke fehlerhaft';
   if (d.tiles!==undefined && (!Array.isArray(d.tiles) || d.tiles.length!==CONFIG.TILES*CONFIG.TILES || !d.tiles.every(v=>v===0||v===1) || d.tiles[4]!==1)) return 'Gebiete fehlerhaft';
-  if (d.dykes!==undefined && (!Array.isArray(d.dykes) || d.dykes.length>CONFIG.FLOOD.MAX_DYKES || !d.dykes.every(x=>Array.isArray(x) && x.length===4 && inMap(x[0],x[1]) && inMap(x[2],x[3])))) return 'Deiche fehlerhaft';
+  if (d.dykes!==undefined && (!Array.isArray(d.dykes) || d.dykes.length>CONFIG.FLOOD.MAX_DYKES || !d.dykes.every(x=>Array.isArray(x) && (x.length===4 || (x.length===5 && (x[4]===0||x[4]===1))) && inMap(x[0],x[1]) && inMap(x[2],x[3])))) return 'Deiche fehlerhaft';
   if (d.flood!==undefined && (!d.flood || !int(d.flood.warn) || !int(d.flood.active) || d.flood.warn<0 || d.flood.warn>10 || d.flood.active<0 || d.flood.active>10)) return 'Hochwasser fehlerhaft';
   if ((d.sandbox!==undefined && ![0,1].includes(d.sandbox)) || (d.everLoan!==undefined && ![0,1].includes(d.everLoan))) return 'Spielmodus fehlerhaft';
   if (d.weather!==undefined && (!d.weather || !has(CONFIG.WEATHER.LABEL,d.weather.type) || !int(d.weather.days) || d.weather.days<0 || d.weather.days>60)) return 'Wetter fehlerhaft';
@@ -5314,7 +5880,8 @@ function loadGame(d){
   state.milestone=d.milestone||0; state.highwayInner=d.highwayInner; state.cars=[]; state.overlay=null; state.busLines=[]; busCount=0;
   state.nodes.clear(); state.segs.clear(); state.buildings.clear(); state.cells=[]; cellHash=null; pollution=null;
   state.tiles = Array.isArray(d.tiles) ? d.tiles.map(v=>v?1:0) : [0,0,0,0,1,0,0,0,0];
-  state.trees=generateMap(state.seed); indexTrees();
+  state.mapType = CONFIG.MAP_TYPES[d.mapType] ? d.mapType : 'river';   // alte Spielstände: Flusstal
+  state.trees=generateMap(state.seed, state.mapType); indexTrees();
   for (const [id,x,y,o,ct] of d.nodes){ const n={id,x,y,segs:[],outside:!!o,ctrl:ct||0}; state.nodes.set(id,n); }
   for (const [id,a,b,cx,cy,type] of d.segs){
     const s={id,a,b,cx,cy,type}; buildSegGeom(s); state.segs.set(id,s);
@@ -5322,6 +5889,9 @@ function loadGame(d){
   }
   extendHighway();
   rebuildRoadHash(); removeTreesOnRoads(true); computeNetwork();
+  // alte Spielstände: Strecke dort, wo sie am wenigsten Gebäude und Straßen trifft
+  state.rail = (d.rail && (d.rail.axis==='x'||d.rail.axis==='y') && typeof d.rail.c==='number') ? {axis:d.rail.axis, c:d.rail.c} : computeRail(d.buildings);
+  railClearTrees();
   regenCells();
   // Zonen an gleicher Stelle wiederherstellen
   for (const [x,y,z] of d.zones||[]){
@@ -5343,7 +5913,7 @@ function loadGame(d){
     } else {
       b={id:o.id, kind:'zone', zone:o.zone, x:o.x, y:o.y, tx:o.tx, ty:o.ty, nx:o.nx, ny:o.ny, hw:o.hw, hd:o.hd, cellsN:o.n,
         lvl:1, h:0, hTarget:0, built:o.built, occ:o.occ, cap:0, happy:o.happy, hiDays:o.hi||0, loDays:o.lo||0,
-        abandoned:!!o.ab, abDays:o.abD||0, power:true, water:true, seg:0, segS:0, v:o.v, v2:o.v2, roof:o.roof||0, commute:o.com||1, fire:o.fi||0, trash:o.tr||0, flood:o.fl||0};
+        abandoned:!!o.ab, abDays:o.abD||0, power:true, water:true, seg:0, segS:0, v:o.v, v2:o.v2, roof:o.roof||0, commute:o.com||1, fire:o.fi||0, trash:o.tr||0, flood:o.fl||0, dead:+o.de||0, deadDays:o.dd|0};
       setLevel(b,o.lvl||1);
       b.h=b.hTarget*(b.built<1?Math.max(0.15,b.built):1);
     }
@@ -5352,7 +5922,7 @@ function loadGame(d){
     clearTreesIn(b);
   }
   reattachBuildings(true);
-  rebuildCrosswalks();
+  rebuildCrosswalks(); computeRailCrossings();
   bakeGround();
   if (d.cam){ cam.x=d.cam.x; cam.y=d.cam.y; cam.zoom=d.cam.zoom; }
   updateCam();
@@ -5368,6 +5938,7 @@ function loadGame(d){
   if (d.hist) state.hist={pop:d.hist.pop.slice(), money:d.hist.money.slice(), happy:d.hist.happy.slice()};
   if (d.weather) state.weather={type:d.weather.type, days:d.weather.days};
   state.sandbox=d.sandbox===1; state.everLoan=d.everLoan===1;
+  state.tourTax=d.tourTax||CONFIG.TOURISM.TAX_DEFAULT; state.policies={}; for (const k in d.policies||{}) if (d.policies[k]) state.policies[k]=true;
   if (d.scenario) state.scenario={id:d.scenario.id, start:d.scenario.start, done:d.scenario.done};
   if (d.dykes) state.dykes=d.dykes.map(x=>x.slice());
   if (d.flood) state.flood={warn:d.flood.warn, active:d.flood.active};
@@ -5416,14 +5987,192 @@ function updateUndoBtn(){
   $('undoBtn').classList.toggle('show', ok && !menuOpen);
 }
 function clearUndo(){ undoStack.length=0; updateUndoBtn(); }
-function deleteSave(n=curSlot){ try { localStorage.removeItem(slotKey(n)); } catch(e){} }
-function loadSettings(){
-  try { const s=JSON.parse(localStorage.getItem(CONFIG.SETTINGS_KEY)||'{}'); if (typeof s.sound==='boolean') soundOn=s.sound; if (typeof s.fps==='boolean') showFps=s.fps; if (typeof s.fx==='boolean') fxOn=s.fx; if (typeof s.grid==='boolean') tool.grid=s.grid; if (CONFIG.QUALITY_DPR[s.quality]) quality=s.quality; } catch(e){}
+function deleteSave(n=curSlot){
+  try { localStorage.removeItem(slotKey(n)); } catch(e){}
+  if (Cloud.user && Cloud.fb){ Cloud.fb.F.deleteDoc(Cloud.slot(n)).catch(()=>{}); setCloudBase('s'+n,0); }   // sonst käme er beim nächsten Abgleich zurück
 }
-function saveSettings(){ try { localStorage.setItem(CONFIG.SETTINGS_KEY, JSON.stringify({sound:soundOn, fps:showFps, fx:fxOn, grid:tool.grid, quality})); } catch(e){} }
+function loadSettings(){
+  try { const s=JSON.parse(localStorage.getItem(CONFIG.SETTINGS_KEY)||'{}'); if (typeof s.sound==='boolean') soundOn=s.sound; if (typeof s.fps==='boolean') showFps=s.fps; if (typeof s.fx==='boolean') fxOn=s.fx; if (typeof s.grid==='boolean') tool.grid=s.grid; if (CONFIG.QUALITY_DPR[s.quality]) quality=s.quality; if (typeof s.ts==='number') settingsTs=s.ts; } catch(e){}
+}
+let settingsTs=0;
+function settingsObj(){ return {sound:soundOn, fps:showFps, fx:fxOn, grid:tool.grid, quality, ts:settingsTs}; }
+function saveSettings(noCloud){ settingsTs=Date.now(); try { localStorage.setItem(CONFIG.SETTINGS_KEY, JSON.stringify(settingsObj())); } catch(e){} if (!noCloud) Cloud.soon(); }
+
+/* ---------- Cloud-Sync über Firebase ----------
+   Gleiches Projekt und Konto wie „Applaus im Grünen“ und „Wall & Fachwerk“, eigene Sammlung „horizontcity“:
+   horizontcity/{uid} (Erfolge, Einstellungen) und horizontcity/{uid}/slots/slot1..3 (Spielstände).
+   Die Bibliothek wird erst geladen, wenn jemand die Cloud nutzt. Spielstände aus der Cloud laufen durch
+   migrateSave() und validateSave() wie ein Datei-Import. Regeln: city/FIREBASE.md */
+const FIREBASE = { apiKey: 'AIzaSyBO3EN23BYiTPUcskWxzRivh97V12PZQs0', authDomain: 'buehne-6fb88.firebaseapp.com', projectId: 'buehne-6fb88',
+  storageBucket: 'buehne-6fb88.firebasestorage.app', messagingSenderId: '364427971999', appId: '1:364427971999:web:8b82434ff905d08bdc01aa' };   // kein Geheimnis: geschützt wird über die Firestore-Regeln
+const CLOUD_SDK='https://www.gstatic.com/firebasejs/12.6.0/', CLOUD_FLAG='horizontcity.cloud', CLOUD_SYNC_KEY='horizontcity.cloudsync';
+const CLOUD_MAX=900000, CLOUD_MIN_GAP=120000;   // Grenze wie in den Regeln; automatisch höchstens alle 2 Minuten
+const CLOUD_ERR={
+  'auth/invalid-email':'Die E-Mail-Adresse ist ungültig', 'auth/missing-email':'Bitte eine E-Mail-Adresse eingeben',
+  'auth/missing-password':'Bitte ein Passwort eingeben', 'auth/weak-password':'Das Passwort braucht mindestens 6 Zeichen',
+  'auth/email-already-in-use':'Für diese E-Mail gibt es schon ein Konto – bitte anmelden',
+  'auth/invalid-credential':'E-Mail oder Passwort stimmt nicht', 'auth/user-not-found':'E-Mail oder Passwort stimmt nicht',
+  'auth/wrong-password':'E-Mail oder Passwort stimmt nicht', 'auth/too-many-requests':'Zu viele Versuche – bitte später erneut',
+  'auth/network-request-failed':'Keine Verbindung zum Internet', 'permission-denied':'Keine Berechtigung – sind die Firestore-Regeln eingetragen? (siehe FIREBASE.md)',
+  'unavailable':'Cloud gerade nicht erreichbar',
+};
+/* zuletzt abgeglichener Stand je Platz (savedAt), um „beide geändert“ zu erkennen */
+function cloudBase(){ try { const d=JSON.parse(localStorage.getItem(CLOUD_SYNC_KEY)||'{}'); return d&&typeof d==='object'?d:{}; } catch(e){ return {}; } }
+function setCloudBase(k,v){ const d=cloudBase(); d[k]=v; try { localStorage.setItem(CLOUD_SYNC_KEY, JSON.stringify(d)); } catch(e){} }
+const Cloud={
+  fb:null, loading:null, user:null, status:'', busy:false, timer:null, pending:false, last:0,
+  start(){
+    if (this.loading) return this.loading;
+    this.loading=Promise.all(['firebase-app.js','firebase-auth.js','firebase-firestore.js'].map(f=>import(CLOUD_SDK+f))).then(([A,U,F])=>{
+      const app=A.initializeApp(FIREBASE), auth=U.getAuth(app); auth.languageCode='de';
+      this.fb={auth, db:F.getFirestore(app), U, F};
+      U.onAuthStateChanged(auth,u=>{
+        this.user=u;
+        try { if (u) localStorage.setItem(CLOUD_FLAG,'1'); else localStorage.removeItem(CLOUD_FLAG); } catch(e){}
+        if (u) this.sync(); else this.status='';
+        cloudRender();
+      });
+      return this.fb;
+    }).catch(e=>{ this.loading=null; this.status='Cloud nicht erreichbar (offline?)'; cloudRender(); throw e; });
+    return this.loading;
+  },
+  err(e){ return CLOUD_ERR[e&&e.code] || 'Das hat nicht geklappt – bitte später erneut versuchen'; },
+  meta(){ return this.fb.F.doc(this.fb.db,'horizontcity',this.user.uid); },
+  slot(n){ return this.fb.F.doc(this.fb.db,'horizontcity',this.user.uid,'slots','slot'+n); },
+  async sync(){
+    if (!this.user || this.busy || bench.on) return;
+    this.busy=true; this.pending=false; this.last=Date.now(); this.status='Gleiche ab …'; cloudRender();
+    const F=this.fb.F; let note='';
+    try {
+      // Erfolge und Einstellungen
+      const ms=await F.getDoc(this.meta()); let rs=null;
+      if (ms.exists()){ const m=ms.data();
+        try { const ra=JSON.parse(m.ach||'{}'); let ch=false; for (const a of ACHIEVEMENTS){ const v=ra[a.id]; if (typeof v==='string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && (!achDone[a.id] || v<achDone[a.id])){ achDone[a.id]=v; ch=true; } } if (ch) saveAchievements(); } catch(e){}
+        try { rs=JSON.parse(m.settings||'{}'); } catch(e){ rs=null; }
+      }
+      if (rs && typeof rs.ts==='number' && rs.ts>settingsTs){
+        if (typeof rs.sound==='boolean') soundOn=rs.sound; if (typeof rs.fx==='boolean') fxOn=rs.fx; if (typeof rs.grid==='boolean') tool.grid=rs.grid;
+        if (CONFIG.QUALITY_DPR[rs.quality] && rs.quality!==quality){ quality=rs.quality; resize(); sprReset(); }
+        settingsTs=rs.ts; try { localStorage.setItem(CONFIG.SETTINGS_KEY, JSON.stringify(settingsObj())); } catch(e){}
+      }
+      await F.setDoc(this.meta(), {app:'horizontcity', savedAt:Date.now(), ach:JSON.stringify(achDone), settings:JSON.stringify(settingsObj())});
+      // Spielstände
+      if (!menuOpen) saveGame(true, true);
+      for (let n=1;n<=CONFIG.SAVE_SLOTS;n++){ const r=await this.syncSlot(n); if (r) note=r; }
+      this.status=(note?note+' · ':'')+'Abgeglichen '+new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+    } catch(e){ this.status=this.err(e); }
+    this.busy=false; cloudRender(); showMainMenuButtons();
+  },
+  async syncSlot(n){
+    const F=this.fb.F, base=cloudBase()['s'+n]||0, raw=readSaveRaw(n);
+    let L=null; if (raw){ try { L=JSON.parse(raw); } catch(e){ L=null; } }
+    const Ls=L&&typeof L.savedAt==='number'?L.savedAt:0;
+    const snap=await F.getDoc(this.slot(n)); let R=null, Rs=0, Rraw=null;
+    if (snap.exists()){ const c=snap.data(); if (c && c.app==='horizontcity' && typeof c.daten==='string' && c.daten.length<=CLOUD_MAX){ Rraw=c.daten; Rs=c.savedAt||0; R=c; } }
+    if (!Ls && !Rs) return '';
+    if (Ls===Rs){ setCloudBase('s'+n,Ls); return ''; }
+    const up=async()=>{ if (raw.length>CLOUD_MAX){ throw {code:'too-big'}; }
+      const pop=L.hist&&L.hist.pop&&L.hist.pop.length?L.hist.pop[L.hist.pop.length-1]:0;
+      await F.setDoc(this.slot(n), {app:'horizontcity', v:L.v, version:CONFIG.VERSION, savedAt:Ls, pop:Math.round(pop), day:Math.floor(L.day||0), map:L.mapType||'river', daten:raw}); setCloudBase('s'+n,Ls); };
+    const down=()=>{ let d=null; try { d=migrateSave(JSON.parse(Rraw)); } catch(e){ d=null; }
+      if (!d || validateSave(d)) return 'Cloud-Stand Platz '+n+' unlesbar – nicht übernommen';
+      try { localStorage.setItem(slotKey(n), Rraw); } catch(e){ return 'Speicher voll'; }
+      setCloudBase('s'+n,Rs);
+      if (n===curSlot && !menuOpen){ if (safeLoad(d)) toast(`Neuerer Stand von einem anderen Gerät geladen (Platz ${n})`,'good'); }
+      return 'Platz '+n+' aus der Cloud übernommen'; };
+    const localNew = Ls && Ls!==base, remoteNew = Rs && Rs!==base;
+    if (localNew && remoteNew && Ls && Rs){ this.conflict(n,L,R,up,down); return 'Platz '+n+': bitte wählen'; }
+    if (localNew || !Rs) { await up(); return ''; }
+    return down();
+  },
+  conflict(n,L,R,up,down){
+    const when=t=>new Date(t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+    const lp=L.hist&&L.hist.pop&&L.hist.pop.length?L.hist.pop[L.hist.pop.length-1]:0;
+    openModal(`<h2>${ico('cloud')}Platz ${n}: zwei Stände</h2>
+      <p style="font-size:13px;margin-bottom:10px">Auf diesem und einem anderen Gerät wurde seit dem letzten Abgleich weitergespielt. Städte lassen sich nicht zusammenführen – welcher Stand soll bleiben?</p>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <button class="btn big sec" id="cfLocal" style="text-align:left;flex-direction:column;align-items:flex-start"><b>Dieses Gerät</b><small>${when(L.savedAt)} · ${Math.round(lp).toLocaleString('de-DE')} Einwohner · Tag ${Math.floor(L.day||0)}</small></button>
+        <button class="btn big sec" id="cfRemote" style="text-align:left;flex-direction:column;align-items:flex-start"><b>Cloud</b><small>${when(R.savedAt)} · ${(R.pop||0).toLocaleString('de-DE')} Einwohner · Tag ${R.day||0}</small></button>
+      </div><p style="font-size:11px;opacity:.65;margin-top:8px">Der andere Stand wird überschrieben. Tipp: Vorher „Als Datei sichern“ im Pausenmenü.</p>`);
+    $('cfLocal').onclick=async()=>{ closeModal(); try { await up(); toast('Stand dieses Geräts in die Cloud übertragen','good'); } catch(e){ toast(this.err(e),'bad'); } };
+    $('cfRemote').onclick=()=>{ closeModal(); const r=down(); toast(r,'good'); showMainMenuButtons(); };
+  },
+  soon(){   // nach dem Speichern: höchstens alle 2 Minuten automatisch
+    if (!this.user) return;
+    this.pending=true; clearTimeout(this.timer);
+    this.timer=setTimeout(()=>this.sync(), Math.max(4000, CLOUD_MIN_GAP-(Date.now()-this.last)));
+  },
+  flush(){ if (this.user && this.pending){ clearTimeout(this.timer); this.sync(); } },
+  async account(kind){
+    const mail=($('cMail')?$('cMail').value:'').trim(), pw=$('cPw')?$('cPw').value:'';
+    try {
+      const fb=await this.start(), U=fb.U;
+      if (kind==='reset'){
+        if (!mail){ toast('Bitte zuerst die E-Mail-Adresse eingeben'); return; }
+        await U.sendPasswordResetEmail(fb.auth, mail, location.protocol==='https:'?{url:location.origin+location.pathname}:undefined);
+        toast('Falls es ein Konto gibt, ist eine E-Mail zum Zurücksetzen unterwegs'); return;
+      }
+      if (kind==='new') await U.createUserWithEmailAndPassword(fb.auth, mail, pw); else await U.signInWithEmailAndPassword(fb.auth, mail, pw);
+      toast('Angemeldet – Spielstände werden abgeglichen','good');
+    } catch(e){
+      if (kind==='reset' && e && e.code==='auth/user-not-found'){ toast('Falls es ein Konto gibt, ist eine E-Mail zum Zurücksetzen unterwegs'); return; }
+      toast(this.fb?this.err(e):'Cloud nicht erreichbar – bist du online?','bad');
+    }
+  },
+  async logout(){ if (this.fb){ this.flush(); await this.fb.U.signOut(this.fb.auth); } toast('Abgemeldet – deine Städte bleiben auf diesem Gerät'); },
+};
+CLOUD_ERR['too-big']='Spielstand zu groß für die Cloud';
+function cloudRender(){
+  const box=$('cloudBox'); if (!box) return;
+  box.textContent='';
+  const el=(t,c,txt)=>{ const e=document.createElement(t); if (c) e.className=c; if (txt!==undefined) e.textContent=txt; return e; };
+  const p=el('p'); p.style.cssText='font-size:13px;opacity:.85;margin:4px 0 8px';
+  if (Cloud.user){
+    p.append('Angemeldet als ', el('b',null,Cloud.user.email||'')); if (Cloud.status){ p.append(el('br'), Cloud.status); }
+    const row=el('div'); row.style.cssText='display:flex;gap:8px;flex-wrap:wrap';
+    const b1=el('button','btn','Jetzt abgleichen'); b1.onclick=()=>Cloud.sync();
+    const b2=el('button','btn sec','Abmelden'); b2.onclick=()=>Cloud.logout();
+    row.append(b1,b2); box.append(p,row); return;
+  }
+  p.textContent='Mit einem Konto werden alle drei Spielstände, Erfolge und Einstellungen zwischen Handy und PC abgeglichen. Du kannst dasselbe Konto wie bei „Applaus im Grünen“ verwenden.'+(Cloud.status?' '+Cloud.status:'');
+  const inp=(id,type,ph,ac)=>{ const i=el('input'); i.id=id; i.type=type; i.placeholder=ph; i.autocomplete=ac; i.setAttribute('aria-label',ph); i.style.cssText='width:100%;padding:9px;margin-bottom:6px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.25);color:inherit;font:inherit'; return i; };
+  const m=inp('cMail','email','E-Mail','username'), pw=inp('cPw','password','Passwort (mind. 6 Zeichen)','current-password');
+  pw.addEventListener('keydown',e=>{ if (e.key==='Enter') Cloud.account('login'); });
+  const row=el('div'); row.style.cssText='display:flex;gap:8px;flex-wrap:wrap';
+  const b1=el('button','btn','Anmelden'); b1.onclick=()=>Cloud.account('login');
+  const b2=el('button','btn sec','Konto anlegen'); b2.onclick=()=>Cloud.account('new');
+  const b3=el('button','btn sec','Passwort vergessen'); b3.onclick=()=>Cloud.account('reset');
+  row.append(b1,b2,b3); box.append(p,m,pw,row);
+}
 
 /* ---------- Menüs ---------- */
+/* ---------- Tutorial: 8 Schritte, startet beim ersten freien Spiel, jederzeit überspringbar ---------- */
+const TUT_KEY='horizontcity.tutorial';
+const TUT=[
+  {t:'Straße bauen', d:'Tippe auf „Straßen“ und baue eine Straße, die an der Autobahn beginnt.', ok:()=>[...state.segs.values()].some(g=>g.type!=='highway')},
+  {t:'Wohngebiet', d:'„Zonen“ → Wohnen: Wische über die Felder neben deiner Straße.', ok:()=>state.cells.some(c=>c.zone==='R')},
+  {t:'Strom', d:'„Versorgung“ → Windrad oder Kraftwerk an eine Straße setzen.', ok:()=>[...state.buildings.values()].some(b=>b.kind==='svc'&&CONFIG.SERVICES[b.type].power)},
+  {t:'Wasser', d:'„Versorgung“ → Wasserpumpe direkt am Ufer bauen.', ok:()=>[...state.buildings.values()].some(b=>b.type==='pump')},
+  {t:'Arbeitsplätze', d:'Lege Gewerbe- und Industriezonen an, damit die Leute Arbeit finden.', ok:()=>state.cells.some(c=>c.zone==='C')&&state.cells.some(c=>c.zone==='I')},
+  {t:'Wachsen lassen', d:'Lass die Zeit laufen (oben ▶ oder ▶▶), bis 100 Menschen in deiner Stadt wohnen.', ok:()=>state.stats.pop>=100},
+  {t:'Budget', d:'Öffne oben „Budget“ und schau dir Einnahmen, Ausgaben und Steuern an.', ok:()=>tut.budget},
+  {t:'Geschafft!', d:'Mehr findest du in der Anleitung. Dienste, Parks und neue Gebiete schalten sich mit wachsender Stadt frei.', ok:()=>false, last:true},
+];
+const tut={on:false, i:0, budget:false, html:''};
+function tutDone(){ try { return localStorage.getItem(TUT_KEY)==='done'; } catch(e){ return false; } }
+function tutFinish(){ tut.on=false; $('tut').classList.remove('show'); try { localStorage.setItem(TUT_KEY,'done'); } catch(e){} }
+function tutStart(){ tut.on=true; tut.i=0; tut.budget=false; tut.html=''; closeModal(); tutTick(); }
+function tutTick(){
+  if (!tut.on) return;
+  if (menuOpen || state.sandbox){ $('tut').classList.remove('show'); return; }
+  while (tut.i<TUT.length-1 && TUT[tut.i].ok()){ tut.i++; sfx('click'); }
+  const S=TUT[tut.i];
+  const html=`<b>${ico('book')} ${S.t}</b>${S.d}<div class="row"><small>Schritt ${tut.i+1} von ${TUT.length}</small><button class="btn ${S.last?'':'sec'}" id="tutBtn">${S.last?'Fertig':'Überspringen'}</button></div>`;
+  if (html!==tut.html){ tut.html=html; $('tut').innerHTML=html; $('tutBtn').onclick=tutFinish; }
+  $('tut').classList.add('show');
+}
 const HELP_HTML=`<h2>${ico('book')}Anleitung</h2>
+<p style="margin-bottom:10px"><button class="btn" id="helpTut" onclick="tutStart()">${ico('play')}Tutorial starten</button></p>
 <p style="font-size:13px;line-height:1.5">
 <b>Ziel:</b> Baue eine wachsende, zufriedene Stadt und erreiche alle Meilensteine.<br><br>
 <b>1. Straßen</b> – Verbinde den Autobahnanschluss mit neuen Straßen. Über Wasser entstehen automatisch Brücken (teurer, ohne Kreuzungen). <i>Gerade</i>: Start und Ende tippen. <i>Kurve</i>: Start, Kurvenpunkt, Ende tippen. ✖ beendet eine Straße.<br>
@@ -5446,7 +6195,7 @@ function slotInfo(n){
   const S=d.scenario&&CONFIG.SCENARIOS.find(x=>x.id===d.scenario.id);
   const mode=d.sandbox?'Sandbox':S?'Herausforderung: '+S.name:'Freies Spiel';
   const when=d.savedAt?new Date(d.savedAt).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'–';
-  return {n, map:d.mapType||'Flusstal', mode, pop:Math.round(pop), day:Math.floor(d.day), when};
+  return {n, map:CONFIG.MAP_TYPES[d.mapType]||'Flusstal', mode, pop:Math.round(pop), day:Math.floor(d.day), when};
 }
 /* Speicherplätze: mode 'load' = Spiel laden, 'new' = Platz für ein neues Spiel wählen */
 function openSlots(mode){
@@ -5553,11 +6302,13 @@ function openSettings(){
     <div class="line" style="align-items:center;margin-top:8px"><span>Leistungsanzeige (FPS)</span><button class="btn ${showFps?'':'sec'}" id="stFps">${ico('gauge')}${showFps?'An':'Aus'}</button></div>
     <div class="line" style="align-items:center;margin-top:8px"><span>Tag/Nacht und Wetter-Effekte<br><small style="opacity:.6">Aus spart Leistung auf schwachen Geräten</small></span><button class="btn ${fxOn?'':'sec'}" id="stFx">${ico('sun')}${fxOn?'An':'Aus'}</button></div>
     <div class="line" style="align-items:center;margin-top:8px"><span>Grafikqualität<br><small style="opacity:.6">Mittel/Niedrig zeichnen mit weniger Pixeln: flüssiger, etwas unschärfer</small></span><span style="display:flex;gap:4px">${Object.keys(QUALITY_NAMES).map(q=>`<button class="btn ${quality===q?'':'sec'}" data-q="${q}">${QUALITY_NAMES[q]}</button>`).join('')}</span></div>
+    <h4 style="margin-top:12px">${ico('cloud')}Cloud-Sync</h4><div id="cloudBox"></div>
     <div class="line" style="align-items:center;margin-top:8px"><span>Spielstand aus Datei laden</span><button class="btn sec" id="stImport">${ico('upload')}Importieren</button></div>
     <div class="line" style="align-items:center;margin-top:8px"><span>Spielstand Platz ${curSlot} löschen</span><button class="btn sec" id="stReset">${ico('trash')}Löschen</button></div>
     <p style="font-size:11px;opacity:.6;margin-top:12px">Horizont City v${CONFIG.VERSION} · Spielstand-Format ${CONFIG.SAVE_VERSION}</p>`);
   $('stSound').onclick=()=>{ soundOn=!soundOn; saveSettings(); if (soundOn) unlockAudio(); openSettings(); };
   $('stImport').onclick=importSave;
+  cloudRender();
   document.querySelectorAll('[data-q]').forEach(el=>el.onclick=()=>setQuality(el.dataset.q));
   $('stFx').onclick=()=>{ fxOn=!fxOn; saveSettings(); openSettings(); };
   $('stFps').onclick=()=>{ showFps=!showFps; saveSettings(); $('debug').classList.toggle('show', showFps||CONFIG.DEBUG); openSettings(); };
@@ -5597,11 +6348,12 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 let lastT=performance.now();
-document.addEventListener('visibilitychange', ()=>{ state.paused=document.hidden; lastT=performance.now(); if (document.hidden && !menuOpen) saveGame(true); });
+document.addEventListener('visibilitychange', ()=>{ state.paused=document.hidden; lastT=performance.now(); if (document.hidden && !menuOpen) saveGame(true); if (document.hidden) Cloud.flush(); else if (Cloud.user) Cloud.sync(); });
 window.addEventListener('resize', ()=>{ resize(); updateCam(); });
 
 function resetExtras(){
   dayJob=null;   // halb gerechneter Tag gehört zur alten Stadt
+  state.tourTax=CONFIG.TOURISM.TAX_DEFAULT; state.policies={}; state.tour={A:0, V:0, stars:1, good:[], bad:[], income:0, origin:{car:1}, over:false, hotels:0, rests:0};
   state.hist={pop:[],money:[],happy:[]};
   state.feed=[]; feedDay=0;
   state.districts=[]; districtPaths=null;
@@ -5609,8 +6361,8 @@ function resetExtras(){
   state.sandbox=false; state.everLoan=false;
   state.dykes=[]; state.flood={warn:0, active:0}; floodRisk=null; floodProt=null; floodPaths=null;
 }
-function newGame(seed){
-  state.seed = seed>>>0;
+function newGame(seed, type='river'){
+  state.seed = seed>>>0; state.mapType = CONFIG.MAP_TYPES[type] ? type : 'river';
   state.money=CONFIG.START_MONEY; state.day=0;
   state.nodes.clear(); state.segs.clear(); state.nextId=1;
   state.buildings.clear(); state.cells=[]; cellHash=null; state.loans=[]; state.lastDay=0;
@@ -5620,10 +6372,11 @@ function newGame(seed){
   state.budget={incR:0,incC:0,incI:0,roads:0,svc:0,loans:0};
   resetExtras();
   state.tiles=[0,0,0,0,1,0,0,0,0];
-  state.trees = generateMap(state.seed); indexTrees();
+  state.trees = generateMap(state.seed, state.mapType); indexTrees();
   computeFloodRisk();
   const hw = placeHighway();
   onNetworkChanged(); removeTreesOnRoads(true);   // die Autobahn führt auch durch fremde Gebiete
+  state.rail=computeRail([]); railClearTrees(); regenCells();
   bakeGround();
   cam.x=hw.x; cam.y=hw.y; cam.zoom=CONFIG.ZOOM_START;
   // Kamera etwas Richtung Kartenmitte
@@ -5752,6 +6505,7 @@ $('mmVer').textContent='Version '+CONFIG.VERSION;
 newGame((Math.random()*2**32)>>>0);   // Hintergrundkarte fürs Menü
 buildToolbar();
 curSlot=lastSlot();
+try { if (localStorage.getItem(CLOUD_FLAG)==='1' && !new URLSearchParams(location.search).get('bench')) Cloud.start().catch(()=>{}); } catch(e){}
 if (new URLSearchParams(location.search).get('bench')==='1') benchStart(); else showMainMenu();
 requestAnimationFrame(frame);
 /* Offline-Speicher und Installierbarkeit (nur über https, z. B. GitHub Pages) */

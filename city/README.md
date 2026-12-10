@@ -10,9 +10,11 @@ In Chrome auf Android lässt sich das Spiel über ⋮ und „App installieren“
 
 ## Karte
 
-- Jedes neue Spiel bekommt eine Zufallskarte mit Fluss, ein bis drei Seen und Wald.
-- Am Kartenrand liegt ein fester Autobahnanschluss. Über ihn kommen Einwohner, Kunden und Lieferungen in die Stadt.
-- Die Karte ist isometrisch. Mit zwei Fingern verschiebst und zoomst du sie.
+- Bei „Neues Spiel“ wählst du nach dem Modus die Karte: **Flusstal**, **Seenplatte**, **Insel** oder **Küste**, dazu ein Seed (Zahl) mit „Würfeln“ und eine Vorschau der ganzen Karte.
+- Die Karte hat 3 × 3 Gebiete zu je 1.536 m. Du startest im mittleren. Weitere Gebiete kaufst du mit dem Werkzeug **Gebiete** (nur direkt neben eigenen; 40.000 ₵, jedes weitere 40.000 ₵ teurer). Bis „Dorf“ 1 Gebiet, ab „Kleinstadt“ 3, ab „Stadt“ 5, ab „Großstadt“ alle 9. Nicht gekaufte Gebiete sind abgedunkelt.
+- Die Autobahn kommt vom Kartenrand. Daneben liegt von Anfang an eine zweigleisige Bahnstrecke quer über die ganze Karte.
+- Auf Fluss, Seen und Meer fahren Frachtkähne, Ausflugsboote und Segelboote.
+- Die Karte ist isometrisch. Mit zwei Fingern verschiebst und zoomst du sie. Ganz weit draußen siehst du die ganze Karte.
 
 ## Straßen
 
@@ -165,15 +167,53 @@ Ohne Werkzeug ein Auto antippen: Die Karte zeigt einen erfundenen Namen, Wohnung
 
 Das Werkzeug „Ansichten“ färbt die Karte nach Verkehr, Zufriedenheit, Landwert, Hochwassergefahr, Verschmutzung oder Abdeckung der Dienste. Eine Legende erklärt die Farben.
 
+## Bahn
+
+- Güterbahnhof (ab „Stadt“) und **Personenbahnhof** (ab „Stadt“, 18.000 ₵) müssen höchstens 20 m neben der Strecke stehen.
+- Güter- und Personenzüge halten an ihrem Bahnhof, dazu fahren Durchgangszüge.
+- Der Personenbahnhof erreicht Wohnhäuser bis 400 m Wegstrecke: 25 % weniger Autofahrten von dort, Landwert +8. Er bringt außerdem Touristen.
+- Wo eine Straße die Gleise kreuzt, entsteht ein Bahnübergang. Kommt ein Zug, schließen die Schranken und die Autos warten.
+
+## Energie
+
+| Gebäude | Ab | Leistung | Besonderheit |
+|---|---|---|---|
+| Solarpark | Dorf | 6 | sauber |
+| Wasserkraftwerk | Kleinstadt | 24 | muss direkt am Fluss stehen |
+| Batteriespeicher | Kleinstadt | – | verhindert Stromausfälle im eigenen Netz |
+
+Ab „Kleinstadt“ kann bei Gewitter ein Stromnetz für 1–2 Tage ausfallen, außer ein Batteriespeicher hängt dran.
+
+## Friedhof und Krematorium
+
+Ab „Dorf“ sterben Einwohner. Ein Friedhof (füllt sich) oder ab „Stadt“ ein Krematorium (füllt sich nicht) bestattet sie, Leichenwagen fahren sichtbar. Ohne Bestattung sinkt die Zufriedenheit.
+
+## Tourismus
+
+- Attraktivität aus Sehenswürdigkeiten (Rathaus, Museum, Stadion, Fernsehturm, **Aussichtsturm**), Parks, **Strandpromenade** und Meerlage; Müll, wenig Polizei und Stau ziehen ab.
+- Besucher pro Monat steigen mit Einwohnern, Bahnhof, Flughafen und Hafen. Die **Tourismusabgabe** (im Budget, 5–25 %) bringt mehr je Gast, schreckt aber ab.
+- Gewerbe mit hohem Landwert nahe Attraktionen, Wasser oder Parks wird von selbst zu **Hotels** (blaues Dach) und **Restaurants** (rotes Dach).
+- Bewertung als Reiseziel mit 1–5 Sternen und Gründen im Budget. Zu viele Besucher je Einwohner nerven die Anwohner nahe den Sehenswürdigkeiten.
+- Ansicht „Tourismus“ zeigt Hotels, Restaurants und Besucherschwerpunkte.
+
+## Flughafen und Hafen
+
+- **Flughafen** (ab „Großstadt“, einmal pro Stadt): viele Touristen und Einnahmen, aber Fluglärm senkt den Landwert im Umkreis von 420 m. Flugzeuge starten und landen.
+- **Hafen** (ab „Stadt“): braucht tiefes Wasser dahinter. Lkw bringen Güter wie zum Güterbahnhof, ein Frachter legt an und ab.
+
+## Verordnungen
+
+Mit Rathaus im Budget: **Recyclingpflicht** (30 % weniger Müll, kostet je Einwohner), **Kostenloser ÖPNV** (keine Fahrkarten, mehr Fahrgäste, zufriedenere Anwohner) und **Rauchmelderpflicht** (halb so viele Brände, kostet je Gebäude).
+
 ## Meilensteine
 
 | Meilenstein | Einwohner | Bonus | Freigeschaltet |
 |---|---|---|---|
 | Siedlung | 0 | kein | Kleine Straße, Kraftwerk, Windrad, Wasserpumpe, Park |
-| Dorf | 300 | 15.000 ₵ | Allee, Polizei, Feuerwehr, Mülldeponie, Bezirke und Kreuzungen, Deiche, Abwasserauslass, Kläranlage |
-| Kleinstadt | 800 | 25.000 ₵ | Einbahnstraße, Klinik, Schule, Buslinien, Rathaus |
-| Stadt | 2.000 | 40.000 ₵ | Gebäude-Stufe 3, Müllverbrennung, Gymnasium, Museum, Güterbahnhof |
-| Großstadt | 5.000 | 75.000 ₵ | Universität, Stadion, Straßenbahn |
+| Dorf | 300 | 15.000 ₵ | Allee, Polizei, Feuerwehr, Mülldeponie, Bezirke und Kreuzungen, Deiche, Abwasserauslass, Kläranlage, Solarpark, Friedhof |
+| Kleinstadt | 800 | 25.000 ₵ | Einbahnstraße, Klinik, Schule, Buslinien, Rathaus, Wasserkraftwerk, Batteriespeicher |
+| Stadt | 2.000 | 40.000 ₵ | Gebäude-Stufe 3, Müllverbrennung, Gymnasium, Museum, Güter- und Personenbahnhof, Krematorium, Hafen, Aussichtsturm, Strandpromenade |
+| Großstadt | 5.000 | 75.000 ₵ | Universität, Stadion, Straßenbahn, Flughafen |
 | Metropole | 10.000 | 120.000 ₵ | Fernsehturm |
 
 ## Budget
@@ -188,7 +228,8 @@ Das Werkzeug „Ansichten“ färbt die Karte nach Verkehr, Zufriedenheit, Landw
 |---|---|---|
 | Karte verschieben | zwei Finger ziehen | rechte Maustaste ziehen, WASD / Pfeiltasten |
 | Zoomen | zwei Finger spreizen | Mausrad |
-| Bauen | antippen | linke Maustaste |
+| Bauen | antippen (Straßen: der Punkt sitzt über dem Finger, dann Griffe ziehen und „Bauen“) | linke Maustaste |
+| Rückgängig | „Zurück“ unten links (letzte 5 Schritte, bis 3 Tage, Geld zurück) | Strg+Z |
 | Info zu Gebäude/Straße | ohne Werkzeug antippen | ohne Werkzeug klicken |
 | Pause | ❚❚ oder ☰ | Leertaste |
 | Geschwindigkeit | ▶ / ▶▶ / ▶▶▶ | 1 / 2 / 3 |
@@ -196,7 +237,8 @@ Das Werkzeug „Ansichten“ färbt die Karte nach Verkehr, Zufriedenheit, Landw
 
 ## Spielstand
 
-- Der Spielstand liegt im Browser des Geräts (localStorage), nicht auf GitHub.
+- Es gibt **3 Speicherplätze** (Hauptmenü → Spielstände). „Weiterspielen“ lädt den zuletzt gespielten.
+- Der Spielstand liegt im Browser des Geräts (localStorage), nicht auf GitHub. Mit **Cloud-Sync** (Einstellungen, Konto wie bei Applaus im Grünen) werden alle drei Plätze, Erfolge und Einstellungen zwischen Geräten abgeglichen. Einrichtung: `FIREBASE.md`.
 - Das Spiel speichert alle 30 Spieltage, bei jedem Meilenstein und wenn die App in den Hintergrund geht. Von Hand speicherst du über ☰ und „Speichern“.
 - Der Spielstand trägt eine Formatnummer, damit neue Versionen alte Spielstände übernehmen können.
 - Zurücksetzen geht unter „Einstellungen“, mit Sicherheitsabfrage.
@@ -204,11 +246,15 @@ Das Werkzeug „Ansichten“ färbt die Karte nach Verkehr, Zufriedenheit, Landw
 - Kann ein Spielstand nicht gelesen werden, löscht das Spiel ihn nicht. Das Hauptmenü bietet dann an, ihn als Datei zu sichern.
 - Wer die Browserdaten löscht, löscht den Spielstand.
 
+## Tutorial
+
+Beim ersten freien Spiel führt ein Tutorial in 8 Schritten durch den Anfang. Es lässt sich jederzeit überspringen und in der Anleitung neu starten.
+
 ## Leistungsanzeige
 
-Unter „Einstellungen“ lässt sich eine Leistungsanzeige einschalten. Sie zeigt unten links die Bildrate (FPS), den langsamsten Frame der letzten Sekunde, die Rechenzeit pro Frame, die Zahl der Autos, Gebäude und Bäume sowie Zoom und Auflösung. Die Einstellung bleibt gespeichert.
+Unter „Einstellungen“ lässt sich die Grafikqualität (Hoch/Mittel/Niedrig) wählen und eine Leistungsanzeige einschalten. Sie zeigt unten links die Bildrate (FPS), den langsamsten Frame der letzten Sekunde, die Rechenzeit pro Frame, die Zahl der Autos, Gebäude und Bäume sowie Zoom und Auflösung. Die Einstellung bleibt gespeichert.
 
-Für vergleichbare Messungen gibt es eine Testszene: https://christopherwenger2812.github.io/city/?bench=1. Sie baut immer dieselbe Stadt mit rund 5.000 Einwohnern, 220 Autos, allen Diensten und einer Brücke. Danach misst sie drei Ansichten (weit, mittel, nah) je 10 Sekunden lang und zeigt das Ergebnis zum Kopieren an. Die Testszene speichert nichts, ein vorhandener Spielstand bleibt erhalten.
+Für vergleichbare Messungen gibt es eine Testszene: https://christopherwenger2812.github.io/city/?bench=1. Sie baut immer dieselbe Stadt mit rund 5.000 Einwohnern, 220 Autos, allen Diensten und einer Brücke. Danach misst sie vier Ansichten (weit, mittel, nah, ganze Karte) je 10 Sekunden lang und zeigt das Ergebnis zum Kopieren an. Die Testszene speichert nichts, ein vorhandener Spielstand bleibt erhalten.
 
 ## Dateien
 
@@ -217,6 +263,7 @@ city/
 ├── index.html             das Spiel
 ├── manifest.webmanifest   App-Angaben für die Installation
 ├── sw.js                  Offline-Speicher
+├── FIREBASE.md            Einrichtung Cloud-Sync
 ├── icon-192.png
 ├── icon-512.png
 └── README.md
@@ -231,12 +278,13 @@ city/
 ## Hinweise
 
 - Alle Namen und Marken im Spiel sind erfunden.
-- Grafik und Töne entstehen im Browser. Das Spiel lädt nichts von fremden Servern.
+- Grafik und Töne entstehen im Browser. Nur wer Cloud-Sync nutzt, lädt die Firebase-Bibliothek von Google nach.
 
 ## Versionsverlauf
 
 | Version | Neu |
 |---|---|
+| 0.9.0 | Große Karte mit 3 × 3 kaufbaren Gebieten, Kartenwahl (Flusstal, Seenplatte, Insel, Küste, Seed), 3 Speicherplätze, Cloud-Sync, Straßenbau fürs Handy mit Griffen, Rückgängig; Bahnstrecke mit Personenbahnhof und Schranken, Schiffe, neue Deiche und Schutzmauer; Tutorial; Solarpark, Wasserkraft, Batteriespeicher, Stromausfälle; Friedhof und Krematorium; Flughafen und Hafen; Verordnungen; Tourismus mit Hotels, Sternen und Abgabe; deutlich flüssiger bei mittlerem Zoom (Spielstand-Format 5) |
 | 0.8.1 | Fünf Parkarten im eigenen Werkzeug „Parks“ |
 | 0.8.0 | Raster und 45°/90°-Einrasten beim Straßenbau, Comic-Stil mit Konturen; Sandbox, Fotomodus, Erfolge; Landwert; Löschzüge mit echter Wirkung; Abwasser und Kläranlage; Hochwasser und Deiche; Güterbahnhof; Bürger verfolgen |
 | 0.7.0 | Detailgrafik mit Fassaden, Gärten und neuen Versorgungs- und Dienstgebäuden, realistischere Autos; Müllabfuhr; Statistik und Stadtfunk; Bezirke mit Richtlinien; Kreisverkehre und Ampeln; Straßenbahn; Wahrzeichen; Gymnasium und Uni; Wetter, Jahreszeiten, Tag und Nacht; Herausforderungen |
