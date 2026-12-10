@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="app-version" content="2026.12.07-8">
+    <meta name="app-version" content="2026.12.09-1">
     <meta name="theme-color" content="#ede8dc">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2560,11 +2560,44 @@
                                     <div class="flex flex-wrap gap-2">
                                         <button type="button" class="btn btn-primary" :disabled="fbBusy" @click="fbAnmelden(false)"><i class="fa-solid fa-right-to-bracket"></i>Anmelden</button>
                                         <button type="button" class="btn btn-soft" :disabled="fbBusy" @click="fbAnmelden(true)"><i class="fa-solid fa-user-plus"></i>Erstmalig registrieren</button>
+                                        <button type="button" class="btn btn-ghost" @click="fbReset.offen = !fbReset.offen"><i class="fa-solid fa-key"></i>Passwort vergessen?</button>
+                                    </div>
+                                    <div x-show="fbReset.offen" x-cloak class="inner p-3 space-y-3">
+                                        <p class="text-[12px] leading-relaxed"><b>Neues Passwort per Mail.</b> Dein Passwort ist zugleich der Schlüssel deiner Daten. Ohne das alte kann niemand die Daten in Firebase öffnen, auch Google nicht. Nach dem neuen Passwort lädt dieses Gerät seinen Stand neu hoch. Auf deinen Geräten geht nichts verloren.</p>
+                                        <div class="flex flex-wrap gap-2 items-center">
+                                            <button type="button" class="btn btn-soft" :disabled="fbBusy" @click="fbResetMail()"><i class="fa-regular fa-envelope"></i><span x-text="fbReset.gesendet ? 'Mail erneut senden' : 'Link an meine E-Mail senden'"></span></button>
+                                        </div>
+                                        <template x-if="fbReset.gesendet">
+                                            <div class="space-y-2">
+                                                <p class="text-[11px] muted leading-relaxed">Den Link in der Mail <b>nicht antippen</b>, sondern lange drücken, „Link kopieren“ und hier einfügen. Auf der Google-Seite gesetzte Passwörter passen nicht zur Verschlüsselung der App.</p>
+                                                <label class="block"><span class="label !text-[10px]">Link aus der Mail</span>
+                                                    <input type="text" class="field mt-1" x-model="fbReset.link" placeholder="https://…oobCode=…" autocomplete="off" spellcheck="false" aria-label="Link aus der Mail"></label>
+                                                <div class="grid sm:grid-cols-2 gap-2">
+                                                    <label class="block"><span class="label !text-[10px]">Neues Passwort</span>
+                                                        <input type="password" class="field mt-1" x-model="fbReset.pass" autocomplete="new-password" aria-label="Neues Passwort"></label>
+                                                    <label class="block"><span class="label !text-[10px]">Wiederholen</span>
+                                                        <input type="password" class="field mt-1" x-model="fbReset.pass2" autocomplete="new-password" @keydown.enter="fbResetSetzen()" aria-label="Neues Passwort wiederholen"></label>
+                                                </div>
+                                                <button type="button" class="btn btn-primary" :disabled="fbBusy" @click="fbResetSetzen()"><i class="fa-solid fa-check"></i>Neues Passwort setzen</button>
+                                            </div>
+                                        </template>
+                                        <p x-show="fbReset.msg" class="text-[11px] font-semibold" x-text="fbReset.msg"></p>
                                     </div>
                                 </div>
                             </template>
 
-                            <template x-if="fbBereit && !fbNeuAnmelden">
+                            <template x-if="fbBereit && !fbNeuAnmelden &amp;&amp; fbCfg.neustart">
+                                <div class="inner p-3 space-y-2">
+                                    <p class="text-[12px] font-bold text-amber-400"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Die Daten in Firebase passen nicht zu diesem Passwort.</p>
+                                    <p class="text-[11px] muted leading-relaxed">Sie sind noch mit dem alten Passwort verschlüsselt. Der Abgleich ruht, bis du entscheidest. Weißt du das alte Passwort doch noch, melde dich ab und damit wieder an.</p>
+                                    <div class="flex flex-wrap gap-2">
+                                        <button type="button" class="btn btn-primary" :disabled="fbBusy" @click="fbNeustart()"><i class="fa-solid fa-cloud-arrow-up"></i>Mit diesem Gerät neu beginnen</button>
+                                        <button type="button" class="btn btn-soft" @click="fbAbmelden()"><i class="fa-solid fa-right-from-bracket"></i>Abmelden</button>
+                                    </div>
+                                    <p x-show="fbMsg" class="text-[11px]" x-text="fbMsg"></p>
+                                </div>
+                            </template>
+                            <template x-if="fbBereit && !fbNeuAnmelden &amp;&amp; !fbCfg.neustart">
                                 <div class="space-y-2">
                                     <div class="inner p-3 text-[11px] font-semibold space-y-1">
                                         <p><span class="muted">Angemeldet als:</span> <span x-text="fbCfg.email"></span></p>
@@ -2893,11 +2926,29 @@
                                         </div>
                                     </template>
                                 </div>
-                                <p class="text-[11px] muted">Sicherungen sind mit deinem Sync-Passwort verschlüsselt und liegen als Dateien <code>tagwerk-backup-…</code> in deinem Google Drive. Vor jeder Wiederherstellung wird automatisch der aktuelle Stand gesichert.</p>
+                                <p class="text-[11px] muted">Sicherungen sind mit deinem Sync-Passwort verschlüsselt und liegen als Dateien <code>tagwerk-backup-…</code> in deinem Google Drive. Vor jeder Wiederherstellung und vor Updates (höchstens alle 12 Stunden) wird automatisch der aktuelle Stand gesichert.</p>
                             </div>
                         </template>
                     </div>
                     </div>
+                            <!-- Was der Abgleich verändert hat – nur Anzahlen, bleibt auf diesem Gerät -->
+                            <div class="card p-5 sm:p-6 space-y-3">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <p class="label mr-auto"><i class="fa-solid fa-arrow-right-arrow-left mr-2"></i>Abgleich-Protokoll</p>
+                                    <button type="button" x-show="abgleichLog.length" class="btn btn-soft" @click="abgleichLogKopieren()"><i class="fa-regular fa-copy"></i>Kopieren</button>
+                                    <button type="button" x-show="abgleichLog.length" class="btn btn-soft" @click="abgleichLogLeeren()"><i class="fa-solid fa-broom"></i>Leeren</button>
+                                </div>
+                                <p class="text-[11px] muted leading-relaxed">Was beim Abgleich dazukam, geändert oder gelöscht wurde, dazu Sicherungen und Updates. Nur Anzahlen, keine Inhalte. Bleibt auf diesem Gerät.</p>
+                                <p x-show="!abgleichLog.length" class="muted text-sm py-3">Noch nichts verzeichnet.</p>
+                                <div x-show="abgleichLog.length" class="inner p-3 space-y-1 max-h-72 overflow-y-auto">
+                                    <template x-for="(z, i) in abgleichLog" :key="z.id">
+                                        <p class="text-[11px] leading-relaxed" :class="i ? 'border-t divider pt-1' : ''">
+                                            <span class="muted" x-text="mailDayZeit(new Date(z.at).toISOString())"></span>
+                                            <b x-text="' ' + z.wo + ': '"></b><span x-text="z.text"></span>
+                                        </p>
+                                    </template>
+                                </div>
+                            </div>
                         </div>
 
                         <div x-show="!setQuery.trim() && setCat === 'data'" class="space-y-5">
@@ -2947,7 +2998,7 @@
                                             <i :class="pkArt(x.art).icon" class="w-4 text-center shrink-0" style="color: var(--area-ink)"></i>
                                             <div class="min-w-0 flex-1">
                                                 <p class="text-sm font-bold truncate" x-text="x.titel"></p>
-                                                <p class="text-[11px] muted" x-text="pkArt(x.art).name + ' · gelöscht ' + mailDayZeit(new Date(x.at).toISOString()) + ' · ' + pkTage(x) + (x.mit.length ? ' · mit ' + x.mit.length + ' Einträgen' : '')"></p>
+                                                <p class="text-[11px] muted" x-text="pkArt(x.art).name + ' · gelöscht ' + mailDayZeit(new Date(x.at).toISOString()) + ' · ' + pkTage(x) + (x.mit.length ? ' · mit ' + x.mit.length + ' Einträgen' : '') + (x.quelle === 'abgleich' ? ' · auf anderem Gerät gelöscht' : '')"></p>
                                             </div>
                                             <button type="button" class="btn btn-soft shrink-0" @click="pkZurueck(x)"><i class="fa-solid fa-rotate-left"></i><span class="hidden sm:inline">Zurück</span></button>
                                             <button type="button" class="icon-btn danger shrink-0" @click="pkEndgueltig(x)" aria-label="Endgültig löschen"><i class="fa-solid fa-xmark text-xs"></i></button>
@@ -3236,6 +3287,38 @@
                     <div class="flex justify-end gap-2">
                         <button type="button" class="btn btn-soft" @click="showBkTeil = false">Abbrechen</button>
                         <button type="button" class="btn btn-primary" :disabled="backupBusy" @click="bkTeilHolen()"><i class="fa-solid fa-check"></i>Zurückholen</button>
+                    </div>
+                </div>
+            </template>
+        </div>
+    </div>
+
+    <!-- Sicherung komplett wiederherstellen: erst Vorschau -->
+    <div x-show="showBkVoll" x-transition.opacity x-cloak class="backdrop" @click.self="showBkVoll = false">
+        <div class="card w-full max-w-md p-5 sm:p-7 space-y-4 max-h-[90vh] overflow-y-auto" role="dialog" aria-labelledby="vollTitel">
+            <div class="flex items-center justify-between gap-3">
+                <h3 id="vollTitel" class="font-black text-xl">Sicherung wiederherstellen</h3>
+                <button type="button" @click="showBkVoll = false" class="icon-btn" aria-label="Schließen"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <template x-if="bkVoll">
+                <div class="space-y-3">
+                    <p class="text-sm">So sähe es nach der Wiederherstellung vom <b x-text="backupLabel(bkVoll.b)"></b> aus. Der Stand geht danach auch an alle verbundenen Geräte.</p>
+                    <p x-show="bkVollVerlust.length" class="inner p-3 text-[12px] font-bold !text-rose-500"><i class="fa-solid fa-triangle-exclamation mr-1"></i><span x-text="bkVollVerlust.length === 1 ? 'Ein Bereich hätte danach weniger Einträge als jetzt.' : bkVollVerlust.length + ' Bereiche hätten danach weniger Einträge als jetzt.'"></span></p>
+                    <div class="space-y-1">
+                        <template x-for="z in bkVoll.zeilen" :key="z.pre">
+                            <div class="flex items-center gap-3 py-1.5 border-t divider first:border-t-0 text-sm">
+                                <span class="flex-1 min-w-0 truncate" x-text="z.name"></span>
+                                <span x-show="z.spezial" class="text-[11px] muted" x-text="z.spezial"></span>
+                                <span x-show="!z.spezial &amp;&amp; z.bleibt" class="text-[11px] muted" x-text="z.jetzt + ' · bleibt'"></span>
+                                <span x-show="!z.spezial &amp;&amp; !z.bleibt" class="tabular-nums" :class="z.danach &lt; z.jetzt ? '!text-rose-500 font-bold' : ''" x-text="z.jetzt + ' → ' + z.danach + (z.danach !== z.jetzt ? ' (' + (z.danach > z.jetzt ? '+' : '−') + Math.abs(z.danach - z.jetzt) + ')' : '')"></span>
+                            </div>
+                        </template>
+                    </div>
+                    <p class="text-[11px] muted">Vorher wird automatisch eine Sicherung des jetzigen Stands angelegt. Wer nur Fehlendes zurückholen will, nimmt „Teilweise“.</p>
+                    <div class="flex flex-wrap justify-end gap-2">
+                        <button type="button" class="btn btn-soft" @click="showBkVoll = false">Abbrechen</button>
+                        <button type="button" class="btn btn-soft" @click="restoreStattTeilweise()"><i class="fa-solid fa-list-check"></i>Teilweise</button>
+                        <button type="button" class="btn btn-primary" :disabled="backupBusy" @click="restoreBestaetigt()"><i class="fa-solid fa-clock-rotate-left"></i>Wiederherstellen</button>
                     </div>
                 </div>
             </template>
@@ -5366,7 +5449,8 @@
             return { id: String(v.id || uid()), art: PK_ARTEN[v.art] ? v.art : 'td',
                      at: Number(v.at) || Date.now(), titel: String(v.titel || '').slice(0, 120),
                      daten: v.daten && typeof v.daten === 'object' ? v.daten : {},
-                     mit: Array.isArray(v.mit) ? v.mit.slice(0, 400) : [] };
+                     mit: Array.isArray(v.mit) ? v.mit.slice(0, 400) : [],
+                     ...(v.quelle === 'abgleich' ? { quelle: 'abgleich' } : {}) };
         }
         /* Umgekehrte Liste: Alles wird abgeglichen, bis auf das, was wirklich am
            Gerät hängt. So wird eine neue Einstellung nicht aus Versehen vergessen. */
@@ -7469,6 +7553,7 @@ function listBackups_(room) {
                     this.readings = (readJSON('organizer_readings', []) || []).filter(r => r && r.meter).map(normReading);
                     this.papierkorb = (readJSON('organizer_papierkorb', []) || []).filter(x => x && x.id).map(normPk);
                     this.protokoll = (readJSON('organizer_protokoll', []) || []).filter(x => x && x.text).slice(0, 50);
+                    this.abgleichLog = (readJSON('organizer_abgleich_log', []) || []).filter(x => x && x.text && x.id).slice(0, 100);
                     this.vorrat = (readJSON('organizer_vorrat', []) || []).filter(x => x && x.name).map(normVorrat);
                     this.pkAufraeumen();
                     const wx = readJSON('organizer_wx', null); if (wx && wx.now) this.wx = { ...wx, busy: false };
@@ -7529,7 +7614,7 @@ function listBackups_(room) {
                     this.lastUpdateCheck = Number(localStorage.getItem('organizer_update_check')) || 0;
                     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.onVisible(); else if (this.cfg.lockOnHide && this.vaultState === 'unlocked') this.lockVault(true); });
                     setTimeout(() => this.maybeAutoCheck(), 3000);
-                    this.startSync();
+                    this.updateVorsorge().catch(() => {}).finally(() => this.startSync());
                     setInterval(() => { this.nowTick++; this.checkReminders(); this.maybeAutoCheck(); this.wxTick(); }, 30000);
                     setInterval(() => this.totpTick(), 1000);
                     this.checkReminders();
@@ -7633,6 +7718,32 @@ function listBackups_(room) {
                     try { localStorage.setItem('organizer_protokoll', JSON.stringify(this.protokoll)); } catch (e) {}
                 },
                 protokollLeeren() { this.protokoll = []; try { localStorage.removeItem('organizer_protokoll'); } catch (e) {} },
+                /* ---------- Abgleich-Protokoll ----------
+                   Wann kam was dazu, was fiel weg, wer hat gelöscht? Ohne diese Liste
+                   lässt sich ein Datenverlust nur erraten. Es stehen nur Anzahlen drin,
+                   keine Inhalte – und die Liste bleibt auf diesem Gerät. */
+                abgleichLog: [],
+                logAbgleich(wo, text) {
+                    text = String(text || '').slice(0, 400); if (!text) return;
+                    this.abgleichLog = [{ id: uid(), at: Date.now(), wo, text }, ...this.abgleichLog].slice(0, 100);
+                    try { localStorage.setItem('organizer_abgleich_log', JSON.stringify(this.abgleichLog)); } catch (e) {}
+                },
+                /* „+3 Aufgaben, 2 Notizen geändert, −5 Zählerstände“ aus { p: { neu, anders, weg } } */
+                zaehlText(z) {
+                    const teile = [];
+                    for (const [p, n] of Object.entries(z)) {
+                        const name = BEREICH_NAMEN[p] || (p === 'pk' ? 'Papierkorb' : 'Einträge');
+                        if (n.neu) teile.push('+' + n.neu + ' ' + name);
+                        if (n.anders) teile.push(n.anders + ' ' + name + ' geändert');
+                        if (n.weg) teile.push('−' + n.weg + ' ' + name);
+                        if (n.behalten) teile.push(n.behalten + ' ' + name + ' behalten (Löschung abgelehnt)');
+                    }
+                    return teile.join(', ');
+                },
+                abgleichLogLeeren() { this.abgleichLog = []; try { localStorage.removeItem('organizer_abgleich_log'); } catch (e) {} },
+                abgleichLogKopieren() {
+                    this.copy(this.abgleichLog.map(z => new Date(z.at).toLocaleString('de-DE') + ' · ' + z.wo + ' · ' + z.text).join('\n'), 'Protokoll kopiert');
+                },
                 protokollKopieren() {
                     this.copy(this.protokoll.map(z => new Date(z.at).toLocaleString('de-DE') + ' · ' + z.wo + ' · ' + z.text + (z.mal > 1 ? ' (' + z.mal + '×)' : '')).join('\n'), 'Protokoll kopiert');
                 },
@@ -7665,7 +7776,7 @@ function listBackups_(room) {
                     if (this.showRecipeEdit) { this.showRecipeEdit = false; return; }
                     if (this.showRecipe) { this.showRecipe = false; return; }
                     this.showEventModal = this.showTodoModalState = this.showListModal = this.showShopModal = this.showPasswordModalState = false;
-                    this.showBkTeil = this.showBio = this.showVertrag = this.showBuchung = this.showFix = this.showKats = this.showGeb = this.showWetter = this.showChangeMaster = this.showResetModal = this.showFolders = this.showGenerator = this.showVaultIO = this.showSearch = this.showSchnell = this.showTagesblatt = this.showShopList = this.showVaultHealth = false;
+                    this.showBkTeil = this.showBkVoll = this.showBio = this.showVertrag = this.showBuchung = this.showFix = this.showKats = this.showGeb = this.showWetter = this.showChangeMaster = this.showResetModal = this.showFolders = this.showGenerator = this.showVaultIO = this.showSearch = this.showSchnell = this.showTagesblatt = this.showShopList = this.showVaultHealth = false;
                     this.newMenu = false; this.pwMenu = null;
                 },
                 async copyText(text, msg, secret = false) {
@@ -7844,7 +7955,15 @@ function listBackups_(room) {
                         body: JSON.stringify({ grant_type: 'refresh_token', refresh_token: this.fbCfg.refresh })
                     });
                     const d = await res.json();
-                    if (!res.ok) throw new Error(this.fbFehler(d) || 'Anmeldung abgelaufen – bitte neu anmelden');
+                    if (!res.ok) {
+                        /* Nach einem neuen Passwort gilt das alte Erneuerungsmerkmal nicht mehr.
+                           Dann das Anmeldeformular zeigen und beim nächsten Anmelden alles
+                           zusammenführen – der Schlüssel ist dann ein anderer. */
+                        if (/^(TOKEN_EXPIRED|INVALID_REFRESH_TOKEN|USER_NOT_FOUND|USER_DISABLED)/.test(String(d && d.error && d.error.message))) {
+                            this.fbCfg.refresh = ''; this.fbCfg.zusammen = true; this.fbSpeichern();
+                        }
+                        throw new Error(this.fbFehler(d) || 'Anmeldung abgelaufen – bitte neu anmelden');
+                    }
                     this._fbTok = d.id_token; this._fbTokBis = Date.now() + (Number(d.expires_in) || 3600) * 1000;
                     if (d.refresh_token && d.refresh_token !== this.fbCfg.refresh) { this.fbCfg.refresh = d.refresh_token; this.fbSpeichern(); }
                     return this._fbTok;
@@ -7861,6 +7980,11 @@ function listBackups_(room) {
                         WEAK_PASSWORD: 'Das Passwort muss mindestens sechs Zeichen haben.',
                         INVALID_EMAIL: 'Das ist keine gültige E-Mail-Adresse.',
                         TOKEN_EXPIRED: 'Die Anmeldung ist abgelaufen – bitte neu anmelden.',
+                        INVALID_REFRESH_TOKEN: 'Die Anmeldung gilt nicht mehr (z. B. nach einem neuen Passwort) – bitte neu anmelden.',
+                        USER_NOT_FOUND: 'Dieses Konto gibt es nicht mehr – bitte neu anmelden.',
+                        EXPIRED_OOB_CODE: 'Der Link aus der Mail ist abgelaufen – bitte einen neuen anfordern.',
+                        INVALID_OOB_CODE: 'Der Link aus der Mail ist ungültig oder wurde schon benutzt – bitte einen neuen anfordern.',
+                        RESET_PASSWORD_EXCEED_LIMIT: 'Zu viele Anfragen – bitte später erneut.',
                         USER_DISABLED: 'Dieses Konto ist gesperrt.',
                         TOO_MANY_ATTEMPTS_TRY_LATER: 'Zu viele Versuche – bitte später erneut.',
                         OPERATION_NOT_ALLOWED: 'In der Firebase-Konsole ist „E-Mail/Passwort“ noch nicht eingeschaltet (Authentication → Sign-in method).',
@@ -7884,7 +8008,8 @@ function listBackups_(room) {
                         const res = await fetch(FB_AUTH + art + '?key=' + apiKey, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, returnSecureToken: true }) });
                         return { ok: res.ok, d: await res.json().catch(() => ({})) };
                     };
-                    let umstellen = false;
+                    let umstellen = false, zusammen = !!this.fbCfg.zusammen;
+                    const alterSchluessel = this.fbCfg.keyB64;
                     try {
                         const wert = await fbAnmeldewert(pass, mail);
                         let r = await rufe(neu ? 'signUp' : 'signInWithPassword', { email: mail, password: wert });
@@ -7916,18 +8041,27 @@ function listBackups_(room) {
                            damit kommt jedes Gerät mit denselben Angaben an dieselben Daten. */
                         this._fbKey = await fbSchluessel(pass, d.localId, 2);
                         this.fbCfg.keyB64 = await fbSchluesselText(this._fbKey);
-                        this.fbCfg.v = 2;
+                        if (alterSchluessel && alterSchluessel !== this.fbCfg.keyB64) zusammen = true;
+                        this.fbCfg.v = 2; this.fbCfg.neustart = false;
                         this.fbCfg.on = true; this.fbPass = '';
                         this.fbSpeichern();
                         /* 3. Mit neuem Schlüssel alles neu hochladen (passiert in
                            fbMarkerPruefen, weil dort noch kein Prüfeintrag liegt). */
-                        await this.fbMarkerPruefen();
+                        try { await this.fbMarkerPruefen(true); }
+                        catch (e) {
+                            /* Anmeldung geklappt, aber die Daten in Firebase passen nicht zu
+                               diesem Passwort: Es wurde zurückgesetzt. Dann ruht der Abgleich,
+                               bis entschieden ist, ob mit diesem Gerät neu begonnen wird. */
+                            if (e.neustart) { this.fbCfg.neustart = true; this.fbSpeichern(); this.fbMsg = ''; return; }
+                            throw e;
+                        }
+                        if (zusammen) await this.fbZusammenfuehren();
                         this.fbMsg = umstellen ? 'Angemeldet und auf den neuen Schlüssel umgestellt. Andere Geräte bitte einmal neu anmelden.' : neu ? 'Konto angelegt und angemeldet.' : 'Angemeldet.';
                     } catch (e) { this.fbMsg = e.message; this.merkeFehler('Firebase', e.message); }
                     finally { this.fbBusy = false; }
                     /* Der erste Abgleich läuft erst nach dem Anmelden – sonst stolpert
                        er über die eigene „läuft gerade“-Sperre und täte nichts. */
-                    if (this.fbBereit && !this.fbNeuAnmelden) await this.fbSync(true);
+                    if (this.fbBereit && !this.fbNeuAnmelden && !this.fbCfg.neustart) await this.fbSync(true);
                     /* Der Abgleich schreibt seine eigene Meldung – der Hinweis auf die
                        anderen Geräte ist aber der wichtigere. */
                     if (umstellen && this.fbState !== 'fehler') this.fbMsg = 'Auf den neuen Schlüssel umgestellt. Andere Geräte bitte einmal neu anmelden.';
@@ -7938,7 +8072,7 @@ function listBackups_(room) {
                    gewechselt – dann darf dieses Gerät nichts mehr hochladen, sonst lägen
                    Daten mit zwei Schlüsseln nebeneinander. Fehlt er, ist dies das erste
                    Gerät mit dem neuen Schlüssel: alles einmal neu hochladen. */
-                async fbMarkerPruefen() {
+                async fbMarkerPruefen(ausAnmeldung) {
                     if (this._fbMarkerOk) return;
                     if ((Number(this.fbCfg.v) || 1) < 2) throw new Error('Sicherheits-Umstellung: Bitte einmal mit deinem Passwort neu anmelden.');
                     const key = await this.fbGetKey();
@@ -7958,16 +8092,114 @@ function listBackups_(room) {
                     const f = d.fields || {};
                     let passt = Number(f.v && f.v.integerValue) === 2;
                     if (passt) { try { passt = (await decryptJSON(key, JSON.parse(f.probe.stringValue))).ok === 'alltag'; } catch (e) { passt = false; } }
-                    if (!passt) { this._fbKey = null; this.fbCfg.keyB64 = ''; this.fbSpeichern(); throw new Error('Der Firebase-Schlüssel wurde auf einem anderen Gerät geändert – bitte hier einmal neu anmelden.'); }
+                    if (!passt && ausAnmeldung) { const e = new Error('Die Daten in Firebase gehören zu einem anderen Passwort.'); e.neustart = true; throw e; }
+                    if (!passt) { this._fbKey = null; this.fbCfg.keyB64 = ''; this.fbCfg.zusammen = true; this.fbSpeichern(); throw new Error('Der Firebase-Schlüssel wurde auf einem anderen Gerät geändert – bitte hier einmal neu anmelden.'); }
                     this._fbMarkerOk = true;
                 },
 
                 fbAbmelden() {
-                    this.fbCfg = { ...this.fbCfg, on: false, uid: '', refresh: '', keyB64: '', lastU: 0 };
+                    this.fbCfg = { ...this.fbCfg, on: false, uid: '', refresh: '', keyB64: '', lastU: 0, neustart: false, zusammen: false };
                     this._fbTok = ''; this._fbKey = null; this._fbMarkerOk = false; this.fbSpeichern();
                     this.fbMsg = 'Abgemeldet. Die Daten bleiben in Firebase liegen.';
                 },
 
+                /* ---------- Passwort vergessen ----------
+                   Das Passwort ist zugleich der Schlüssel der Daten. Firebase kann das
+                   Konto zurücksetzen, die Daten aber nicht entschlüsseln – das kann
+                   niemand. Deshalb: neues Passwort per Mail-Link, danach kommen die
+                   Daten von einem Gerät neu hoch (fbNeustart). Das neue Passwort wird
+                   hier gesetzt und nicht auf der Google-Seite, weil Firebase nur den
+                   abgeleiteten Wert kennen darf. */
+                fbReset: { offen: false, link: '', pass: '', pass2: '', gesendet: false, msg: '' },
+                async fbResetMail() {
+                    const mail = (this.fbCfg.email || '').trim();
+                    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) return this.fbReset.msg = 'Bitte oben deine E-Mail eintragen.';
+                    this.fbBusy = true; this.fbReset.msg = '';
+                    try {
+                        const res = await fetch(FB_AUTH + 'sendOobCode?key=' + encodeURIComponent(this.fbCfg.apiKey.trim()), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requestType: 'PASSWORD_RESET', email: mail }) });
+                        const d = await res.json().catch(() => ({}));
+                        /* Ob es die Adresse gibt, sagen wir nicht – das verrät sonst, wer ein Konto hat. */
+                        if (!res.ok && !/^EMAIL_NOT_FOUND/.test(String(d.error && d.error.message))) throw new Error(this.fbFehler(d) || 'Die Mail konnte nicht verschickt werden.');
+                        this.fbReset.gesendet = true;
+                        this.fbReset.msg = 'Wenn es ein Konto mit dieser Adresse gibt, ist eine Mail unterwegs (auch im Spam nachsehen).';
+                    } catch (e) { this.fbReset.msg = e.message; }
+                    finally { this.fbBusy = false; }
+                },
+                /* Aus dem eingefügten Link nur den Code nehmen – egal ob ganzer Link oder nur der Code */
+                fbResetCode(text) {
+                    text = String(text || '').trim();
+                    const m = /[?&]oobCode=([^&#\s]+)/.exec(text);
+                    if (m) { try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; } }
+                    return /^[\w-]{20,}$/.test(text) ? text : '';
+                },
+                async fbResetSetzen() {
+                    const r = this.fbReset, code = this.fbResetCode(r.link);
+                    if (!code) return r.msg = 'Bitte den ganzen Link aus der Mail einfügen.';
+                    if (r.pass.length < 10) return r.msg = 'Bitte mindestens 10 Zeichen – das Passwort ist zugleich der Schlüssel deiner Daten.';
+                    if (r.pass !== r.pass2) return r.msg = 'Die beiden Passwörter stimmen nicht überein.';
+                    this.fbBusy = true; r.msg = '';
+                    const url = FB_AUTH + 'resetPassword?key=' + encodeURIComponent(this.fbCfg.apiKey.trim());
+                    const rufe = async body => { const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); return { ok: res.ok, d: await res.json().catch(() => ({})) }; };
+                    try {
+                        /* Erst nur prüfen: liefert die Adresse, aus der der Anmeldewert entsteht */
+                        const pruef = await rufe({ oobCode: code });
+                        if (!pruef.ok) throw new Error(this.fbFehler(pruef.d) || 'Der Link ist ungültig.');
+                        const mail = String(pruef.d.email || this.fbCfg.email || '').trim();
+                        const gesetzt = await rufe({ oobCode: code, newPassword: await fbAnmeldewert(r.pass, mail) });
+                        if (!gesetzt.ok) throw new Error(this.fbFehler(gesetzt.d) || 'Das Passwort konnte nicht gesetzt werden.');
+                        this.fbCfg.email = mail; this.fbCfg.refresh = ''; this.fbCfg.zusammen = true; this.fbSpeichern();
+                        this.fbPass = r.pass;
+                        this.fbReset = { offen: false, link: '', pass: '', pass2: '', gesendet: false, msg: '' };
+                        this.logAbgleich('Firebase', 'Passwort per Mail-Link zurückgesetzt');
+                    } catch (e) { r.msg = e.message; this.fbBusy = false; return; }
+                    this.fbBusy = false;
+                    await this.fbAnmelden(false);
+                },
+                /* Daten in Firebase sind mit dem alten Passwort verschlüsselt und nicht mehr
+                   lesbar: alles dort löschen und den Stand dieses Geräts neu hochladen.
+                   Die Daten auf den Geräten selbst bleiben unberührt. */
+                async fbNeustart() {
+                    if (!await this.askBox('Die Daten in Firebase sind noch mit deinem alten Passwort verschlüsselt und lassen sich nicht mehr öffnen. Sie werden dort gelöscht, danach lädt dieses Gerät seinen Stand mit dem neuen Passwort hoch. Auf deinen Geräten selbst wird nichts gelöscht. Andere Geräte melden sich anschließend mit dem neuen Passwort an.', { title: 'Mit diesem Gerät neu beginnen', ok: 'Neu beginnen' })) return;
+                    this.fbBusy = true; this.fbMsg = 'Räume Firebase auf …';
+                    try {
+                        const basis = '/nutzer/' + this.fbCfg.uid;
+                        let token = '', weg = 0;
+                        for (let runde = 0; runde < 200; runde++) {
+                            const d = await this.fbRuf(basis + '/eintraege?pageSize=300&mask.fieldPaths=u' + (token ? '&pageToken=' + encodeURIComponent(token) : ''));
+                            const namen = (d.documents || []).map(x => x.name).filter(Boolean);
+                            if (namen.length) { await this.fbRuf(':commit', { writes: namen.map(name => ({ delete: name })) }); weg += namen.length; }
+                            token = d.nextPageToken || '';
+                            if (!token) break;
+                        }
+                        await this.fbRuf(':commit', { writes: [{ delete: fbBasis(this.fbCfg.projectId.trim()) + basis + '/meta/schluessel' }] });
+                        this.fbCfg.neustart = false; this.fbCfg.zusammen = false; this.fbCfg.lastU = 0; this._fbMarkerOk = false; this.fbSpeichern();
+                        this.fbMsg = 'Lade die Daten dieses Geräts hoch …';
+                        await this.fbMarkerPruefen();          // kein Prüfeintrag mehr: lädt alles hoch und legt einen neuen an
+                        /* Die eigenen, gerade hochgeladenen Einträge nicht gleich wieder abholen */
+                        this.fbCfg.lastU = Math.max(this.fbCfg.lastU || 0, ...Object.values(syncMeta).map(m => Number(m.u) || 0)); this.fbSpeichern();
+                        this.logAbgleich('Firebase', 'Neu begonnen: ' + weg + ' alte Einträge gelöscht, Stand dieses Geräts hochgeladen');
+                        this.fbMsg = 'Neu begonnen. Andere Geräte bitte mit dem neuen Passwort anmelden.';
+                        this.toast('Neu begonnen – andere Geräte mit dem neuen Passwort anmelden');
+                    } catch (e) { this.fbMsg = e.message; this.merkeFehler('Firebase', e.message); }
+                    finally { this.fbBusy = false; }
+                },
+                /* Nach einem Schlüsselwechsel: erst alles holen, dann hochladen, was dem
+                   Server fehlt. Frisch gestempelt, weil die anderen Geräte nur nach
+                   Einträgen fragen, die jünger als ihr letzter Abruf sind. */
+                async fbZusammenfuehren() {
+                    this.fbMsg = 'Führe die Daten zusammen …';
+                    this.fbCfg.lastU = 0; this.fbSpeichern();
+                    const rein = await this.fbPull();
+                    if (rein) this.saveAllData();
+                    this.stampChanges();
+                    const gesehen = this._fbGesehen || new Set(), jetzt = Date.now();
+                    let n = 0;
+                    for (const [k, m] of Object.entries(syncMeta)) if (!m.d && !gesehen.has(k)) { m.u = Math.max(jetzt, (this.fbCfg.lastU || 0) + 1); n++; }
+                    try { localStorage.setItem(SYNC_META_KEY, JSON.stringify(syncMeta)); } catch (e) {}
+                    await this.fbPush();
+                    this.fbCfg.zusammen = false; this.fbSpeichern();
+                    this.logAbgleich('Firebase', 'Nach neuem Passwort zusammengeführt: ' + rein + ' empfangen, ' + n + ' fehlende hochgeladen');
+                },
                 async fbGetKey() {
                     if (this._fbKey) return this._fbKey;
                     if (!this.fbCfg.keyB64) throw new Error('Kein Schlüssel – bitte neu anmelden.');
@@ -8045,6 +8277,7 @@ function listBackups_(room) {
                     /* „Alles holen“ soll wirklich alles setzen – also den eigenen
                        Merker für diese Einträge vorher aus dem Weg räumen. */
                     if (zwingen) for (const k in items) delete syncMeta[k];
+                    this._fbGesehen = new Set(Object.keys(items));
                     if (geholt) this.applyRemote({ v: 1, items });
                     if (hoechste > (this.fbCfg.lastU || 0)) { this.fbCfg.lastU = hoechste; this.fbSpeichern(); }
                     return geholt;
@@ -8055,7 +8288,7 @@ function listBackups_(room) {
                    nicht einfach das Gerät, das zuletzt gespeichert hat, sondern die
                    jüngere Änderung je Eintrag. */
                 async fbSync(sofort) {
-                    if (!this.fbBereit || this.fbNeuAnmelden || this.fbBusy) return;
+                    if (!this.fbBereit || this.fbNeuAnmelden || this.fbBusy || this.fbCfg.neustart) return;
                     if (!sofort && Date.now() - this.fbLast < 4000) return;
                     this.fbBusy = true; this.fbState = 'läuft';
                     try {
@@ -8142,12 +8375,19 @@ function listBackups_(room) {
                     }
                     const lh = hashStr(JSON.stringify(this.vaults)), lm = syncMeta.vaults;
                     if (lm ? lm.h !== lh : lh !== hashStr(JSON.stringify(DEFAULT_VAULTS))) { syncMeta.vaults = { u: now, h: lh }; changed = true; }
+                    const weg = {};
                     for (const k of Object.keys(syncMeta)) {
                         if (isVaultKey(k) || k === 'vaults' || k === 'cfg') continue;
                         const m = syncMeta[k];
                         if (m.d) { if (now - m.u > TOMBSTONE_MS) delete syncMeta[k]; }
-                        else if (!seen.has(k)) { syncMeta[k] = { u: now, d: 1 }; changed = true; }
+                        else if (!seen.has(k)) {
+                            syncMeta[k] = { u: now, d: 1 }; changed = true;
+                            const p = k.slice(0, 2); if (p !== 'pk') (weg[p] = weg[p] || { weg: 0 }).weg++;
+                        }
                     }
+                    /* Löschvermerke entstehen hier, auf dem löschenden Gerät. Steht das im
+                       Protokoll, sieht man später, welches Gerät etwas entfernt hat. */
+                    if (Object.keys(weg).length) this.logAbgleich('Dieses Gerät', this.zaehlText(weg) + ' gelöscht');
                     if (changed) this.queueSync();
                     return changed;
                 },
@@ -8187,9 +8427,43 @@ function listBackups_(room) {
                     return normShop({ ...v });
                 },
                 /* Führt den fremden Stand mit dem lokalen zusammen: pro Eintrag gewinnt die jüngere Änderung. */
-                applyRemote(remote) {
+                applyRemote(remote, quelle = 'Firebase') {
                     const items = remote.items || {}, cols = {}, dirty = new Set(); let needPush = false, changed = 0;
                     for (const [p, prop, filt] of SYNC_COLLECTIONS) cols[p] = this[prop].filter(it => !filt || filt(it));
+                    /* Bremse gegen Massenlöschung: Gelöschtes landet beim Löschen normalerweise
+                       im Papierkorb, der mitwandert. Kommen viele Löschungen ohne
+                       Papierkorb-Eintrag, hat das andere Gerät eher Daten verloren, als dass
+                       jemand aufgeräumt hat – dann erst nachfragen. */
+                    const zaehl = {}, z = p => (zaehl[p] = zaehl[p] || { neu: 0, anders: 0, weg: 0, behalten: 0 });
+                    const erklaert = new Set(), unerklaert = {}, behalten = new Set(), zumPk = [];
+                    const merkePk = x => {
+                        if (!x || !x.daten) return;
+                        erklaert.add(x.art + ':' + x.daten.id);
+                        const kind = { mt: 'rd', sl: 'sh', ls: 'td' }[x.art];
+                        if (kind && Array.isArray(x.mit)) for (const m of x.mit) if (m && m.id) erklaert.add(kind + ':' + m.id);
+                    };
+                    for (const x of cols.pk) merkePk(x);
+                    for (const [k, r] of Object.entries(items)) if (k.startsWith('pk:') && r && !r.d && r.v) merkePk(r.v);
+                    let hoechstesU = 0;
+                    for (const [k, r] of Object.entries(items)) {
+                        if (!r || !Number.isFinite(r.u)) continue;
+                        if (r.u > hoechstesU) hoechstesU = r.u;
+                        if (!r.d || k[2] !== ':' || !cols[k.slice(0, 2)]) continue;
+                        const l = syncMeta[k], p = k.slice(0, 2), id = k.slice(3);
+                        if (p === 'pk' || (l && l.u >= r.u) || erklaert.has(p + ':' + id)) continue;
+                        const it = cols[p].find(x => String(x.id) === id);
+                        if (!it || (p === 'sh' && it.done)) continue;          // Gekauftes wegräumen ist Alltag
+                        (unerklaert[p] = unerklaert[p] || []).push(k);
+                    }
+                    for (const [p, keys] of Object.entries(unerklaert)) {
+                        if (keys.length < 5) continue;
+                        const name = BEREICH_NAMEN[p] || 'Einträge';
+                        const ok = confirm('Ein anderes Gerät hat ' + keys.length + ' ' + name + ' gelöscht, ohne sie in den Papierkorb zu legen. '
+                            + 'Das passiert meist, wenn dort Daten verloren gegangen sind.\n\n'
+                            + 'OK = auch hier löschen (sie landen im Papierkorb)\nAbbrechen = behalten und an die anderen Geräte zurückschicken');
+                        if (!ok) for (const k of keys) behalten.add(k);
+                        this.logAbgleich(quelle, keys.length + ' ' + name + ' ohne Papierkorb gelöscht – ' + (ok ? 'übernommen' : 'abgelehnt, bleiben erhalten'));
+                    }
                     for (const [k, r] of Object.entries(items)) {
                         if (!r || !Number.isFinite(r.u)) continue;
                         const l = syncMeta[k];
@@ -8215,16 +8489,41 @@ function listBackups_(room) {
                         const p = k.slice(0, 2), id = k.slice(3), col = cols[p];
                         if (!col || k[2] !== ':') continue;
                         const idx = col.findIndex(x => String(x.id) === id);
-                        if (r.d) { if (idx !== -1) col.splice(idx, 1); syncMeta[k] = { u: r.u, d: 1 }; }
+                        if (r.d && behalten.has(k) && idx !== -1) {
+                            /* Jünger stempeln als die Löschung, damit der Eintrag beim nächsten
+                               Hochladen auch auf den anderen Geräten zurückkommt. */
+                            syncMeta[k] = { u: Math.max(Date.now(), hoechstesU + 1), h: hashStr(JSON.stringify(col[idx])) };
+                            z(p).behalten++; needPush = true; continue;
+                        }
+                        if (r.d) {
+                            if (idx !== -1) {
+                                if (unerklaert[p] && unerklaert[p].includes(k) && PK_ARTEN[p]) zumPk.push([p, col[idx]]);
+                                col.splice(idx, 1); z(p).weg++;
+                            }
+                            syncMeta[k] = { u: r.u, d: 1 };
+                        }
                         else {
                             if (!r.v || typeof r.v !== 'object') continue;
                             const item = this.normIncoming(p, { ...r.v, id });
-                            if (idx !== -1) col[idx] = item; else col.push(item);
+                            if (idx !== -1) { if (JSON.stringify(col[idx]) !== JSON.stringify(item)) z(p).anders++; col[idx] = item; } else { col.push(item); z(p).neu++; }
                             syncMeta[k] = { u: r.u, h: hashStr(JSON.stringify(item)) };
                         }
                         dirty.add(p); changed++;
                     }
                     for (const k of Object.keys(syncMeta)) if (!(k in items)) needPush = true;
+                    /* Ohne Papierkorb Gelöschtes trotzdem in den Papierkorb legen. Die feste
+                       Kennung sorgt dafür, dass zwei Geräte dafür nur einen Eintrag anlegen. */
+                    if (zumPk.length) {
+                        const neu = [];
+                        for (const [p, it] of zumPk) {
+                            const pid = 'ab-' + p + '-' + it.id;
+                            if (cols.pk.some(x => x.id === pid)) continue;
+                            neu.push(normPk({ id: pid, art: p, at: Date.now(), titel: this.pkTitel(p, it), daten: JSON.parse(JSON.stringify(it)), quelle: 'abgleich' }));
+                        }
+                        if (neu.length) { cols.pk = [...neu, ...cols.pk].slice(0, 300); dirty.add('pk'); changed++; }
+                    }
+                    const zt = this.zaehlText(zaehl);
+                    if (zt) this.logAbgleich(quelle, 'empfangen: ' + zt);
                     if (dirty.size) {
                         /* Alle Sammlungen aus SYNC_COLLECTIONS zurückschreiben – so wird eine neue
                            Sammlung automatisch mitbedient, statt hier vergessen zu werden. */
@@ -8431,23 +8730,55 @@ function listBackups_(room) {
                     if (wahl.some(x => x.pre === 'ev')) { localStorage.removeItem('organizer_geb_umzug'); this.gebUmzug(); }
                     this.saveAllData();
                     this.showBkTeil = false; this.bkTeil = null;
+                    this.logAbgleich('Sicherung', 'teilweise zurückgeholt aus ' + this.backupLabel(t.b) + ': ' + wahl.map(x => x.name).join(', ') + ' (' + n + ' Einträge' + (t.ersetzen ? ', mit Ersetzen' : '') + ')');
                     this.toast(n === 1 ? '1 Eintrag übernommen' : n + ' Einträge übernommen');
                 },
                 backupLabel(b) { return new Date(b.ts).toLocaleString('de-DE', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); },
+                /* Erst zeigen, was danach anders ist, dann ersetzen. Eine Wiederherstellung
+                   ohne Vorschau hat schon einmal Bereiche geleert, die es in der
+                   Sicherung noch gar nicht gab. */
+                bkVoll: null, showBkVoll: false,
                 async restoreBackup(b) {
                     if (this.backupBusy || !this.backupReady()) return;
-                    if (!await this.askBox('Der aktuelle Stand wird durch die Sicherung vom ' + this.backupLabel(b) + ' ersetzt und auf alle verbundenen Geräte übertragen. Vorher wird automatisch eine Sicherung des jetzigen Stands angelegt.', { title: 'Sicherung wiederherstellen', ok: 'Wiederherstellen', danger: false })) return;
-                    if (!(await this.makeBackup(false))) { this.toast('Wiederherstellung abgebrochen – die Vorab-Sicherung ist fehlgeschlagen'); return; }
                     this.backupBusy = true;
                     try {
                         const r = await this.gCall({ action: 'getbackup', id: b.id });
                         if (!r.ok) throw new Error(r.error || 'Serverfehler');
                         const snap = await this.decryptSnap(r.blob);
-                        this.applySnapshotReplace(snap);
-                        this.toast('Sicherung wiederhergestellt');
-                    } catch (e) { this.backupMsg = this.backupErrText(e); this.toast('Wiederherstellung fehlgeschlagen'); }
+                        this.bkVoll = { b, snap, zeilen: this.restoreVorschau(snap) };
+                        this.showBkVoll = true;
+                    } catch (e) { this.backupMsg = this.backupErrText(e); this.toast('Sicherung konnte nicht gelesen werden'); }
                     finally { this.backupBusy = false; }
                 },
+                /* Rechnet genauso wie applySnapshotReplace: Bereiche, die in der Sicherung
+                   fehlen, bleiben unverändert. */
+                restoreVorschau(snap) {
+                    const items = snap.items || {}, zeilen = [];
+                    const vorhanden = new Set(Object.keys(items).filter(k => k[2] === ':').map(k => k.slice(0, 2)));
+                    for (const [pre, feld, filt] of SYNC_COLLECTIONS) {
+                        if (!BEREICH_NAMEN[pre]) continue;
+                        const jetzt = (this[feld] || []).filter(x => !filt || filt(x)).length;
+                        const danach = vorhanden.has(pre) ? Object.entries(items).filter(([k, r]) => k.slice(0, 3) === pre + ':' && r && !r.d && r.v && typeof r.v === 'object').length : jetzt;
+                        if (jetzt || danach) zeilen.push({ pre, name: BEREICH_NAMEN[pre], jetzt, danach, bleibt: !vorhanden.has(pre) });
+                    }
+                    if (items.cfg && items.cfg.v && !items.cfg.d) zeilen.push({ pre: 'cfg', name: 'Einstellungen', spezial: 'wird ersetzt' });
+                    if (Object.keys(items).some(k => isVaultKey(k) && items[k] && validVaultRecord(items[k].v))) zeilen.push({ pre: 'tresor', name: 'Tresor (Passwörter)', spezial: 'wird ersetzt' });
+                    return zeilen;
+                },
+                get bkVollVerlust() { return this.bkVoll ? this.bkVoll.zeilen.filter(z => !z.spezial && z.danach < z.jetzt) : []; },
+                async restoreBestaetigt() {
+                    const t = this.bkVoll; if (!t || this.backupBusy) return;
+                    this.showBkVoll = false;
+                    if (!(await this.makeBackup(false))) { this.toast('Wiederherstellung abgebrochen – die Vorab-Sicherung ist fehlgeschlagen'); return; }
+                    this.backupBusy = true;
+                    try {
+                        this.applySnapshotReplace(t.snap);
+                        this.logAbgleich('Sicherung', 'komplett wiederhergestellt: ' + this.backupLabel(t.b));
+                        this.toast('Sicherung wiederhergestellt');
+                    } catch (e) { this.toast('Wiederherstellung fehlgeschlagen'); this.merkeFehler('Sicherung', e); }
+                    finally { this.backupBusy = false; this.bkVoll = null; }
+                },
+                restoreStattTeilweise() { const b = this.bkVoll && this.bkVoll.b; this.showBkVoll = false; this.bkVoll = null; if (b) this.backupTeilweise(b); },
                 /* Ersetzt den lokalen Stand komplett durch eine Sicherung; stampChanges() markiert danach alles als „jetzt geändert“, damit der Stand auch alle anderen Geräte überschreibt. */
                 applySnapshotReplace(snap) {
                     const items = snap.items || {}, cols = {}; let cfgV = null, listV = null; const vaultV = {};
@@ -8565,7 +8896,32 @@ function listBackups_(room) {
                     } catch (e) { if (manual) this.toast('Update-Prüfung fehlgeschlagen – bist du online?'); }
                     finally { this.updateChecking = false; }
                 },
+                /* Sicherung vor einem Update. Höchstens alle 12 Stunden: Drive behält nur
+                   die letzten 8 Sicherungen, und mehrere Updates am Tag würden ältere,
+                   vielleicht noch gebrauchte Stände verdrängen. */
+                async updateSicherung(von, nach) {
+                    if (!this.backupReady()) return true;
+                    if (Date.now() - (this.backupLast || 0) < 12 * 3600000) { this.logAbgleich('Update', (von || '?') + ' → ' + nach + ': letzte Sicherung ist jünger als 12 Stunden, keine neue nötig'); return true; }
+                    const ok = await Promise.race([this.makeBackup(false), new Promise(r => setTimeout(() => r(false), 20000))]);
+                    this.logAbgleich('Update', (von || '?') + ' → ' + nach + ': ' + (ok ? 'Sicherung angelegt' : 'Sicherung fehlgeschlagen'));
+                    return ok;
+                },
+                /* Beim Start einer neuen Version: erst sichern, dann abgleichen. Klappt die
+                   Sicherung nicht, wird es beim nächsten Start erneut versucht. */
+                async updateVorsorge() {
+                    const alt = localStorage.getItem('organizer_app_version');
+                    if (alt === APP_VERSION) return;
+                    const ok = localStorage.getItem('organizer_update_gesichert') === APP_VERSION || await this.updateSicherung(alt, APP_VERSION);
+                    if (ok) { try { localStorage.setItem('organizer_app_version', APP_VERSION); localStorage.removeItem('organizer_update_gesichert'); } catch (e) {} }
+                },
                 async applyUpdate() { // Daten liegen im Browser (localStorage) und bleiben beim Neuladen erhalten
+                    /* Noch mit der alten Version sichern – falls die neue etwas falsch einliest. */
+                    if (this.backupReady()) {
+                        this.toast('Sichere vor dem Update …');
+                        const ok = await this.updateSicherung(APP_VERSION, this.remoteVersion || 'neu');
+                        if (ok) { try { localStorage.setItem('organizer_update_gesichert', this.remoteVersion || ''); } catch (e) {} }
+                        else if (!await this.askBox('Die Sicherung vor dem Update hat nicht geklappt. Trotzdem aktualisieren?', { title: 'Update', ok: 'Trotzdem aktualisieren', danger: false })) return;
+                    }
                     /* Der Offline-Speicher liefert Gestaltung und Bibliotheken bevorzugt aus
                        dem Zwischenspeicher. Ohne Leeren käme die neue Seite mit alter
                        Gestaltung – deshalb hier alles wegräumen und neu holen. */
@@ -11204,6 +11560,12 @@ function listBackups_(room) {
                     let q;
                     try { q = new URLSearchParams(location.search); } catch (e) { return; }
                     if (!q || ![...q.keys()].length) return;
+                    if (q.get('mode') === 'resetPassword' && q.get('oobCode')) {
+                        try { history.replaceState(null, '', location.pathname); } catch (e) {}   // Code nicht in der Leiste stehen lassen
+                        this.fbReset = { offen: true, link: '?oobCode=' + encodeURIComponent(q.get('oobCode')), pass: '', pass2: '', gesendet: true, msg: 'Jetzt ein neues Passwort festlegen.' };
+                        this.switchTab('settings'); this.setCat = 'sync';
+                        return;
+                    }
                     const aktion = (q.get('aktion') || '').toLowerCase();
                     const title = (q.get('title') || '').trim();
                     const text = (q.get('text') || '').trim();

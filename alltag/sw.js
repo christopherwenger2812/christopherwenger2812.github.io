@@ -10,6 +10,7 @@
  * /alltag/ und nicht mehr für andere Seiten im Repo (z. B. /darts/).
  *
  * v15: Teilweise zurückholen mit Ersetzen, Einstellungen und Tresor.
+ * v16: Schutz vor Datenverlust (Bremse, Protokoll, Vorschau), Firebase-Passwort vergessen.
  * v14: Sicherung teilweise zurückholen.
  * v13: Raumklima mit Namen und Räumen aus der Tuya-App, neue Ansicht.
  * v12: Tuya-Abfragen sortiert signiert (zweite Geräteseite).
@@ -26,7 +27,7 @@
  * v4: lib/tailwind.css neu erzeugt. Bibliotheken kommen zuerst aus dem Speicher,
  * ohne neuen Cache-Namen sähe man die neue Datei erst beim übernächsten Start.
  */
-const CACHE = 'tagwerk-cache-v15';
+const CACHE = 'tagwerk-cache-v16';
 const APP_URLS = [
     './', './index.html',
     './manifest.webmanifest', './icon-192.png', './icon-512.png',
