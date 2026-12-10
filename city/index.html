@@ -2,6 +2,8 @@
 <!--
   Horizont City – Städtesimulation (Vorbild: moderne Städtebau-Simulationen)
   Änderungsprotokoll:
+  v0.8.3 – Leistung: fertige Zonengebäude und Fahrzeuge werden je Zoom- und Nachtstufe einmal vorgezeichnet und danach nur kopiert (Zoom 0,55–2,0); Testszene vergleicht Varianten mit &spr=0/1/2
+  v0.8.2 – Straßenbau am Handy: Baupunkt sitzt über dem Finger (mit Hilfslinie), Straße liegt erst als Vorschau mit verschiebbaren Griffen bereit und wird mit „Bauen“ gebaut; Rückgängig-Knopf (letzte 5 Bau-/Abrissschritte bis 3 Tage, Geld zurück, Strg+Z)
   v0.8.1 – Fünf Parkarten (Kleiner Platz, Stadtpark, Spielplatz, Sportplatz, Botanischer Garten) im eigenen Werkzeug „Parks“; je Gebäude wirken die zwei besten verschiedenen Arten
   v0.8.0 – Straßenbau mit Raster (8 m) und 45°/90°-Einrasten, Comic-Stil mit Konturen; Sandbox, Fotomodus, Erfolge; Landwert; Löschzüge mit echter Wirkung, Polizei- und Krankenwagen; Abwasser, Kläranlage, Gewässerverschmutzung; Hochwasser mit Warnung und Deichen; Güterbahnhof; Bürger antippen und verfolgen; weniger Zeichenaufwand je Fassade (Spielstand-Format 4)
   v0.7.0 – Detailgrafik (Fassaden mit Fenstern, Gärten, warme Farben), neue Versorgungs- und Dienstgebäude, realistischere Autos; Müllabfuhr (Deponie mit Füllstand, Verbrennung, Müllwagen, Müllsäcke); Statistik-Diagramme, Stadtfunk; Bezirke mit Richtlinien; Kreisverkehre und Ampeln (Kreuzungen bremsen jetzt); Straßenbahn auf Alleen; Wahrzeichen mit Tourismus; Gymnasium und Uni (Stufe 3 für Büros/Industrie braucht Bildung); Jahreszeiten, Wetter, Tag/Nacht (abschaltbar); Herausforderungen (Spielstand-Format 3)
@@ -67,6 +69,16 @@
   /* Untermenü */
   #sub{position:fixed;left:0;right:0;margin:0 auto;width:max-content;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 72px);display:none;gap:6px;padding:6px;border-radius:14px;z-index:5;max-width:96vw;overflow-x:auto}
   #sub.show{display:flex}
+  #roadOk{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:calc(max(8px,env(safe-area-inset-bottom)) + 136px);display:none;flex-direction:column;gap:6px;padding:6px;border-radius:14px;z-index:6}
+  #roadOk.show{display:flex}
+  #roadOk button{min-width:118px;height:46px;border-radius:11px;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;gap:6px;background:rgba(255,255,255,.08)}
+  #roadOk #roadBuild{background:#2b8a4a;color:#fff}
+  #roadOk #roadBuild:disabled{background:#7a2b2b;opacity:.85}
+  #roadOk small{display:block;font-weight:500;font-size:11px;opacity:.85}
+  #undoBtn{position:fixed;left:max(10px,env(safe-area-inset-left));bottom:max(8px,env(safe-area-inset-bottom));width:60px;height:66px;border-radius:14px;display:none;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:22px;z-index:5}
+  #undoBtn span{font-size:10px}
+  #undoBtn.show{display:flex}
+  body.photo #roadOk, body.photo #undoBtn{display:none!important}
   .opt{min-width:64px;height:50px;padding:3px 7px;border-radius:11px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:rgba(255,255,255,.05);font-size:18px;flex-shrink:0}
   .opt span{font-size:10px;line-height:1.1;text-align:center}
   .opt small .ic{width:10px;height:10px;margin-right:2px}
@@ -199,6 +211,8 @@
 <div id="hint" class="panel"><span id="hintT"></span><button id="hintX" title="Abbrechen"><i data-ic="x"></i></button></div>
 <div id="sub" class="panel"></div>
 <div id="bar" class="panel"></div>
+<div id="roadOk" class="panel"><button id="roadBuild"><i data-ic="check"></i><span id="roadBuildT">Bauen</span></button><button id="roadDrop"><i data-ic="x"></i>Verwerfen</button></div>
+<button id="undoBtn" class="panel" title="Rückgängig (Strg+Z)"><i data-ic="undo"></i><span>Zurück</span></button>
 <div id="toasts"></div>
 <button id="feed" class="panel" title="Stadtfunk"><i data-ic="radio"></i><span id="feedT"></span></button>
 <div id="info" class="panel"><button id="infoX" title="Schließen"><i data-ic="x"></i></button><div id="infoC"></div></div>
@@ -213,7 +227,7 @@
    1. CONFIG – alle Balancing-Werte und Konstanten
    ===================================================================== */
 const CONFIG = {
-  VERSION: '0.8.1',
+  VERSION: '0.8.3',
   DEBUG: false,
 
   // Karte
@@ -250,6 +264,9 @@ const CONFIG = {
   ROAD_MIN_LEN: 14,
   ROAD_SAMPLE: 4,          // Abtastabstand der Kurven in Metern
   BUILD_GRID: { CELL:8, MAJOR:4, ANGLES:45 },   // Bauraster: 8 m, dicke Linie alle 32 m; Einrasten in 45°-Schritten
+  TOUCH_ROAD: { OFFSET_PX:64, HANDLE_PX:34 },  // Handy: Baupunkt 64 px über dem Finger; Greifradius der Griffe
+  UNDO: { STEPS:5, MAX_DAYS:3 },               // Rückgängig: letzte 5 Bau-/Abrissschritte, höchstens 3 Spieltage alt
+  SPRITES: { ON:true, MIN_ZOOM:0.55, MAX_ZOOM:2.0, STEPS:4, PER_FRAME:24, MODE:'single', PAGE:2048, PAGES:4, NIGHT_STEPS:6 }, // Gebäude und Fahrzeuge als vorgezeichnete Bilder (Zoomstufen je Viertel-Oktave); MODE 'single': eine Leinwand je Bild, 'atlas': gemeinsame große Leinwände
   ROAD_SNAP_PX: 24,        // Einrast-Radius in Bildschirm-Pixeln
   ROAD_MAX_TURN_DEG: 120,  // max. Krümmung einer Kurve
   ROAD_REFUND: 0.5,        // Rückerstattung beim Abriss
@@ -442,6 +459,8 @@ const tool = { grid:true,
   place: null,         // Platzierungsvorschau
   busMode: 'new',      // 'new' | 'delete'
   busStops: [],        // Haltestellen der Linie im Bau
+  pend: false,         // Handy: Straße liegt als Vorschau bereit und wartet auf „Bauen“
+  finger: null,        // Handy: Fingerposition (Bildschirm) für die Hilfslinie zum Baupunkt
 };
 
 /* =====================================================================
@@ -2817,7 +2836,8 @@ function update(dt){
    4. DARSTELLUNG
    ===================================================================== */
 const canvas=document.getElementById('c');
-const ctx=canvas.getContext('2d');
+let ctx=canvas.getContext('2d');   // let: Gebäudebilder werden mit denselben Zeichenfunktionen in eigene Leinwände gezeichnet
+const mainCtx=ctx;
 
 function resize(){
   DPR=Math.min(window.devicePixelRatio||1, 2);
@@ -3053,6 +3073,27 @@ function drawPreviewLabel(){
   roundRect(x,y,w,22,7); ctx.fill();
   ctx.fillStyle='#fff'; ctx.fillText(txt, x+7, y+15);
 }
+/* Handy: Hilfslinie Finger → Baupunkt und Griffe der bereitliegenden Straße */
+function drawTouchAids(){
+  if (tool.kind!=='road' || !tool.hover) return;
+  if (tool.pend){
+    const all=tool.pts.concat([tool.hover]), ctl = tool.roadMode==='curve' ? 1 : -1;
+    ctx.lineWidth=3;
+    for (let i=0;i<all.length;i++){
+      proj(all[i].x,all[i].y,0);
+      ctx.beginPath(); ctx.arc(PX,PY,13,0,Math.PI*2);
+      ctx.fillStyle = i===ctl ? 'rgba(255,211,77,.35)' : 'rgba(90,200,255,.35)'; ctx.fill();
+      ctx.strokeStyle='#fff'; ctx.stroke();
+    }
+    return;
+  }
+  if (!tool.finger) return;
+  proj(tool.hover.x,tool.hover.y,0);
+  ctx.strokeStyle='rgba(255,255,255,.75)'; ctx.lineWidth=1.5; ctx.setLineDash([4,4]);
+  ctx.beginPath(); ctx.moveTo(tool.finger.x,tool.finger.y); ctx.lineTo(PX,PY); ctx.stroke(); ctx.setLineDash([]);
+  ctx.lineWidth=2; ctx.beginPath(); ctx.arc(PX,PY,9,0,Math.PI*2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(PX-15,PY); ctx.lineTo(PX-5,PY); ctx.moveTo(PX+5,PY); ctx.lineTo(PX+15,PY); ctx.moveTo(PX,PY-15); ctx.lineTo(PX,PY-5); ctx.moveTo(PX,PY+5); ctx.lineTo(PX,PY+15); ctx.stroke();
+}
 function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
 
 /* ---------- Icon-Set (eigene SVG-Pfade, 24er-Raster, 2 px Strich) ---------- */
@@ -3093,6 +3134,7 @@ const ICONS={
   faster:'M2 7l5 5-5 5zM9.5 7l5 5-5 5zM17 7l5 5-5 5z',
   x:'M6 6l12 12M18 6 6 18',
   check:'M5 12.5l4.5 4.5L19 7',
+  undo:'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',
   lock:'M6 11h12v10H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
   unlock:'M6 11h12v10H6zM8.5 11V8a3.5 3.5 0 0 1 6.8-1.2',
   alert:'M12 3 2 20h20zM12 10v4M12 17v.01',
@@ -3451,8 +3493,106 @@ function drawZoneBuildingGfx(b){
     if (!b.abandoned && b.occ>0 && b.power) drawSmoke(cx,cy,H+7+b.lvl*2,b.id,0.7);
   }
 }
+/* ---------- Vorgezeichnete Gebäudebilder ----------
+   Ein fertiges Zonengebäude ändert sich selten. Es wird einmal je Zoomstufe (Viertel-Oktave, aufgerundet), Nachtstufe,
+   Gebäudestufe und Höhe in eine eigene Leinwand gezeichnet und danach nur noch als Bild kopiert. */
+const SPR={ busy:false, frame:0, made:0, gen:1, pages:[], full:false };
+/* Bildatlas: wenige große Leinwände (2048×2048 Gerätepixel), darin Regale mit Gebäude- und Fahrzeugbildern.
+   Große Leinwände liegen in der Grafikkarte; viele kleine würden pro Bild neu hochgeladen. Ist der Atlas voll,
+   wird er geleert und Bild für Bild neu gefüllt (höchstens PER_FRAME je Frame). */
+function sprReset(){
+  SPR.gen++; SPR.full=false; CAR_SPR.clear();
+  for (const pg of SPR.pages){ pg.x=0; pg.y=0; pg.rowH=0; pg.ctx.setTransform(1,0,0,1,0,0); pg.ctx.clearRect(0,0,pg.cv.width,pg.cv.height); }
+}
+function sprAlloc(pw,ph){
+  const P=CONFIG.SPRITES.PAGE, pad=2;
+  if (pw+pad>P || ph+pad>P) return null;
+  for (const pg of SPR.pages){
+    if (pg.x+pw+pad>P){ pg.x=0; pg.y+=pg.rowH; pg.rowH=0; }
+    if (pg.y+ph+pad<=P){ const s={pg, x:pg.x, y:pg.y}; pg.x+=pw+pad; pg.rowH=Math.max(pg.rowH,ph+pad); return s; }
+  }
+  if (SPR.pages.length>=CONFIG.SPRITES.PAGES){ SPR.full=true; return null; }
+  const cv=document.createElement('canvas'); cv.width=P; cv.height=P;
+  SPR.pages.push({cv, ctx:cv.getContext('2d'), x:0, y:0, rowH:0});
+  return sprAlloc(pw,ph);
+}
+/* Zeichnet fn() mit Zoom zb in ein freies Atlasfeld (sw×sh CSS-Pixel), sodass der Weltpunkt (wx,wy) bei (ax,ay) des Felds liegt */
+function renderToSprite(wx,wy,zb,sw,sh,ax,ay,fn){
+  const pw=Math.ceil(sw*DPR), ph=Math.ceil(sh*DPR);
+  let sl;
+  if (CONFIG.SPRITES.MODE==='atlas') sl=sprAlloc(pw,ph);
+  else { const cv=document.createElement('canvas'); cv.width=pw; cv.height=ph; sl={pg:{cv, ctx:cv.getContext('2d')}, x:0, y:0}; }
+  if (!sl) return null;
+  const g=sl.pg.ctx, ox=sl.x/DPR, oy=sl.y/DPR;
+  g.setTransform(1,0,0,1,0,0); g.save(); g.beginPath(); g.rect(sl.x,sl.y,pw,ph); g.clip(); g.clearRect(sl.x,sl.y,pw,ph);
+  const sv={z:cam.zoom, ix:cam.ix, iy:cam.iy, W, H};
+  // proj() rechnet + W/2: so landet alles im Feld (ox,oy) des Atlas
+  cam.zoom=zb; W=2*ox; H=2*oy; cam.ix=(wx-wy)-ax/zb; cam.iy=0.5*(wx+wy)-ay/zb;
+  ctx=g; SPR.busy=true;
+  try { setScreenTransform(); fn(); }
+  finally { SPR.busy=false; g.restore(); ctx=mainCtx; cam.zoom=sv.z; cam.ix=sv.ix; cam.iy=sv.iy; W=sv.W; H=sv.H; setScreenTransform(); }
+  return {cv:sl.pg.cv, sx:sl.x, sy:sl.y, pw, ph, ax, ay, sw, sh, zb, gen:SPR.gen};
+}
+function sprZoom(){ const q=CONFIG.SPRITES.STEPS; return Math.pow(2, Math.ceil(Math.log2(cam.zoom)*q-1e-6)/q); }
+function blitSprite(sp,x,y){
+  proj(x,y,0); const f=cam.zoom/sp.zb;
+  ctx.drawImage(sp.cv, sp.sx, sp.sy, sp.pw, sp.ph, PX-sp.ax*f, PY-sp.ay*f, sp.sw*f, sp.sh*f);
+}
+/* Gebäude: neu zeichnen nur bei anderer Zoomstufe, Nachtstufe, Stufe, Höhe oder Farbe */
+function sprKey(b,zb){ return zb+'|'+Math.round(NIGHT_K*CONFIG.SPRITES.NIGHT_STEPS)+'|'+b.lvl+'|'+Math.round(b.h*4)+'|'+(b.abandoned?1:0); }
+function sprGet(b){
+  const zb=sprZoom(), key=sprKey(b,zb);
+  if (b.spr && b.spr.gen===SPR.gen && b.spr.key===key && b.spr.cols===b.cols) return b.spr;
+  if (SPR.made>=CONFIG.SPRITES.PER_FRAME || SPR.full) return null;   // Rest zeichnet in diesem Frame direkt
+  SPR.made++;
+  const top=(Math.max(0.5,b.h)+(b.zone==='I'?7+b.lvl*2:6))*zb*CONFIG.HEIGHT_SCALE, r=(b.hw+b.hd+2)*zb*1.5;
+  const sw=Math.ceil(2*r+8), sh=Math.ceil(2*r+top+8);
+  const sp=renderToSprite(b.x,b.y, zb, sw,sh, sw/2, top+r+4, ()=>drawZoneBuildingGfx(b));
+  if (!sp) return null;
+  sp.key=key; sp.cols=b.cols; b.spr=sp;
+  return sp;
+}
+/* Fahrzeuge: ein Bild je Farbe, Art, Richtung (48 Stufen), Zoom- und Nachtstufe */
+const CAR_SPR=new Map();
+function drawCarSprite(c,kind,roof){
+  const zb=sprZoom(), N=48, ai=((Math.round(Math.atan2(c.ty,c.tx)/(Math.PI*2)*N)%N)+N)%N;
+  const det = cam.zoom>=CONFIG.CAR_DETAIL_ZOOM;
+  const key=kind+'|'+c.faces[1]+'|'+c.top+'|'+(roof||'')+'|'+ai+'|'+zb+'|'+Math.round(NIGHT_K*CONFIG.SPRITES.NIGHT_STEPS)+'|'+(det?1:0)+'|'+(c.tram?1:0);
+  let sp=CAR_SPR.get(key);
+  if (!sp){
+    if (CAR_SPR.size>1500) CAR_SPR.clear();   // nach vielen Zoomwechseln: alte Fahrzeugbilder verwerfen
+    if (SPR.made>=CONFIG.SPRITES.PER_FRAME || SPR.full) return false;
+    SPR.made++;
+    const a=ai/N*Math.PI*2, tx=Math.cos(a), ty=Math.sin(a), L=c.tram?8:c.bus?5.4:c.truck?3.6:2.2, h=c.bus?3.1:c.truck?2.9:1.45;
+    const r=(L+2)*zb*1.5, top=(h+1)*zb*CONFIG.HEIGHT_SCALE, sw=Math.ceil(2*r+6), sh=Math.ceil(2*r+top+6);
+    const cc={...c, x:0, y:0, tx, ty, siren:false};
+    sp=renderToSprite(0,0, zb, sw,sh, sw/2, top+r+3, ()=>drawCarShape(cc,kind,roof,det));
+    if (!sp) return false;
+    CAR_SPR.set(key,sp);
+  }
+  blitSprite(sp,c.x,c.y);
+  return true;
+}
+function drawCarShape(c,kind,roof,det){
+  const L=c.tram?8:c.bus?5.4:c.truck?3.6:2.2, Wd=c.bus?1.3:c.truck?1.2:0.95, h=c.bus?3.1:c.truck?2.9:1.45;
+  if (!det) drawBoxAt(c.x,c.y,c.tx,c.ty,-c.ty,c.tx,L,Wd,0.25,h,c.faces,c.top);
+  else drawCarBody(c.x,c.y,c.tx,c.ty,L,Wd,c,kind,roof);
+}
+function drawZoneBuildingSprite(b){
+  const sp=sprGet(b);
+  if (!sp) return drawZoneBuildingGfx(b);
+  blitSprite(sp,b.x,b.y);
+  if (b.zone==='I' && !b.abandoned && b.occ>0 && b.power){
+    const cx=b.x+b.tx*b.hw*0.6+b.nx*b.hd*0.5, cy=b.y+b.ty*b.hw*0.6+b.ny*b.hd*0.5;
+    drawSmoke(cx,cy,Math.max(0.5,b.h)+7+b.lvl*2,b.id,0.7);
+  }
+}
 function drawZoneBuilding(b){
-  if (b.built>=1 && cam.zoom>=0.55 && (!state.overlay || state.overlay==='traffic')) return drawZoneBuildingGfx(b);
+  if (b.built>=1 && cam.zoom>=0.55 && (!state.overlay || state.overlay==='traffic')){
+    const C=CONFIG.SPRITES;
+    if (C.ON && cam.zoom>=C.MIN_ZOOM && cam.zoom<=C.MAX_ZOOM && !photo.on) return drawZoneBuildingSprite(b);
+    return drawZoneBuildingGfx(b);
+  }
   const c=(state.overlay && state.overlay!=='traffic') ? overlayCols(b) : b.cols, h=Math.max(0.5,b.h);
   if (b.built<1){
     // Baustelle
@@ -3512,6 +3652,7 @@ function drawFire(b){
   }
 }
 function drawSmoke(x,y,h,seed,size){
+  if (SPR.busy) return; // Rauch bewegt sich, er kommt nie ins vorgezeichnete Bild
   const z=cam.zoom;
   for (let i=0;i<3;i++){
     const t=((animT*0.35+i/3+seed*0.137)%1);
@@ -3892,6 +4033,7 @@ function drawFarTrees(){
 const drawList=[];
 function drawUpright(){
   drawList.length=0;
+  SPR.frame++; SPR.made=0; if (SPR.full) sprReset();
   const m=60;
   if (cam.zoom<0.55) drawFarTrees();   // weit weg: Bäume als weiche Punkte in einem Zug, ohne Sortierung
   else for (const t of state.trees){
@@ -3992,8 +4134,13 @@ function drawCar(c){
   const z=cam.zoom;
   if (z<0.5){ proj(c.x,c.y,0); ctx.fillStyle=c.bus?c.faces[1]:c.top; ctx.fillRect(PX-1.2,PY-1.2,2.4,2.4); return; }
   const L=c.tram?8:c.bus?5.4:c.truck?3.6:2.2, Wd=c.bus?1.3:c.truck?1.2:0.95, h=c.bus?3.1:c.truck?2.9:1.45;
-  if (z<CONFIG.CAR_DETAIL_ZOOM) return drawBoxAt(c.x,c.y,c.tx,c.ty,-c.ty,c.tx,L,Wd,0.25,h,c.faces,c.top);
-  drawCarBody(c.x,c.y,c.tx,c.ty,L,Wd,c,c.bus?'bus':c.garbage?'garbage':c.truck?'truck':'car', c.svc==='police'?'#2b4f9e':undefined);
+  const kind=c.bus?'bus':c.garbage?'garbage':c.truck?'truck':'car', roof=c.svc==='police'?'#2b4f9e':undefined;
+  const S=CONFIG.SPRITES;
+  if (!(S.ON && z>=S.MIN_ZOOM && z<=S.MAX_ZOOM && !photo.on && drawCarSprite(c,kind,roof))){
+    if (z<CONFIG.CAR_DETAIL_ZOOM) drawBoxAt(c.x,c.y,c.tx,c.ty,-c.ty,c.tx,L,Wd,0.25,h,c.faces,c.top);
+    else drawCarBody(c.x,c.y,c.tx,c.ty,L,Wd,c,kind,roof);
+  }
+  if (z<CONFIG.CAR_DETAIL_ZOOM) return;
   if (c.siren){ proj(c.x,c.y,c.truck?2.7:1.7); const on=Math.floor(animT*6)%2; const r=Math.max(1.2,0.5*z);
     ctx.fillStyle=on?'#3d8bff':'#ff4a3d'; ctx.beginPath(); ctx.arc(PX,PY,r,0,Math.PI*2); ctx.fill();
     ctx.globalCompositeOperation='lighter'; ctx.fillStyle=on?'rgba(61,139,255,.35)':'rgba(255,74,61,.35)'; ctx.beginPath(); ctx.arc(PX,PY,r*3,0,Math.PI*2); ctx.fill(); ctx.globalCompositeOperation='source-over'; }
@@ -4136,6 +4283,7 @@ function render(){
   drawNightLights();
   drawPrecip(frameDt);
   drawPreviewLabel();
+  drawTouchAids();
   drawPlacementLabel();
   drawDistrictLabels();
 }
@@ -4144,6 +4292,7 @@ function render(){
 const $=id=>document.getElementById(id);
 let hudTimer=0;
 function updateHUD(){
+  if (undoStack.length) updateUndoBtn();
   $('moneyV').textContent=state.sandbox?'∞ Sandbox':fmtMoney(state.money);
   $('money').classList.toggle('neg', state.money<0);
   const net=monthlyNet();
@@ -4253,7 +4402,7 @@ function buildSubmenu(){
     }
     sep();
     for (const [mode,ic,lb] of [['straight','straight','Gerade'],['curve','curve','Kurve'],['upgrade','upgrade','Aufwerten']]){
-      sub.appendChild(optButton(`${ico(ic)}<span>${lb}</span>`, tool.roadMode===mode, ()=>{ tool.roadMode=mode; tool.pts=[]; buildSubmenu(); updateHint(); refreshPreview(); }));
+      sub.appendChild(optButton(`${ico(ic)}<span>${lb}</span>`, tool.roadMode===mode, ()=>{ tool.roadMode=mode; tool.pts=[]; tool.pend=false; tool.hover=null; buildSubmenu(); updateHint(); refreshPreview(); }));
     }
     sep();
     sub.appendChild(optButton(`${ico('grid')}<span>Raster ${tool.grid?'an':'aus'}</span><small>8 m · 45°</small>`, tool.grid, ()=>{ tool.grid=!tool.grid; saveSettings(); buildSubmenu(); refreshPreview(); }));
@@ -4307,8 +4456,10 @@ function updateHint(){
   let t='';
   if (tool.kind==='road'){
     const k=tool.pts.length;
-    if (tool.roadMode==='straight') t = k===0 ? 'Startpunkt tippen' : 'Endpunkt tippen';
+    if (tool.pend) t = 'Punkte ziehen zum Anpassen, dann „Bauen“';
+    else if (tool.roadMode==='straight') t = k===0 ? 'Startpunkt tippen' : 'Endpunkt tippen';
     else t = k===0 ? 'Startpunkt tippen' : (k===1 ? 'Kurvenpunkt tippen' : 'Endpunkt tippen');
+    if (!tool.pend && lastPointerType!=='mouse') t += ' · Der Punkt sitzt über dem Finger';
     t += ' · Zwei Finger: Karte bewegen';
   } else if (tool.kind==='zone'){
     const name = tool.zone ? CONFIG.ZONES[tool.zone].label : 'Zone entfernen';
@@ -4337,8 +4488,8 @@ function updateHint(){
   $('hint').classList.toggle('show', !!t);
 }
 function selectTool(k){
-  tool.kind=k; tool.pts=[]; tool.hover=null; tool.check=null; tool.place=null; tool.zoneHover=null;
-  buildToolbar();
+  tool.kind=k; tool.pts=[]; tool.hover=null; tool.check=null; tool.place=null; tool.zoneHover=null; tool.pend=false; tool.finger=null;
+  buildToolbar(); updateRoadOk();
 }
 
 /* ---------- Info-Fenster ---------- */
@@ -4507,10 +4658,49 @@ $('mile').onclick=()=>{ sfx('click'); openMilestones(); };
 $('menuBtn').onclick=openPause;
 
 function refreshPreview(){
-  if (tool.kind!=='road'){ tool.check=null; return; }
+  if (tool.kind!=='road'){ tool.check=null; tool.pend=false; updateRoadOk(); return; }
   const g=roadGeometry(tool.pts, tool.hover);
   tool.check = g ? validateRoad(g, tool.roadType) : null;
+  updateRoadOk();
 }
+/* Handy: Leiste „Bauen / Verwerfen“ für die bereitliegende Straße */
+let roadOkTxt='';
+function updateRoadOk(){
+  const on = tool.kind==='road' && tool.pend && !!tool.hover;
+  $('roadOk').classList.toggle('show', on);
+  if (!on) return;
+  const c=tool.check, ok=!!(c && c.ok);
+  const t = ok ? `Bauen<small>${Math.round(c.len)} m · ${fmtMoney(c.cost)}</small>` : `Geht nicht<small>${c?c.reason:''}</small>`;
+  if (t!==roadOkTxt){ roadOkTxt=t; $('roadBuildT').innerHTML=t; } // nur Spieltexte, keine Eingaben
+  $('roadBuild').disabled=!ok;
+}
+function buildPending(){
+  if (!tool.pend || !tool.hover) return;
+  const g=roadGeometry(tool.pts, tool.hover);
+  const endNode = g ? undoable(()=>buildRoad(g, tool.roadType)) : null;
+  if (!endNode){ refreshPreview(); return; }
+  tool.pts=[{x:endNode.x,y:endNode.y,node:endNode.id}]; // Straße fortsetzen
+  tool.pend=false; tool.hover=null;
+  refreshPreview(); updateHint();
+}
+function dropPending(){ tool.pend=false; tool.hover=null; refreshPreview(); updateHint(); }
+/* Griff unter dem Finger (Start, Kurvenpunkt, Ende) oder -1 */
+function pickHandle(sx,sy){
+  const all=tool.pts.concat(tool.hover?[tool.hover]:[]);
+  let best=-1, bd=CONFIG.TOUCH_ROAD.HANDLE_PX;
+  for (let i=0;i<all.length;i++){ proj(all[i].x,all[i].y,0); const d=Math.hypot(PX-sx,PY-sy); if (d<bd){ bd=d; best=i; } }
+  return best;
+}
+function moveHandle(i,sx,sy){
+  const w=screenToWorld(sx,sy), isControl = tool.roadMode==='curve' && i===1;
+  const sn=roadSnap(w.x,w.y,isControl);
+  if (i<tool.pts.length) tool.pts[i]=sn; else tool.hover=sn;
+  refreshPreview();
+}
+function touchRoad(){ return tool.kind==='road' && tool.roadMode!=='upgrade' && lastPointerType!=='mouse'; }
+$('roadBuild').onclick=()=>buildPending();
+$('roadDrop').onclick=()=>{ sfx('click'); dropPending(); };
+$('undoBtn').onclick=()=>undoLast();
 
 /* =====================================================================
    5. EINGABE (Touch / Maus / Tastatur)
@@ -4527,11 +4717,17 @@ canvas.addEventListener('pointerdown', e=>{
     gesture={type:'pinch', d0:Math.hypot(p2.x-p1.x,p2.y-p1.y), z0:cam.zoom,
       mx:(p1.x+p2.x)/2, my:(p1.y+p2.y)/2};
     gesture.w0=screenToWorld(gesture.mx,gesture.my);
-    if (tool.kind==='road') { tool.hover=null; }
+    if (tool.kind==='road' && !tool.pend) { tool.hover=null; tool.finger=null; }
     return;
   }
   if (pointers.size>2) return;
   const isMouse=e.pointerType==='mouse';
+  if (tool.kind==='road' && tool.pend && !isMouse){
+    const h=pickHandle(e.clientX,e.clientY);
+    if (h>=0){ const all=tool.pts.concat([tool.hover]); proj(all[h].x,all[h].y,0); gesture={type:'handle', i:h, ox:PX-e.clientX, oy:PY-e.clientY}; }
+    else gesture={type:'pan', lx:e.clientX, ly:e.clientY, moved:0, button:0};
+    return;
+  }
   const tapTool = tool.kind==='road'||tool.kind==='zone'||tool.kind==='place'||tool.kind==='bulldoze'||tool.kind==='bus'||tool.kind==='city';
   if ((isMouse && e.button!==0) || !tapTool){
     gesture={type:'pan', lx:e.clientX, ly:e.clientY, moved:0, button:e.button};
@@ -4565,6 +4761,8 @@ canvas.addEventListener('pointermove', e=>{
   } else if (gesture.type==='tool'){
     gesture.moved += 1;
     onToolMove(e.clientX,e.clientY,true);
+  } else if (gesture.type==='handle'){
+    moveHandle(gesture.i, e.clientX+gesture.ox, e.clientY+gesture.oy);
   }
 });
 function endPointer(e){
@@ -4578,6 +4776,7 @@ function endPointer(e){
   }
   if (gesture.type==='tool' && e.type==='pointerup'){
     onToolTap(e.clientX,e.clientY);
+    tool.finger=null;
   } else if (gesture.type==='pan' && gesture.moved<8 && e.type==='pointerup'){
     if (gesture.button===2 && tool.kind==='road'){ cancelRoadChain(); }
     else if (tool.kind==='none' || tool.kind.startsWith('menu:')) onInspect(e.clientX,e.clientY);
@@ -4609,8 +4808,11 @@ function onToolMove(sx,sy,down){
     const ns=nearestSeg(w.x,w.y,12/cam.zoom+4,s=>s.type!=='highway');
     tool.upHover=ns?ns.seg:null; tool.upOk=ns?upgradeCheck(ns.seg,tool.roadType).ok:false;
   } else if (tool.kind==='road'){
+    if (tool.pend) return;
     const isControl = tool.roadMode==='curve' && tool.pts.length===1;
-    tool.hover = roadSnap(w.x,w.y,isControl);
+    let p=w;
+    if (touchRoad()){ tool.finger={x:sx,y:sy}; p=screenToWorld(sx,sy-CONFIG.TOUCH_ROAD.OFFSET_PX); }
+    tool.hover = roadSnap(p.x,p.y,isControl);
     refreshPreview();
   } else if (tool.kind==='zone'){
     tool.zoneHover=w;
@@ -4640,21 +4842,27 @@ function onToolTap(sx,sy){
   if (tool.kind==='road' && tool.roadMode==='upgrade'){
     const ns=nearestSeg(w.x,w.y,12/cam.zoom+4,s=>s.type!=='highway');
     if (!ns){ toast('Hier ist keine Straße','bad'); return; }
-    upgradeRoad(ns.seg,tool.roadType);
+    undoable(()=>upgradeRoad(ns.seg,tool.roadType));
     if (lastPointerType!=='mouse') tool.upHover=null;
     return;
   }
   if (tool.kind==='road'){
+    if (tool.pend) return;
     const isControl = tool.roadMode==='curve' && tool.pts.length===1;
-    const sn = roadSnap(w.x,w.y,isControl);
+    const tp = touchRoad() ? screenToWorld(sx,sy-CONFIG.TOUCH_ROAD.OFFSET_PX) : w;
+    const sn = roadSnap(tp.x,tp.y,isControl);
     const need = tool.roadMode==='straight' ? 2 : 3;
     if (tool.pts.length===0){
       tool.pts.push(sn);
     } else if (tool.pts.length < need-1){
       tool.pts.push(sn);
+    } else if (touchRoad()){
+      // Handy: erst Vorschau mit Griffen, gebaut wird über „Bauen“
+      tool.hover=sn; tool.pend=true; refreshPreview(); updateHint();
+      return;
     } else {
       const g=roadGeometry(tool.pts, sn);
-      const endNode=buildRoad(g, tool.roadType);
+      const endNode=undoable(()=>buildRoad(g, tool.roadType));
       if (endNode){
         tool.pts=[{x:endNode.x,y:endNode.y,node:endNode.id}]; // Straße fortsetzen
       }
@@ -4663,24 +4871,25 @@ function onToolTap(sx,sy){
     refreshPreview(); updateHint();
   } else if (tool.kind==='city'){
     if (tool.cityMode!=='dyke') tool.dykeA=null;
-    if (tool.cityMode==='paint'||tool.cityMode==='erase') paintDistrictAt(w.x,w.y); else if (tool.cityMode==='dyke'||tool.cityMode==='dykeDel') dykeTap(w.x,w.y); else junctionAt(w.x,w.y);
+    if (tool.cityMode==='paint'||tool.cityMode==='erase') paintDistrictAt(w.x,w.y); else if (tool.cityMode==='dyke'||tool.cityMode==='dykeDel') undoable(()=>dykeTap(w.x,w.y)); else undoable(()=>junctionAt(w.x,w.y));
     if (lastPointerType!=='mouse') tool.zoneHover=null;
   } else if (tool.kind==='zone'){
     if (tool.zoneMode==='fill') fillZoneAt(w.x,w.y); else paintZoneAt(w.x,w.y);
     if (lastPointerType!=='mouse') tool.zoneHover=null;
   } else if (tool.kind==='place'){
     const r=computePlacement(w.x,w.y,tool.svc);
-    if (r.ok){ placeService(r); tool.place=null; }
+    if (r.ok){ undoable(()=>placeService(r)); tool.place=null; }
     else { toast(r.reason,'bad'); sfx('err'); tool.place=r; }
     if (lastPointerType!=='mouse') tool.place=null;
   } else if (tool.kind==='bulldoze'){
-    bulldozeAt(w.x,w.y,sx,sy);
+    undoable(()=>bulldozeAt(w.x,w.y,sx,sy));
   }
 }
 let lastPointerType='mouse';
 canvas.addEventListener('pointerdown', e=>{ lastPointerType=e.pointerType; }, true);
 
 function cancelRoadChain(){
+  if (tool.pend){ dropPending(); return; }
   if (tool.pts.length){ tool.pts=[]; tool.check=null; updateHint(); }
   else selectTool('none');
 }
@@ -4726,6 +4935,7 @@ window.addEventListener('keydown', e=>{
   if (menuOpen) return;
   if (e.key==='Escape') { if ($('modal').classList.contains('show')) closeModal(); else if (tool.kind==='road' && tool.pts.length) cancelRoadChain(); else if (tool.kind!=='none') selectTool('none'); else openPause(); }
   if (e.key===' ') { setSpeed(state.speed===0?1:0); e.preventDefault(); }
+  if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='z'){ undoLast(); e.preventDefault(); }
   if (e.key==='1'||e.key==='2'||e.key==='3') setSpeed(+e.key);
 });
 window.addEventListener('keyup', e=>keys.delete(e.key.toLowerCase()));
@@ -4963,6 +5173,43 @@ function loadGame(d){
   computeExpenses();
   rebuildTripLists();
 }
+/* ---------- Rückgängig ----------
+   Vor jedem Bau-/Abrissschritt wird der Stand gemerkt. „Zurück“ stellt Straßen, Gebäude und Deiche wieder her
+   und erstattet das Geld dieses Schritts. Datum, Kredite, Steuern und Verlauf laufen weiter. */
+const undoStack=[];
+function undoSig(){ let c=0; for (const n of state.nodes.values()) c+=n.ctrl||0; return state.money+'|'+state.nextId+'|'+state.segs.size+'|'+state.nodes.size+'|'+state.buildings.size+'|'+state.dykes.length+'|'+c+'|'+netVersion; }
+function undoable(fn){
+  if (bench.on) return fn();
+  const sig=undoSig(), snap=serialize(), m0=state.money;
+  const r=fn();
+  if (undoSig()!==sig){
+    undoStack.push({snap:JSON.stringify(snap), cost:m0-state.money, day:state.day});
+    if (undoStack.length>CONFIG.UNDO.STEPS) undoStack.shift();
+    updateUndoBtn();
+  }
+  return r;
+}
+function undoLast(){
+  if (menuOpen) return;
+  while (undoStack.length && state.day-undoStack[undoStack.length-1].day>CONFIG.UNDO.MAX_DAYS) undoStack.pop();
+  const u=undoStack.pop();
+  if (!u){ toast(`Nichts zum Zurücknehmen (geht bis ${CONFIG.UNDO.MAX_DAYS} Tage nach dem Bauen)`,'bad'); updateUndoBtn(); return; }
+  const d=JSON.parse(u.snap);
+  Object.assign(d, {money:Math.round(state.money+u.cost), day:state.day, lastDay:state.lastDay, tax:state.tax, loans:state.loans, milestone:state.milestone,
+    hist:state.hist, weather:state.weather, flood:state.flood, everLoan:state.everLoan?1:0, scenario:state.scenario,
+    cam:{x:cam.x,y:cam.y,zoom:cam.zoom}});
+  const keep=tool.kind;
+  loadGame(d);
+  selectTool(keep);
+  hideInfo();
+  toast(u.cost>0 ? `Rückgängig · ${fmtMoney(u.cost)} zurück` : u.cost<0 ? `Rückgängig · ${fmtMoney(-u.cost)} Abrisserlös wieder abgezogen` : 'Rückgängig','good');
+  sfx('click'); updateUndoBtn();
+}
+function updateUndoBtn(){
+  const ok = undoStack.length>0 && state.day-undoStack[undoStack.length-1].day<=CONFIG.UNDO.MAX_DAYS;
+  $('undoBtn').classList.toggle('show', ok && !menuOpen);
+}
+function clearUndo(){ undoStack.length=0; updateUndoBtn(); }
 function deleteSave(){ try { localStorage.removeItem(CONFIG.SAVE_KEY); } catch(e){} }
 function loadSettings(){
   try { const s=JSON.parse(localStorage.getItem(CONFIG.SETTINGS_KEY)||'{}'); if (typeof s.sound==='boolean') soundOn=s.sound; if (typeof s.fps==='boolean') showFps=s.fps; if (typeof s.fx==='boolean') fxOn=s.fx; if (typeof s.grid==='boolean') tool.grid=s.grid; } catch(e){}
@@ -4985,6 +5232,7 @@ const HELP_HTML=`<h2>${ico('book')}Anleitung</h2>
 </p>`;
 function showMainMenu(){
   menuOpen=true;
+  $('undoBtn').classList.remove('show'); $('roadOk').classList.remove('show');
   const has=!!readSave(), broken=!has && !!readSaveRaw();
   $('mmBtns').innerHTML=`
     ${has?`<button class="btn big" id="mmCont">${ico('play')}Weiterspielen</button>`:''}
@@ -5011,7 +5259,7 @@ function confirmTwice(btn,text){
   return false;
 }
 function startPlaying(){
-  menuOpen=false; $('mainmenu').classList.remove('show');
+  menuOpen=false; $('mainmenu').classList.remove('show'); clearUndo();
   selectTool('none'); hideInfo(); closeModal(); setSpeed(1);
 }
 function openPause(){
@@ -5158,6 +5406,9 @@ function benchBuildCity(){
 }
 function benchStart(){
   bench.on=true; menuOpen=false;
+  // ?spr=0 ohne Gebäudebilder, 1 eine Leinwand je Bild, 2 Atlas – zum Vergleich auf dem Handy
+  const sp=new URLSearchParams(location.search).get('spr');
+  if (sp==='0') CONFIG.SPRITES.ON=false; else if (sp==='1') CONFIG.SPRITES.MODE='single'; else if (sp==='2') CONFIG.SPRITES.MODE='atlas';
   $('mainmenu').classList.remove('show');
   $('debug').classList.add('show');
   toast('Testszene wird aufgebaut …');
@@ -5195,7 +5446,7 @@ function benchFrame(rawDt, workMs){
 }
 function benchShowResults(){
   setSpeed(0); $('hint').classList.remove('show');
-  const lines=[`Horizont City ${CONFIG.VERSION} · Testszene (Seed ${CONFIG.BENCH.SEED})`,
+  const lines=[`Horizont City ${CONFIG.VERSION} · Testszene (Seed ${CONFIG.BENCH.SEED}) · Bilder ${CONFIG.SPRITES.ON?CONFIG.SPRITES.MODE:'aus'}`,
     `Einwohner ${state.pop} · Gebäude ${state.buildings.size} · Autos ${state.cars.length} · Bäume ${state.trees.filter(t=>t.alive).length}`,
     `Auflösung ${canvas.width}×${canvas.height} · DPR ${DPR.toFixed(2)} · Bildschirm ${screen.width}×${screen.height}`,
     `Browser ${navigator.userAgent}`, ''];
