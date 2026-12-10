@@ -2,6 +2,11 @@
 <!--
   Wall & Fachwerk – Tower Defense
   Änderungsprotokoll:
+  0.3.0 (2026-12-10) Stufe 4 mit 16 Spezialisierungen, Fähigkeiten Steinlawine und Bürgerwehr, Wellenvorschau,
+        Stadt-Upgrades (1 Punkt je Stern und Abzeichen), Herausforderungen je Level mit Abzeichen, Schadensstatistik
+        nach dem Level, Wetter und Tag/Nacht (nur Optik, abschaltbar), Level 10–12 mit zwei Wegen umgebaut,
+        neue Level 13–15, Leicht etwas schwerer (190 Startgold, 85 % Räuberleben), Figuren größer,
+        kompaktere Turmkarte, Spielfeld nutzt den Kamerastreifen. Spielstand Version 3 (Migration von 2).
   0.2.0 (2026-12-09) 12 Level statt 3, 4 neue Türme (Armbrust, Pechnase, Goldmühle, Glockenturm),
         4 neue Gegner (Taschendieb, Schildträger, Kräuterweib, Räuberhauptmann), Türme werden pro Level
         freigeschaltet, Startgold-Bonus in späteren Leveln, komplett überarbeitete Grafik (Schatten,
@@ -43,7 +48,7 @@ input{font:inherit;-webkit-user-select:text;user-select:text;touch-action:auto}
 h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:700;letter-spacing:.01em}
 
 #app{display:flex;height:100%;width:100%;
-  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) 0}
 #stage{flex:1;position:relative;display:flex;align-items:center;justify-content:center;min-width:0;
   background:radial-gradient(ellipse at center,#33251a,#1d140d)}
 #cv{display:block;touch-action:none;border-radius:4px;box-shadow:0 0 0 2px #1a110a,0 6px 24px rgba(0,0,0,.5)}
@@ -52,6 +57,7 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:700;letter-spac
 #side{width:clamp(160px,25vw,232px);display:flex;flex-direction:column;gap:6px;padding:7px;overflow-y:auto;
   background:linear-gradient(90deg,#24180f,var(--eiche2) 8%,var(--eiche2) 92%,#2f2015);
   border-left:3px solid var(--balken);scrollbar-width:thin}
+#side>*{flex-shrink:0}
 .bar{display:grid;grid-template-columns:1fr 1fr;gap:4px}
 .stat{background:rgba(0,0,0,.28);border-radius:var(--r);padding:4px 7px;display:flex;gap:6px;align-items:center;
   font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
@@ -81,21 +87,57 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:700;letter-spac
 .tbtn .pr{font-size:12px;color:var(--gold);font-weight:800;font-variant-numeric:tabular-nums;align-self:start}
 .tbtn:disabled{opacity:.42}
 .tbtn:disabled .pr{color:var(--schlecht)}
-.card-p{background:var(--pergament);color:var(--tinte);border-radius:var(--r);padding:7px 8px;line-height:1.45;
+.card-p{background:var(--pergament);color:var(--tinte);border-radius:var(--r);padding:5px 7px;line-height:1.3;
   box-shadow:inset 0 0 0 1px rgba(90,60,30,.25),0 2px 0 rgba(0,0,0,.25)}
-.card-p .head{display:flex;gap:6px;align-items:center;margin-bottom:3px}
-.card-p .head img{width:36px;height:36px}
-.card-p h3{font-size:15px;line-height:1.1}
-.card-p .lv{color:#8a5a12;font-size:12px;font-weight:700}
-.card-p .desc{font-size:12px;color:#6b5236;margin-bottom:3px}
-.card-p table{width:100%;border-collapse:collapse;font-size:12px}
-.card-p td{padding:1px 0}
-.card-p td:last-child{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
-.card-p .up{color:#2f7a2a}
+.card-p .head{display:flex;gap:5px;align-items:center;margin-bottom:2px}
+.card-p .head img{width:30px;height:30px}
+.card-p h3{font-size:14px;line-height:1.05}
+.card-p .lv{color:#8a5a12;font-size:11px;font-weight:700}
+.card-p .desc{font-size:11px;color:#6b5236;margin-bottom:2px;line-height:1.25}
+.stats{display:grid;grid-template-columns:auto auto auto auto;column-gap:5px;font-size:11px;line-height:1.35}
+.stats span:nth-child(4n+3){padding-left:4px;border-left:1px solid rgba(90,60,30,.25)}
+.stats b{text-align:right;font-variant-numeric:tabular-nums}
+.card-p .up{color:#2f7a2a;font-weight:700}
+.btn.spec{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:1px;padding:5px 8px;min-height:40px;
+  background:linear-gradient(#5a7fa0,#41617e)}
+.btn.spec b{font-size:13px}
+.btn.spec small{font-size:11px;font-weight:500;opacity:.9;line-height:1.2}
+.chal{font-size:12px;color:#f2cf5b;padding:2px}
+.abil{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.abtn{position:relative;overflow:hidden;background:var(--eiche3);border-radius:var(--r);min-height:36px;padding:4px 4px;font-size:12px;font-weight:700;line-height:1.1;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08),inset 0 -3px 0 rgba(0,0,0,.25)}
+.abtn::before{content:"";position:absolute;left:0;bottom:0;height:4px;width:var(--load,100%);background:var(--gold)}
+.abtn span{position:relative}
+.abtn:disabled{opacity:.6}
+.abtn.on{background:linear-gradient(#f2cf5b,var(--gold2));color:var(--tinte)}
+#preview{display:flex;flex-wrap:wrap;gap:2px 6px;align-items:center;min-height:22px;font-size:12px}
+#preview .pvl{color:var(--mute);font-size:11px}
+#preview .pvi{display:flex;align-items:center;gap:1px}
+#preview img{width:22px;height:22px}
+#preview b{font-variant-numeric:tabular-nums}
 .seg{display:flex;gap:3px}
 .seg button{flex:1;background:var(--eiche3);border-radius:6px;padding:6px 2px;font-size:12px;min-height:36px;font-weight:600}
 .seg button.on{background:linear-gradient(#f2cf5b,var(--gold2));color:var(--tinte);font-weight:800}
 .lab{color:var(--mute);font-size:12px;padding:2px 2px 0}
+.lvtop{display:flex;gap:12px;align-items:flex-start}
+.lvtop canvas{width:180px;max-width:40%;height:auto;border-radius:6px;flex:none}
+.lvst{font-size:13px;color:var(--mute);line-height:1.5}
+.chalbtn{font-size:13px;min-height:40px}
+.chalbtn.done{background:linear-gradient(#6f8a3e,#566d2f)}
+.uprow{display:grid;grid-template-columns:1fr auto 76px;gap:10px;align-items:center;background:rgba(0,0,0,.2);border-radius:var(--r);padding:6px 8px}
+.uprow small{display:block;color:var(--mute);font-size:12px}
+.pips{display:flex;gap:3px}
+.pips i{width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.15)}
+.pips i.on{background:var(--gold)}
+.chart{display:flex;flex-direction:column;gap:3px;margin-top:2px}
+.ctitle{font-family:Georgia,serif;font-weight:700;font-size:14px}
+.crow{display:grid;grid-template-columns:78px 1fr 52px;gap:6px;align-items:center;font-size:12px;padding:1px 0}
+.cname{color:var(--text)}
+.cval{text-align:right;font-variant-numeric:tabular-nums;color:var(--text);font-weight:700}
+.cbar{height:12px;background:rgba(255,255,255,.06);border-radius:0 4px 4px 0}
+.cbar i{display:block;height:100%;background:var(--gold);border-radius:0 4px 4px 0}
+.crow:hover .cbar i{background:#f6d977}
+.cnote{color:var(--mute);font-size:11px}
 
 /* Bildschirme */
 .screen{position:fixed;inset:0;display:none;align-items:center;justify-content:center;
@@ -167,6 +209,11 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:700;letter-spac
         <button class="btn" id="bPause" title="Pause (P)" aria-label="Pause">❚❚</button>
       </div>
     </div>
+    <div class="abil">
+      <button class="abtn" id="bLawine" title="Steinlawine (Q)"><span>Steinlawine</span></button>
+      <button class="abtn" id="bWehr" title="Bürgerwehr (W)"><span>Bürgerwehr</span></button>
+    </div>
+    <div id="preview" aria-label="Wellenvorschau"></div>
     <div id="ctx"></div>
   </aside>
 </div>
@@ -180,8 +227,9 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:700;letter-spac
     <div class="menu-btns">
       <button class="btn main" data-go="levels">Kampagne</button>
       <button class="btn main" id="mEndless">Endlos</button>
+      <button class="btn" id="mStadt">Stadt</button>
       <button class="btn" data-go="settings">Einstellungen</button>
-      <button class="btn" data-go="help">Anleitung</button>
+      <button class="btn" data-go="help" style="grid-column:span 2">Anleitung</button>
     </div>
     <div>
       <div class="lab" style="margin-bottom:4px">Schwierigkeit</div>
@@ -198,10 +246,26 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:700;letter-spac
   <button class="btn" data-go="menu">Zurück</button>
 </div></div>
 
+<!-- Level-Details -->
+<div class="screen" id="sLevel"><div class="card" style="max-width:600px">
+  <h2 id="lvlTitle"></h2>
+  <div id="lvlBody" class="field"></div>
+  <button class="btn" id="lvlBack">Zurück</button>
+</div></div>
+
+<!-- Stadt-Upgrades -->
+<div class="screen" id="sStadt"><div class="card" style="max-width:560px">
+  <div class="row" style="align-items:baseline;justify-content:space-between"><h2>Stadt</h2><span class="ver" id="stadtPts"></span></div>
+  <p style="font-size:13px">Jeder Stern und jedes Abzeichen gibt 1 Punkt. Stufe n kostet n Punkte. Die Boni gelten in allen Leveln und im Endlosmodus.</p>
+  <div id="stadtBody" class="field"></div>
+  <div class="row"><button class="btn ghost" id="stadtReset">Punkte zurückgeben</button><button class="btn" data-go="menu">Zurück</button></div>
+</div></div>
+
 <!-- Einstellungen -->
 <div class="screen" id="sSettings"><div class="card">
   <h2>Einstellungen</h2>
   <button class="btn" id="sSound">Ton: an</button>
+  <button class="btn" id="sFx">Wetter und Tageszeit: an</button>
   <h3 style="font-size:17px">Cloud-Sync</h3>
   <div id="cloudBox" class="field"></div>
   <button class="btn ghost" id="sReset">Spielstand zurücksetzen</button>
@@ -250,7 +314,7 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:700;letter-spac
    1. CONFIG – alle Balancing-Werte und Konstanten
    ========================================================= */
 const CONFIG = {
-  VERSION: '0.2.0',
+  VERSION: '0.3.0',
   DEBUG: false,
   COLS: 14, ROWS: 8,
   MAX_DT: 0.05,
@@ -264,31 +328,69 @@ const CONFIG = {
   MAX_FX: 120,
   TREE_CHANCE: 0.55,           // Bäume nur auf Feldern weit weg vom Weg (dort blockieren sie)
   TREE_MIN_DIST: 3,
+  SPEC_COST: 1.3,              // Stufe 4 kostet 130 % von Stufe 3
+  BOSS_STUN: 0.5,              // Bosse (Karren, Hauptmann) sind nur halb so lange betäubt
   DIFFICULTY: {
-    leicht: { label: 'Leicht', hp: 0.8,  gold: 1.25, lives: 25, startGold: 220 },
+    leicht: { label: 'Leicht', hp: 0.85, gold: 1.25, lives: 25, startGold: 190 },
     mittel: { label: 'Mittel', hp: 1.0,  gold: 1.0,  lives: 20, startGold: 200 },
     schwer: { label: 'Schwer', hp: 1.15, gold: 1.0,  lives: 15, startGold: 200 },
   },
   // cost: [Bau, Stufe 2, Stufe 3] · range in Feldern · rate = Schüsse/s · unlock = ab Kampagnen-Level
+  // spec: Stufe 4 mit zwei Varianten. mul = Faktor auf Stufe-3-Wert, set = fester Wert, Rest = Sonderwirkung
   TOWERS: {
     schuetze: { name: 'Schützenturm', short: 'Schütze', desc: 'Schnell, ein Ziel', kind: 'attack', unlock: 1, roof: '#5f7d32',
-      cost: [50, 60, 90], range: [2.6, 2.9, 3.2], rate: [1.6, 1.9, 2.3], dmg: [8, 13, 20], proj: 'arrow', projSpeed: 9 },
+      cost: [50, 60, 90], range: [2.6, 2.9, 3.2], rate: [1.6, 1.9, 2.3], dmg: [8, 13, 20], proj: 'arrow', projSpeed: 9,
+      spec: { a: { name: 'Scharfschütze', desc: '+60 % Reichweite, 20 % Chance auf dreifachen Schaden', mul: { range: 1.6 }, crit: { chance: 0.2, mul: 3 } },
+              b: { name: 'Salvenschütze', desc: 'Schießt auf 3 Ziele gleichzeitig', multi: 3 } } },
     kanone: { name: 'Kanone', short: 'Kanone', desc: 'Flächenschaden', kind: 'attack', unlock: 1, roof: '#4b4f55',
-      cost: [90, 90, 130], range: [2.4, 2.6, 2.8], rate: [0.5, 0.6, 0.7], dmg: [22, 36, 58], splash: [0.9, 1.0, 1.2], proj: 'ball', projSpeed: 5 },
+      cost: [90, 90, 130], range: [2.4, 2.6, 2.8], rate: [0.5, 0.6, 0.7], dmg: [22, 36, 58], splash: [0.9, 1.0, 1.2], proj: 'ball', projSpeed: 5,
+      spec: { a: { name: 'Mörser', desc: 'Reichweite 4,5, größere Fläche, langsamer', set: { range: 4.5 }, mul: { splash: 1.4, rate: 0.75 } },
+              b: { name: 'Kartätsche', desc: 'Betäubt getroffene Räuber 0,6 s', stun: 0.6 } } },
     frost: { name: 'Frostturm', short: 'Frost', desc: 'Bremst Gegner', kind: 'attack', unlock: 2, roof: '#5b8fb0',
-      cost: [70, 70, 100], range: [2.2, 2.5, 2.8], rate: [1.0, 1.1, 1.2], dmg: [3, 5, 8], slow: [0.35, 0.45, 0.55], slowTime: 1.6, proj: 'ice', projSpeed: 8 },
+      cost: [70, 70, 100], range: [2.2, 2.5, 2.8], rate: [1.0, 1.1, 1.2], dmg: [3, 5, 8], slow: [0.35, 0.45, 0.55], slowTime: 1.6, proj: 'ice', projSpeed: 8,
+      spec: { a: { name: 'Eissturm', desc: 'Bremst dauerhaft alle Räuber in Reichweite', aura: true },
+              b: { name: 'Gletscher', desc: '15 % Chance, das Ziel 1 s einzufrieren', freeze: { chance: 0.15, time: 1 } } } },
     armbrust: { name: 'Armbrustturm', short: 'Armbrust', desc: 'Sehr weit, durchschlägt Rüstung', kind: 'attack', unlock: 3, roof: '#7a5a2e',
-      cost: [110, 100, 150], range: [4.2, 4.6, 5.0], rate: [0.45, 0.5, 0.6], dmg: [40, 65, 100], ignoresArmor: true, proj: 'bolt', projSpeed: 14 },
+      cost: [110, 100, 150], range: [4.2, 4.6, 5.0], rate: [0.45, 0.5, 0.6], dmg: [40, 65, 100], ignoresArmor: true, proj: 'bolt', projSpeed: 14,
+      spec: { a: { name: 'Ballista', desc: 'Bolzen durchbohrt bis zu 3 Räuber', pierce: 3 },
+              b: { name: 'Jäger', desc: 'Dreifacher Schaden gegen Karren und Hauptmann', bossMul: 3 } } },
     pech: { name: 'Pechnase', short: 'Pech', desc: 'Brennende Pfütze auf dem Weg', kind: 'attack', unlock: 4, roof: '#3b2b22',
-      cost: [85, 80, 120], range: [2.0, 2.2, 2.4], rate: [0.35, 0.4, 0.45], dmg: [10, 16, 26], pool: [0.7, 0.8, 0.9], poolTime: 3, proj: 'pot', projSpeed: 5 },
+      cost: [85, 80, 120], range: [2.0, 2.2, 2.4], rate: [0.35, 0.4, 0.45], dmg: [10, 16, 26], pool: [0.7, 0.8, 0.9], poolTime: 3, proj: 'pot', projSpeed: 5,
+      spec: { a: { name: 'Ölgraben', desc: 'Pfütze doppelt so groß und doppelt so lang', mul: { pool: 1.41, poolTime: 2 } },
+              b: { name: 'Teer', desc: 'Räuber brennen nach dem Verlassen 3 s weiter', tar: 3 } } },
     blitz: { name: 'Blitzturm', short: 'Blitz', desc: 'Springt über, ignoriert Rüstung', kind: 'attack', unlock: 5, roof: '#6d4a8f',
-      cost: [120, 110, 160], range: [2.6, 2.8, 3.0], rate: [0.7, 0.8, 0.9], dmg: [16, 26, 40], chains: [3, 4, 5], chainRange: 1.6, falloff: 0.75, ignoresArmor: true },
+      cost: [120, 110, 160], range: [2.6, 2.8, 3.0], rate: [0.7, 0.8, 0.9], dmg: [16, 26, 40], chains: [3, 4, 5], chainRange: 1.6, falloff: 0.75, ignoresArmor: true,
+      spec: { a: { name: 'Gewitter', desc: '8 Sprünge ohne Schadensabfall', set: { chains: 8, falloff: 1 } },
+              b: { name: 'Donnerschlag', desc: '+50 % Schaden, betäubt das Hauptziel 0,5 s', mul: { dmg: 1.5 }, stun: 0.5 } } },
     muehle: { name: 'Goldmühle', short: 'Mühle', desc: 'Bringt Gold nach jeder Welle', kind: 'eco', unlock: 6, roof: '#a8432f',
-      cost: [100, 90, 140], income: [12, 22, 36] },
+      cost: [100, 90, 140], income: [12, 22, 36],
+      spec: { a: { name: 'Bank', desc: '10 % Zinsen auf dein Gold nach jeder Welle (max. 60)', interest: { rate: 0.1, max: 60 } },
+              b: { name: 'Zollhaus', desc: '+2 Gold je besiegtem Räuber im Umkreis von 2 Feldern', bounty: { gold: 2, range: 2 } } } },
     glocke: { name: 'Glockenturm', short: 'Glocke', desc: 'Stärkt Türme in der Nähe', kind: 'support', unlock: 7, roof: '#8a6a2a',
-      cost: [130, 110, 160], range: [1.6, 1.8, 2.0], buffDmg: [0.15, 0.22, 0.3], buffRate: [0.1, 0.15, 0.2] },
+      cost: [130, 110, 160], range: [1.6, 1.8, 2.0], buffDmg: [0.15, 0.22, 0.3], buffRate: [0.1, 0.15, 0.2],
+      spec: { a: { name: 'Sturmglocke', desc: 'Türme im Umkreis +40 % Tempo', set: { buffRate: 0.4 } },
+              b: { name: 'Alarmglocke', desc: 'Räuber im Umkreis 20 % langsamer', alarm: 0.2 } } },
   },
   TOWER_ORDER: ['schuetze', 'kanone', 'frost', 'armbrust', 'pech', 'blitz', 'muehle', 'glocke'],
+  // Fähigkeiten: cooldown in s, Lawine-Schaden steigt je Welle
+  ABILITIES: {
+    lawine: { name: 'Steinlawine', desc: 'Schaden auf einer Fläche', cooldown: 45, radius: 1.2, dmg: 120, dmgPerWave: 0.15 },
+    wehr:   { name: 'Bürgerwehr', desc: 'Sperre hält Räuber auf', cooldown: 60, time: 4, radius: 0.55 },
+  },
+  // Stadt-Upgrades: Stufe n kostet n Punkte · per = Wirkung je Stufe
+  UPGRADES: {
+    schatz:  { name: 'Schatzkammer', desc: 'Startgold', unit: ' Gold', per: 20,   max: 5 },
+    wache:   { name: 'Stadtwache',   desc: 'Leben',     unit: ' Leben', per: 1,   max: 5 },
+    bau:     { name: 'Bauhütte',     desc: 'Türme günstiger', unit: ' %', per: 3, max: 5 },
+    schmiede:{ name: 'Schmiede',     desc: 'Turmschaden', unit: ' %', per: 3,     max: 5 },
+    bruch:   { name: 'Steinbruch',   desc: 'Fähigkeiten laden schneller', unit: ' %', per: 10, max: 3 },
+  },
+  CHALLENGES: {
+    nolife: { name: 'Kein Leben verlieren', short: 'Unverwundbar' },
+    max6:   { name: 'Höchstens 6 Türme', short: 'Sparsam', maxTowers: 6 },
+    two:    { name: 'Nur 2 Turmarten', short: 'Zwei Arten', maxTypes: 2 },
+    nosell: { name: 'Ohne Verkaufen', short: 'Kein Verkauf' },
+  },
   // speed in Feldern/s · armor = Abzug je Treffer (min. 1) · life = Leben bei Durchbruch
   ENEMIES: {
     strauchdieb:   { name: 'Strauchdieb', hp: 30,  speed: 1.4,  armor: 0, gold: 4,   life: 1,  r: 0.18 },
@@ -302,9 +404,11 @@ const CONFIG = {
     hauptmann:     { name: 'Räuberhauptmann', hp: 4000, speed: 0.38, armor: 8, gold: 300, life: 20, r: 0.42, aura: 1.6, rally: 1.25 },
   },
   SHIELD_SOURCES: ['arrow', 'bolt'],   // gegen diese Geschosse schützt der Schildträger
-  // Wellen: "Typ Anzahl Abstand(s) Start(s); …" – eine Zeile je Welle
+  WEATHER: ['sonne', 'regen', 'nebel', 'schnee', 'gewitter'],   // nur Optik
+  // Wellen: "Typ Anzahl Abstand(s) Start(s) [Weg a/b]; …" – eine Zeile je Welle. Ohne Weg wechseln die Räuber ab.
+  // Level mit zwei Wegen haben paths statt path.
   LEVELS: [
-    { id: 1, name: 'Unterdorf', hpMul: 1.0, gold: 0, path: [[-1,1],[4,1],[4,5],[9,5],[9,2],[14,2]], w: [
+    { id: 1, name: 'Unterdorf', hpMul: 1.0, gold: 0, weather: 'sonne', path: [[-1,1],[4,1],[4,5],[9,5],[9,2],[14,2]], w: [
       'strauchdieb 8 1.0 0',
       'strauchdieb 10 0.8 0; raufbold 3 1.5 6',
       'raufbold 8 1.2 0',
@@ -313,7 +417,7 @@ const CONFIG = {
       'reiter 6 1.0 0; strauchdieb 10 0.6 3',
       'soeldner 6 1.6 0; raufbold 8 1.0 1; reiter 4 1.0 8',
       'karren 1 1 0; raufbold 10 0.8 2; soeldner 4 2.0 6' ] },
-    { id: 2, name: 'Marktplatz', hpMul: 1.05, gold: 0, path: [[-1,6],[2,6],[2,1],[6,1],[6,6],[10,6],[10,1],[12,1],[12,4],[14,4]], w: [
+    { id: 2, name: 'Marktplatz', hpMul: 1.05, gold: 0, weather: 'sonne', path: [[-1,6],[2,6],[2,1],[6,1],[6,6],[10,6],[10,1],[12,1],[12,4],[14,4]], w: [
       'raufbold 6 1.0 0; strauchdieb 6 0.7 3',
       'strauchdieb 14 0.5 0',
       'soeldner 4 1.8 0; raufbold 6 1.0 1',
@@ -324,7 +428,7 @@ const CONFIG = {
       'raufbold 16 0.5 0; reiter 6 0.8 6',
       'soeldner 10 1.1 0; strauchdieb 15 0.4 2',
       'karren 2 6 0; soeldner 6 1.5 2; reiter 8 0.7 8' ] },
-    { id: 3, name: 'Burgberg', hpMul: 1.1, gold: 30, path: [[-1,4],[1,4],[1,1],[5,1],[5,6],[8,6],[8,2],[11,2],[11,6],[14,6]], w: [
+    { id: 3, name: 'Burgberg', hpMul: 1.1, gold: 30, weather: 'nebel', path: [[-1,4],[1,4],[1,1],[5,1],[5,6],[8,6],[8,2],[11,2],[11,6],[14,6]], w: [
       'strauchdieb 12 0.6 0',
       'raufbold 10 0.8 0',
       'soeldner 6 1.4 0',
@@ -337,7 +441,7 @@ const CONFIG = {
       'karren 2 5 0; raufbold 12 0.6 1',
       'soeldner 14 0.8 0; reiter 10 0.6 4',
       'karren 3 4 0; soeldner 10 1.0 2; reiter 12 0.5 6' ] },
-    { id: 4, name: 'Mühlbach', hpMul: 1.1, gold: 60, path: [[-1,2],[2,2],[2,6],[6,6],[6,1],[11,1],[11,5],[14,5]],
+    { id: 4, name: 'Mühlbach', hpMul: 1.1, gold: 60, weather: 'regen', path: [[-1,2],[2,2],[2,6],[6,6],[6,1],[11,1],[11,5],[14,5]],
       water: [[8,3],[8,4],[8,5],[8,6],[8,7],[9,7],[10,7]], w: [
       'strauchdieb 10 0.7 0',
       'taschendieb 6 1.0 0; raufbold 4 1.4 3',
@@ -349,7 +453,7 @@ const CONFIG = {
       'raufbold 14 0.6 0; reiter 6 0.8 5',
       'soeldner 10 1.0 0; taschendieb 10 0.6 3',
       'karren 2 5 0; reiter 10 0.6 2; soeldner 6 1.3 6' ] },
-    { id: 5, name: 'Kirchgasse', hpMul: 1.18, gold: 100, path: [[-1,6],[4,6],[4,4],[1,4],[1,1],[8,1],[8,6],[11,6],[11,3],[14,3]], w: [
+    { id: 5, name: 'Kirchgasse', hpMul: 1.18, gold: 100, weather: 'sonne', path: [[-1,6],[4,6],[4,4],[1,4],[1,1],[8,1],[8,6],[11,6],[11,3],[14,3]], w: [
       'raufbold 10 0.8 0',
       'schildtraeger 2 3 0; strauchdieb 12 0.5 0.5',
       'reiter 10 0.7 0',
@@ -360,7 +464,7 @@ const CONFIG = {
       'soeldner 12 0.9 0; raufbold 12 0.6 2',
       'schildtraeger 6 1.5 0; strauchdieb 20 0.35 0.5',
       'karren 2 5 0; schildtraeger 4 2 1; reiter 10 0.6 4' ] },
-    { id: 6, name: 'Zollbrücke', hpMul: 1.0, gold: 150, path: [[-1,4],[6,4],[6,1],[12,1],[12,6],[14,6]],
+    { id: 6, name: 'Zollbrücke', hpMul: 1.0, gold: 150, weather: 'regen', path: [[-1,4],[6,4],[6,1],[12,1],[12,6],[14,6]],
       water: [[9,0],[9,2],[9,3],[9,4],[9,5],[9,6],[9,7],[9,1]], w: [
       'strauchdieb 14 0.5 0',
       'heiler 2 3 0; raufbold 10 0.8 0.5',
@@ -373,7 +477,7 @@ const CONFIG = {
       'raufbold 20 0.45 0; heiler 4 2.5 1',
       'karren 2 5 0; heiler 3 3 0.5; soeldner 8 1.1 2',
       'schildtraeger 6 1.5 0; heiler 4 2 1; reiter 12 0.5 4' ] },
-    { id: 7, name: 'Hohlweg', hpMul: 1.4, gold: 200, path: [[-1,1],[10,1],[10,3],[2,3],[2,6],[14,6]], w: [
+    { id: 7, name: 'Hohlweg', hpMul: 1.4, gold: 200, weather: 'nebel', path: [[-1,1],[10,1],[10,3],[2,3],[2,6],[14,6]], w: [
       'raufbold 14 0.6 0',
       'reiter 12 0.6 0',
       'soeldner 10 1.0 0; heiler 2 4 1',
@@ -385,7 +489,7 @@ const CONFIG = {
       'karren 2 4 0; schildtraeger 5 1.8 1; heiler 3 3 2',
       'soeldner 12 0.8 0; reiter 12 0.5 3; heiler 3 3 1',
       'karren 3 4 0; raufbold 20 0.45 1; schildtraeger 4 2 3' ] },
-    { id: 8, name: 'Rathausplatz', hpMul: 1.28, gold: 250, path: [[-1,7],[3,7],[3,2],[6,2],[6,5],[9,5],[9,0],[12,0],[12,4],[14,4]], w: [
+    { id: 8, name: 'Rathausplatz', hpMul: 1.28, gold: 250, weather: 'sonne', path: [[-1,7],[3,7],[3,2],[6,2],[6,5],[9,5],[9,0],[12,0],[12,4],[14,4]], w: [
       'strauchdieb 20 0.4 0',
       'raufbold 14 0.6 0; heiler 2 4 1',
       'schildtraeger 5 1.5 0; soeldner 6 1.3 1',
@@ -398,7 +502,7 @@ const CONFIG = {
       'karren 2 4 0; schildtraeger 6 1.5 1; reiter 12 0.5 4',
       'soeldner 18 0.7 0; heiler 5 2.2 1',
       'karren 3 3.5 0; schildtraeger 6 1.5 1; reiter 16 0.45 4; heiler 4 2.5 2' ] },
-    { id: 9, name: 'Stadtgraben', hpMul: 0.98, gold: 300, path: [[-1,1],[4,1],[4,6],[8,6],[8,1],[11,1],[11,4],[14,4]],
+    { id: 9, name: 'Stadtgraben', hpMul: 0.98, gold: 300, weather: 'regen', path: [[-1,1],[4,1],[4,6],[8,6],[8,1],[11,1],[11,4],[14,4]],
       water: [[9,3],[10,3],[12,3],[0,3],[1,3],[2,3],[5,3],[6,3],[7,3],[11,3],[4,3],[8,3],[3,3]], w: [
       'raufbold 16 0.55 0',
       'reiter 14 0.55 0; taschendieb 8 0.6 2',
@@ -412,7 +516,8 @@ const CONFIG = {
       'schildtraeger 8 1.3 0; raufbold 20 0.45 0.5; heiler 4 2.5 2',
       'reiter 18 0.4 0; soeldner 14 0.75 2',
       'karren 4 3 0; schildtraeger 8 1.3 1; heiler 5 2 2; reiter 14 0.45 5' ] },
-    { id: 10, name: 'Klosterhof', hpMul: 1.45, gold: 350, path: [[-1,4],[2,4],[2,0],[5,0],[5,6],[8,6],[8,2],[11,2],[11,6],[14,6]], w: [
+    { id: 10, name: 'Klosterhof', hpMul: 0.77, gold: 350, weather: 'schnee',
+      paths: [[[-1,4],[2,4],[2,1],[8,1],[8,4],[14,4]], [[-1,4],[2,4],[2,6],[8,6],[8,4],[14,4]]], w: [
       'strauchdieb 24 0.35 0',
       'soeldner 12 0.9 0',
       'reiter 18 0.45 0; heiler 3 3 1',
@@ -426,7 +531,8 @@ const CONFIG = {
       'taschendieb 20 0.4 0; schildtraeger 8 1.3 1; heiler 4 2.5 2',
       'karren 4 3 0; soeldner 14 0.7 2',
       'karren 3 3 0; schildtraeger 8 1.2 1; reiter 20 0.4 4; heiler 6 2 2' ] },
-    { id: 11, name: 'Wachturmhöhe', hpMul: 1.38, gold: 400, path: [[-1,0],[5,0],[5,3],[2,3],[2,6],[9,6],[9,2],[14,2]], w: [
+    { id: 11, name: 'Wachturmhöhe', hpMul: 0.9, gold: 400, weather: 'nebel',
+      paths: [[[-1,1],[5,1],[5,4],[14,4]], [[-1,6],[8,6],[8,4],[14,4]]], w: [
       'raufbold 18 0.5 0',
       'reiter 18 0.45 0',
       'soeldner 14 0.8 0; heiler 3 3 1',
@@ -440,7 +546,8 @@ const CONFIG = {
       'reiter 24 0.35 0; schildtraeger 8 1.2 1; heiler 5 2 3',
       'karren 4 3 0; soeldner 16 0.6 2; heiler 5 2 3',
       'karren 4 3 0; schildtraeger 10 1.1 1; reiter 22 0.38 4; heiler 6 2 2' ] },
-    { id: 12, name: 'Stadttor', hpMul: 1.2, gold: 450, path: [[-1,6],[1,6],[1,1],[4,1],[4,6],[7,6],[7,1],[10,1],[10,6],[12,6],[12,3],[14,3]], w: [
+    { id: 12, name: 'Stadttor', hpMul: 0.68, gold: 450, weather: 'sonne',
+      paths: [[[-1,1],[4,1],[4,3],[9,3],[9,1],[14,1]], [[-1,6],[6,6],[6,5],[11,5],[11,6],[14,6]]], w: [
       'raufbold 20 0.45 0',
       'reiter 20 0.42 0; taschendieb 10 0.5 2',
       'soeldner 16 0.7 0; heiler 4 2.5 1',
@@ -456,6 +563,55 @@ const CONFIG = {
       'soeldner 24 0.5 0; reiter 20 0.38 3; heiler 6 2 1',
       'karren 5 2.8 0; schildtraeger 12 1 1; reiter 20 0.38 5',
       'hauptmann 1 1 0; schildtraeger 8 1.3 2; heiler 6 2 3; soeldner 16 0.7 5; reiter 16 0.4 10' ] },
+    { id: 13, name: 'Brunnenplatz', hpMul: 0.87, gold: 500, weather: 'schnee',
+      paths: [[[-1,2],[6,2],[6,0],[10,0],[10,3],[14,3]], [[-1,2],[6,2],[6,5],[10,5],[10,3],[14,3]]],
+      water: [[8,2],[8,3]], w: [
+      'raufbold 20 0.45 0',
+      'reiter 20 0.4 0; taschendieb 12 0.45 2',
+      'soeldner 16 0.7 0; heiler 4 2.5 1',
+      'schildtraeger 8 1.2 0; strauchdieb 26 0.3 0.5',
+      'karren 2 4 0; reiter 16 0.42 2',
+      'raufbold 28 0.35 0; heiler 5 2 1; schildtraeger 6 1.6 2',
+      'soeldner 22 0.55 0; taschendieb 16 0.4 2',
+      'reiter 26 0.34 0; schildtraeger 6 1.5 2',
+      'karren 3 3.5 0; heiler 6 2 1; soeldner 12 0.8 3',
+      'schildtraeger 12 1 0; raufbold 26 0.38 0.5; heiler 6 2 2',
+      'reiter 28 0.32 0; soeldner 18 0.55 2',
+      'karren 4 3 0; schildtraeger 12 1 1; heiler 6 2 2',
+      'karren 5 2.8 0; soeldner 20 0.5 2; reiter 20 0.38 5' ] },
+    { id: 14, name: 'Grenzwald', hpMul: 1.12, gold: 550, weather: 'regen',
+      paths: [[[-1,0],[4,0],[4,3],[7,3],[7,6],[14,6]], [[-1,5],[2,5],[2,3],[7,3],[7,6],[14,6]]], w: [
+      'strauchdieb 30 0.3 0',
+      'raufbold 22 0.42 0; taschendieb 12 0.45 2',
+      'reiter 22 0.38 0; heiler 4 2.5 1',
+      'soeldner 18 0.65 0; schildtraeger 6 1.5 1',
+      'karren 2 4 0; raufbold 18 0.45 1',
+      'taschendieb 24 0.35 0; heiler 5 2 1; reiter 12 0.45 3',
+      'schildtraeger 10 1.1 0; soeldner 16 0.6 1',
+      'reiter 30 0.3 0; heiler 5 2.2 2',
+      'karren 3 3.5 0; schildtraeger 8 1.3 1; raufbold 20 0.4 2',
+      'soeldner 26 0.45 0; heiler 6 2 1',
+      'reiter 30 0.3 0; schildtraeger 10 1.1 2',
+      'karren 4 3 0; soeldner 18 0.55 1; heiler 6 2 3',
+      'schildtraeger 14 0.9 0; reiter 26 0.32 2; heiler 7 1.8 1',
+      'karren 6 2.5 0; soeldner 22 0.5 2; reiter 24 0.34 5; heiler 6 2 3' ] },
+    { id: 15, name: 'Burgfried', hpMul: 0.86, gold: 600, weather: 'gewitter',
+      paths: [[[-1,1],[5,1],[5,6],[14,6]], [[-1,6],[2,6],[2,3],[10,3],[10,1],[14,1]]], w: [
+      'raufbold 24 0.4 0',
+      'reiter 24 0.36 0; taschendieb 14 0.4 2',
+      'soeldner 20 0.6 0; heiler 5 2.2 1',
+      'schildtraeger 10 1.1 0; strauchdieb 30 0.28 0.5',
+      'karren 3 3.5 0; reiter 18 0.4 2',
+      'raufbold 30 0.33 0; heiler 6 2 1; schildtraeger 6 1.5 2',
+      'soeldner 24 0.5 0; taschendieb 18 0.38 2',
+      'reiter 30 0.3 0; schildtraeger 8 1.3 2',
+      'karren 4 3 0; heiler 6 2 1; soeldner 14 0.7 3',
+      'hauptmann 1 1 0 a; schildtraeger 10 1.1 2; raufbold 24 0.4 4',
+      'reiter 32 0.28 0; soeldner 20 0.5 2; heiler 6 2 3',
+      'karren 5 2.8 0; schildtraeger 14 0.9 1; heiler 7 1.8 2',
+      'soeldner 30 0.42 0; reiter 26 0.32 3; heiler 8 1.6 1',
+      'karren 6 2.5 0; schildtraeger 16 0.85 1; reiter 24 0.34 5',
+      'hauptmann 1 1 0 a; hauptmann 1 1 6 b; schildtraeger 12 1 2; heiler 8 1.8 3; soeldner 20 0.6 5; reiter 20 0.38 10' ] },
   ],
   ENDLESS: {
     map: 1,                 // Index der Karte (Marktplatz)
@@ -470,11 +626,15 @@ const CONFIG = {
 function parseWaves(lines) {
   return lines.map(line => line.split(';').map(g => {
     const p = g.trim().split(/\s+/);
-    if (!CONFIG.ENEMIES[p[0]] || p.length !== 4) throw new Error('Wellenfehler: ' + g);
-    return [p[0], +p[1], +p[2], +p[3]];
+    if (!CONFIG.ENEMIES[p[0]] || (p.length !== 4 && p.length !== 5) || (p[4] && p[4] !== 'a' && p[4] !== 'b')) throw new Error('Wellenfehler: ' + g);
+    return [p[0], +p[1], +p[2], +p[3], p[4] === 'a' ? 0 : p[4] === 'b' ? 1 : -1];
   }));
 }
-for (const lv of CONFIG.LEVELS) lv.waves = parseWaves(lv.w);
+for (const lv of CONFIG.LEVELS) {
+  lv.waves = parseWaves(lv.w);
+  lv.paths = lv.paths || [lv.path];
+  lv.weather = lv.weather || 'sonne';
+}
 
 /* =========================================================
    2. Spielzustand
@@ -502,18 +662,21 @@ function hash2(x, y) { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; r
 
 // Feste Kartendeko: Stadthäuser (letzte Spalte), Wasser, Bäume weit weg vom Weg – alles nicht bebaubar
 function buildMap(lv) {
-  const path = buildPath(lv.path);
+  const list = lv.paths.map(buildPath);
+  const tiles = new Set();
+  for (const p of list) for (const k of p.tiles) tiles.add(k);
+  const path = { list, tiles };
   const houses = new Set(), water = new Set(), trees = new Set();
   for (let y = 0; y < CONFIG.ROWS; y++) {
     const k = (CONFIG.COLS - 1) + ',' + y;
-    if (!path.tiles.has(k)) houses.add(k);
+    if (!tiles.has(k)) houses.add(k);
   }
   const bridges = new Set();
-  for (const [x, y] of lv.water || []) { const k = x + ',' + y; if (path.tiles.has(k)) bridges.add(k); else water.add(k); }
-  const pathList = [...path.tiles].map(k => k.split(',').map(Number));
+  for (const [x, y] of lv.water || []) { const k = x + ',' + y; if (tiles.has(k)) bridges.add(k); else water.add(k); }
+  const pathList = [...tiles].map(k => k.split(',').map(Number));
   for (let y = 0; y < CONFIG.ROWS; y++) for (let x = 0; x < CONFIG.COLS - 1; x++) {
     const k = x + ',' + y;
-    if (path.tiles.has(k) || water.has(k)) continue;
+    if (tiles.has(k) || water.has(k)) continue;
     let md = 99;
     for (const [px, py] of pathList) md = Math.min(md, Math.max(Math.abs(px - x), Math.abs(py - y)));
     if (md >= CONFIG.TREE_MIN_DIST && hash2(x + lv.id * 13, y + lv.id * 7) < CONFIG.TREE_CHANCE) trees.add(k);
@@ -526,19 +689,33 @@ function towersFor(mode, lv) {
   return CONFIG.TOWER_ORDER.filter(t => mode === 'endless' || CONFIG.TOWERS[t].unlock <= lv.id);
 }
 
-function createGame(mode, levelIndex, diffKey) {
+// Stadt-Upgrades → Boni für eine Partie
+function upgradeBonus(up) {
+  const U = CONFIG.UPGRADES, l = k => Math.max(0, Math.min(U[k].max, (up && up[k]) | 0));
+  return { gold: l('schatz') * U.schatz.per, lives: l('wache') * U.wache.per, costMul: 1 - l('bau') * U.bau.per / 100,
+    dmgMul: 1 + l('schmiede') * U.schmiede.per / 100, cdMul: 1 - l('bruch') * U.bruch.per / 100 };
+}
+
+// opts: { bonus: upgradeBonus(...), challenge: 'nolife' | 'max6' | 'two' | 'nosell' }
+function createGame(mode, levelIndex, diffKey, opts) {
+  opts = opts || {};
   const lv = mode === 'endless' ? CONFIG.LEVELS[CONFIG.ENDLESS.map] : CONFIG.LEVELS[levelIndex];
   const d = CONFIG.DIFFICULTY[diffKey];
   const map = buildMap(lv);
+  const b = opts.bonus || upgradeBonus(null);
+  const lives = d.lives + b.lives;
+  const abil = {};
+  for (const k in CONFIG.ABILITIES) abil[k] = { cd: 0, max: CONFIG.ABILITIES[k].cooldown * b.cdMul };
   return {
     mode, levelIndex, level: lv, diffKey, d, map, path: map.path, blocked: map.blocked,
-    allowed: towersFor(mode, lv),
-    gold: d.startGold + (mode === 'endless' ? 0 : (lv.gold || 0)), lives: d.lives, startLives: d.lives,
+    allowed: towersFor(mode, lv), bonus: b, challenge: mode === 'campaign' ? opts.challenge || null : null,
+    gold: d.startGold + b.gold + (mode === 'endless' ? 0 : (lv.gold || 0)), lives, startLives: lives,
     wave: 0, cleared: 0,
     totalWaves: mode === 'endless' ? Infinity : lv.waves.length,
     phase: 'ready', countdown: 0,
-    spawnQueue: [], spawnIdx: 0, spawnT: 0, waveHpMul: 1,
-    enemies: [], towers: [], projectiles: [], pools: [], fx: [], events: [],
+    spawnQueue: [], spawnIdx: 0, spawnT: 0, waveHpMul: 1, spawnCount: 0,
+    enemies: [], towers: [], projectiles: [], pools: [], barricades: [], fx: [], events: [],
+    abil, usedTypes: [], stats: {}, sold: false,
     time: 0, result: null, nextId: 1, kills: 0, stolen: 0,
   };
 }
@@ -554,10 +731,10 @@ function endlessWave(w) {
   let budget = E.baseBudget + E.budgetStep * w;
   let at = 0;
   if ((w + 1) % E.kingEvery === 0) {
-    groups.push(['hauptmann', 1 + Math.floor(w / 40), 6, 0]);
+    groups.push(['hauptmann', 1 + Math.floor(w / 40), 6, 0, -1]);
     budget *= 0.5; at = 3;
   } else if ((w + 1) % E.bossEvery === 0) {
-    groups.push(['karren', 1 + Math.floor(w / 10), 5, 0]);
+    groups.push(['karren', 1 + Math.floor(w / 10), 5, 0, -1]);
     budget *= 0.6; at = 2;
   }
   const parts = Math.min(pool.length, 2 + Math.floor(w / 4));
@@ -565,7 +742,7 @@ function endlessWave(w) {
     const t = pool[(w + i) % pool.length];
     const n = Math.max(1, Math.floor(budget / parts / E.cost[t]));
     const gap = Math.max(0.3, 1.1 - w * 0.03) * (t === 'soeldner' || t === 'schildtraeger' || t === 'heiler' ? 1.4 : 1);
-    groups.push([t, n, gap, at]);
+    groups.push([t, n, gap, at, -1]);
     at += 2.5;
   }
   return groups;
@@ -582,13 +759,22 @@ function earlyBonus(s) {
   return s.phase === 'build' ? Math.max(0, Math.floor(s.countdown)) * CONFIG.EARLY_BONUS_PER_SEC : 0;
 }
 
+// Vorschau: Räuber der nächsten (bzw. laufenden) Welle als [{type, n}]
+function wavePreview(s) {
+  const w = s.phase === 'wave' ? s.wave - 1 : s.wave;
+  if (s.mode === 'campaign' && w >= s.totalWaves) return [];
+  const sum = {};
+  for (const g of getWaveDef(s, w)) sum[g[0]] = (sum[g[0]] || 0) + g[1];
+  return Object.keys(sum).map(type => ({ type, n: sum[type] }));
+}
+
 function startWave(s) {
   if (s.result || (s.phase !== 'ready' && s.phase !== 'build')) return false;
   const bonus = earlyBonus(s);
   s.gold += bonus;
   const def = getWaveDef(s, s.wave);
   const q = [];
-  for (const g of def) for (let i = 0; i < g[1]; i++) q.push({ t: g[0], time: g[3] + i * g[2] });
+  for (const g of def) for (let i = 0; i < g[1]; i++) q.push({ t: g[0], time: g[3] + i * g[2], p: g[4] });
   q.sort((a, b) => a.time - b.time);
   s.spawnQueue = q; s.spawnIdx = 0; s.spawnT = 0;
   s.waveHpMul = waveHpMul(s, s.wave);
@@ -611,38 +797,54 @@ function posAtDist(path, d, out, segHint) {
   return i;
 }
 
-function spawnEnemy(s, type) {
-  const def = CONFIG.ENEMIES[type];
+function spawnEnemy(s, type, pIdx) {
+  const def = CONFIG.ENEMIES[type], list = s.path.list;
+  const P = list[pIdx >= 0 && pIdx < list.length ? pIdx : (s.spawnCount++ % list.length)];
   const hp = Math.round(def.hp * s.waveHpMul);
-  const e = { id: s.nextId++, type, def, hp, maxHp: hp, speed: def.speed, armor: def.armor,
+  const e = { id: s.nextId++, type, def, P, hp, maxHp: hp, speed: def.speed, armor: def.armor,
     gold: def.gold, life: def.life, r: def.r, dist: 0, seg: 0, x: 0, y: 0,
-    slow: 0, slowT: 0, shielded: false, rallied: false, burn: 0, anim: Math.random() * 6, alive: true };
-  e.seg = posAtDist(s.path, 0, e, 0);
+    slow: 0, slowT: 0, stunT: 0, shielded: false, rallied: false, burn: 0, tarT: 0, tarDps: 0, healT: 0,
+    anim: Math.random() * 6, alive: true };
+  e.seg = posAtDist(P, 0, e, 0);
   s.enemies.push(e);
 }
 
-function damageEnemy(s, e, dmg, ignoreArmor, src) {
+function addStat(s, key, dmg, kill) {
+  const st = s.stats[key] || (s.stats[key] = { dmg: 0, kills: 0 });
+  st.dmg += dmg; if (kill) st.kills++;
+}
+
+// src = Geschossart (für Schild), by = Turmtyp oder Fähigkeit (für die Statistik)
+function damageEnemy(s, e, dmg, ignoreArmor, src, by) {
   if (!e.alive) return;
   if (e.shielded && CONFIG.SHIELD_SOURCES.indexOf(src) >= 0) dmg *= CONFIG.ENEMIES.schildtraeger.shieldMul;
-  const d = ignoreArmor ? dmg : Math.max(1, dmg - e.armor);
+  const d = Math.min(e.hp, ignoreArmor ? dmg : Math.max(1, dmg - e.armor));
   e.hp -= d;
-  if (e.hp <= 0) {
+  const kill = e.hp <= 0;
+  if (by) addStat(s, by, d, kill);
+  if (kill) {
     e.alive = false;
-    const g = Math.round(e.gold * s.d.gold);
+    let g = Math.round(e.gold * s.d.gold);
+    for (const t of s.towers) {   // Zollhaus
+      const b = t.level === 3 && specOf(t).bounty;
+      if (b && Math.hypot(e.x - t.cx, e.y - t.cy) <= b.range) g += b.gold;
+    }
     s.gold += g;
     s.kills++;
     s.events.push({ type: 'kill', x: e.x, y: e.y, big: e.life >= 5, gold: g, enemy: e.type });
   }
 }
 
-function finish(s, win) {
+function stunEnemy(e, time) { e.stunT = Math.max(e.stunT, e.life >= 5 ? time * CONFIG.BOSS_STUN : time); }
+
+function finish(s, win, reason) {
   if (s.result) return;
   let stars = 0;
   if (win) {
     const r = s.lives / s.startLives;
     stars = r >= CONFIG.STARS_3 ? 3 : r >= CONFIG.STARS_2 ? 2 : 1;
   }
-  s.result = { win, stars, cleared: s.cleared };
+  s.result = { win, stars, cleared: s.cleared, reason: reason || null, challengeDone: !!(win && s.challenge) };
   s.events.push({ type: win ? 'win' : 'lose' });
 }
 
@@ -669,39 +871,62 @@ function updateAuras(s, dt) {
   }
 }
 
+function blockedByBarricade(s, e) {
+  for (const b of s.barricades) {
+    const dx = e.x - b.x, dy = e.y - b.y;
+    if (dx * dx + dy * dy <= b.r * b.r) return true;
+  }
+  return false;
+}
+
 function updateEnemies(s, dt) {
-  const total = s.path.total;
   for (let i = s.enemies.length - 1; i >= 0; i--) {
     const e = s.enemies[i];
     if (!e.alive) continue;
     if (e.slowT > 0) { e.slowT -= dt; if (e.slowT <= 0) e.slow = 0; }
     if (e.healT > 0) e.healT -= dt;
+    if (e.stunT > 0) { e.stunT -= dt; continue; }
+    if (s.barricades.length && blockedByBarricade(s, e)) continue;
     const sp = e.speed * (1 - e.slow) * (e.rallied ? CONFIG.ENEMIES.hauptmann.rally : 1);
     e.dist += sp * dt;
     e.anim += sp * dt * 6;
-    if (e.dist >= total) {
+    if (e.dist >= e.P.total) {
       e.alive = false;
       s.lives = Math.max(0, s.lives - e.life);
       let stolen = 0;
       if (e.def.steal) { stolen = Math.min(s.gold, e.def.steal); s.gold -= stolen; s.stolen += stolen; }
       s.events.push({ type: 'leak', stolen, boss: e.life >= 5 });
       if (s.lives <= 0) finish(s, false);
+      else if (s.challenge === 'nolife') finish(s, false, 'Herausforderung verfehlt: ein Leben verloren');
       continue;
     }
-    e.seg = posAtDist(s.path, e.dist, e, e.seg);
+    e.seg = posAtDist(e.P, e.dist, e, e.seg);
   }
 }
 
-function findTarget(s, t, range) {
+/* ---------- Turmwerte inkl. Stufe 4 ---------- */
+function specOf(t) { return t.level === 3 ? CONFIG.TOWERS[t.type].spec[t.spec] : null; }
+function towerStat(t, key) {
+  const T = CONFIG.TOWERS[t.type], v = T[key];
+  let x = Array.isArray(v) ? v[Math.min(t.level, 2)] : v;
+  const sp = specOf(t);
+  if (sp) {
+    if (sp.set && sp.set[key] !== undefined) x = sp.set[key];
+    if (sp.mul && sp.mul[key] !== undefined) x *= sp.mul[key];
+  }
+  return x;
+}
+
+function findTarget(s, t, range, skip) {
   const r2 = range * range;
   let best = null, bestV = 0;
   for (let i = 0; i < s.enemies.length; i++) {
     const e = s.enemies[i];
-    if (!e.alive) continue;
+    if (!e.alive || (skip && skip.indexOf(e) >= 0)) continue;
     const dx = e.x - t.cx, dy = e.y - t.cy, d2 = dx * dx + dy * dy;
     if (d2 > r2) continue;
     let v;
-    if (t.targeting === 'first') v = e.dist;
+    if (t.targeting === 'first') v = e.dist / e.P.total;
     else if (t.targeting === 'strong') v = e.hp;
     else v = -d2;
     if (!best || v > bestV) { best = e; bestV = v; }
@@ -710,25 +935,27 @@ function findTarget(s, t, range) {
 }
 
 const _tmp = { x: 0, y: 0 };
-function leadPoint(s, target, fromX, fromY, speed) {
+function leadPoint(target, fromX, fromY, speed) {
   const d0 = Math.hypot(target.x - fromX, target.y - fromY);
-  const lead = target.dist + target.speed * (1 - target.slow) * (d0 / speed);
-  posAtDist(s.path, Math.min(lead, s.path.total), _tmp, target.seg);
+  const moving = target.stunT > 0 ? 0 : 1;
+  const lead = target.dist + target.speed * (1 - target.slow) * moving * (d0 / speed);
+  posAtDist(target.P, Math.min(lead, target.P.total), _tmp, target.seg);
   return _tmp;
 }
 
 function fireTower(s, t, target) {
-  const T = CONFIG.TOWERS[t.type], L = t.level;
-  const dmg = T.dmg[L] * t.dmgMul;
+  const T = CONFIG.TOWERS[t.type], sp = specOf(t) || {};
+  let dmg = towerStat(t, 'dmg') * t.dmgMul * s.bonus.dmgMul;
   t.ang = Math.atan2(target.y - t.cy, target.x - t.cx);
   t.recoil = 1;
   if (t.type === 'blitz') {
     const hit = [target];
     const pts = [t.cx, t.cy - 0.45, target.x, target.y];
     let d = dmg, last = target;
-    damageEnemy(s, target, d, true, 'zap');
-    const cr2 = T.chainRange * T.chainRange;
-    for (let c = 1; c < T.chains[L]; c++) {
+    damageEnemy(s, target, d, true, 'zap', 'blitz');
+    if (sp.stun) stunEnemy(target, sp.stun);
+    const cr = towerStat(t, 'chainRange'), cr2 = cr * cr, chains = towerStat(t, 'chains'), fall = towerStat(t, 'falloff');
+    for (let c = 1; c < chains; c++) {
       let nx = null, nd = Infinity;
       for (const e of s.enemies) {
         if (!e.alive || hit.indexOf(e) >= 0) continue;
@@ -736,41 +963,59 @@ function fireTower(s, t, target) {
         if (d2 <= cr2 && d2 < nd) { nd = d2; nx = e; }
       }
       if (!nx) break;
-      d *= T.falloff;
-      damageEnemy(s, nx, d, true, 'zap');
+      d *= fall;
+      damageEnemy(s, nx, d, true, 'zap', 'blitz');
       hit.push(nx); pts.push(nx.x, nx.y); last = nx;
     }
     addFx(s, { kind: 'bolt', pts, t: 0.2, max: 0.2, seed: Math.random() * 100 });
     s.events.push({ type: 'shoot', tower: 'blitz' });
     return;
   }
-  const p = { kind: T.proj, x: t.cx, y: t.cy - 0.35, sx: t.cx, sy: t.cy - 0.35, tx: target.x, ty: target.y,
-    target, speed: T.projSpeed, dmg, homing: true, splash: 0, slow: 0, slowTime: 0, pool: 0,
-    ignore: !!T.ignoresArmor, arc: 0 };
-  if (t.type === 'kanone' || t.type === 'pech') {
-    const lp = leadPoint(s, target, p.x, p.y, p.speed);
-    p.tx = lp.x; p.ty = lp.y; p.homing = false; p.target = null; p.arc = 0.6;
-    p.dist0 = Math.hypot(p.tx - p.x, p.ty - p.y) || 0.01;
-    if (t.type === 'kanone') p.splash = T.splash[L];
-    else { p.pool = T.pool[L]; p.dps = dmg; p.poolTime = T.poolTime; }
-  } else if (t.type === 'frost') {
-    p.slow = T.slow[L]; p.slowTime = T.slowTime;
+  const targets = [target];
+  if (sp.multi) {   // Salvenschütze: weitere Ziele in Reichweite
+    for (let k = 1; k < sp.multi; k++) { const nx = findTarget(s, t, towerStat(t, 'range'), targets); if (nx) targets.push(nx); }
   }
-  s.projectiles.push(p);
+  for (const tg of targets) {
+    let pd = dmg, crit = false;
+    if (sp.crit && Math.random() < sp.crit.chance) { pd *= sp.crit.mul; crit = true; }
+    if (sp.bossMul && tg.life >= 5) pd *= sp.bossMul;
+    const p = { kind: T.proj, by: t.type, x: t.cx, y: t.cy - 0.35, tx: tg.x, ty: tg.y,
+      target: tg, speed: T.projSpeed, dmg: pd, homing: true, splash: 0, slow: 0, slowTime: 0, pool: 0,
+      ignore: !!T.ignoresArmor, arc: 0, crit, stun: sp.stun || 0, freeze: sp.freeze || null, pierce: sp.pierce || 0, tar: sp.tar || 0 };
+    if (t.type === 'kanone' || t.type === 'pech') {
+      const lp = leadPoint(tg, p.x, p.y, p.speed);
+      p.tx = lp.x; p.ty = lp.y; p.homing = false; p.target = null; p.arc = t.type === 'kanone' && sp.set ? 1.1 : 0.6;
+      p.dist0 = Math.hypot(p.tx - p.x, p.ty - p.y) || 0.01;
+      if (t.type === 'kanone') p.splash = towerStat(t, 'splash');
+      else { p.pool = towerStat(t, 'pool'); p.dps = pd; p.poolTime = towerStat(t, 'poolTime'); }
+    } else if (t.type === 'frost') {
+      p.slow = towerStat(t, 'slow'); p.slowTime = T.slowTime;
+    }
+    s.projectiles.push(p);
+  }
   s.events.push({ type: 'shoot', tower: t.type });
 }
 
 function updateTowers(s, dt) {
   for (const t of s.towers) {
     if (t.recoil > 0) t.recoil = Math.max(0, t.recoil - dt * 5);
-    const T = CONFIG.TOWERS[t.type];
+    const T = CONFIG.TOWERS[t.type], sp = specOf(t);
+    // Dauer-Auren: Eissturm und Alarmglocke bremsen alle Räuber in Reichweite
+    if (sp && (sp.aura || sp.alarm)) {
+      const r = towerStat(t, 'range'), r2 = r * r, slow = sp.alarm || towerStat(t, 'slow');
+      for (const e of s.enemies) {
+        if (!e.alive) continue;
+        const dx = e.x - t.cx, dy = e.y - t.cy;
+        if (dx * dx + dy * dy <= r2) { e.slow = Math.max(e.slow, slow); e.slowT = Math.max(e.slowT, 0.15); }
+      }
+    }
     if (T.kind !== 'attack') continue;
     t.cd -= dt;
     if (t.cd > 0) continue;
-    const target = findTarget(s, t, T.range[t.level]);
+    const target = findTarget(s, t, towerStat(t, 'range'));
     if (!target) { t.cd = 0; continue; }
     fireTower(s, t, target);
-    t.cd += 1 / (T.rate[t.level] * t.rateMul);
+    t.cd += 1 / (towerStat(t, 'rate') * t.rateMul);
   }
 }
 
@@ -779,14 +1024,14 @@ function updateProjectiles(s, dt) {
     const p = s.projectiles[i];
     if (p.homing && p.target && p.target.alive) { p.tx = p.target.x; p.ty = p.target.y; }
     const dx = p.tx - p.x, dy = p.ty - p.y, dist = Math.hypot(dx, dy), step = p.speed * dt;
-    if (dist > step) { p.x += dx / dist * step; p.y += dy / dist * step; continue; }
+    if (dist > step) { p.x += dx / dist * step; p.y += dy / dist * step; p.vx = dx / dist; p.vy = dy / dist; continue; }
     p.x = p.tx; p.y = p.ty;
     if (p.splash > 0) {
       const r2 = p.splash * p.splash;
       for (const e of s.enemies) {
         if (!e.alive) continue;
         const ex = e.x - p.x, ey = e.y - p.y;
-        if (ex * ex + ey * ey <= r2) damageEnemy(s, e, p.dmg, false, 'ball');
+        if (ex * ex + ey * ey <= r2) { damageEnemy(s, e, p.dmg, false, 'ball', p.by); if (p.stun && e.alive) stunEnemy(e, p.stun); }
       }
       addFx(s, { kind: 'boom', x: p.x, y: p.y, r: p.splash, t: 0.35, max: 0.35 });
       for (let k = 0; k < 5; k++) {
@@ -795,13 +1040,23 @@ function updateProjectiles(s, dt) {
       }
       s.events.push({ type: 'boom' });
     } else if (p.pool > 0) {
-      s.pools.push({ x: p.x, y: p.y, r: p.pool, dps: p.dps, t: p.poolTime, max: p.poolTime });
+      s.pools.push({ x: p.x, y: p.y, r: p.pool, dps: p.dps, t: p.poolTime, max: p.poolTime, tar: p.tar });
       s.events.push({ type: 'splash' });
     } else if (p.target && p.target.alive) {
-      damageEnemy(s, p.target, p.dmg, p.ignore, p.kind);
-      if (p.slow > 0 && p.target.alive) {
-        p.target.slow = Math.max(p.target.slow, p.slow);
-        p.target.slowT = p.slowTime;
+      const tg = p.target;
+      damageEnemy(s, tg, p.dmg, p.ignore, p.kind, p.by);
+      if (p.crit) addFx(s, { kind: 'txt', x: tg.x, y: tg.y - 0.3, vx: 0, vy: -0.6, text: '×3', c: '#ffdf7a', t: 0.6, max: 0.6 });
+      if (p.slow > 0 && tg.alive) { tg.slow = Math.max(tg.slow, p.slow); tg.slowT = p.slowTime; }
+      if (p.freeze && tg.alive && Math.random() < p.freeze.chance) { stunEnemy(tg, p.freeze.time); addFx(s, { kind: 'ice', x: tg.x, y: tg.y, t: p.freeze.time, max: p.freeze.time, e: tg }); }
+      if (p.pierce > 1) {   // Ballista: weitere Räuber hinter dem Ziel in Flugrichtung
+        const vx = p.vx || 1, vy = p.vy || 0;
+        let n = 1;
+        for (const e of s.enemies) {
+          if (n >= p.pierce) break;
+          if (!e.alive || e === tg) continue;
+          const ex = e.x - tg.x, ey = e.y - tg.y, along = ex * vx + ey * vy, side = Math.abs(ex * vy - ey * vx);
+          if (along > 0 && along < 1.8 && side < 0.45) { damageEnemy(s, e, p.dmg, p.ignore, p.kind, p.by); n++; }
+        }
       }
     }
     s.projectiles.splice(i, 1);
@@ -809,6 +1064,7 @@ function updateProjectiles(s, dt) {
 }
 
 function updatePools(s, dt) {
+  for (const e of s.enemies) if (e.burn > 0) e.burn -= dt;
   for (let i = s.pools.length - 1; i >= 0; i--) {
     const pl = s.pools[i];
     pl.t -= dt;
@@ -817,10 +1073,45 @@ function updatePools(s, dt) {
     for (const e of s.enemies) {
       if (!e.alive) continue;
       const dx = e.x - pl.x, dy = e.y - pl.y;
-      if (dx * dx + dy * dy <= r2) { damageEnemy(s, e, pl.dps * dt, true, 'fire'); e.burn = 0.3; }
+      if (dx * dx + dy * dy <= r2) {
+        damageEnemy(s, e, pl.dps * dt * s.bonus.dmgMul, true, 'fire', 'pech'); e.burn = 0.3;
+        if (pl.tar) { e.tarT = pl.tar; e.tarDps = Math.max(e.tarDps, pl.dps); }
+      }
     }
   }
-  for (const e of s.enemies) if (e.burn > 0) e.burn -= dt;
+  for (const e of s.enemies) {   // Teer brennt nach dem Verlassen der Pfütze weiter
+    if (!e.alive || e.tarT <= 0) continue;
+    e.tarT -= dt;
+    if (e.burn <= 0) { damageEnemy(s, e, e.tarDps * dt * s.bonus.dmgMul, true, 'fire', 'pech'); }
+  }
+}
+
+/* ---------- Fähigkeiten ---------- */
+function abilityReady(s, key) { return !s.result && s.abil[key].cd <= 0; }
+function onPath(s, x, y) { return s.path.tiles.has(Math.floor(x) + ',' + Math.floor(y)); }
+function useAbility(s, key, x, y) {
+  if (!abilityReady(s, key) || x < 0 || y < 0 || x >= CONFIG.COLS || y >= CONFIG.ROWS) return false;
+  const A = CONFIG.ABILITIES[key];
+  if (key === 'lawine') {
+    const dmg = A.dmg * (1 + A.dmgPerWave * Math.max(0, s.wave - 1)) * s.bonus.dmgMul, r2 = A.radius * A.radius;
+    for (const e of s.enemies) {
+      if (!e.alive) continue;
+      const dx = e.x - x, dy = e.y - y;
+      if (dx * dx + dy * dy <= r2) damageEnemy(s, e, dmg, true, 'rock', 'lawine');
+    }
+    addFx(s, { kind: 'rocks', x, y, r: A.radius, t: 0.7, max: 0.7 });
+    s.events.push({ type: 'boom' });
+  } else if (key === 'wehr') {
+    if (!onPath(s, x, y)) return false;
+    s.barricades.push({ x: Math.floor(x) + 0.5, y: Math.floor(y) + 0.5, r: A.radius, t: A.time, max: A.time });
+    s.events.push({ type: 'build' });
+  }
+  s.abil[key].cd = s.abil[key].max;
+  return true;
+}
+function updateAbilities(s, dt) {
+  for (const k in s.abil) if (s.abil[k].cd > 0) s.abil[k].cd = Math.max(0, s.abil[k].cd - dt);
+  for (let i = s.barricades.length - 1; i >= 0; i--) { s.barricades[i].t -= dt; if (s.barricades[i].t <= 0) s.barricades.splice(i, 1); }
 }
 
 function addFx(s, f) {
@@ -833,6 +1124,7 @@ function updateFx(s, dt) {
     const f = s.fx[i];
     f.t -= dt;
     if (f.vx !== undefined) { f.x += f.vx * dt; f.y += f.vy * dt; }
+    if (f.e) { f.x = f.e.x; f.y = f.e.y; if (!f.e.alive) f.t = 0; }
     if (f.t <= 0) s.fx.splice(i, 1);
   }
 }
@@ -844,14 +1136,16 @@ function removeDead(s) {
 }
 
 function payMills(s) {
-  let sum = 0;
+  let sum = 0, interest = 0;
   for (const t of s.towers) {
     if (t.type !== 'muehle') continue;
-    const g = CONFIG.TOWERS.muehle.income[t.level];
+    const g = CONFIG.TOWERS.muehle.income[Math.min(t.level, 2)];
     sum += g;
+    const sp = specOf(t);
+    if (sp && sp.interest) interest = Math.max(interest, Math.min(sp.interest.max, Math.floor(s.gold * sp.interest.rate)));
     addFx(s, { kind: 'txt', x: t.cx, y: t.cy - 0.5, vx: 0, vy: -0.5, text: '+' + g, c: '#f2cf5b', t: 1.2, max: 1.2 });
   }
-  return sum;
+  return sum + interest;
 }
 
 function updateGame(s, dt) {
@@ -864,9 +1158,11 @@ function updateGame(s, dt) {
   if (s.phase === 'wave') {
     s.spawnT += dt;
     while (s.spawnIdx < s.spawnQueue.length && s.spawnQueue[s.spawnIdx].time <= s.spawnT) {
-      spawnEnemy(s, s.spawnQueue[s.spawnIdx++].t);
+      const q = s.spawnQueue[s.spawnIdx++];
+      spawnEnemy(s, q.t, q.p);
     }
   }
+  updateAbilities(s, dt);
   updateAuras(s, dt);
   updateEnemies(s, dt);
   if (s.result) return;
@@ -903,37 +1199,56 @@ function recalcBuffs(s) {
   for (const t of s.towers) { t.dmgMul = 1; t.rateMul = 1; }
   for (const g of s.towers) {
     if (g.type !== 'glocke') continue;
-    const G = CONFIG.TOWERS.glocke, r = G.range[g.level];
+    const r = towerStat(g, 'range'), bd = towerStat(g, 'buffDmg'), br = towerStat(g, 'buffRate');
     for (const t of s.towers) {
       if (t === g || CONFIG.TOWERS[t.type].kind !== 'attack') continue;
       if (Math.hypot(t.cx - g.cx, t.cy - g.cy) > r + 0.01) continue;
-      t.dmgMul = Math.max(t.dmgMul, 1 + G.buffDmg[g.level]);
-      t.rateMul = Math.max(t.rateMul, 1 + G.buffRate[g.level]);
+      t.dmgMul = Math.max(t.dmgMul, 1 + bd);
+      t.rateMul = Math.max(t.rateMul, 1 + br);
     }
   }
 }
 
+function price(s, base) { return Math.round(base * s.bonus.costMul); }
+function buildCost(s, type) { return price(s, CONFIG.TOWERS[type].cost[0]); }
+
+// Grund, warum gerade nicht gebaut werden darf (Herausforderungen), sonst null
+function buildBlock(s, type) {
+  if (s.challenge === 'max6' && s.towers.length >= CONFIG.CHALLENGES.max6.maxTowers) return 'Höchstens 6 Türme';
+  if (s.challenge === 'two' && s.usedTypes.indexOf(type) < 0 && s.usedTypes.length >= CONFIG.CHALLENGES.two.maxTypes) return 'Nur 2 Turmarten';
+  return null;
+}
+
 function tryBuild(s, x, y, type) {
   const T = CONFIG.TOWERS[type];
-  if (!T || s.result || s.allowed.indexOf(type) < 0 || !canBuildAt(s, x, y) || s.gold < T.cost[0]) return null;
-  s.gold -= T.cost[0];
-  const t = { id: s.nextId++, type, x, y, cx: x + 0.5, cy: y + 0.5, level: 0, cd: 0,
-    targeting: 'first', invested: T.cost[0], dmgMul: 1, rateMul: 1, ang: -Math.PI / 2, recoil: 0 };
+  if (!T || s.result || s.allowed.indexOf(type) < 0 || !canBuildAt(s, x, y) || buildBlock(s, type)) return null;
+  const c = buildCost(s, type);
+  if (s.gold < c) return null;
+  s.gold -= c;
+  const t = { id: s.nextId++, type, x, y, cx: x + 0.5, cy: y + 0.5, level: 0, spec: null, cd: 0,
+    targeting: 'first', invested: c, dmgMul: 1, rateMul: 1, ang: -Math.PI / 2, recoil: 0 };
   s.towers.push(t);
   s.towers.sort((a, b) => a.y - b.y);   // Zeichenreihenfolge: oben nach unten
+  if (s.usedTypes.indexOf(type) < 0) s.usedTypes.push(type);
   recalcBuffs(s);
   s.events.push({ type: 'build' });
   return t;
 }
 
-function upgradeCost(t) {
-  return t.level < 2 ? CONFIG.TOWERS[t.type].cost[t.level + 1] : null;
+// Kosten der nächsten Stufe (Stufe 4 = Spezialisierung), null bei Höchststufe
+function upgradeCost(s, t) {
+  const c = CONFIG.TOWERS[t.type].cost;
+  if (t.level < 2) return price(s, c[t.level + 1]);
+  if (t.level === 2) return price(s, Math.round(c[2] * CONFIG.SPEC_COST));
+  return null;
 }
 
-function tryUpgrade(s, t) {
-  const c = upgradeCost(t);
+function tryUpgrade(s, t, spec) {
+  const c = upgradeCost(s, t);
   if (c === null || s.gold < c || s.result) return false;
+  if (t.level === 2 && spec !== 'a' && spec !== 'b') return false;
   s.gold -= c; t.invested += c; t.level++;
+  if (t.level === 3) t.spec = spec;
   recalcBuffs(s);
   s.events.push({ type: 'upgrade' });
   return true;
@@ -943,7 +1258,7 @@ function sellValue(t) { return Math.floor(t.invested * CONFIG.SELL_RATE); }
 
 function sellTower(s, t) {
   const i = s.towers.indexOf(t);
-  if (i < 0 || s.result) return false;
+  if (i < 0 || s.result || s.challenge === 'nosell') return false;
   s.gold += sellValue(t);
   s.towers.splice(i, 1);
   recalcBuffs(s);
@@ -962,6 +1277,7 @@ let TS = 40, DPR = 1;
 let game = null;
 let selected = null;     // {kind:'tile', x, y} | {kind:'tower', t}
 let speed = 1, paused = false, clock = 0;
+let aiming = null;        // Fähigkeit, für die gerade ein Ziel gewählt wird
 
 const COL = {
   gras: ['#8fa85a', '#89a254', '#93ac5e', '#859e50'], grasDunkel: '#6d8a3f', grasHell: '#a9c06f',
@@ -971,6 +1287,7 @@ const COL = {
   laub: ['#4f7a35', '#5f8c3c', '#6f9c46'], gold: '#e9c04a',
 };
 const SKIN = '#e6c39a';
+const ENEMY_SCALE = 1.25;   // Figuren größer zeichnen als ihre Trefferfläche (besser lesbar am Handy)
 const ENEMY_LOOK = {
   strauchdieb:   { body: '#5f7f34', hat: '#3f5a22', item: 'dagger' },
   raufbold:      { body: '#9a6232', hat: null, item: 'club' },
@@ -1124,24 +1441,34 @@ function drawBackground() {
   const gx = (CONFIG.COLS - 1) * s;
   g.fillStyle = '#bfb39a'; g.fillRect(gx, 0, s, H);
   for (const k of M.houses) { const [x, y] = k.split(',').map(Number); drawHouse(g, x * s, y * s, s, hash2(x, y)); }
-  const end = P.pts[P.pts.length - 1], gateY = Math.floor(end.y) * s;
-  // Stadtmauer mit Toröffnung in der Wegzeile
+  // Stadtmauer mit einer Toröffnung je Wegende
+  const gates = [...new Set(P.list.map(pp => Math.floor(pp.pts[pp.pts.length - 1].y)))].sort((a, b) => a - b);
   const wall = (y0, y1) => {
+    if (y1 <= y0) return;
     g.fillStyle = COL.steinDunkel; g.fillRect(gx - s * 0.02, y0, s * 0.2, y1 - y0);
     g.fillStyle = COL.stein; g.fillRect(gx, y0, s * 0.16, y1 - y0);
     g.strokeStyle = 'rgba(0,0,0,.15)'; g.lineWidth = 1;
     for (let yy = y0 + s * 0.2; yy < y1; yy += s * 0.2) { g.beginPath(); g.moveTo(gx, yy); g.lineTo(gx + s * 0.16, yy); g.stroke(); }
   };
-  wall(0, gateY); wall(gateY + s, H);
-  // Tortürme links und rechts der Öffnung
-  for (const ty of [gateY - s * 0.3, gateY + s - s * 0.06]) {
-    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(gx - s * 0.08, ty + s * 0.06, s * 0.42, s * 0.36);
-    g.fillStyle = COL.steinDunkel; g.fillRect(gx - s * 0.12, ty, s * 0.42, s * 0.36);
-    g.fillStyle = COL.steinHell; g.fillRect(gx - s * 0.1, ty + s * 0.02, s * 0.38, s * 0.3);
-    g.fillStyle = COL.steinDunkel;
-    for (let i = 0; i < 3; i++) g.fillRect(gx - s * 0.1 + i * s * 0.15, ty + s * 0.02, s * 0.08, s * 0.07);
+  let wy = 0;
+  for (const gr of gates) { wall(wy, gr * s); wy = (gr + 1) * s; }
+  wall(wy, H);
+  for (const gr of gates) {
+    const gateY = gr * s;
+    for (const ty of [gateY - s * 0.3, gateY + s - s * 0.06]) {
+      g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(gx - s * 0.08, ty + s * 0.06, s * 0.42, s * 0.36);
+      g.fillStyle = COL.steinDunkel; g.fillRect(gx - s * 0.12, ty, s * 0.42, s * 0.36);
+      g.fillStyle = COL.steinHell; g.fillRect(gx - s * 0.1, ty + s * 0.02, s * 0.38, s * 0.3);
+      g.fillStyle = COL.steinDunkel;
+      for (let i = 0; i < 3; i++) g.fillRect(gx - s * 0.1 + i * s * 0.15, ty + s * 0.02, s * 0.08, s * 0.07);
+    }
+    g.fillStyle = 'rgba(40,25,10,.35)'; g.fillRect(gx + s * 0.02, gateY + s * 0.06, s * 0.12, s * 0.88);
   }
-  g.fillStyle = 'rgba(40,25,10,.35)'; g.fillRect(gx + s * 0.02, gateY + s * 0.06, s * 0.12, s * 0.88);
+  // Schnee liegt über allem (nur Optik)
+  if (game.level.weather === 'schnee' && fxOn()) {
+    g.fillStyle = 'rgba(244,248,255,.32)'; g.fillRect(0, 0, W, H);
+    for (const k of M.trees) { const [x, y] = k.split(',').map(Number); g.fillStyle = 'rgba(255,255,255,.75)'; ellipse(g, x * s + s * 0.48, y * s + s * 0.26, s * 0.2, s * 0.09); }
+  }
   // Waldrand links
   const lg = g.createLinearGradient(0, 0, s * 0.6, 0);
   lg.addColorStop(0, 'rgba(30,45,20,.55)'); lg.addColorStop(1, 'rgba(30,45,20,0)');
@@ -1238,13 +1565,15 @@ function paintTowerStatic(g, type, level, s, ox, oy) {
       g.beginPath(); g.moveTo(bx - s * 0.06, bt + s * 0.01); g.lineTo(ox + s * 0.5, bt - s * 0.22); g.lineTo(bx + bw + s * 0.06, bt + s * 0.01); g.closePath(); g.fill();
     }
   }
-  // Stufe 3: Wimpel
-  if (level === 2) {
+  // Stufe 3 und 4: Wimpel
+  if (level >= 2) {
     const px = stone ? bx + bw + s * 0.02 : ox + s * 0.5, py = stone ? bt - s * 0.1 : bt - s * 0.3;
     g.strokeStyle = COL.holzDunkel; g.lineWidth = Math.max(1, s * 0.025);
     g.beginPath(); g.moveTo(px, py); g.lineTo(px, py - s * 0.22); g.stroke();
-    g.fillStyle = '#c23b2a'; g.beginPath(); g.moveTo(px, py - s * 0.22); g.lineTo(px + s * 0.16, py - s * 0.17); g.lineTo(px, py - s * 0.12); g.closePath(); g.fill();
+    g.fillStyle = level === 3 ? '#e9c04a' : '#c23b2a'; g.beginPath(); g.moveTo(px, py - s * 0.22); g.lineTo(px + s * 0.16, py - s * 0.17); g.lineTo(px, py - s * 0.12); g.closePath(); g.fill();
   }
+  // Stufe 4: goldene Kante am Sockel
+  if (level === 3) { g.strokeStyle = '#e9c04a'; g.lineWidth = Math.max(1.5, s * 0.035); rr(g, ox + s * 0.13, oy + s * 0.6, s * 0.74, s * 0.27, s * 0.05); g.stroke(); }
 }
 
 // Beweglicher Teil (Waffe, Animation) – jedes Bild neu
@@ -1306,9 +1635,10 @@ function paintTowerTop(g, t, s, ox, oy, time) {
   g.restore();
   // Stufen-Punkte und Glocken-Bonus
   const pipY = oy + s * 0.94;
+  const px0 = 0.5 - L * 0.06;
   for (let i = 0; i <= L; i++) {
-    g.fillStyle = 'rgba(0,0,0,.35)'; circle(g, ox + s * (0.38 + i * 0.12), pipY + 1, s * 0.04);
-    g.fillStyle = COL.gold; circle(g, ox + s * (0.38 + i * 0.12), pipY, s * 0.04);
+    g.fillStyle = 'rgba(0,0,0,.35)'; circle(g, ox + s * (px0 + i * 0.12), pipY + 1, s * 0.04);
+    g.fillStyle = i === 3 ? (t.spec === 'b' ? '#e86a4a' : '#7fc6f0') : COL.gold; circle(g, ox + s * (px0 + i * 0.12), pipY, s * 0.04);
   }
   if (t.dmgMul > 1) {
     g.fillStyle = 'rgba(240,200,80,' + (0.55 + 0.35 * Math.sin(time * 4 + t.id)) + ')';
@@ -1340,8 +1670,8 @@ function towerIcon(type, level) {
 
 /* ---------- Gegner ---------- */
 function drawEnemy(e, time) {
-  const s = TS, x = e.x * s, y = e.y * s, r = e.r * s, look = ENEMY_LOOK[e.type];
-  const P = game.path, i = Math.min(e.seg, P.pts.length - 2);
+  const s = TS, x = e.x * s, y = e.y * s, r = e.r * s * ENEMY_SCALE, look = ENEMY_LOOK[e.type];
+  const P = e.P, i = Math.min(e.seg, P.pts.length - 2);
   const dirx = P.pts[i + 1].x - P.pts[i].x, flip = dirx < 0 ? -1 : 1;
   const bob = Math.sin(e.anim) * r * 0.12;
   ctx.fillStyle = 'rgba(20,20,10,.3)'; ellipse(ctx, x, y + r * 0.85, r * (e.type === 'karren' ? 1.2 : 0.95), r * 0.32);
@@ -1411,6 +1741,8 @@ function drawEnemy(e, time) {
   if (e.shielded && e.type !== 'schildtraeger') { ctx.strokeStyle = 'rgba(200,220,255,.55)'; ctx.lineWidth = Math.max(1, s * 0.03); ctx.beginPath(); ctx.arc(x, y, r + s * 0.1, -2.2, -0.9); ctx.stroke(); }
   if (e.burn > 0) { ctx.fillStyle = 'rgba(255,150,40,.85)'; ctx.beginPath(); ctx.moveTo(x - r * 0.3, y - r * 0.2); ctx.quadraticCurveTo(x, y - r * (1.1 + Math.sin(time * 20) * 0.2), x + r * 0.3, y - r * 0.2); ctx.fill(); }
   if (e.healT > 0) { ctx.fillStyle = 'rgba(140,230,110,.9)'; ctx.font = 'bold ' + Math.round(s * 0.2) + 'px system-ui'; ctx.textAlign = 'center'; ctx.fillText('+', x + r * 0.8, y - r - (1 - e.healT / 0.3) * s * 0.15); }
+  if (e.stunT > 0) { ctx.fillStyle = '#ffe07a'; for (let k = 0; k < 3; k++) { const a = time * 6 + k * 2.09; circle(ctx, x + Math.cos(a) * r * 0.6, y - r * 1.15 + Math.sin(a) * r * 0.2, Math.max(1.5, s * 0.03)); } }
+  if (e.tarT > 0 && e.burn <= 0) { ctx.fillStyle = 'rgba(255,120,30,.7)'; ctx.beginPath(); ctx.moveTo(x - r * 0.2, y); ctx.quadraticCurveTo(x, y - r * (0.8 + Math.sin(time * 18) * 0.15), x + r * 0.2, y); ctx.fill(); }
   if (e.rallied) { ctx.fillStyle = 'rgba(214,58,42,.7)'; ctx.beginPath(); ctx.moveTo(x - r * 0.25, y - r - s * 0.2); ctx.lineTo(x, y - r - s * 0.3); ctx.lineTo(x + r * 0.25, y - r - s * 0.2); ctx.fill(); }
   if (e.hp < e.maxHp) {
     const bw = Math.max(r * 2, s * 0.46), bh = Math.max(3, s * 0.075), by = y - r - s * (e.type === 'hauptmann' ? 0.55 : 0.2);
@@ -1488,6 +1820,17 @@ function drawFx(f) {
       }
       ctx.stroke();
     }
+  } else if (f.kind === 'rocks') {
+    const k = 1 - a, n = 7;
+    ctx.fillStyle = 'rgba(150,140,120,' + (0.45 * a) + ')'; circle(ctx, f.x * s, f.y * s, f.r * s * (0.6 + k * 0.6));
+    for (let i = 0; i < n; i++) {
+      const ang = i * 0.9 + hash2(i, 3) * 2, dist = f.r * s * (0.15 + hash2(i, 7) * 0.7), fall = Math.max(0, 1 - k * 2.5);
+      ctx.fillStyle = i % 2 ? '#7d776c' : '#a39d90';
+      circle(ctx, f.x * s + Math.cos(ang) * dist, f.y * s + Math.sin(ang) * dist * 0.7 - fall * s * 1.2, s * (0.07 + hash2(i, 9) * 0.06));
+    }
+  } else if (f.kind === 'ice') {
+    ctx.fillStyle = 'rgba(200,235,255,' + (0.55 * Math.min(1, a * 3)) + ')'; ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1;
+    rr(ctx, f.x * s - s * 0.26, f.y * s - s * 0.34, s * 0.52, s * 0.6, s * 0.06); ctx.fill(); ctx.stroke();
   } else if (f.kind === 'txt') {
     ctx.font = 'bold ' + Math.round(s * 0.3) + 'px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.globalAlpha = Math.min(1, a * 1.5);
@@ -1509,23 +1852,128 @@ function drawWater(time) {
   ctx.globalAlpha = 1;
 }
 
+function drawBarricade(b, time) {
+  const s = TS, x = b.x * s, y = b.y * s, a = Math.min(1, b.t / 0.4);
+  ctx.globalAlpha = a;
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ellipse(ctx, x, y + s * 0.28, s * 0.42, s * 0.1);
+  ctx.strokeStyle = COL.holzDunkel; ctx.lineWidth = Math.max(2, s * 0.06);
+  ctx.beginPath();
+  for (let i = -2; i <= 2; i++) { ctx.moveTo(x + i * s * 0.17, y + s * 0.25); ctx.lineTo(x + i * s * 0.17 + s * 0.06, y - s * 0.2); }
+  ctx.moveTo(x - s * 0.4, y); ctx.lineTo(x + s * 0.42, y - s * 0.05);
+  ctx.stroke();
+  // zwei Bürger mit Mistgabel
+  for (const ox of [-0.24, 0.26]) {
+    const bx = x + ox * s, by = y - s * 0.3 + Math.sin(time * 5 + ox * 9) * s * 0.02;
+    ctx.fillStyle = '#4e6e8e'; ellipse(ctx, bx, by, s * 0.1, s * 0.12);
+    ctx.fillStyle = SKIN; circle(ctx, bx, by - s * 0.13, s * 0.07);
+    ctx.strokeStyle = '#6b4a2e'; ctx.lineWidth = Math.max(1, s * 0.025);
+    ctx.beginPath(); ctx.moveTo(bx + s * 0.08, by + s * 0.1); ctx.lineTo(bx + s * 0.12, by - s * 0.3); ctx.stroke();
+  }
+  // Restzeit
+  ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(x - s * 0.3, y + s * 0.34, s * 0.6, s * 0.06);
+  ctx.fillStyle = '#e9c04a'; ctx.fillRect(x - s * 0.3, y + s * 0.34, s * 0.6 * (b.t / b.max), s * 0.06);
+  ctx.globalAlpha = 1;
+}
+
+/* ---------- Wetter und Tageszeit (nur Optik) ---------- */
+const ATM = { dark: 0, orange: 0, drops: null, flash: 0, nextFlash: 6, fog: null, glow: null, lastClock: 0 };
+function fxOn() { return typeof save === 'undefined' || save.fx !== false; }
+function atmSprites() {
+  if (ATM.glow) return;
+  const mk = (r, inner, outer) => {
+    const c = document.createElement('canvas'); c.width = c.height = r * 2;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(r, r, 0, r, r, r);
+    gr.addColorStop(0, inner); gr.addColorStop(1, outer); g.fillStyle = gr; g.fillRect(0, 0, r * 2, r * 2); return c;
+  };
+  ATM.glow = mk(64, 'rgba(255,214,140,1)', 'rgba(255,170,80,0)');
+  ATM.fog = mk(128, 'rgba(235,238,240,.9)', 'rgba(235,238,240,0)');
+  ATM.drops = new Float32Array(90 * 3);
+  for (let i = 0; i < 90; i++) { ATM.drops[i * 3] = Math.random(); ATM.drops[i * 3 + 1] = Math.random(); ATM.drops[i * 3 + 2] = 0.7 + Math.random() * 0.6; }
+}
+// 0 = Tag, später Abendrot, im letzten Teil Nacht
+function dayTarget() {
+  const p = game.mode === 'endless' ? (game.wave % 12) / 12 : game.wave / game.totalWaves;
+  const q = Math.max(0, Math.min(1, (p - 0.5) / 0.5));
+  return { dark: q < 0.6 ? q / 0.6 * 0.18 : 0.18 + (q - 0.6) / 0.4 * 0.37, orange: Math.sin(Math.PI * Math.min(1, q * 1.2)) * 0.16 };
+}
+function drawAtmosphere(time, dt) {
+  if (!fxOn()) return;
+  atmSprites();
+  const s = TS, W = CONFIG.COLS * s, H = CONFIG.ROWS * s, wtr = game.level.weather;
+  const tg = dayTarget(), k = Math.min(1, dt * 0.4);
+  ATM.dark += (tg.dark - ATM.dark) * k; ATM.orange += (tg.orange - ATM.orange) * k;
+  // Niederschlag
+  if (wtr === 'regen' || wtr === 'gewitter' || wtr === 'schnee') {
+    const snow = wtr === 'schnee', d = ATM.drops, n = snow ? 60 : 90;
+    for (let i = 0; i < n; i++) {
+      d[i * 3 + 1] += dt * d[i * 3 + 2] * (snow ? 0.08 : 0.9);
+      d[i * 3] += dt * (snow ? Math.sin(time + i) * 0.01 : -0.12) * d[i * 3 + 2];
+      if (d[i * 3 + 1] > 1) { d[i * 3 + 1] -= 1; d[i * 3] = Math.random(); }
+      if (d[i * 3] < 0) d[i * 3] += 1;
+    }
+    if (snow) {
+      ctx.fillStyle = 'rgba(255,255,255,.85)';
+      for (let i = 0; i < n; i++) { ctx.beginPath(); ctx.arc(d[i * 3] * W, d[i * 3 + 1] * H, Math.max(1.2, s * 0.03 * d[i * 3 + 2]), 0, 6.2832); ctx.fill(); }
+    } else {
+      ctx.fillStyle = 'rgba(40,55,80,.1)'; ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = 'rgba(200,215,235,.35)'; ctx.lineWidth = Math.max(1, s * 0.02);
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) { const x = d[i * 3] * W, y = d[i * 3 + 1] * H; ctx.moveTo(x, y); ctx.lineTo(x - s * 0.06, y + s * 0.28); }
+      ctx.stroke();
+    }
+  }
+  if (wtr === 'nebel') {
+    ctx.fillStyle = 'rgba(225,228,232,.16)'; ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = 0.28;
+    for (let i = 0; i < 5; i++) {
+      const fx = ((time * 0.02 * (1 + i * 0.3) + i * 0.27) % 1.4 - 0.2) * W, fy = (0.15 + (i * 0.37) % 0.8) * H, r = s * (3 + i % 3);
+      ctx.drawImage(ATM.fog, fx - r, fy - r * 0.6, r * 2, r * 1.2);
+    }
+    ctx.globalAlpha = 1;
+  }
+  // Abendrot und Nacht mit Lichtern
+  if (ATM.orange > 0.01) { ctx.fillStyle = 'rgba(255,130,50,' + ATM.orange.toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); }
+  if (ATM.dark > 0.02) {
+    ctx.fillStyle = 'rgba(12,18,44,' + ATM.dark.toFixed(3) + ')'; ctx.fillRect(0, 0, W, H);
+    const la = Math.min(1, ATM.dark * 2);
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = la * 0.55;
+    const gl = ATM.glow, r = s * 0.7;
+    for (const kk of game.map.houses) { const [x, y] = kk.split(',').map(Number); ctx.drawImage(gl, (x + 0.75) * s - r, (y + 0.75) * s - r, r * 2, r * 2); }
+    for (const t of game.towers) ctx.drawImage(gl, t.cx * s - r, (t.cy - 0.2) * s - r, r * 2, r * 2);
+    ctx.globalAlpha = la * 0.8;
+    for (const pl of game.pools) ctx.drawImage(gl, pl.x * s - r * 1.4, pl.y * s - r * 1.4, r * 2.8, r * 2.8);
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  }
+  if (wtr === 'gewitter') {
+    ATM.nextFlash -= dt;
+    if (ATM.nextFlash <= 0) { ATM.flash = 0.35; ATM.nextFlash = 6 + Math.random() * 8; }
+    if (ATM.flash > 0) { ctx.fillStyle = 'rgba(235,240,255,' + (ATM.flash * 1.4).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); ATM.flash -= dt; }
+  }
+}
+
 function render() {
   if (!game) return;
-  const time = clock;
+  const time = clock, dt = Math.max(0, Math.min(0.1, clock - ATM.lastClock));
+  ATM.lastClock = clock;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(bg, 0, 0);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   const s = TS;
   if (game.map.water.size) drawWater(time);
   for (const pl of game.pools) drawPool(pl, time);
+  // Zielmodus der Bürgerwehr: mögliche Wegfelder zeigen
+  if (aiming === 'wehr') {
+    ctx.fillStyle = 'rgba(255,230,120,' + (0.18 + 0.08 * Math.sin(time * 6)) + ')';
+    for (const k of game.path.tiles) { const [x, y] = k.split(',').map(Number); if (x >= 0 && x < CONFIG.COLS) ctx.fillRect(x * s, y * s, s, s); }
+  }
   // Auswahl und Reichweite
   if (selected) {
     let x, y, range = 0, col = 'rgba(255,240,200,';
     if (selected.kind === 'tile') { x = selected.x; y = selected.y; }
     else {
       const t = selected.t, T = CONFIG.TOWERS[t.type];
-      x = t.x; y = t.y; range = T.range ? T.range[t.level] : 0;
-      if (t.type === 'glocke') col = 'rgba(240,200,80,';
+      x = t.x; y = t.y; range = T.range ? towerStat(t, 'range') : (specOf(t) && specOf(t).bounty ? specOf(t).bounty.range : 0);
+      if (t.type === 'glocke' || t.type === 'muehle') col = 'rgba(240,200,80,';
     }
     if (range) {
       ctx.fillStyle = col + '.13)'; ctx.strokeStyle = col + '.7)'; ctx.lineWidth = 1.5;
@@ -1536,6 +1984,7 @@ function render() {
     ctx.strokeStyle = COL.gold; ctx.lineWidth = 2;
     rr(ctx, x * s + 2, y * s + 2, s - 4, s - 4, s * 0.12); ctx.stroke();
   }
+  for (const b of game.barricades) drawBarricade(b, time);
   // Türme und Gegner nach y sortiert zeichnen (Türme sind bereits sortiert)
   let ti = 0;
   const T = game.towers, E = game.enemies;
@@ -1548,6 +1997,7 @@ function render() {
   while (ti < T.length) drawTower(T[ti++], time);
   for (const p of game.projectiles) drawProjectile(p);
   for (const f of game.fx) drawFx(f);
+  drawAtmosphere(time, dt);
 }
 /* ---------- Wappen (Hauptmenü und App-Symbol) ---------- */
 function drawCrest(g, w, h) {
@@ -1572,7 +2022,8 @@ function drawCrest(g, w, h) {
 
 /* ---------- Seitenleiste ---------- */
 const $ = id => document.getElementById(id);
-const hud = { gold: $('hGold'), lives: $('hLives'), wave: $('hWave'), level: $('hLevel'), bWave: $('bWave'), bSpeed: $('bSpeed') };
+const hud = { gold: $('hGold'), lives: $('hLives'), wave: $('hWave'), level: $('hLevel'), bWave: $('bWave'), bSpeed: $('bSpeed'),
+  ab_lawine: $('bLawine'), ab_wehr: $('bWehr'), preview: $('preview') };
 const lastHud = {};
 function setText(el, key, v) { if (lastHud[key] !== v) { lastHud[key] = v; el.textContent = v; } }
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -1587,7 +2038,7 @@ function updateHud() {
   if (!game) return;
   setText(hud.gold, 'g', String(game.gold));
   setText(hud.lives, 'l', String(game.lives));
-  setText(hud.level, 'lv', game.mode === 'endless' ? 'Endlos · Welle' : game.level.name);
+  setText(hud.level, 'lv', game.mode === 'endless' ? 'Endlos · Welle' : game.level.name + (game.challenge ? ' ⚑' : ''));
   setText(hud.wave, 'w', game.mode === 'endless' ? String(game.wave) : game.wave + '/' + game.totalWaves);
   let label;
   if (game.phase === 'ready') label = 'Welle starten|';
@@ -1604,20 +2055,46 @@ function updateHud() {
   hud.bWave.disabled = game.phase === 'wave' || !!game.result;
   setText(hud.bSpeed, 'sp', speed + '×');
   hud.bSpeed.classList.toggle('on', speed === 2);
+  // Fähigkeiten mit Ladebalken
+  for (const k of Object.keys(CONFIG.ABILITIES)) {
+    const b = hud['ab_' + k], st = game.abil[k], ready = st.cd <= 0 && !game.result;
+    const txt = ready ? CONFIG.ABILITIES[k].name : CONFIG.ABILITIES[k].name + ' ' + Math.ceil(st.cd) + ' s';
+    setText(b.querySelector('span'), 'abt' + k, txt);
+    b.style.setProperty('--load', ready ? '100%' : Math.round((1 - st.cd / st.max) * 100) + '%');
+    b.disabled = !ready;
+    b.classList.toggle('on', aiming === k);
+  }
+  // Wellenvorschau
+  const pv = wavePreview(game), key = (game.phase === 'wave' ? 'jetzt' : 'nächste') + pv.map(p => p.type + p.n).join();
+  if (lastHud.pv !== key) {
+    lastHud.pv = key;
+    const box = hud.preview; box.textContent = '';
+    if (pv.length) {
+      box.append(el('span', 'pvl', game.phase === 'wave' ? 'Jetzt:' : 'Nächste:'));
+      for (const p of pv) {
+        const it = el('span', 'pvi'); it.title = CONFIG.ENEMIES[p.type].name;
+        const img = new Image(); img.src = enemyIcon(p.type); img.alt = CONFIG.ENEMIES[p.type].name;
+        it.append(img, el('b', null, String(p.n))); box.append(it);
+      }
+    }
+  }
 }
 
-function statRows(type, L) {
-  const T = CONFIG.TOWERS[type], rows = [];
-  if (T.dmg) rows.push([type === 'pech' ? 'Brand/s' : 'Schaden', i => T.dmg[i]]);
-  if (T.range && T.kind === 'attack') rows.push(['Reichweite', i => T.range[i]]);
-  if (T.rate) rows.push(['Schüsse/s', i => T.rate[i]]);
-  if (T.splash) rows.push(['Fläche', i => T.splash[i]]);
-  if (T.slow) rows.push(['Bremst', i => Math.round(T.slow[i] * 100) + ' %']);
-  if (T.chains) rows.push(['Ziele', i => T.chains[i]]);
-  if (T.pool) rows.push(['Pfütze', i => T.pool[i]]);
-  if (T.income) rows.push(['Gold/Welle', i => T.income[i]]);
-  if (T.buffDmg) { rows.push(['Radius', i => T.range[i]]); rows.push(['+Schaden', i => Math.round(T.buffDmg[i] * 100) + ' %']); rows.push(['+Tempo', i => Math.round(T.buffRate[i] * 100) + ' %']); }
-  return rows.map(([n, f]) => ({ n, v: f(L), next: L < 2 ? f(L + 1) : null }));
+function statRows(t) {
+  const T = CONFIG.TOWERS[t.type], L = t.level, rows = [];
+  const nxt = L < 2 ? Object.assign({}, t, { level: L + 1 }) : null;
+  const add = (n, f) => rows.push({ n, v: f(t), next: nxt ? f(nxt) : null });
+  const r1 = v => Math.round(v * 10) / 10;
+  if (T.dmg) add(t.type === 'pech' ? 'Brand/s' : 'Schaden', x => r1(towerStat(x, 'dmg')));
+  if (T.range && T.kind === 'attack') add('Reichweite', x => r1(towerStat(x, 'range')));
+  if (T.rate) add('Schüsse/s', x => r1(towerStat(x, 'rate')));
+  if (T.splash) add('Fläche', x => r1(towerStat(x, 'splash')));
+  if (T.slow) add('Bremst', x => Math.round(towerStat(x, 'slow') * 100) + ' %');
+  if (T.chains) add('Ziele', x => towerStat(x, 'chains'));
+  if (T.pool) add('Pfütze', x => r1(towerStat(x, 'pool')));
+  if (T.income) add('Gold/Welle', x => T.income[Math.min(x.level, 2)]);
+  if (T.buffDmg) { add('Radius', x => r1(towerStat(x, 'range'))); add('+Schaden', x => Math.round(towerStat(x, 'buffDmg') * 100) + ' %'); add('+Tempo', x => Math.round(towerStat(x, 'buffRate') * 100) + ' %'); }
+  return rows;
 }
 
 const ctxEl = $('ctx');
@@ -1625,66 +2102,89 @@ let ctxKey = '';
 function updatePanel(force) {
   if (!game) return;
   let key;
-  if (!selected) key = 'none';
-  else if (selected.kind === 'tile') key = 'tile' + selected.x + ',' + selected.y + '|' + game.allowed.map(t => game.gold >= CONFIG.TOWERS[t].cost[0] ? 1 : 0).join('');
-  else { const t = selected.t, c = upgradeCost(t); key = 'tw' + t.id + '|' + t.level + '|' + t.targeting + '|' + (c !== null && game.gold >= c); }
+  if (!selected) key = 'none' + (aiming || '');
+  else if (selected.kind === 'tile') key = 'tile' + selected.x + ',' + selected.y + '|' + game.allowed.map(t => (game.gold >= buildCost(game, t) ? 1 : 0) + (buildBlock(game, t) ? 'x' : '')).join('');
+  else { const t = selected.t, c = upgradeCost(game, t); key = 'tw' + t.id + '|' + t.level + '|' + t.targeting + '|' + (c !== null && game.gold >= c); }
   if (!force && key === ctxKey) return;
   ctxKey = key;
   ctxEl.textContent = '';
+  if (aiming) {
+    ctxEl.append(el('div', 'hint', aiming === 'wehr' ? 'Tippe auf ein Wegfeld, um die Sperre zu errichten.' : 'Tippe auf die Stelle, an der die Lawine niedergehen soll.'));
+    const b = el('button', 'btn ghost', 'Abbrechen'); b.onclick = () => { aiming = null; updatePanel(true); }; ctxEl.append(b);
+    return;
+  }
   if (!selected) {
     ctxEl.append(el('div', 'hint', 'Tippe auf ein freies Wiesenfeld, um einen Turm zu bauen. Tippe auf einen Turm, um ihn zu verbessern.'));
+    if (game.challenge) ctxEl.append(el('div', 'chal', 'Herausforderung: ' + CONFIG.CHALLENGES[game.challenge].name));
     return;
   }
   if (selected.kind === 'tile') {
     const grid = el('div', 'grid2');
     game.allowed.forEach((type, i) => {
-      const T = CONFIG.TOWERS[type];
+      const T = CONFIG.TOWERS[type], c = buildCost(game, type), blk = buildBlock(game, type);
       const b = el('button', 'tbtn');
       const img = new Image(); img.src = towerIcon(type, 0); img.alt = '';
-      b.append(img, el('span', 'nm', T.short), el('span', 'pr', String(T.cost[0])));
-      b.disabled = game.gold < T.cost[0];
-      b.title = T.name + ' – ' + T.desc + ' (Taste ' + (i + 1) + ')';
+      b.append(img, el('span', 'nm', T.short), el('span', 'pr', blk ? '–' : String(c)));
+      b.disabled = game.gold < c || !!blk;
+      b.title = (blk ? blk + ' – ' : '') + T.name + ': ' + T.desc + ' (Taste ' + (i + 1) + ')';
       b.onclick = () => doBuild(type);
       grid.append(b);
     });
     ctxEl.append(grid);
+    const blk = game.allowed.map(t => buildBlock(game, t)).find(Boolean);
+    if (blk) ctxEl.append(el('div', 'chal', blk));
     return;
   }
-  const t = selected.t, T = CONFIG.TOWERS[t.type], L = t.level;
+  const t = selected.t, T = CONFIG.TOWERS[t.type], L = t.level, sp = specOf(t);
   const card = el('div', 'card-p');
   const head = el('div', 'head');
-  const img = new Image(); img.src = towerIcon(t.type, L); img.alt = '';
-  const hb = el('div'); hb.append(el('h3', null, T.name), el('div', 'lv', 'Stufe ' + (L + 1) + ' von 3'));
+  const img = new Image(); img.src = towerIcon(t.type, Math.min(L, 2)); img.alt = '';
+  const hb = el('div'); hb.append(el('h3', null, sp ? sp.name : T.name), el('div', 'lv', 'Stufe ' + (L + 1) + (sp ? ' · ' + T.short : ' von 4')));
   head.append(img, hb);
-  card.append(head, el('div', 'desc', T.desc));
-  const tb = el('table');
-  for (const r of statRows(t.type, L)) {
-    const tr = el('tr'); const v = el('td', null, String(r.v));
-    if (r.next !== null && String(r.next) !== String(r.v)) v.append(el('span', 'up', ' → ' + r.next));
-    tr.append(el('td', null, r.n), v); tb.append(tr);
+  card.append(head);
+  if (sp) card.append(el('div', 'desc', sp.desc));
+  const tb = el('div', 'stats');
+  for (const r of statRows(t)) {
+    const v = el('b', null, String(r.v));
+    if (r.next !== null && String(r.next) !== String(r.v)) v.append(el('span', 'up', '→' + r.next));
+    tb.append(el('span', null, r.n), v);
   }
-  if (t.dmgMul > 1) { const tr = el('tr'); tr.append(el('td', null, 'Glocke'), el('td', null, '+' + Math.round((t.dmgMul - 1) * 100) + ' %')); tb.append(tr); }
+  if (t.dmgMul > 1) tb.append(el('span', null, 'Glocke'), el('b', null, '+' + Math.round((t.dmgMul - 1) * 100) + ' %'));
   card.append(tb);
   ctxEl.append(card);
-  const up = upgradeCost(t);
-  const bu = el('button', 'btn main');
-  if (up === null) { bu.textContent = 'Höchste Stufe'; bu.disabled = true; }
-  else { bu.textContent = 'Verbessern · ' + up; bu.disabled = game.gold < up; }
-  bu.onclick = doUpgrade;
-  ctxEl.append(bu);
+  const up = upgradeCost(game, t);
+  if (L === 2) {
+    // Stufe 4: zwei Varianten zur Wahl
+    for (const k of ['a', 'b']) {
+      const v = T.spec[k], b = el('button', 'btn spec');
+      b.append(el('b', null, v.name + ' · ' + up), el('small', null, v.desc));
+      b.disabled = game.gold < up;
+      b.onclick = () => doUpgrade(k);
+      ctxEl.append(b);
+    }
+  } else {
+    const bu = el('button', 'btn main');
+    if (up === null) { bu.textContent = 'Höchste Stufe'; bu.disabled = true; }
+    else { bu.textContent = 'Verbessern · ' + up; bu.disabled = game.gold < up; }
+    bu.onclick = () => doUpgrade();
+    ctxEl.append(bu);
+  }
+  const row = el('div', 'row');
   if (T.kind === 'attack') {
-    ctxEl.append(el('div', 'lab', 'Ziel'));
-    const seg = el('div', 'seg');
+    const seg = el('div', 'seg'); seg.style.flex = '1';
     [['first', 'Erster'], ['strong', 'Stärkster'], ['near', 'Nächster']].forEach(([k, n]) => {
       const b = el('button', t.targeting === k ? 'on' : '', n);
+      b.title = 'Ziel: ' + n;
       b.onclick = () => { t.targeting = k; updatePanel(true); };
       seg.append(b);
     });
     ctxEl.append(seg);
   }
-  const bs = el('button', 'btn ghost', 'Verkaufen · +' + sellValue(t));
+  const bs = el('button', 'btn ghost', game.challenge === 'nosell' ? 'Verkaufen gesperrt' : 'Verkaufen · +' + sellValue(t));
+  bs.disabled = game.challenge === 'nosell';
   bs.onclick = doSell;
-  ctxEl.append(bs);
+  row.append(bs);
+  ctxEl.append(row);
 }
 
 /* ---------- Bildschirme ---------- */
@@ -1703,8 +2203,11 @@ function renderMenu() {
   }
   const best = save.endlessBest[save.difficulty] || 0;
   $('mEndless').textContent = best ? 'Endlos · Rekord ' + best : 'Endlos';
+  const free = pointsFree();
+  $('mStadt').textContent = free > 0 ? 'Stadt · ' + free + ' Punkte frei' : 'Stadt';
   const snd = 'Ton: ' + (save.sound ? 'an' : 'aus');
   $('sSound').textContent = snd; $('pSound').textContent = snd;
+  $('sFx').textContent = 'Wetter und Tageszeit: ' + (save.fx ? 'an' : 'aus');
 }
 
 function starsOf(diff, id) { return (save.stars[diff] || {})[id] || 0; }
@@ -1714,16 +2217,22 @@ function miniMap(lv) {
   const c = document.createElement('canvas'), w = 140, h = 80, s = 10;
   c.width = w; c.height = h;
   const g = c.getContext('2d'), m = buildMap(lv);
-  g.fillStyle = '#89a254'; g.fillRect(0, 0, w, h);
+  g.fillStyle = lv.weather === 'schnee' ? '#b9c7a6' : '#89a254'; g.fillRect(0, 0, w, h);
   for (const k of m.water) { const [x, y] = k.split(',').map(Number); g.fillStyle = '#4f86a8'; g.fillRect(x * s, y * s, s, s); }
   for (const k of m.trees) { const [x, y] = k.split(',').map(Number); g.fillStyle = '#4f7a35'; circle(g, x * s + 5, y * s + 5, 4); }
   g.fillStyle = '#bfb39a'; g.fillRect(130, 0, 10, h);
   for (const k of m.houses) { const [x, y] = k.split(',').map(Number); g.fillStyle = '#a8432f'; g.fillRect(x * s + 1, y * s + 2, 8, 4); }
   g.strokeStyle = '#d8b878'; g.lineWidth = 6; g.lineJoin = 'round';
-  g.beginPath(); lv.path.forEach(([x, y], i) => { const px = x * s + 5, py = y * s + 5; if (i) g.lineTo(px, py); else g.moveTo(px, py); }); g.stroke();
+  for (const pp of lv.paths) { g.beginPath(); pp.forEach(([x, y], i) => { const px = x * s + 5, py = y * s + 5; if (i) g.lineTo(px, py); else g.moveTo(px, py); }); g.stroke(); }
   return c;
 }
 const miniCache = {};
+function miniCanvas(lv) {
+  const mc = miniCache[lv.id] || (miniCache[lv.id] = miniMap(lv));
+  const c = document.createElement('canvas'); c.width = mc.width; c.height = mc.height; c.getContext('2d').drawImage(mc, 0, 0);
+  return c;
+}
+const badgeCount = id => Object.keys(CONFIG.CHALLENGES).filter(k => save.badges[id + ':' + k]).length;
 
 function renderLevels() {
   $('lvlDiff').textContent = 'Schwierigkeit: ' + CONFIG.DIFFICULTY[save.difficulty].label;
@@ -1731,18 +2240,45 @@ function renderLevels() {
   CONFIG.LEVELS.forEach((lv, i) => {
     const st = starsOf(save.difficulty, lv.id);
     const b = el('button', 'lvl');
-    const mc = miniCache[lv.id] || (miniCache[lv.id] = miniMap(lv));
-    const c = document.createElement('canvas'); c.width = mc.width; c.height = mc.height; c.getContext('2d').drawImage(mc, 0, 0);
     const ln = el('div', 'ln'); ln.append(el('b', null, lv.id + ' · ' + lv.name), el('span', 'st', '★'.repeat(st) + '☆'.repeat(3 - st)));
-    b.append(c, ln);
+    b.append(miniCanvas(lv), ln);
+    const bc = badgeCount(lv.id);
     const nt = CONFIG.TOWER_ORDER.filter(t => CONFIG.TOWERS[t].unlock === lv.id && lv.id > 1);
-    const ne = newEnemies(i);
-    const note = [nt.length ? 'Neu: ' + nt.map(t => CONFIG.TOWERS[t].short).join(', ') : '', ne.length ? 'Gegner: ' + ne.map(e => CONFIG.ENEMIES[e].name).join(', ') : ''].filter(Boolean).join(' · ');
+    const note = [nt.length ? 'Neu: ' + nt.map(t => CONFIG.TOWERS[t].short).join(', ') : '', lv.paths.length > 1 ? '2 Wege' : '', bc ? '⚑ ' + bc + '/4' : ''].filter(Boolean).join(' · ');
     if (note) b.append(el('span', 'nt', note));
     b.disabled = !levelUnlocked(i);
-    b.onclick = () => startGame('campaign', i);
+    b.onclick = () => openLevel(i);
     grid.append(b);
   });
+}
+
+// Level-Details mit Herausforderungen
+function openLevel(i) {
+  const lv = CONFIG.LEVELS[i], box = $('lvlBody');
+  box.textContent = '';
+  $('lvlTitle').textContent = lv.id + ' · ' + lv.name;
+  const top = el('div', 'lvtop');
+  const info = el('div');
+  for (const d of Object.keys(CONFIG.DIFFICULTY)) { const st = starsOf(d, lv.id); info.append(el('div', 'lvst', CONFIG.DIFFICULTY[d].label + ' ' + '★'.repeat(st) + '☆'.repeat(3 - st))); }
+  const ne = newEnemies(i), nt = CONFIG.TOWER_ORDER.filter(t => CONFIG.TOWERS[t].unlock === lv.id && lv.id > 1);
+  info.append(el('div', 'lvst', lv.waves.length + ' Wellen' + (lv.paths.length > 1 ? ' · 2 Wege' : '') + ' · ' + { sonne: 'Sonne', regen: 'Regen', nebel: 'Nebel', schnee: 'Schnee', gewitter: 'Gewitter' }[lv.weather]));
+  if (nt.length) info.append(el('div', 'lvst', 'Neuer Turm: ' + nt.map(t => CONFIG.TOWERS[t].name).join(', ')));
+  if (ne.length) info.append(el('div', 'lvst', 'Neue Räuber: ' + ne.map(e => CONFIG.ENEMIES[e].name).join(', ')));
+  top.append(miniCanvas(lv), info);
+  const play = el('button', 'btn main', 'Spielen');
+  play.onclick = () => startGame('campaign', i);
+  box.append(top, play, el('div', 'lab', 'Herausforderungen – je 1 Abzeichen und 1 Stadt-Punkt'));
+  const grid = el('div', 'grid2');
+  for (const k of Object.keys(CONFIG.CHALLENGES)) {
+    const C = CONFIG.CHALLENGES[k], done = !!save.badges[lv.id + ':' + k];
+    const b = el('button', 'btn chalbtn' + (done ? ' done' : ''));
+    b.append(el('span', null, (done ? '⚑ ' : '') + C.name));
+    b.title = done ? 'Geschafft' : 'Noch nicht geschafft';
+    b.onclick = () => startGame('campaign', i, k);
+    grid.append(b);
+  }
+  box.append(grid);
+  showScreen('sLevel');
 }
 
 function newEnemies(i) {
@@ -1753,15 +2289,43 @@ function newEnemies(i) {
   return i === 0 ? [] : [...out];
 }
 
+/* ---------- Stadt-Upgrades ---------- */
+function pointsTotal() {
+  let n = 0;
+  for (const d in save.stars) for (const id in save.stars[d]) n += save.stars[d][id];
+  return n + Object.keys(save.badges).length;
+}
+function pointsSpent(up) { let n = 0; for (const k in CONFIG.UPGRADES) { const l = (up || save.upgrades)[k] || 0; n += l * (l + 1) / 2; } return n; }
+function pointsFree() { return pointsTotal() - pointsSpent(); }
+
+function renderStadt() {
+  const box = $('stadtBody'); box.textContent = '';
+  $('stadtPts').textContent = pointsFree() + ' von ' + pointsTotal() + ' Punkten frei';
+  for (const k of Object.keys(CONFIG.UPGRADES)) {
+    const U = CONFIG.UPGRADES[k], l = save.upgrades[k] || 0, cost = l + 1;
+    const row = el('div', 'uprow');
+    const tx = el('div'); tx.append(el('b', null, U.name), el('small', null, U.desc + ': ' + (l ? (k === 'bau' || k === 'bruch' ? '−' : '+') + l * U.per + U.unit : 'noch nichts')));
+    const pips = el('div', 'pips'); for (let i = 0; i < U.max; i++) pips.append(el('i', i < l ? 'on' : ''));
+    const b = el('button', 'btn', l >= U.max ? 'Voll' : cost + (cost === 1 ? ' Punkt' : ' Punkte'));
+    b.disabled = l >= U.max || pointsFree() < cost;
+    b.title = l >= U.max ? 'Höchste Stufe' : 'Kostet ' + cost + ' Punkte';
+    b.onclick = () => { save.upgrades[k] = l + 1; save.upAt = Date.now(); writeSave(); renderStadt(); renderMenu(); };
+    row.append(tx, pips, b); box.append(row);
+  }
+}
+$('stadtReset').onclick = () => { save.upgrades = {}; save.upAt = Date.now(); writeSave(); renderStadt(); renderMenu(); toast('Alle Punkte zurückgegeben'); };
+
+/* ---------- Anleitung ---------- */
 function renderHelp() {
   const h = $('helpBody'); h.textContent = '';
   const p = (txt) => h.append(el('p', null, txt));
-  p('Tippe auf ein freies Wiesenfeld und wähle rechts einen Turm. Tippe auf einen Turm, um ihn zu verbessern, das Ziel zu wählen oder ihn zu verkaufen (60 % zurück). Startest du eine Welle vor Ablauf des Countdowns, gibt es Bonusgold. 3 Sterne ab 90 % Leben, 2 Sterne ab 50 %.');
+  p('Tippe auf ein freies Wiesenfeld und wähle rechts einen Turm. Tippe auf einen Turm, um ihn zu verbessern, das Ziel zu wählen oder ihn zu verkaufen (60 % zurück). Auf Stufe 4 wählst du eine von zwei Spezialisierungen. Startest du eine Welle vor Ablauf des Countdowns, gibt es Bonusgold. 3 Sterne ab 90 % Leben, 2 Sterne ab 50 %.');
+  p('Fähigkeiten: Steinlawine (Schaden auf einer Fläche) und Bürgerwehr (Sperre auf dem Weg, hält Räuber 4 s auf). Knopf antippen, dann das Ziel auf der Karte. Jeder Stern und jedes Abzeichen gibt 1 Punkt für Stadt-Upgrades im Hauptmenü.');
   h.append(el('h3', null, 'Türme'));
   for (const t of CONFIG.TOWER_ORDER) {
     const T = CONFIG.TOWERS[t], it = el('div', 'it'), img = new Image();
     img.src = towerIcon(t, 0); img.alt = '';
-    const tx = el('div'); tx.append(el('b', null, T.name), document.createTextNode(' – ' + T.desc + (T.unlock > 1 ? ' (ab Level ' + T.unlock + ')' : '')));
+    const tx = el('div'); tx.append(el('b', null, T.name), document.createTextNode(' – ' + T.desc + (T.unlock > 1 ? ' (ab Level ' + T.unlock + ')' : '') + '. Stufe 4: ' + T.spec.a.name + ' oder ' + T.spec.b.name + '.'));
     it.append(img, tx); h.append(it);
   }
   h.append(el('h3', null, 'Räuber'));
@@ -1769,31 +2333,58 @@ function renderHelp() {
     karren: 'viel Rüstung, kostet 5 Leben', taschendieb: 'stiehlt 20 Gold, wenn er durchkommt', schildtraeger: 'halbiert Pfeil- und Bolzenschaden in seiner Nähe',
     heiler: 'heilt Räuber in der Nähe', hauptmann: 'Endgegner, macht Räuber in der Nähe schneller, kostet 20 Leben' };
   for (const k of Object.keys(CONFIG.ENEMIES)) {
-    const it = el('div', 'it'), c = document.createElement('canvas'); c.width = 68; c.height = 68;
-    drawEnemyIcon(c, k);
+    const it = el('div', 'it'), img = new Image(); img.src = enemyIcon(k); img.alt = '';
     const tx = el('div'); tx.append(el('b', null, CONFIG.ENEMIES[k].name), document.createTextNode(' – ' + notes[k]));
-    it.append(c, tx); h.append(it);
+    it.append(img, tx); h.append(it);
   }
-  p('PC: 1–8 bauen · U verbessern · S verkaufen · Leertaste Welle · F Tempo · P Pause');
+  p('PC: 1–8 bauen · U verbessern · S verkaufen · Q Lawine · W Bürgerwehr · Leertaste Welle · F Tempo · P Pause');
 }
 
-function drawEnemyIcon(c, type) {
-  const save1 = { ctx, TS, game };
-  const g = c.getContext('2d');
-  // drawEnemy arbeitet mit dem globalen Kontext – kurz umleiten
-  ctx = g; TS = 68;
-  game = { path: { pts: [{ x: 0, y: 0 }, { x: 1, y: 0 }] } };
-  drawEnemy({ x: 0.5, y: type === 'hauptmann' ? 0.6 : 0.55, r: Math.min(0.36, CONFIG.ENEMIES[type].r * 1.3), type, seg: 0, anim: 0, hp: 1, maxHp: 1, slow: 0 }, 0);
-  ctx = save1.ctx; TS = save1.TS; game = save1.game;
+const enemyIconCache = {};
+function enemyIcon(type) {
+  if (enemyIconCache[type]) return enemyIconCache[type];
+  const c = document.createElement('canvas'); c.width = c.height = 68;
+  const keep = { ctx, TS };
+  ctx = c.getContext('2d'); TS = 68 / ENEMY_SCALE;
+  const P = { pts: [{ x: 0, y: 0 }, { x: 1, y: 0 }] };
+  drawEnemy({ x: 0.5 * ENEMY_SCALE, y: (type === 'hauptmann' ? 0.6 : 0.55) * ENEMY_SCALE, r: type === 'karren' ? 0.27 : 0.3, type, P, seg: 0, anim: 0, hp: 1, maxHp: 1, slow: 0 }, 0);
+  ctx = keep.ctx; TS = keep.TS;
+  return (enemyIconCache[type] = c.toDataURL());
+}
+
+/* ---------- Ergebnis mit Statistik ---------- */
+function statChart() {
+  const rows = Object.keys(game.stats).map(k => ({ k, dmg: game.stats[k].dmg, kills: game.stats[k].kills })).filter(r => r.dmg >= 1).sort((a, b) => b.dmg - a.dmg);
+  const wrap = el('div', 'chart');
+  if (!rows.length) return wrap;
+  wrap.append(el('div', 'ctitle', 'Schaden nach Turmart'));
+  const max = rows[0].dmg, fmt = n => Math.round(n).toLocaleString('de-DE');
+  for (const r of rows) {
+    const name = r.k === 'lawine' ? 'Steinlawine' : CONFIG.TOWERS[r.k].short;
+    const row = el('div', 'crow');
+    row.title = name + ': ' + fmt(r.dmg) + ' Schaden, ' + r.kills + ' Räuber besiegt';
+    const bar = el('div', 'cbar'), fill = el('i'); fill.style.width = Math.max(1.5, r.dmg / max * 100) + '%';
+    bar.append(fill);
+    row.append(el('span', 'cname', name), bar, el('span', 'cval', fmt(r.dmg)));
+    wrap.append(row);
+  }
+  wrap.append(el('div', 'cnote', 'Antippen oder Maus darüber zeigt besiegte Räuber.'));
+  return wrap;
 }
 
 function showResult() {
   const r = game.result, isEndless = game.mode === 'endless';
   $('rTitle').textContent = isEndless ? 'Die Stadt ist gefallen' : r.win ? 'Stadt verteidigt!' : 'Die Räuber sind durch';
   $('rStars').textContent = isEndless ? '' : '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars);
-  if (isEndless) $('rText').textContent = r.cleared + ' Wellen überstanden. Rekord: ' + (save.endlessBest[game.diffKey] || 0) + '.';
-  else $('rText').textContent = r.win ? 'Noch ' + game.lives + ' von ' + game.startLives + ' Leben übrig.' : 'Welle ' + game.wave + ' von ' + game.totalWaves + ' erreicht.';
+  let txt;
+  if (isEndless) txt = r.cleared + ' Wellen überstanden. Rekord: ' + (save.endlessBest[game.diffKey] || 0) + '.';
+  else txt = r.win ? 'Noch ' + game.lives + ' von ' + game.startLives + ' Leben übrig.' : (r.reason || 'Welle ' + game.wave + ' von ' + game.totalWaves + ' erreicht.');
+  $('rText').textContent = txt;
   const next = game.levelIndex + 1, ru = $('rUnlock'); ru.textContent = '';
+  if (r.challengeDone) {
+    const box = el('div', 'unlock'); box.append(el('b', null, '⚑ Abzeichen: ' + CONFIG.CHALLENGES[game.challenge].name), el('div', null, '+1 Stadt-Punkt'));
+    ru.append(box);
+  }
   if (!isEndless && r.win && next < CONFIG.LEVELS.length) {
     for (const t of CONFIG.TOWER_ORDER.filter(k => CONFIG.TOWERS[k].unlock === CONFIG.LEVELS[next].id)) {
       const box = el('div', 'unlock'), img = new Image(); img.src = towerIcon(t, 0); img.alt = '';
@@ -1801,6 +2392,7 @@ function showResult() {
       box.append(img, tx); ru.append(box);
     }
   }
+  ru.append(statChart());
   $('rNext').style.display = (!isEndless && r.win && next < CONFIG.LEVELS.length) ? '' : 'none';
   showScreen('sResult');
 }
@@ -1808,16 +2400,22 @@ function showResult() {
 /* =========================================================
    5. Eingabe
    ========================================================= */
-function tileFromEvent(ev) {
+function pointFromEvent(ev) {
   const r = cv.getBoundingClientRect();
-  return { x: Math.floor((ev.clientX - r.left) / TS), y: Math.floor((ev.clientY - r.top) / TS) };
+  return { fx: (ev.clientX - r.left) / TS, fy: (ev.clientY - r.top) / TS };
 }
 
 cv.addEventListener('pointerdown', ev => {
   ev.preventDefault();
   Sound.init();
   if (!game || game.result) return;
-  const { x, y } = tileFromEvent(ev);
+  const { fx, fy } = pointFromEvent(ev), x = Math.floor(fx), y = Math.floor(fy);
+  if (aiming) {
+    if (useAbility(game, aiming, fx, fy)) aiming = null;
+    else if (aiming === 'wehr') toast('Die Sperre muss auf dem Weg stehen');
+    updatePanel(true);
+    return;
+  }
   const t = towerAt(game, x, y);
   if (t) selected = (selected && selected.t === t) ? null : { kind: 'tower', t };
   else if (canBuildAt(game, x, y)) selected = (selected && selected.kind === 'tile' && selected.x === x && selected.y === y) ? null : { kind: 'tile', x, y };
@@ -1829,10 +2427,22 @@ function doBuild(type) {
   if (!game || !selected || selected.kind !== 'tile' || !type) return;
   const t = tryBuild(game, selected.x, selected.y, type);
   if (t) selected = { kind: 'tower', t };
+  else { const b = buildBlock(game, type); if (b) toast(b); }
   updatePanel(true);
 }
-function doUpgrade() { if (game && selected && selected.kind === 'tower') tryUpgrade(game, selected.t); updatePanel(true); }
-function doSell() { if (game && selected && selected.kind === 'tower') { sellTower(game, selected.t); selected = null; } updatePanel(true); }
+function doUpgrade(spec) {
+  if (game && selected && selected.kind === 'tower') {
+    const t = selected.t;
+    if (t.level === 2 && !spec) { toast('Stufe 4: wähle rechts eine der beiden Varianten'); return; }
+    tryUpgrade(game, t, spec);
+  }
+  updatePanel(true);
+}
+function doSell() { if (game && selected && selected.kind === 'tower' && sellTower(game, selected.t)) selected = null; updatePanel(true); }
+function doAbility(k) {
+  if (!game || !abilityReady(game, k)) return;
+  aiming = aiming === k ? null : k; selected = null; updatePanel(true);
+}
 function toggleSpeed() { speed = speed === 1 ? 2 : 1; updateHud(); }
 function setPaused(p) {
   if (!game || game.result) return;
@@ -1843,19 +2453,24 @@ function setPaused(p) {
 $('bWave').onclick = () => { Sound.init(); if (game) startWave(game); };
 $('bSpeed').onclick = toggleSpeed;
 $('bPause').onclick = () => setPaused(true);
+hud.ab_lawine.onclick = () => doAbility('lawine');
+hud.ab_wehr.onclick = () => doAbility('wehr');
 $('pResume').onclick = () => setPaused(false);
-$('pRestart').onclick = () => startGame(game.mode, game.levelIndex);
+$('pRestart').onclick = () => startGame(game.mode, game.levelIndex, game.challenge);
 $('pMenu').onclick = () => toMenu();
 $('pSound').onclick = $('sSound').onclick = () => { save.sound = !save.sound; save.prefsAt = Date.now(); writeSave(); renderMenu(); };
+$('sFx').onclick = () => { save.fx = !save.fx; save.prefsAt = Date.now(); writeSave(); renderMenu(); };
 $('sReset').onclick = () => {
-  if (confirm('Spielstand wirklich zurücksetzen? Alle Sterne und Rekorde auf diesem Gerät gehen verloren. Ein Stand in der Cloud bleibt erhalten und wird beim nächsten Abgleich wieder geholt.')) {
+  if (confirm('Spielstand wirklich zurücksetzen? Alle Sterne, Abzeichen, Upgrades und Rekorde auf diesem Gerät gehen verloren. Ein Stand in der Cloud bleibt erhalten und wird beim nächsten Abgleich wieder geholt.')) {
     save = defaultSave(); writeSave(true); renderMenu(); toast('Spielstand zurückgesetzt');
   }
 };
 $('mEndless').onclick = () => startGame('endless', CONFIG.ENDLESS.map);
-$('rRetry').onclick = () => startGame(game.mode, game.levelIndex);
+$('mStadt').onclick = () => { Sound.init(); renderStadt(); showScreen('sStadt'); };
+$('rRetry').onclick = () => startGame(game.mode, game.levelIndex, game.challenge);
 $('rNext').onclick = () => startGame('campaign', game.levelIndex + 1);
 $('rMenu').onclick = () => toMenu();
+$('lvlBack').onclick = () => { renderLevels(); showScreen('sLevels'); };
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
   Sound.init();
   const g = b.dataset.go;
@@ -1876,8 +2491,11 @@ document.addEventListener('keydown', ev => {
   if (k >= '1' && k <= '8') doBuild(game.allowed[+k - 1]);
   else if (k === 'u') doUpgrade();
   else if (k === 's') doSell();
+  else if (k === 'q') doAbility('lawine');
+  else if (k === 'w') doAbility('wehr');
   else if (k === ' ') { ev.preventDefault(); startWave(game); }
   else if (k === 'f') toggleSpeed();
+  else if (k === 'escape' && aiming) { aiming = null; updatePanel(true); }
   else if (k === 'p' || k === 'escape') setPaused(true);
 });
 document.addEventListener('contextmenu', e => { if (!(e.target && e.target.tagName === 'INPUT')) e.preventDefault(); });
@@ -1933,36 +2551,41 @@ const Sound = {
    6. Speichern / Laden / Cloud
    ========================================================= */
 const SAVE_KEY = 'wallundfachwerk_save';
-const SAVE_VERSION = 2;
+const SAVE_VERSION = 3;
 const MAX_ENDLESS = 100000;
 function defaultSave() {
-  return { v: SAVE_VERSION, stars: {}, endlessBest: {}, sound: true, difficulty: 'mittel', savedAt: 0, prefsAt: 0 };
+  return { v: SAVE_VERSION, stars: {}, endlessBest: {}, badges: {}, upgrades: {}, sound: true, fx: true, difficulty: 'mittel', savedAt: 0, prefsAt: 0, upAt: 0 };
 }
 // Jeder Stand (lokal oder aus der Cloud) wird auf das erwartete Format gebracht; Unbekanntes fällt weg.
 function cleanSave(d) {
   const out = defaultSave();
   if (!d || typeof d !== 'object') return out;
   const num = (v, max) => (typeof v === 'number' && Number.isFinite(v)) ? Math.max(0, Math.min(max, Math.floor(v))) : 0;
+  const obj = v => v && typeof v === 'object' ? v : {};
   for (const diff of Object.keys(CONFIG.DIFFICULTY)) {
-    const src = d.stars && typeof d.stars === 'object' ? d.stars[diff] : null;
-    if (src && typeof src === 'object') {
-      const o = {};
-      for (const lv of CONFIG.LEVELS) { const v = num(src[lv.id], 3); if (v) o[lv.id] = v; }
-      if (Object.keys(o).length) out.stars[diff] = o;
-    }
-    const eb = d.endlessBest && typeof d.endlessBest === 'object' ? num(d.endlessBest[diff], MAX_ENDLESS) : 0;
+    const src = obj(obj(d.stars)[diff]), o = {};
+    for (const lv of CONFIG.LEVELS) { const v = num(src[lv.id], 3); if (v) o[lv.id] = v; }
+    if (Object.keys(o).length) out.stars[diff] = o;
+    const eb = num(obj(d.endlessBest)[diff], MAX_ENDLESS);
     if (eb) out.endlessBest[diff] = eb;
   }
+  const bd = obj(d.badges);
+  for (const lv of CONFIG.LEVELS) for (const c of Object.keys(CONFIG.CHALLENGES)) if (bd[lv.id + ':' + c] === 1 || bd[lv.id + ':' + c] === true) out.badges[lv.id + ':' + c] = 1;
+  const up = obj(d.upgrades);
+  for (const k of Object.keys(CONFIG.UPGRADES)) { const v = num(up[k], CONFIG.UPGRADES[k].max); if (v) out.upgrades[k] = v; }
   out.sound = d.sound !== false;
+  out.fx = d.fx !== false;
   out.difficulty = Object.prototype.hasOwnProperty.call(CONFIG.DIFFICULTY, d.difficulty) ? d.difficulty : 'mittel';
   out.savedAt = num(d.savedAt, 1e15);
   out.prefsAt = num(d.prefsAt, 1e15);
+  out.upAt = num(d.upAt, 1e15);
   return out;
 }
 function migrate(d) {
   if (!d || typeof d !== 'object') return defaultSave();
-  // v1 → v2: Zeitstempel für den Cloud-Abgleich ergänzen, Sterne und Rekorde bleiben unverändert
+  // v1 → v2: Zeitstempel für den Cloud-Abgleich; v2 → v3: Abzeichen, Stadt-Upgrades, Wetter-Schalter (leer bzw. an)
   if (!d.v || d.v < 2) d = Object.assign({}, d, { savedAt: 0, prefsAt: 0 });
+  if (d.v < 3) d = Object.assign({ badges: {}, upgrades: {}, fx: true, upAt: 0 }, d);
   return cleanSave(d);
 }
 function loadSave() {
@@ -1974,7 +2597,7 @@ function writeSave(noCloud) {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { toast('Speichern nicht möglich – Browserspeicher voll oder gesperrt'); }
   if (!noCloud) Cloud.soon();
 }
-// Fortschritt zusammenführen: Sterne und Rekorde gehen nie verloren, Einstellungen vom neueren Gerät
+// Zusammenführen: Sterne, Rekorde und Abzeichen gehen nie verloren; Einstellungen und Upgrades vom zuletzt geänderten Gerät
 function mergeSaves(a, b) {
   const m = cleanSave(a);
   for (const diff of Object.keys(CONFIG.DIFFICULTY)) {
@@ -1982,17 +2605,20 @@ function mergeSaves(a, b) {
     for (const id in sb) { m.stars[diff] = m.stars[diff] || {}; m.stars[diff][id] = Math.max(m.stars[diff][id] || 0, sb[id]); }
     if (b.endlessBest[diff]) m.endlessBest[diff] = Math.max(m.endlessBest[diff] || 0, b.endlessBest[diff]);
   }
-  if (b.prefsAt > m.prefsAt) { m.sound = b.sound; m.difficulty = b.difficulty; m.prefsAt = b.prefsAt; }
+  for (const k in b.badges) m.badges[k] = 1;
+  if (b.prefsAt > m.prefsAt) { m.sound = b.sound; m.fx = b.fx; m.difficulty = b.difficulty; m.prefsAt = b.prefsAt; }
+  if (b.upAt > m.upAt) { m.upgrades = Object.assign({}, b.upgrades); m.upAt = b.upAt; }
   m.savedAt = Math.max(a.savedAt, b.savedAt);
   return m;
 }
-const progressKey = d => JSON.stringify([d.stars, d.endlessBest, d.sound, d.difficulty, d.prefsAt]);
+const progressKey = d => JSON.stringify([d.stars, d.endlessBest, d.badges, d.upgrades, d.sound, d.fx, d.difficulty, d.prefsAt, d.upAt]);
 function recordResult() {
   const r = game.result;
   if (game.mode === 'endless') save.endlessBest[game.diffKey] = Math.max(save.endlessBest[game.diffKey] || 0, r.cleared);
   else if (r.win) {
     const st = save.stars[game.diffKey] || (save.stars[game.diffKey] = {});
     st[game.level.id] = Math.max(st[game.level.id] || 0, r.stars);
+    if (r.challengeDone) save.badges[game.level.id + ':' + game.challenge] = 1;
   }
   writeSave();
 }
@@ -2127,9 +2753,10 @@ let save = loadSave();
 let lastT = 0, fpsT = 0, fpsN = 0, panelT = 0;
 const dbg = $('dbg');
 
-function startGame(mode, levelIndex) {
-  game = createGame(mode, levelIndex, save.difficulty);
-  selected = null; paused = false; speed = 1;
+function startGame(mode, levelIndex, challenge) {
+  game = createGame(mode, levelIndex, save.difficulty, { bonus: upgradeBonus(save.upgrades), challenge: challenge || null });
+  selected = null; paused = false; speed = 1; aiming = null;
+  ATM.dark = 0; ATM.orange = 0;
   for (const k in lastHud) delete lastHud[k];
   hideScreens();
   resize();
@@ -2138,12 +2765,15 @@ function startGame(mode, levelIndex) {
   if (mode === 'campaign') {
     const nt = CONFIG.TOWER_ORDER.filter(t => CONFIG.TOWERS[t].unlock === game.level.id && game.level.id > 1);
     const ne = newEnemies(levelIndex);
-    const msg = [nt.length ? 'Neuer Turm: ' + nt.map(t => CONFIG.TOWERS[t].name).join(', ') : '', ne.length ? 'Neue Räuber: ' + ne.map(e => CONFIG.ENEMIES[e].name).join(', ') : ''].filter(Boolean).join(' · ');
+    const msg = [game.challenge ? 'Herausforderung: ' + CONFIG.CHALLENGES[game.challenge].name : '',
+      nt.length ? 'Neuer Turm: ' + nt.map(t => CONFIG.TOWERS[t].name).join(', ') : '',
+      ne.length ? 'Neue Räuber: ' + ne.map(e => CONFIG.ENEMIES[e].name).join(', ') : '',
+      game.level.paths.length > 1 && levelIndex === 9 ? 'Ab jetzt kommen Räuber auf zwei Wegen' : ''].filter(Boolean).join(' · ');
     if (msg) setTimeout(() => toast(msg), 300);
   }
 }
 function toMenu() {
-  paused = false; game = null; selected = null;
+  paused = false; game = null; selected = null; aiming = null;
   renderMenu(); showScreen('sMenu');
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
 }
@@ -2164,7 +2794,7 @@ function loop(t) {
     if (game.events.length) {
       const fin = game.events.some(e => e.type === 'win' || e.type === 'lose');
       game.events.length = 0;
-      if (fin) { recordResult(); selected = null; updatePanel(true); setTimeout(showResult, 800); }
+      if (fin) { recordResult(); selected = null; aiming = null; updatePanel(true); setTimeout(showResult, 800); }
     }
     if (selected && selected.kind === 'tower' && game.towers.indexOf(selected.t) < 0) selected = null;
   }
