@@ -11,7 +11,7 @@
  * Script-Eigenschaften. Zurück an die App gehen sie nie.
  */
 
-var VERSION_ = '2026.12.07-5';
+var VERSION_ = '2026.12.09-2';
 
 function doGet(e) {
   return out_({ ok: true, app: 'heimklima', version: VERSION_ });
@@ -104,7 +104,7 @@ function handle_(p) {
     case 'stat':          return out_({ ok: true, version: VERSION_, tuya: tuyaStand_() });
     case 'tuyazugang':    return tuyaZugang_(p);
     case 'tuyaloeschen':  return tuyaLoeschen_();
-    case 'geraete':       var gd = geraete_(); gd.abwesend = abwesendStand_(); return out_(gd);
+    case 'geraete':       var gd = geraete_(); gd.abwesend = abwesendStand_(); gd.praesenz = praesenzMerken_(gd); return out_(gd);
     case 'befehl':        return befehl_(p);
     case 'szene':         return szene_(p);
     case 'dashlesen':     var dl = dashLesen_(); return out_({ ok: true, dash: dl.dash, stand: dl.stand });
@@ -127,6 +127,7 @@ function handle_(p) {
     case 'automation':    return automation_(p);
     case 'protokoll':     return protokoll_(p);
     case 'statistik':     return statistik_();
+    case 'heizplan':      return heizplan_(p);
     default:              return out_({ ok: false, error: 'Unbekannte Aktion – ist das Script auf dem neuesten Stand?' });
   }
 }
@@ -404,7 +405,8 @@ var ABWESEND_GRAD_ = 16;
 function abwesendStand_() {
   var props = PropertiesService.getScriptProperties(), alt = {};
   try { alt = JSON.parse(props.getProperty('ABWESEND_ALT') || '{}'); } catch (e) {}
-  return { an: props.getProperty('ABWESEND_AN') === '1', seit: Number(props.getProperty('ABWESEND_SEIT') || 0), anzahl: Object.keys(alt).length, grad: ABWESEND_GRAD_ };
+  return { an: props.getProperty('ABWESEND_AN') === '1', seit: Number(props.getProperty('ABWESEND_SEIT') || 0), anzahl: Object.keys(alt).length, grad: ABWESEND_GRAD_,
+           grund: props.getProperty('ABWESEND_GRUND') === 'homeoffice' ? 'homeoffice' : 'abwesend' };
 }
 function abwesend_(p) {
   var props = PropertiesService.getScriptProperties();
@@ -412,7 +414,7 @@ function abwesend_(p) {
   try {
     var an = p.an === true, fehler = [];
     if (an) {
-      if (props.getProperty('ABWESEND_AN') === '1') return out_({ ok: true, abwesend: abwesendStand_() });
+      if (props.getProperty('ABWESEND_AN') === '1') { props.setProperty('ABWESEND_GRUND', p.grund === 'homeoffice' ? 'homeoffice' : 'abwesend'); return out_({ ok: true, abwesend: abwesendStand_() }); }
       var d = geraete_(), alt = {};
       for (var i = 0; i < d.geraete.length; i++) {
         var g = d.geraete[i];
@@ -425,7 +427,8 @@ function abwesend_(p) {
         try { var x = befehlAusfuehren_(g.id, 'temp_set', ziel); if (x) fehler.push(g.name + ': ' + x); else alt[g.id] = Number(w.st.temp_set); }
         catch (e) { fehler.push(g.name + ': ' + String(e.message || e)); }
       }
-      props.setProperties({ ABWESEND_ALT: JSON.stringify(alt), ABWESEND_AN: '1', ABWESEND_SEIT: String(Date.now()) });
+      /* Homeoffice heizt wie „niemand da“ (das Büro hat keine Heizung) – technisch wie Abwesend, nur anders benannt */
+      props.setProperties({ ABWESEND_ALT: JSON.stringify(alt), ABWESEND_AN: '1', ABWESEND_SEIT: String(Date.now()), ABWESEND_GRUND: p.grund === 'homeoffice' ? 'homeoffice' : 'abwesend' });
     } else {
       var merk = {}; try { merk = JSON.parse(props.getProperty('ABWESEND_ALT') || '{}'); } catch (e2) {}
       var offen = {};
@@ -435,7 +438,7 @@ function abwesend_(p) {
       }
       /* Was nicht zurückgestellt werden konnte (Gerät offline …), bleibt gemerkt für den nächsten Versuch */
       if (Object.keys(offen).length) props.setProperty('ABWESEND_ALT', JSON.stringify(offen));
-      else { props.deleteProperty('ABWESEND_ALT'); props.setProperty('ABWESEND_AN', '0'); props.deleteProperty('ABWESEND_SEIT'); }
+      else { props.deleteProperty('ABWESEND_ALT'); props.setProperty('ABWESEND_AN', '0'); props.deleteProperty('ABWESEND_SEIT'); props.deleteProperty('ABWESEND_GRUND'); }
     }
     return out_({ ok: true, abwesend: abwesendStand_(), fehler: fehler.slice(0, 10) });
   } finally { lock.releaseLock(); }
@@ -588,12 +591,27 @@ function verlaufSchreiben_(v) {
   for (var j = n; j < alt; j++) props.deleteProperty('VERLAUF_' + j);
 }
 
+/* Verlauf: die letzten 3 Tage im 10-Minuten-Raster, ältere Werte bis 30 Tage als
+   Stundenmittel. Fein über 30 Tage würde die Script-Eigenschaften (500 KB
+   insgesamt) sprengen; für einen Monatsverlauf reicht eine Stunde Auflösung. */
+function verdichten_(liste, jetzt) {
+  var fein = jetzt - 3 * 144, grob = jetzt - 30 * 144, std = {}, aus = [];
+  for (var i = 0; i < liste.length; i++) {
+    var p = liste[i]; if (!p || p[0] <= grob) continue;
+    if (p[0] > fein) { aus.push(p); continue; }
+    var b = Math.floor(p[0] / 6) * 6; (std[b] = std[b] || []).push(p[1]);
+  }
+  var alt = Object.keys(std).map(Number).sort(function (x, y) { return x - y; }).map(function (b) {
+    var w = std[b]; return [b, Math.round(w.reduce(function (s, x) { return s + x; }, 0) / w.length * 10) / 10];
+  });
+  return alt.concat(aus);
+}
 function verlaufEintragen_(d) {
   var temps = raumTemperaturen_(d);
-  var jetzt = Math.floor(Date.now() / 600000), grenze = jetzt - 3 * 144;
+  var jetzt = Math.floor(Date.now() / 600000);
   var v = verlaufLesen_(), aus = {};
   for (var raum in v) {
-    var a = (v[raum] || []).filter(function (p) { return p && p[0] > grenze; });
+    var a = verdichten_(v[raum] || [], jetzt);
     if (a.length) aus[raum] = a;
   }
   for (var r in temps) {
@@ -604,6 +622,83 @@ function verlaufEintragen_(d) {
     aus[name] = liste;
   }
   verlaufSchreiben_(aus);
+}
+
+/* ---------- Präsenz und „niemand da“ ----------
+   Merkt sich, wann ein Präsenz- oder Bewegungsmelder zuletzt jemanden gesehen hat.
+   Läuft seit 2 Stunden die Heizung, ohne dass jemand da war, schlägt Telegram
+   „Abwesend“ vor – einmal je Abwesenheit, nicht nachts (22–7 Uhr), weil der
+   Sensor im Wohnzimmer Schlafende im Schlafzimmer nicht sieht. */
+var NIEMAND_STD_ = 2;
+function praesenzMerken_(d) {
+  var props = PropertiesService.getScriptProperties(), sensor = false, da = false;
+  for (var i = 0; i < d.geraete.length; i++) {
+    var g = d.geraete[i], st = werte_(g).st;
+    if ('presence_state' in st) { sensor = true; if (st.presence_state === 'presence' || st.presence_state === true) da = true; }
+    if ('pir' in st) { sensor = true; if (st.pir === 'pir') da = true; }
+  }
+  if (da) props.setProperty('PRAESENZ_ZULETZT', String(Date.now()));
+  return { sensor: sensor, da: da, zuletzt: Number(props.getProperty('PRAESENZ_ZULETZT') || 0) };
+}
+function niemandPruefen_(praes, lage) {
+  var props = PropertiesService.getScriptProperties(), jetzt = Date.now();
+  if (!praes.sensor || !praes.zuletzt || praes.da || props.getProperty('ABWESEND_AN') === '1') return;
+  var stunde = Number(Utilities.formatDate(new Date(jetzt), TZ_, 'H'));
+  if (stunde >= 22 || stunde < 7) return;
+  var raeume = Object.keys(lage.heizt);
+  if (!raeume.length || jetzt - praes.zuletzt < NIEMAND_STD_ * 3600000) return;
+  if (props.getProperty('NIEMAND_GEMELDET') === String(praes.zuletzt)) return;
+  var r = tgSenden_('Heimklima', 'Seit ' + Math.floor((jetzt - praes.zuletzt) / 3600000) + ' Stunden war niemand zu Hause, die Heizung läuft aber (' + raeume.sort().join(', ') + '). In Heimklima „Abwesend“ einschalten?');
+  if (!r.ok) throw new Error(r.error);
+  props.setProperty('NIEMAND_GEMELDET', String(praes.zuletzt));
+}
+
+/* ---------- Frostwarnung ----------
+   Fällt ein Raum unter 14 °C (z. B. Fenster offen im Urlaub), kommt eine
+   Nachricht – je Raum höchstens eine am Tag. */
+var FROST_GRAD_ = 14;
+function frostPruefen_(d) {
+  var props = PropertiesService.getScriptProperties(), heute = tag_(Date.now());
+  var stand = {}; try { stand = JSON.parse(props.getProperty('FROST_STAND') || '{}'); } catch (e) {}
+  var temps = raumTemperaturen_(d), neu = {}, meldungen = [];
+  for (var r in temps) {
+    if (temps[r] >= FROST_GRAD_) continue;
+    if (stand[r] === heute) { neu[r] = heute; continue; }
+    meldungen.push('Frostgefahr: ' + r + ' hat nur noch ' + komma_(temps[r]) + ' °C.'); neu[r] = heute;
+  }
+  if (meldungen.length) { var res = tgSenden_('Heimklima', meldungen.join('\n')); if (!res.ok) throw new Error(res.error); }
+  props.setProperty('FROST_STAND', JSON.stringify(neu));
+}
+
+/* ---------- Heizplan ----------
+   Die Tuya-Automationen mit Zeitplan (Bedingung „Zeit“) und ihre Aktionen auf
+   Thermostate, damit die App einen lesbaren Wochenplan zeigen kann. Nur lesen.
+   loops: 7 Zeichen, Sonntag bis Samstag, „1“ = an diesem Tag. Eine Stunde gecacht. */
+function heizplan_(p) {
+  var cache = CacheService.getScriptCache();
+  if (!p.neu) { var alt = cache.get('TUYA_PLAN'); if (alt) { try { return out_({ ok: true, plan: JSON.parse(alt) }); } catch (e) {} } }
+  var heim = heimId_();
+  var liste = tuya_('GET', '/v1.0/homes/' + heim + '/automations', null) || [];
+  var plan = [];
+  (Array.isArray(liste) ? liste : []).slice(0, 40).forEach(function (a) {
+    var id = String(a.automation_id || a.id || '');
+    if (!/^[A-Za-z0-9]{1,40}$/.test(id)) return;
+    var det;
+    try { det = tuya_('GET', '/v1.0/homes/' + heim + '/automations/' + id, null) || {}; } catch (e) { return; }
+    var zeiten = [], aktionen = [];
+    (det.conditions || []).forEach(function (c) {
+      var ex = c.expr || (c.display && c.display.expr) || {};
+      if (Number(c.entity_type) === 6 && ex.time) zeiten.push({ tage: String(ex.loops || '1111111').slice(0, 7), zeit: String(ex.time).slice(0, 5) });
+    });
+    (det.actions || []).forEach(function (x) {
+      var ep = x.executor_property || {};
+      for (var code in ep) if (['temp_set', 'mode', 'switch_led'].indexOf(code) !== -1) aktionen.push({ id: String(x.entity_id || ''), code: code, wert: ep[code] });
+    });
+    if (zeiten.length || aktionen.length) plan.push({ id: id, name: String(det.name || a.name || '').slice(0, 60), an: det.enabled !== false && a.enabled !== false, zeiten: zeiten.slice(0, 10), aktionen: aktionen.slice(0, 30) });
+  });
+  var text = JSON.stringify(plan);
+  if (text.length < 95000) cache.put('TUYA_PLAN', text, 3600);
+  return out_({ ok: true, plan: plan });
 }
 
 /* Daten, die größer als ein Eintrag (9 KB) werden können, gestückelt speichern */
@@ -777,7 +872,7 @@ function morgen_(d, lage) {
   if (feucht.length) z.push('Hohe Luftfeuchte, lüften: ' + feucht.join(', ') + '.');
   if (schwach.length) z.push('Batterie schwach: ' + schwach.join(', ') + '.');
   if (aus.length) z.push('Offline: ' + aus.join(', ') + '.');
-  if (props.getProperty('ABWESEND_AN') === '1') z.push('Abwesend ist eingeschaltet (' + ABWESEND_GRAD_ + ' °C).');
+  if (props.getProperty('ABWESEND_AN') === '1') z.push((props.getProperty('ABWESEND_GRUND') === 'homeoffice' ? 'Homeoffice' : 'Abwesend') + ' ist eingeschaltet (' + ABWESEND_GRAD_ + ' °C).');
   var res = tgSenden_('Heimklima', z.slice(1).join('\n') ? z[0] + '\n' + z.slice(1).join('\n') : z[0]);
   if (!res.ok) throw new Error(res.error);
   props.setProperty('MORGEN_TAG', heute);
@@ -797,7 +892,11 @@ function waechter() {
   try {
     var d = geraete_(), lage = lage_(d);
     if (sammelnAn) merke('SAMMELN_FEHLER', function () { verlaufEintragen_(d); heizdauerZaehlen_(lage); props.setProperty('SAMMELN_ZULETZT', String(Date.now())); });
-    merke(pushAn ? 'PUSH_FEHLER' : 'SAMMELN_FEHLER', function () { fensterVerfolgen_(d, lage, pushAn, sammelnAn); gesundheit_(d, pushAn); if (pushAn) props.setProperty('PUSH_ZULETZT', String(Date.now())); });
+    var praes = praesenzMerken_(d);
+    merke(pushAn ? 'PUSH_FEHLER' : 'SAMMELN_FEHLER', function () {
+      fensterVerfolgen_(d, lage, pushAn, sammelnAn); gesundheit_(d, pushAn);
+      if (pushAn) { niemandPruefen_(praes, lage); frostPruefen_(d); props.setProperty('PUSH_ZULETZT', String(Date.now())); }
+    });
     if (morgenAn) merke('MORGEN_FEHLER', function () { morgen_(d, lage); });
   } catch (e) {
     var t = String(e && e.message || e).slice(0, 300);

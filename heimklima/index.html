@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="app-version" content="2026.12.07-5">
+<meta name="app-version" content="2026.12.09-2">
 <!-- Nur das Google-Script (leitet auf googleusercontent weiter) und Firebase (Anmeldung, Token, Datenbank) dürfen angesprochen werden -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
 <meta name="referrer" content="no-referrer">
@@ -21,12 +21,14 @@
     --grund:#e3eaed; --flaeche:#f5f8f9; --flaeche-2:#ecf1f3; --tinte:#14232c; --leise:#55666f; --linie:#c9d4d9;
     --kalt:#2f6fa3; --mild:#b98a1e; --warm:#c4572e; --gut:#2f7d5b; --fokus:#2f6fa3; --licht:#f2c14e; --licht-tinte:#3a2c06;
     --kurve:#2f6fa3; --raster:#dbe3e7;
+    /* Raumvergleich: geprüfte Kategoriepalette (validate_palette.js), feste Reihenfolge */
+    --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600;
     --r-gross:22px; --r-klein:12px;
   }
   @media (prefers-color-scheme: dark){
     :root{ --grund:#0f171c; --flaeche:#17232a; --flaeche-2:#1d2b33; --tinte:#e1e9ed; --leise:#8d9ea7;
       --linie:#2a3a43; --kalt:#6aa5d8; --mild:#e0b44f; --warm:#ec8459; --gut:#5cc195; --fokus:#8cc0ee; --licht:#f2c14e; --licht-tinte:#2b2004;
-      --kurve:#4d9be0; --raster:#24333b; }
+      --kurve:#4d9be0; --raster:#24333b; --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; }
   }
   *{box-sizing:border-box;margin:0;padding:0}
   html{-webkit-text-size-adjust:100%}
@@ -145,6 +147,27 @@
   .roh dt{color:var(--tinte)}
 
   .szenen{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  /* Einstellungen: Erledigte Schritte schrumpfen auf eine Zeile mit „Ändern“ */
+  .kurz{display:none;align-items:center;justify-content:space-between;gap:10px;font-weight:600}
+  .kurz span.nein::before{background:var(--leise)}
+  .kurz span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--gut);margin-right:10px;vertical-align:1px}
+  .zu > .kurz{display:flex}
+  .zu > :not(.kurz){display:none!important}
+  .schritt.zu{display:block}
+  .kopfkarte{display:flex;justify-content:space-between;align-items:center;gap:12px}
+  /* Räume zum Aufklappen */
+  .raum-kopf{all:unset;cursor:pointer;display:flex;justify-content:space-between;align-items:baseline;gap:8px;width:100%;box-sizing:border-box}
+  .raum-kopf:focus-visible{outline:2px solid var(--fokus);outline-offset:4px;border-radius:6px}
+  .raum-kopf h2{flex:1}
+  .raum-kopf .pfeil{width:18px;height:18px;transition:transform .2s;color:var(--leise)}
+  .raum.auf .raum-kopf .pfeil{transform:rotate(180deg)}
+  .kurzzeile{font-size:14px;color:var(--leise);margin-top:6px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+  .sprung{margin-bottom:12px}
+  .sprung .reiter{min-height:38px;padding:6px 14px;font-size:14px}
+  .modus-knopf{min-height:38px;padding:6px 14px;border-radius:99px;border:1px dashed var(--linie);background:transparent;font-size:14px;cursor:pointer;color:var(--leise)}
+  .lampe-kopf{all:unset;cursor:pointer;flex:1;min-width:0}
+  .frost{display:block;font-size:11px;color:var(--kalt);font-weight:600;letter-spacing:0}
+  .nuranzeige{font-size:12px;color:var(--leise)}
   .abwesend{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
   .abwesend.aktiv{border-color:var(--kalt);background:color-mix(in srgb,var(--kalt) 10%,var(--flaeche))}
   .hinweisliste{list-style:none;display:grid;gap:8px;margin-top:8px;font-size:14px}
@@ -164,6 +187,22 @@
   .luft:first-child{border-top:0}
   .luft b{display:block}
   #statistikAnsicht .karte + .karte{margin-top:12px}
+  /* Raumvergleich */
+  .vg{position:relative}
+  .vg svg{width:100%;height:220px;display:block;touch-action:pan-y}
+  .vg .ylab,.vg .endlab{pointer-events:none}   /* Beschriftungen dürfen das Antippen der Linien nicht abfangen */
+  .vg .ylab{position:absolute;left:0;font-size:11.5px;color:var(--leise);font-variant-numeric:tabular-nums;transform:translateY(-50%);background:var(--flaeche);padding-right:4px}
+  .vg .endlab{position:absolute;right:0;font-size:12px;font-weight:600;transform:translateY(-50%);background:var(--flaeche);padding-left:4px;color:var(--tinte);white-space:nowrap}
+  .vg .tip{position:absolute;top:0;transform:translateX(-50%);background:var(--tinte);color:var(--flaeche);font-size:12.5px;padding:6px 9px;border-radius:8px;pointer-events:none;z-index:2;white-space:nowrap;line-height:1.5}
+  .vg .achse{display:flex;justify-content:space-between;font-size:12px;color:var(--leise);margin-top:4px}
+  .farbe{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+  .chip .farbe{margin-right:6px}
+  /* Heizdauer: Strich markiert die Vorwoche */
+  .balken .spur{position:relative}
+  .balken .vorher{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--tinte);opacity:.7}
+  .plan{padding:10px 0;border-top:1px solid var(--linie);font-size:14px}
+  .plan:first-child{border-top:0}
+  .plan b{display:block}
   .protokoll{margin-top:8px;font-size:12.5px;display:grid;gap:3px;color:var(--leise)}
 
   /* Dashboards: Raster aus Kacheln. Klein = 1 Spalte, breit = 2, groß = 2 × 2.
@@ -240,13 +279,15 @@
 
   <!-- Einrichtung (auch als Einstellungen genutzt) -->
   <section id="einrichtung" hidden>
-    <div class="karte">
-      <h2>Einrichten</h2>
-      <p class="leise klein" style="margin-top:4px">Heimklima spricht über ein eigenes Google-Script mit der Tuya-Cloud. Das richtest du einmal ein.</p>
+    <div class="karte kopfkarte">
+      <div><h2 id="einrTitel">Einrichten</h2>
+      <p class="leise klein" style="margin-top:4px" id="einrText">Heimklima spricht über ein eigenes Google-Script mit der Tuya-Cloud. Das richtest du einmal ein.</p></div>
+      <button class="knopf haupt" type="button" id="btnZurueckOben" hidden>Zurück</button>
     </div>
 
     <!-- Abgleich über Firebase: auf einem neuen Gerät reicht diese Anmeldung -->
     <div class="karte" id="fbKarte">
+      <div class="kurz"><span id="kurzFb"></span><button class="knopf" type="button" data-auf="fbKarte">Ändern</button></div>
       <h2>Abgleich über Firebase</h2>
       <div id="fbAus">
         <p class="leise klein" style="margin-top:4px">Hält Dashboards, Temperaturverlauf und Script-Zugang auf allen Geräten gleich. Schon auf einem anderen Gerät eingerichtet? Dann hier anmelden, der Rest kommt von dort.</p>
@@ -259,6 +300,7 @@
             <li>In <b>Firestore → Regeln</b> die Regeln unten einsetzen und veröffentlichen. Ohne sie lässt Firebase nichts zu.</li>
             <li>Zahnrad → <b>Projekteinstellungen</b>: Dort steht die Projekt-ID. Unter „Meine Apps“ eine Web-App hinzufügen (Symbol &lt;/&gt;), danach siehst du den apiKey.</li>
             <li>Beides unten eintragen und einmal „Neu registrieren“.</li>
+            <li>Für „Passwort vergessen“: <b>Authentication → Vorlagen → Passwort zurücksetzen</b>, Stift, „Aktions-URL anpassen“ und diese Adresse eintragen: <b id="aktionsUrl"></b></li>
           </ol>
         </details>
         <div class="zeile" style="margin-top:6px"><button class="knopf btnRegeln" type="button">Firestore-Regeln kopieren</button></div>
@@ -271,12 +313,14 @@
           <div class="zeile">
             <button class="knopf haupt" type="submit" id="btnFbAn">Anmelden</button>
             <button class="knopf" type="button" id="btnFbNeu">Neu registrieren</button>
+            <button class="knopf" type="button" id="btnFbVergessen">Passwort vergessen</button>
           </div>
         </form>
       </div>
       <div id="fbAn" hidden>
         <p class="klein" style="margin-top:4px" id="fbStatus"></p>
         <div class="zeile" style="margin-top:10px">
+          <button class="knopf haupt" type="button" id="btnFbNeuHoch" hidden>Daten dieses Geräts hochladen</button>
           <button class="knopf" type="button" id="btnFbJetzt">Jetzt abgleichen</button>
           <button class="knopf btnRegeln" type="button">Firestore-Regeln kopieren</button>
           <button class="knopf weg" type="button" id="btnFbAb">Abmelden</button>
@@ -286,6 +330,7 @@
     </div>
 
     <div class="karte schritt" id="s1">
+      <div class="kurz"><span>Script angelegt</span><button class="knopf" type="button" data-auf="s1">Ändern</button></div>
       <div class="nr">1</div>
       <div class="inhalt">
         <h2>Script anlegen</h2>
@@ -298,6 +343,7 @@
     </div>
 
     <form class="karte schritt" id="s2" autocomplete="off">
+      <div class="kurz"><span>Mit dem Script verbunden</span><button class="knopf" type="button" data-auf="s2">Ändern</button></div>
       <div class="nr">2</div>
       <div class="inhalt">
         <h2>Verbinden</h2>
@@ -315,6 +361,7 @@
     </form>
 
     <form class="karte schritt" id="s3" autocomplete="off">
+      <div class="kurz"><span id="kurzTuya"></span><button class="knopf" type="button" data-auf="s3">Ändern</button></div>
       <div class="nr">3</div>
       <div class="inhalt">
         <h2>Tuya-Zugang</h2>
@@ -348,6 +395,20 @@
         <p class="meldung" id="m3" role="status"></p>
       </div>
     </form>
+
+    <!-- Steuerbare Geräte: Der kostenlose Tuya-Zugang erlaubt nur eine begrenzte Zahl -->
+    <div class="karte" id="steuerKarte" hidden>
+      <h2>Steuerbare Geräte</h2>
+      <p class="leise klein" style="margin-top:4px">Der kostenlose Tuya-Zugang lässt nur eine begrenzte Zahl Geräte steuern. Geräte, die hier aus sind, zeigt Heimklima nur an, ohne Schalter. Lehnt Tuya ein Gerät ab, schaltet die App es hier selbst aus.</p>
+      <div id="steuerListe" style="margin-top:6px"></div>
+    </div>
+
+    <!-- Wunschtemperaturen je Raum: Grundlage für die Hinweise „wärmer als nötig“ / „kälter als gewünscht“ -->
+    <div class="karte" id="wunschKarte" hidden>
+      <h2>Wunschtemperaturen</h2>
+      <p class="leise klein" style="margin-top:4px">Liegt ein Raum darüber und die Heizung läuft, weist Heimklima darauf hin. Gilt auf allen Geräten.</p>
+      <div id="wunschListe" style="margin-top:6px"></div>
+    </div>
 
     <!-- Verlauf im Script: sammelt auch, wenn die App auf keinem Gerät offen ist -->
     <div class="karte" id="sammelnKarte" hidden>
@@ -407,8 +468,9 @@
       <!-- Abwesend: alle Heizkörper auf 16 °C, „Zurück“ stellt die alten Werte wieder her -->
       <div class="karte abwesend" id="abwesendKarte" style="margin-bottom:12px" hidden>
         <div><h2 id="abwTitel">Abwesend</h2><p class="leise klein" id="abwText"></p></div>
-        <button class="knopf haupt" type="button" id="btnAbwesend"></button>
+        <div class="zeile"><button class="knopf haupt" type="button" id="btnAbwesend"></button><button class="knopf" type="button" id="btnHomeoffice">Homeoffice</button></div>
       </div>
+      <nav class="leiste sprung" id="raumSprung" aria-label="Zu einem Raum springen"></nav>
       <div class="raeume" id="raeume"></div>
       <div class="karte" id="szenenKarte" style="margin-top:12px" hidden>
         <h2>Szenen</h2>
@@ -423,6 +485,15 @@
 
     <div id="statistikAnsicht" hidden>
       <div class="karte" id="statLeer" hidden><p class="leise">Noch keine Statistik. Schalte in den Einstellungen „Verlauf und Statistik im Script“ ein, dann sammelt das Script Heizdauer und Lüften – auch wenn die App zu ist.</p></div>
+      <div class="karte" id="statVerlauf"><h2>Temperaturverlauf</h2>
+        <div class="arten" id="vgZeit" role="group" aria-label="Zeitraum" style="margin-top:10px">
+          <button class="chip" type="button" data-std="24">24 Std.</button><button class="chip" type="button" data-std="168">7 Tage</button><button class="chip" type="button" data-std="720">30 Tage</button>
+        </div>
+        <p class="leise klein" style="margin-top:8px">Bis zu 4 Räume zum Vergleichen antippen.</p>
+        <div class="arten" id="vgRaeume" role="group" aria-label="Räume" style="margin-top:6px"></div>
+        <div id="vgDiagramm" style="margin-top:12px"></div>
+      </div>
+      <div class="karte" id="statPlan"><h2>Heizplan</h2><p class="leise klein" style="margin-top:4px">Aus den Automationen der Tuya-App mit Uhrzeit. Ändern kannst du ihn dort.</p><div id="planListe"></div></div>
       <div class="karte" id="statHeiz"><h2>Heizdauer</h2><p class="leise klein" id="heizText" style="margin-top:4px"></p><div class="balken" id="heizBalken"></div></div>
       <div class="karte" id="statLuft"><h2>Lüften, letzte 14 Tage</h2><p class="leise klein" style="margin-top:4px">Gemessen alle 5 Minuten, Zeiten sind deshalb auf etwa 5 Minuten genau.</p><div id="luftListe"></div></div>
       <div class="karte" id="statGesund"><h2>Geräte</h2><p class="leise klein" style="margin-top:4px">Batterie und Erreichbarkeit</p><div id="gesundListe"></div></div>
@@ -462,6 +533,20 @@
   </form>
 </dialog>
 
+<!-- Neues Passwort nach „Passwort vergessen“ (Link aus der E-Mail führt hierher) -->
+<dialog id="dlgReset" aria-labelledby="drTitel">
+  <form id="drForm" style="display:grid;gap:10px">
+    <h2 id="drTitel">Neues Passwort für den Abgleich</h2>
+    <p class="leise klein">Die bisherigen Daten in Firebase sind mit dem alten Passwort verschlüsselt und lassen sich danach nicht mehr lesen. Nach dem Speichern lädt die App die Daten dieses Geräts neu hoch.</p>
+    <label class="feld"><span>E-Mail</span><input type="email" id="drMail" readonly></label>
+    <label class="feld"><span>Projekt-ID</span><input type="text" id="drPid" maxlength="40" spellcheck="false" autocapitalize="off"></label>
+    <label class="feld"><span>Neues Passwort</span><input type="password" id="drPass" minlength="10" maxlength="200" autocomplete="new-password"></label>
+    <label class="feld"><span>Noch einmal</span><input type="password" id="drPass2" minlength="10" maxlength="200" autocomplete="new-password"></label>
+    <p class="meldung" id="mDr" role="status"></p>
+    <div class="dact"><button class="knopf" type="button" id="drAbbr">Abbrechen</button><button class="knopf haupt" type="submit" id="drOk">Speichern</button></div>
+  </form>
+</dialog>
+
 <!-- Rückfrage -->
 <dialog id="dlgFrage" aria-labelledby="dfTitel">
   <h2 id="dfTitel"></h2>
@@ -476,7 +561,7 @@
 /* Heimklima: Räume mit Steuerung für Heizkörper und Lampen, dazu eigene Dashboards.
    Alle Gerätedaten kommen über das eigene Google-Script von der Tuya-Cloud. */
 
-const SCRIPT_MIN = '2026.12.07-5';      // ältere Scripts kennen Befehle, Dashboards, Verlauf, Tuya-Prüfung bzw. Telegram nicht
+const SCRIPT_MIN = '2026.12.09-2';      // ältere Scripts kennen Befehle, Dashboards, Verlauf, Tuya-Prüfung bzw. Telegram nicht
 const SPEICHER = 'heimklima_cfg', DASH_LOKAL = 'heimklima_dash', VERLAUF = 'heimklima_verlauf', SICHT = 'heimklima_sicht';
 const CFG_STAND = 'heimklima_cfgstand', ABGELEHNT = 'heimklima_abgelehnt', FB_SPEICHER = 'heimklima_fb', FB_STAND = 'heimklima_fbstand';
 const $ = id => document.getElementById(id);
@@ -545,7 +630,7 @@ function h(tag, attrs, ...kinder) {
     if (k === 'class') el.className = v; else if (k === 'style') el.style.cssText = v;
     else if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else el.setAttribute(k, v === true ? '' : v);
   }
-  for (const k of kinder.flat()) if (k !== null && k !== undefined && k !== false) el.append(k instanceof Node ? k : String(k));
+  for (const k of kinder.flat(Infinity)) if (k !== null && k !== undefined && k !== false) el.append(k instanceof Node ? k : String(k));
   return el;
 }
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -587,6 +672,74 @@ function zeigeEinrichtung() {
   $('tgKarte').hidden = !(verbunden && hat);
   if (verbunden && hat) { sammelnStandHolen(); tgStandHolen(); tuyaAutoPruefen(); }
   $('btnFertig').textContent = daten ? 'Zurück' : 'Zu den Räumen';
+  /* Ist alles eingerichtet, schrumpfen die Schritte auf eine Zeile mit „Ändern“ */
+  const alles = verbunden && hat;
+  $('einrTitel').textContent = alles ? 'Einstellungen' : 'Einrichten';
+  $('einrText').textContent = alles ? 'Alles eingerichtet. Zum Ändern einen Bereich mit „Ändern“ aufklappen.' : 'Heimklima spricht über ein eigenes Google-Script mit der Tuya-Cloud. Das richtest du einmal ein.';
+  $('btnZurueckOben').hidden = !alles;
+  $('btnZurueckOben').textContent = $('btnFertig').textContent;
+  const zu = (id, wenn) => $(id).classList.toggle('zu', !!wenn && !einstOffen.has(id));
+  zu('s1', verbunden); zu('s2', verbunden); zu('s3', hat);
+  zu('fbKarte', (fbAktiv() || alles) && !fbUnlesbar && !fb.neu);
+  $('kurzFb').textContent = fbAktiv() ? 'Abgleich über Firebase: angemeldet als ' + fb.email : 'Abgleich über Firebase: nicht eingerichtet';
+  $('kurzFb').classList.toggle('nein', !fbAktiv());
+  const p = tuyaStand && tuyaStand.pruefung;
+  $('kurzTuya').textContent = 'Tuya-Zugang hinterlegt' + (p && p.ok ? ', ' + p.geraete + ' Geräte' : '');
+  $('aktionsUrl').textContent = location.origin + location.pathname;
+  steuerListeZeichnen();
+  wunschListeZeichnen();
+}
+function wunschListeZeichnen() {
+  const raeume = daten ? daten.raeume.filter(r => r.name !== 'Ohne Raum' && (r.temp !== null || r.therms.length)) : [];
+  $('wunschKarte').hidden = !raeume.length || $('fertigKarte').hidden;
+  const setzen = (raum, w) => { dash.wunsch = { ...(dash.wunsch || {}), [raum]: w }; dashGeaendert(); wunschListeZeichnen(); };
+  $('wunschListe').replaceChildren(...raeume.map(r => {
+    const w = wunschFuer(r.name);
+    const stepper = (wert, feld) => h('div', { class: 'soll' },
+      h('button', { type: 'button', 'aria-label': r.name + ' ' + feld + ' kälter', onclick: () => {
+        const n = { min: w.min, max: w.max }; n[feld] = Math.max(10, n[feld] - 0.5); if (n.min > n.max) n.max = n.min; setzen(r.name, n); } }, '−'),
+      h('output', {}, grad(wert), h('small', {}, ' °C')),
+      h('button', { type: 'button', 'aria-label': r.name + ' ' + feld + ' wärmer', onclick: () => {
+        const n = { min: w.min, max: w.max }; n[feld] = Math.min(26, n[feld] + 0.5); if (n.max < n.min) n.min = n.max; setzen(r.name, n); } }, '+'));
+    return h('div', { class: 'luft' },
+      h('div', { class: 'steuer-kopf' }, h('b', {}, r.name),
+        h('button', { class: 'schalter', type: 'button', role: 'switch', 'aria-checked': String(!!w), 'aria-label': 'Wunschtemperatur ' + r.name,
+          onclick: () => setzen(r.name, w ? { aus: true } : (wunschStandard(r.name) || { min: 19, max: 21 })) })),
+      w ? h('div', { class: 'zeile', style: 'margin-top:6px;gap:14px' }, h('span', { class: 'klein leise' }, 'von'), stepper(w.min, 'min'), h('span', { class: 'klein leise' }, 'bis'), stepper(w.max, 'max')) : h('span', { class: 'leise klein' }, 'Kein Wunsch, keine Hinweise'));
+  }));
+}
+const einstOffen = new Set();
+document.querySelectorAll('[data-auf]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); einstOffen.add(b.dataset.auf); zeigeEinrichtung(); }));
+$('btnZurueckOben').addEventListener('click', () => $('btnFertig').click());
+
+/* Steuerbare Geräte: Heizkörper und Lampen mit Schalter „steuern“ */
+function steuerListeZeichnen() {
+  const l = daten ? daten.geraete.filter(g => g.therm || g.lampe).sort((a, b) => (b.therm - a.therm) || (a.raum || '~').localeCompare(b.raum || '~', 'de') || a.name.localeCompare(b.name, 'de')) : [];
+  $('steuerKarte').hidden = !l.length || $('fertigKarte').hidden;
+  $('steuerListe').replaceChildren(...l.map(g => {
+    const zeile = h('div', { class: 'zeile-auto' },
+      h('span', {}, mitRaum(g.name, g.raum), h('span', { class: 'art', style: 'display:block' }, g.therm ? 'Heizkörper' : 'Lampe')),
+      h('button', { class: 'schalter', type: 'button', role: 'switch', 'aria-checked': String(!nurAnzeige(g)), 'aria-label': 'Steuern ' + g.name,
+        onclick: () => { steuerungAus(g.id, !nurAnzeige(g)); steuerListeZeichnen(); } }));
+    if (!g.lampe || !nurAnzeige(g) || !daten.szenen.length) return zeile;
+    /* Lampe ohne direkte Steuerung: Szene fürs Ein- und Ausschalten wählen */
+    const wahl = zustand => {
+      const eigen = dash.lszenen && dash.lszenen[g.id] ? dash.lszenen[g.id][zustand] : null;
+      const auto = szeneAuto(g, zustand);
+      const sel = h('select', { 'aria-label': 'Szene zum ' + (zustand === 'an' ? 'Einschalten' : 'Ausschalten') + ' von ' + g.name },
+        h('option', { value: '__auto' }, 'Automatisch: ' + (auto ? auto.name : 'keine gefunden')),
+        h('option', { value: '__keine' }, 'Keine Szene'),
+        ...daten.szenen.map(z => h('option', { value: z.id }, z.name)));
+      sel.value = eigen === '' ? '__keine' : eigen || '__auto';
+      sel.addEventListener('change', () => {
+        const alt = (dash.lszenen && dash.lszenen[g.id]) || { an: null, aus: null };
+        dash.lszenen = { ...(dash.lszenen || {}), [g.id]: { ...alt, [zustand]: sel.value === '__auto' ? null : sel.value === '__keine' ? '' : sel.value } };
+        dashGeaendert(); zeichnen();
+      });
+      return h('label', { class: 'feld' }, h('span', {}, zustand === 'an' ? 'Einschalten mit Szene' : 'Ausschalten mit Szene'), sel);
+    };
+    return h('div', { class: 'luft' }, zeile, h('div', { style: 'display:grid;gap:8px;margin-top:6px' }, wahl('an'), wahl('aus')));
+  }));
 }
 
 $('btnCode').addEventListener('click', async () => {
@@ -619,6 +772,7 @@ $('btnTrennen').addEventListener('click', async () => {
   if (!await frage('Auf diesem Gerät trennen?', 'Script-URL und Schlüssel werden von diesem Gerät entfernt, die Firebase-Anmeldung auch. Script, Tuya-Zugang, Dashboards und die Daten in Firebase bleiben, wie sie sind.', 'Trennen')) return;
   /* Firebase mit abmelden – sonst brächte der nächste Abgleich den Zugang gleich zurück */
   fbAbmelden(); cfg = { url: '', key: '' }; tuyaStand = null; daten = null; cfgSchreiben(cfg);
+  try { localStorage.removeItem(LETZTE); } catch (e) {}
   meldung('m2', 'Auf diesem Gerät getrennt.'); zeigeEinrichtung();
 });
 
@@ -729,21 +883,32 @@ function raeumeBilden(geraete) {
     const heizt = therms.some(t => t.soll !== null && t.temp !== null && t.soll > t.temp);
     return { name, liste, temp, feuchte, therms, lampen, fenster, offen, heizt,
       soll: (therms.find(t => t.soll !== null) || {}).soll ?? null,
+      sollMin: therms.some(t => t.soll !== null) ? Math.min(...therms.filter(t => t.soll !== null).map(t => t.soll)) : null,
+      sollMax: therms.some(t => t.soll !== null) ? Math.max(...therms.filter(t => t.soll !== null).map(t => t.soll)) : null,
       praesenz: liste.some(g => g.praesenz === true), feucht: feuchte !== null && feuchte > 60 };
   }).sort((a, b) => a.name === 'Ohne Raum' ? 1 : b.name === 'Ohne Raum' ? -1 : a.name.localeCompare(b.name, 'de'));
 }
 
 let daten = null, laedt = false, abwesend = null;
 
+function datenSetzen(d, zeit, gespeichert) {
+  const geraete = (Array.isArray(d.geraete) ? d.geraete : []).slice(0, 150).map(aufbereiten);
+  abwesend = d.abwesend && typeof d.abwesend === 'object' ? d.abwesend : null;
+  praesenz = d.praesenz && typeof d.praesenz === 'object' ? d.praesenz : null;
+  daten = { zeit, gespeichert, geraete, nachId: new Map(geraete.map(g => [g.id, g])), raeume: raeumeBilden(geraete),
+    szenen: (Array.isArray(d.szenen) ? d.szenen : []).filter(z => z && z.id && z.name).slice(0, 20).map(z => ({ id: String(z.id), name: String(z.name).slice(0, 40) })) };
+}
+const LETZTE = 'heimklima_letzte';
+let praesenz = null;
 async function laden(manuell) {
   if (laedt) return;
   laedt = true; $('btnLaden').classList.add('dreht'); $('btnLaden').disabled = true;
   try {
     const d = await rufen({ action: 'geraete' });
-    const geraete = (Array.isArray(d.geraete) ? d.geraete : []).slice(0, 150).map(aufbereiten);
-    abwesend = d.abwesend && typeof d.abwesend === 'object' ? d.abwesend : null;
-    daten = { zeit: Date.now(), geraete, nachId: new Map(geraete.map(g => [g.id, g])), raeume: raeumeBilden(geraete),
-      szenen: (Array.isArray(d.szenen) ? d.szenen : []).filter(z => z && z.id && z.name).slice(0, 20).map(z => ({ id: String(z.id), name: String(z.name).slice(0, 40) })) };
+    datenSetzen(d, Date.now(), false);
+    /* Für den nächsten Start merken: Dann steht sofort der letzte Stand da,
+       statt erst auf Tuya zu warten. Enthält nur Gerätenamen und Messwerte. */
+    schreiben(LETZTE, { zeit: daten.zeit, d: { geraete: d.geraete, szenen: d.szenen, abwesend: d.abwesend, praesenz: d.praesenz } });
     verlaufMerken();
     $('fehlerKarte').hidden = true;
     zeichnen();
@@ -765,8 +930,34 @@ function baldNachladen() { clearTimeout(nachladenZeit); nachladenZeit = setTimeo
 
 /* ---------- Steuern ---------- */
 async function befehl(g, code, wert) {
+  if (nurAnzeige(g)) { toast(g.name + ' ist auf „nur anzeigen“ gestellt (Einstellungen → Steuerbare Geräte).'); return false; }
   try { await rufen({ action: 'befehl', id: g.id, code, wert }); baldNachladen(); return true; }
-  catch (err) { toast(g.name + ': ' + err.message); return false; }
+  catch (err) {
+    /* Der kostenlose Tuya-Zugang lässt nur eine begrenzte Zahl Geräte steuern.
+       Statt bei jedem Tippen dieselbe englische Meldung: Gerät auf „nur anzeigen“
+       stellen – das lässt sich in den Einstellungen wieder ändern. */
+    if (/device pool quota|quota is insufficient/i.test(err.message)) {
+      steuerungAus(g.id, true);
+      toast('Tuya lässt „' + g.name + '“ nicht steuern: Das Gerätekontingent deines Cloud-Projekts ist voll. Der Schalter ist jetzt ausgeblendet, ändern unter Einstellungen.');
+    } else toast(g.name + ': ' + err.message);
+    return false;
+  }
+}
+
+/* Geräte ohne Steuerung stehen im Dashboard-Dokument (dash.ohne) und gleichen
+   so über Script bzw. Firebase auf alle Geräte ab */
+function nurAnzeige(g) { return !!(g && dash && Array.isArray(dash.ohne) && dash.ohne.includes(g.id)); }
+function steuerungAus(id, aus) {
+  const l = new Set(dash.ohne || []);
+  if (aus) l.add(id); else l.delete(id);
+  dash.ohne = [...l]; dashGeaendert(); zeichnen();
+}
+/* Aufgeklappt-Zustände: Räume, Helligkeitsregler, Modus-Auswahl */
+const offeneRaeume = new Set(lesen('heimklima_offen', []));
+const hellOffen = new Set(), modiOffen = new Set();
+function raumUmschalten(name, auf) {
+  if (auf === undefined ? offeneRaeume.has(name) : !auf) offeneRaeume.delete(name); else offeneRaeume.add(name);
+  schreiben('heimklima_offen', [...offeneRaeume]);
 }
 
 /* Soll in halben Grad. Mehrmals tippen wird gesammelt und erst nach einer
@@ -786,11 +977,12 @@ function sollAendern(g, d, ausgabe) {
     else { g.soll = alt; document.querySelectorAll('[data-soll="' + g.id + '"]').forEach(o => sollText(o, alt)); }
   }, 900) });
 }
-function sollText(o, v) { o.replaceChildren(grad(v), h('small', {}, ' °C')); }
+/* 5 °C und weniger ist praktisch „aus“ mit Frostschutz – so steht es auch da */
+function sollText(o, v) { o.replaceChildren(...[grad(v), h('small', {}, ' °C'), v !== null && v <= 5.5 ? h('small', { class: 'frost' }, 'Frostschutz') : null].filter(Boolean)); }
 
 function sollSteuer(g) {
   const out = h('output', { 'data-soll': g.id, 'aria-live': 'polite' }); sollText(out, g.soll);
-  const aus = !g.online || g.soll === null;
+  const aus = !g.online || g.soll === null || nurAnzeige(g);
   return h('div', { class: 'soll bedienen' },
     h('button', { type: 'button', 'aria-label': g.name + ' kälter', disabled: aus, onclick: () => sollAendern(g, -0.5) }, '−'),
     out,
@@ -798,29 +990,68 @@ function sollSteuer(g) {
 }
 
 function modusSteuer(g) {
-  if (!g.modi.length) return null;
+  if (!g.modi.length || nurAnzeige(g)) return null;
+  if (!modiOffen.has(g.id)) return h('div', { class: 'bedienen' }, h('button', { class: 'modus-knopf', type: 'button', 'aria-expanded': 'false', disabled: !g.online,
+    onclick: () => { modiOffen.add(g.id); zeichnen(); } }, 'Modus: ' + (g.modus ? modusName(g.modus) : 'unbekannt') + ' – ändern'));
   return h('div', { class: 'modi bedienen', role: 'group', 'aria-label': 'Modus ' + g.name },
     g.modi.map(m => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(g.modus === m), disabled: !g.online,
       onclick: async ev => {
         if (g.modus === m) return;
         const alt = g.modus; g.modus = m; ev.currentTarget.parentNode.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c.textContent === modusName(m))));
-        if (await befehl(g, 'mode', m)) toast(g.name + ': ' + modusName(m)); else { g.modus = alt; zeichnen(); }
+        if (await befehl(g, 'mode', m)) { toast(g.name + ': ' + modusName(m)); modiOffen.delete(g.id); zeichnen(); } else { g.modus = alt; zeichnen(); }
       } }, modusName(m))));
 }
 
 function schalter(g) {
+  /* Nicht steuerbare Lampen schalten über Szenen, wenn es passende gibt */
+  const perSzene = nurAnzeige(g) && lampeSzene(g, g.an ? 'aus' : 'an');
   return h('button', { class: 'schalter bedienen', type: 'button', role: 'switch', 'aria-checked': String(g.an),
-    'aria-label': g.name + (g.an ? ' ausschalten' : ' einschalten'), disabled: !g.online,
+    'aria-label': g.name + (g.an ? ' ausschalten' : ' einschalten'), disabled: !g.online || (nurAnzeige(g) && !perSzene),
     onclick: async ev => { ev.stopPropagation(); await lampeUmschalten(g); } });
 }
 async function lampeUmschalten(g) {
-  const neu = !g.an; g.an = neu; zeichnen();
+  const neu = !g.an;
+  if (nurAnzeige(g)) {
+    const z = lampeSzene(g, neu ? 'an' : 'aus');
+    if (!z) return toast('Für „' + g.name + '“ gibt es keine Szene zum ' + (neu ? 'Einschalten' : 'Ausschalten') + '.');
+    g.an = neu; zeichnen();
+    try { await rufen({ action: 'szene', szene: z.id }); baldNachladen(); }
+    catch (e) { g.an = !neu; zeichnen(); toast(e.message); }
+    return;
+  }
+  g.an = neu; zeichnen();
   if (!await befehl(g, g.schaltCode, neu)) { g.an = !neu; zeichnen(); }
 }
 
-/* Helligkeit: Die Zahl läuft beim Ziehen mit, geschickt wird erst beim Loslassen */
+/* Szenen zu Lampen finden: gleiche Wörter im Namen (ohne „Lampe“, „Licht“ …) plus
+   „an/ein/on“ bzw. „aus/off“. „Lampe Flur Wohnzimmer“ passt so zu „Flur an“.
+   Eine eigene Zuordnung (Einstellungen → Steuerbare Geräte) geht immer vor;
+   '' heißt dort „keine Szene“. */
+const FUELL = new Set(['lampe', 'lampen', 'licht', 'leuchte', 'leuchten', 'light', 'lamp', 'the', 'und', 'der', 'die', 'das']);
+const AN_W = new Set(['an', 'ein', 'on', 'einschalten']), AUS_W = new Set(['aus', 'off', 'ausschalten']);
+const woerter = t => String(t).toLowerCase().split(/[^a-zäöüß0-9]+/).filter(Boolean);
+function szeneAuto(g, zustand) {
+  const lw = woerter(g.name).filter(w => w.length > 2 && !FUELL.has(w) && !AN_W.has(w) && !AUS_W.has(w));
+  let best = null, bestWert = 0;
+  for (const z of (daten ? daten.szenen : [])) {
+    const zw = woerter(z.name);
+    if (!zw.some(w => (zustand === 'an' ? AN_W : AUS_W).has(w))) continue;
+    const treffer = lw.filter(w => zw.includes(w)).length;
+    if (treffer > bestWert) { best = z; bestWert = treffer; }
+  }
+  return best;
+}
+function lampeSzene(g, zustand) {
+  const eigen = dash.lszenen && dash.lszenen[g.id] && dash.lszenen[g.id][zustand];
+  if (eigen === '') return null;
+  if (eigen) return (daten ? daten.szenen : []).find(z => z.id === eigen) || null;
+  return szeneAuto(g, zustand);
+}
+
+/* Helligkeit: Der Regler erscheint erst nach Antippen der Lampe. Sonst verschiebt
+   ein Wisch beim Scrollen den Regler und schickt ungewollt einen Befehl. */
 function hellSteuer(g) {
-  if (!g.hellCode) return null;
+  if (!g.hellCode || nurAnzeige(g) || !hellOffen.has(g.id)) return null;
   const out = h('output', {}, (g.hell ?? '–') + ' %');
   const r = h('input', { type: 'range', min: '1', max: '100', step: '1', value: String(g.hell ?? 50), 'aria-label': 'Helligkeit ' + g.name, disabled: !g.online });
   r.addEventListener('input', () => { out.textContent = r.value + ' %'; });
@@ -850,7 +1081,7 @@ function standZeigen() {
   const an = daten.geraete.filter(g => g.lampe && g.an).length;
   const uhr = new Date(daten.zeit).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
   $('stand').textContent = (offen ? (offen === 1 ? '1 Fenster offen' : offen + ' Fenster offen') : 'Alle Fenster zu') +
-    (an ? ', ' + (an === 1 ? '1 Lampe an' : an + ' Lampen an') : '') + '. Stand ' + uhr + ' Uhr.';
+    (an ? ', ' + (an === 1 ? '1 Lampe an' : an + ' Lampen an') : '') + (daten.gespeichert ? '. Gespeicherter Stand von ' + uhr + ' Uhr, aktualisiere …' : '. Stand ' + uhr + ' Uhr.');
 }
 
 /* Warnung: Fenster offen, und im selben Raum soll die Heizung wärmer machen */
@@ -863,6 +1094,7 @@ function warnungZeigen() {
 }
 
 function raeumeZeichnen() {
+  sprungZeichnen();
   const box = $('raeume'); box.replaceChildren();
   for (const r of daten.raeume) box.append(raumKarte(r));
   if (!daten.raeume.length) box.append(h('div', { class: 'karte' }, h('p', {}, 'Tuya meldet keine Geräte.'),
@@ -873,7 +1105,9 @@ function raeumeZeichnen() {
 
 function raumWerte(r) {
   return h('div', { class: 'werte' },
-    r.soll !== null ? h('span', {}, 'Soll ', h('b', {}, grad(r.soll) + ' °C')) : null,
+    /* Mehrere Heizkörper mit verschiedenen Werten: die Spanne statt eines zufälligen Werts */
+    r.sollMax !== null ? (r.sollMax <= 5.5 ? h('span', {}, h('b', {}, 'Heizung aus'), ' (Frostschutz)')
+      : h('span', {}, 'Soll ', h('b', {}, (r.sollMin === r.sollMax ? grad(r.sollMax) : grad(r.sollMin) + '–' + grad(r.sollMax)) + ' °C'))) : null,
     r.feuchte !== null ? h('span', { class: r.feucht ? 'offen' : '' }, 'Feuchte ', h('b', { class: r.feucht ? 'offen' : '' }, Math.round(r.feuchte) + ' %'), r.feucht ? ', lüften' : '') : null,
     r.fenster.length ? h('span', { class: r.offen.length ? 'offen' : '' }, r.offen.length ? (r.offen.length === 1 ? '1 Fenster offen' : r.offen.length + ' Fenster offen') : 'Fenster zu') : null,
     r.praesenz ? h('span', {}, 'Jemand da') : null);
@@ -881,13 +1115,14 @@ function raumWerte(r) {
 
 function thermZeile(g) {
   return h('div', { class: 'steuer' },
-    h('div', { class: 'steuer-kopf' }, h('span', { class: 'name' }, g.name, h('span', { class: 'art' }, 'Heizkörper, Ist ' + grad(g.temp) + ' °C')),
+    h('div', { class: 'steuer-kopf' }, h('span', { class: 'name' }, g.name, h('span', { class: 'art' }, 'Heizkörper, Ist ' + grad(g.temp) + ' °C' + (nurAnzeige(g) ? ', nur anzeigen' : ''))),
       g.online ? null : h('span', { class: 'aus' }, 'offline')),
     sollSteuer(g), modusSteuer(g), extraSteuer(g));
 }
 /* Eingebaute Fenster-offen-Erkennung und Urlaubstemperatur – nur wenn das Modell sie hat */
 function extraSteuer(g) {
   const teile = [];
+  if (nurAnzeige(g)) return teile;
   if (g.fensterErk !== null && g.fensterErk !== undefined)
     teile.push(h('div', { class: 'steuer-kopf bedienen' }, h('span', { class: 'klein' }, 'Fenster-Erkennung des Thermostats'),
       h('button', { class: 'schalter', type: 'button', role: 'switch', 'aria-checked': String(g.fensterErk), 'aria-label': 'Fenster-Erkennung ' + g.name, disabled: !g.online,
@@ -905,21 +1140,76 @@ function extraSteuer(g) {
   }
   return teile;
 }
+function lampenText(g) {
+  if (!g.online) return 'offline';
+  if (nurAnzeige(g)) return (g.an ? 'An' : 'Aus') + (lampeSzene(g, 'an') || lampeSzene(g, 'aus') ? ', schaltet über Szenen' : ', nur anzeigen');
+  return (g.an ? 'An' : 'Aus') + (g.hellCode ? (g.hell !== null ? ', ' + g.hell + ' %' : '') + (hellOffen.has(g.id) ? '' : ' – Helligkeit: antippen') : '');
+}
+/* Name antippen klappt den Helligkeitsregler auf und zu */
+function lampenKopf(g, titel) {
+  const inhalt = [titel, h('span', { class: 'art' }, lampenText(g))];
+  if (!g.hellCode || nurAnzeige(g) || !g.online) return h('span', { class: 'name' }, ...inhalt);
+  return h('button', { class: 'lampe-kopf name', type: 'button', 'aria-expanded': String(hellOffen.has(g.id)), 'aria-label': 'Helligkeit ' + g.name + (hellOffen.has(g.id) ? ' zuklappen' : ' einstellen'),
+    onclick: () => { if (hellOffen.has(g.id)) hellOffen.delete(g.id); else hellOffen.add(g.id); zeichnen(); } }, ...inhalt);
+}
 function lampenZeile(g) {
   return h('div', { class: 'steuer' },
-    h('div', { class: 'steuer-kopf' }, h('span', { class: 'name' }, g.name, h('span', { class: 'art' }, g.online ? (g.an ? 'An' : 'Aus') : 'offline')), schalter(g)),
+    h('div', { class: 'steuer-kopf' }, lampenKopf(g, g.name), schalter(g)),
     hellSteuer(g));
 }
+/* Alle Lampen eines Raums aus – nur die, die an und steuerbar sind */
+async function alleAus(r) {
+  const l = r.lampen.filter(g => g.an && g.online && (!nurAnzeige(g) || lampeSzene(g, 'aus')));
+  if (!l.length) return;
+  for (const g of l) g.an = false;
+  zeichnen();
+  let ok = 0;
+  const szenenErledigt = new Set();            // eine Szene schaltet oft mehrere Lampen – nur einmal auslösen
+  for (const g of l) {
+    if (nurAnzeige(g)) {
+      const z = lampeSzene(g, 'aus');
+      if (szenenErledigt.has(z.id)) { ok++; continue; }
+      try { await rufen({ action: 'szene', szene: z.id }); szenenErledigt.add(z.id); ok++; } catch (e) { g.an = true; toast(e.message); }
+      continue;
+    }
+    if (await befehl(g, g.schaltCode, false)) ok++; else g.an = true;
+  }
+  baldNachladen();
+  zeichnen();
+  if (ok) toast(r.name + ': ' + (ok === 1 ? '1 Lampe' : ok + ' Lampen') + ' ausgeschaltet');
+}
 
+/* Zugeklappt zeigt ein Raum nur Temperatur, Soll, Feuchte, Fenster und wie viele
+   Lampen an sind. Die Steuerung erscheint nach Antippen – sonst wird die Seite bei
+   vielen Geräten sehr lang. */
 function raumKarte(r) {
-  return h('article', { class: 'karte raum pegel', style: '--pegel:' + tempFarbe(r.temp) },
-    h('h2', {}, r.name, h('span', { class: 'leise klein' }, r.liste.length + (r.liste.length === 1 ? ' Gerät' : ' Geräte'))),
+  const offen = offeneRaeume.has(r.name);
+  const lampenAn = r.lampen.filter(g => g.an).length;
+  const pfeil = s('svg', { viewBox: '0 0 24 24', class: 'pfeil', 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': '2' }); pfeil.append(s('path', { d: 'M6 9l6 6 6-6' }));
+  const w = r.name !== 'Ohne Raum' ? wunschFuer(r.name) : null;
+  const kurz = h('div', { class: 'kurzzeile' },
+    w ? h('span', {}, 'Wunsch ' + (w.min === w.max ? grad(w.min) : grad(w.min) + '–' + grad(w.max)) + ' °C') : null,
+    r.lampen.length ? h('span', {}, lampenAn + ' von ' + r.lampen.length + (r.lampen.length === 1 ? ' Lampe an' : ' Lampen an')) : null,
+    lampenAn && r.lampen.some(g => g.an && g.online && (!nurAnzeige(g) || lampeSzene(g, 'aus'))) ? h('button', { class: 'chip', type: 'button', onclick: () => alleAus(r) }, 'Alle aus') : null);
+  return h('article', { class: 'karte raum pegel' + (offen ? ' auf' : ''), style: '--pegel:' + tempFarbe(r.temp), id: 'raum-' + encodeURIComponent(r.name) },
+    h('button', { class: 'raum-kopf', type: 'button', 'aria-expanded': String(offen), onclick: () => { raumUmschalten(r.name); zeichnen(); } },
+      h('h2', {}, r.name), h('span', { class: 'leise klein' }, r.liste.length + (r.liste.length === 1 ? ' Gerät' : ' Geräte')), pfeil),
     r.temp !== null ? h('div', { class: 'gross' }, grad(r.temp), h('small', {}, '°C')) : null,
     raumWerte(r),
-    r.therms.map(thermZeile),
-    r.lampen.map(lampenZeile),
-    /* Alle Geräte mit Rohwerten – hilft, wenn ein Gerät andere Codes meldet als erwartet */
-    h('details', { class: 'geraete' }, h('summary', {}, 'Geräte und Rohwerte'), r.liste.map(geraetRoh)));
+    kurz.childNodes.length ? kurz : null,
+    offen ? [
+      r.therms.map(thermZeile),
+      r.lampen.map(lampenZeile),
+      /* Alle Geräte mit Rohwerten – hilft, wenn ein Gerät andere Codes meldet als erwartet */
+      h('details', { class: 'geraete' }, h('summary', {}, 'Geräte und Rohwerte'), r.liste.map(geraetRoh))] : null);
+}
+function sprungZeichnen() {
+  $('raumSprung').hidden = daten.raeume.length < 4;
+  $('raumSprung').replaceChildren(...daten.raeume.map(r => h('button', { class: 'reiter', type: 'button', onclick: () => {
+    raumUmschalten(r.name, true); zeichnen();
+    const el = document.getElementById('raum-' + encodeURIComponent(r.name));
+    if (el) el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  } }, r.name)));
 }
 
 function geraetRoh(g) {
@@ -953,28 +1243,30 @@ function abwesendZeigen() {
   const hat = daten && daten.geraete.some(g => g.therm);
   $('abwesendKarte').hidden = !hat;
   if (!hat) return;
-  const an = !!(abwesend && abwesend.an);
+  const an = !!(abwesend && abwesend.an), ho = an && abwesend.grund === 'homeoffice';
   $('abwesendKarte').classList.toggle('aktiv', an);
-  $('abwTitel').textContent = an ? 'Abwesend ist an' : 'Abwesend';
+  $('abwTitel').textContent = ho ? 'Homeoffice ist an' : an ? 'Abwesend ist an' : 'Abwesend oder Homeoffice';
   $('abwText').textContent = an ? 'Alle Heizkörper stehen auf ' + (abwesend.grad || 16) + ' °C' + (abwesend.seit ? ', seit ' + uhrzeit(abwesend.seit) + ' Uhr' : '') + '. „Zurück“ stellt die vorherigen Werte wieder her.'
-    : 'Ein Tipp stellt alle Heizkörper auf 16 °C. Die jetzigen Werte merkt sich das Script.';
+    : 'Beides stellt alle Heizkörper auf 16 °C, Homeoffice heizt also wie „niemand da“ (das Büro hat keine Heizung). Die jetzigen Werte merkt sich das Script.';
   $('btnAbwesend').textContent = an ? 'Zurück' : 'Abwesend';
   $('btnAbwesend').classList.toggle('haupt', !an);
+  $('btnHomeoffice').hidden = an;
 }
 let abwesendLaeuft = false;
-async function abwesendSchalten(an) {
+async function abwesendSchalten(an, grund) {
   if (abwesendLaeuft) return;
   abwesendLaeuft = true; $('btnAbwesend').disabled = true;
   try {
-    const d = await rufen({ action: 'abwesend', an });
+    const d = await rufen({ action: 'abwesend', an, grund: grund === 'homeoffice' ? 'homeoffice' : 'abwesend' });
     abwesend = d.abwesend || null;
     const f = Array.isArray(d.fehler) ? d.fehler : [];
-    toast(f.length ? 'Nicht alle Heizkörper geklappt: ' + String(f[0]).slice(0, 90) : an ? 'Abwesend: alle Heizkörper auf 16 °C' : 'Zurück: vorherige Werte wiederhergestellt');
+    toast(f.length ? 'Nicht alle Heizkörper geklappt: ' + String(f[0]).slice(0, 90) : an ? (grund === 'homeoffice' ? 'Homeoffice' : 'Abwesend') + ': alle Heizkörper auf 16 °C' : 'Zurück: vorherige Werte wiederhergestellt');
     zeichnen(); baldNachladen();
   } catch (e) { toast(e.message); }
   finally { abwesendLaeuft = false; $('btnAbwesend').disabled = false; }
 }
 $('btnAbwesend').addEventListener('click', () => abwesendSchalten(!(abwesend && abwesend.an)));
+$('btnHomeoffice').addEventListener('click', () => abwesendSchalten(true, 'homeoffice'));
 
 /* ---------- Automationen ---------- */
 let autos = null, autosZeit = 0;
@@ -985,16 +1277,53 @@ async function automationenLaden(erzwingen) {
   catch (e) { autos = null; }
   autosZeichnen();
 }
+/* Gruppiert nach Raum: Beginnt der Name mit einem Raumnamen (oder dessen erstem
+   Wort, etwa „Wohnzimmer“ für „Wohn-Esszimmer“), landet er dort, sonst unter „Weitere“.
+   Die Gruppen sind zugeklappt, damit die lange Liste die Seite nicht füllt. */
+const autosOffen = new Set();
+function autoGruppe(name) {
+  const n = name.toLowerCase();
+  for (const r of (daten ? daten.raeume : [])) {
+    const rn = r.name.toLowerCase();
+    if (rn !== 'ohne raum' && (n.startsWith(rn) || n.startsWith(rn.split(/[\s/-]/)[0]))) return r.name;
+  }
+  const erstes = name.split(/\s+/)[0];
+  return erstes.length > 3 ? erstes : 'Weitere';
+}
 function autosZeichnen() {
   $('autoKarte').hidden = !(autos && autos.length);
   if (!autos) return;
-  $('autoListe').replaceChildren(...autos.map(a => h('div', { class: 'zeile-auto' }, h('span', {}, a.name),
-    h('button', { class: 'schalter', type: 'button', role: 'switch', 'aria-checked': String(a.an), 'aria-label': 'Automation ' + a.name,
-      onclick: async () => {
-        const neu = !a.an; a.an = neu; autosZeichnen();
-        try { await rufen({ action: 'automation', id: a.id, an: neu }); toast('„' + a.name + '“ ' + (neu ? 'eingeschaltet' : 'ausgeschaltet')); }
-        catch (e) { a.an = !neu; autosZeichnen(); toast(e.message); }
-      } }))));
+  const gruppen = new Map();
+  for (const a of autos) { const k = autoGruppe(a.name); if (!gruppen.has(k)) gruppen.set(k, []); gruppen.get(k).push(a); }
+  const namen = [...gruppen.keys()].sort((x, y) => x === 'Weitere' ? 1 : y === 'Weitere' ? -1 : x.localeCompare(y, 'de'));
+  $('autoListe').replaceChildren(...namen.map(k => {
+    const l = gruppen.get(k), an = l.filter(a => a.an).length;
+    const d = h('details', { class: 'geraete' }, h('summary', {}, k + ': ' + an + ' von ' + l.length + ' an'),
+      ...l.map(a => h('div', { class: 'zeile-auto' }, h('span', {}, a.name),
+        h('button', { class: 'schalter', type: 'button', role: 'switch', 'aria-checked': String(a.an), 'aria-label': 'Automation ' + a.name,
+          onclick: async () => {
+            const neu = !a.an; a.an = neu; autosZeichnen();
+            try { await rufen({ action: 'automation', id: a.id, an: neu }); toast('„' + a.name + '“ ' + (neu ? 'eingeschaltet' : 'ausgeschaltet')); }
+            catch (e) { a.an = !neu; autosZeichnen(); toast(e.message); }
+          } }))));
+    if (autosOffen.has(k)) d.open = true;
+    d.addEventListener('toggle', () => { if (d.open) autosOffen.add(k); else autosOffen.delete(k); });
+    return d;
+  }));
+}
+
+const FROST_GRAD = 14, NIEMAND_STD = 2;
+/* Wunschtemperatur je Raum: eigene Einstellung, sonst die Vorgabe aus deinen Werten
+   (Wohnzimmer 18–20 °C, Schlafzimmer 18 °C). null = kein Wunsch. */
+function wunschStandard(raum) {
+  if (/wohn/i.test(raum)) return { min: 18, max: 20 };
+  if (/schlaf/i.test(raum)) return { min: 18, max: 18 };
+  return null;
+}
+function wunschFuer(raum) {
+  const w = dash.wunsch && dash.wunsch[raum];
+  if (w) return w.aus ? null : w;
+  return wunschStandard(raum);
 }
 
 /* ---------- Hinweise ----------
@@ -1007,6 +1336,22 @@ function hinweiseZeigen() {
     if (!g.online) li.push(['warm', 'Offline: ' + g.name + (g.raum ? ' (' + g.raum + ')' : '')]);
   }
   for (const r of daten.raeume) if (r.feucht && !r.offen.length) li.push(['warm', 'Hohe Luftfeuchte im ' + r.name + ' (' + Math.round(r.feuchte) + ' %). Kurz lüften hilft gegen Schimmel.']);
+  const abw = !!(abwesend && abwesend.an);
+  for (const r of daten.raeume) {
+    if (r.temp === null || r.name === 'Ohne Raum') continue;
+    if (r.temp < FROST_GRAD) { li.push(['warm', 'Frostgefahr im ' + r.name + ': nur ' + grad(r.temp) + ' °C.']); continue; }
+    const w = wunschFuer(r.name);
+    if (!w) continue;
+    /* Zu warm zählt nur, wenn die Heizung daran beteiligt ist – Sonne oder Kochen kann man nicht wegregeln */
+    if (r.temp > w.max + 0.5 && (r.heizt || (r.sollMax !== null && r.sollMax > w.max)))
+      li.push(['warm', 'Wärmer als nötig im ' + r.name + ': ' + grad(r.temp) + ' °C, Wunsch bis ' + grad(w.max) + ' °C. Soll senken spart Gas.']);
+    else if (r.temp < w.min - 0.5 && !abw && !r.offen.length)
+      li.push(['', 'Kälter als gewünscht im ' + r.name + ': ' + grad(r.temp) + ' °C, Wunsch ab ' + grad(w.min) + ' °C.']);
+  }
+  /* Niemand da, Heizung läuft: Vorschlag mit Knopf */
+  if (praesenz && praesenz.sensor && !praesenz.da && praesenz.zuletzt && Date.now() - praesenz.zuletzt >= NIEMAND_STD * 3600000 && !abw && daten.raeume.some(r => r.heizt))
+    li.push(['warm', 'Seit ' + Math.floor((Date.now() - praesenz.zuletzt) / 3600000) + ' Stunden war niemand da, die Heizung läuft. ',
+      h('button', { class: 'chip', type: 'button', onclick: () => abwesendSchalten(true) }, 'Abwesend einschalten')]);
   /* Lüft-Ergebnis: das letzte Lüften der vergangenen 3 Stunden je Raum, wenn Feuchte vorher und nachher bekannt ist */
   const letzte = new Map();
   for (const e of (stat && stat.lueften) || []) if (e.bis > Date.now() - 3 * 3600000 && e.fVor != null && e.fNach != null) letzte.set(e.raum || e.name, e);
@@ -1016,7 +1361,7 @@ function hinweiseZeigen() {
       (e.fNach > 60 ? '. Noch hoch, nochmal lüften.' : besser ? '. Hat gereicht.' : '.')]);
   }
   $('hinweise').hidden = !li.length || sicht === 'statistik';
-  $('hinweisListe').replaceChildren(...li.slice(0, 12).map(([art, t]) => h('li', { class: art }, t)));
+  $('hinweisListe').replaceChildren(...li.slice(0, 14).map(([art, t, knopf]) => h('li', { class: art }, h('span', {}, t, knopf || null))));
 }
 
 /* ---------- Statistik ---------- */
@@ -1040,11 +1385,126 @@ async function statistikLaden(erzwingen) {
   if (daten) { hinweiseZeigen(); if (sicht === 'statistik') statistikZeichnen(); }
 }
 
-function balkenListe(werte) {
-  const max = Math.max(60, ...werte.map(w => w[1]));
-  return werte.map(([name, min]) => h('div', { class: 'b' }, h('span', {}, name),
-    h('div', { class: 'spur', role: 'img', 'aria-label': name + ': ' + dauer(min) }, h('div', { class: 'fill', style: 'width:' + Math.max(1, min / max * 100).toFixed(1) + '%' })),
-    h('span', { class: 'wert' }, dauer(min))));
+function balkenListe(werte, vorher) {
+  const max = Math.max(60, ...werte.map(w => w[1]), ...(vorher ? Object.values(vorher) : []));
+  return werte.map(([name, min]) => {
+    const v = vorher ? Number(vorher[name] || 0) : null;
+    const diff = v ? Math.round((min - v) / v * 100) : null;
+    return h('div', { class: 'b' }, h('span', {}, name),
+      h('div', { class: 'spur', role: 'img', 'aria-label': name + ': ' + dauer(min) + (v !== null ? ', Vorwoche ' + dauer(v) : '') },
+        h('div', { class: 'fill', style: 'width:' + Math.max(1, min / max * 100).toFixed(1) + '%' }),
+        v ? h('div', { class: 'vorher', style: 'left:calc(' + (v / max * 100).toFixed(1) + '% - 1px)' }) : null),
+      h('span', { class: 'wert' }, dauer(min), v !== null ? h('span', { style: 'display:block;font-size:11.5px' }, v ? (diff > 0 ? '+' : '') + diff + ' % zur Vorwoche' : 'Vorwoche 0') : null));
+  });
+}
+
+/* ---------- Raumvergleich ----------
+   Bis zu 4 Räume, 24 Std. / 7 Tage / 30 Tage. Jeder gewählte Raum behält seine
+   Farbe, solange er ausgewählt ist (Farbe folgt dem Raum, nicht der Reihenfolge). */
+let vgStd = Number(lesen('heimklima_vg_std', 24)) || 24;
+let vgFarben = lesen('heimklima_vg_farben', {});   // Raum → Farbplatz 1–4
+function vgSpeichern() { schreiben('heimklima_vg_std', vgStd); schreiben('heimklima_vg_farben', vgFarben); }
+$('vgZeit').addEventListener('click', e => { const b = e.target.closest('[data-std]'); if (!b) return; vgStd = Number(b.dataset.std); vgSpeichern(); verlaufVergleichZeichnen(); });
+function verlaufVergleichZeichnen() {
+  const v = lesen(VERLAUF, {}), namen = Object.keys(v).filter(r => Array.isArray(v[r]) && v[r].length).sort((a, b) => a.localeCompare(b, 'de'));
+  $('statVerlauf').hidden = !namen.length;
+  if (!namen.length) return;
+  for (const r of Object.keys(vgFarben)) if (!namen.includes(r)) delete vgFarben[r];
+  /* Erste Auswahl: die zwei Räume mit den meisten Werten, nicht einfach die alphabetisch ersten */
+  if (!Object.keys(vgFarben).length) [...namen].sort((a, b) => v[b].length - v[a].length).slice(0, 2).forEach((r, i) => { vgFarben[r] = i + 1; });
+  $('vgZeit').querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(Number(c.dataset.std) === vgStd)));
+  $('vgRaeume').replaceChildren(...namen.map(r => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(!!vgFarben[r]), onclick: () => {
+    if (vgFarben[r]) delete vgFarben[r];
+    else {
+      const frei = [1, 2, 3, 4].find(n => !Object.values(vgFarben).includes(n));
+      if (!frei) return toast('Höchstens 4 Räume gleichzeitig');
+      vgFarben[r] = frei;
+    }
+    vgSpeichern(); verlaufVergleichZeichnen();
+  } }, vgFarben[r] ? h('span', { class: 'farbe', style: 'background:var(--s' + vgFarben[r] + ')' }) : null, r)));
+  const jetzt = zehnMin(), start = jetzt - vgStd * 6, luecke = vgStd > 72 ? 13 : 3;
+  const reihen = Object.entries(vgFarben).map(([r, f]) => ({ r, f, p: (v[r] || []).filter(p => p[0] >= start) })).filter(x => x.p.length);
+  const box = $('vgDiagramm');
+  if (!reihen.length) { box.replaceChildren(h('p', { class: 'leise klein' }, 'Für diesen Zeitraum gibt es noch keine Werte. Mit „Verlauf und Statistik im Script“ sammelt das Script auch, wenn die App zu ist.')); return; }
+  const alle = reihen.flatMap(x => x.p.map(p => p[1]));
+  const lo = Math.floor(Math.min(...alle) - .5), hi = Math.ceil(Math.max(...alle) + .5);
+  const B = 600, H = 220, x = t => (t - start) / (jetzt - start) * B, y = w => 8 + (hi - w) / ((hi - lo) || 1) * (H - 16);
+  const svg = s('svg', { viewBox: `0 0 ${B} ${H}`, preserveAspectRatio: 'none', role: 'img', 'aria-label': 'Temperaturverlauf ' + reihen.map(x => x.r).join(', ') });
+  for (const w of [lo, (lo + hi) / 2, hi]) svg.append(s('line', { x1: 0, x2: B, y1: y(w), y2: y(w), stroke: 'var(--raster)', 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke' }));
+  for (const rr of reihen) {
+    let d = '', vorher = null;
+    for (const p of rr.p) { d += (vorher !== null && p[0] - vorher <= luecke ? 'L' : 'M') + x(p[0]).toFixed(1) + ' ' + y(p[1]).toFixed(1) + ' '; vorher = p[0]; }
+    svg.append(s('path', { d: d.trim(), fill: 'none', stroke: 'var(--s' + rr.f + ')', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', 'vector-effect': 'non-scaling-stroke' }));
+    /* Ein einzelner Messwert ergibt keine Linie – dann als Punkt zeigen (als HTML, weil das SVG verzerrt wird) */
+    if (rr.p.length === 1) rr.punkt = { x: x(rr.p[0][0]) / B * 100, y: y(rr.p[0][1]) / H * 220 };
+  }
+  const kreuz = s('line', { y1: 0, y2: H, stroke: 'var(--leise)', 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke', visibility: 'hidden' }); svg.append(kreuz);
+  const flaeche = h('div', { class: 'vg' }, svg);
+  const lab = w => h('span', { class: 'ylab', style: 'top:' + (y(w) / H * 100) + '%' }, grad(w) + '°');
+  flaeche.append(lab(hi), lab(lo));
+  for (const rr of reihen) if (rr.punkt) flaeche.append(h('span', { style: 'position:absolute;width:9px;height:9px;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;background:var(--s' + rr.f + ');left:' + rr.punkt.x + '%;top:' + rr.punkt.y + 'px' }));
+  /* Namen am Linienende; überlappen sie, werden sie auseinandergeschoben */
+  const enden = reihen.map(rr => ({ rr, py: y(rr.p[rr.p.length - 1][1]) / H * 220 })).sort((a, b) => a.py - b.py);
+  for (let i = 1; i < enden.length; i++) if (enden[i].py - enden[i - 1].py < 15) enden[i].py = enden[i - 1].py + 15;
+  for (const e of enden) flaeche.append(h('span', { class: 'endlab', style: 'top:' + e.py + 'px' }, h('span', { class: 'farbe', style: 'background:var(--s' + e.rr.f + ')' }), e.rr.r));
+  const tip = h('div', { class: 'tip', hidden: true }); flaeche.append(tip);
+  const zeigen = ev => {
+    const rc = svg.getBoundingClientRect(); if (!rc.width) return;
+    const t = Math.round(start + (ev.clientX - rc.left) / rc.width * (jetzt - start));
+    const zeilen = [];
+    let tx = null;
+    for (const rr of reihen) {
+      let best = null; for (const p of rr.p) if (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
+      if (best && Math.abs(best[0] - t) <= luecke) { zeilen.push([rr, best[1]]); if (tx === null) tx = best[0]; }
+    }
+    if (!zeilen.length) { tip.hidden = true; kreuz.setAttribute('visibility', 'hidden'); return; }
+    kreuz.setAttribute('x1', x(tx)); kreuz.setAttribute('x2', x(tx)); kreuz.setAttribute('visibility', 'visible');
+    const dt = new Date(tx * 600000);
+    tip.replaceChildren(h('div', { style: 'font-weight:650' }, (vgStd > 24 ? dt.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' }) + ', ' : '') + uhrzeit(tx * 600000) + ' Uhr'),
+      ...zeilen.map(([rr, w]) => h('div', {}, h('span', { class: 'farbe', style: 'background:var(--s' + rr.f + ')' }), rr.r + ': ' + grad(w) + ' °C')));
+    tip.hidden = false; tip.style.left = Math.max(80, Math.min(rc.width - 80, x(tx) / B * rc.width)) + 'px';
+  };
+  svg.addEventListener('pointermove', zeigen); svg.addEventListener('pointerdown', zeigen);
+  svg.addEventListener('pointerleave', () => { tip.hidden = true; kreuz.setAttribute('visibility', 'hidden'); });
+  const txt = { 24: 'vor 24 Std.', 168: 'vor 7 Tagen', 720: 'vor 30 Tagen' }[vgStd] || '';
+  box.replaceChildren(flaeche, h('div', { class: 'vg achse' }, h('span', {}, txt), h('span', {}, 'jetzt')));
+}
+
+/* ---------- Heizplan ----------
+   Aus den Tuya-Automationen mit Uhrzeit. loops: Sonntag bis Samstag, „1“ = aktiv. */
+let plan = null, planZeit = 0;
+async function planLaden(erzwingen) {
+  if (!erzwingen && Date.now() - planZeit < 600000) return;
+  planZeit = Date.now();
+  try { const d = await rufen({ action: 'heizplan' }); plan = Array.isArray(d.plan) ? d.plan : []; } catch (e) { plan = null; }
+  if (sicht === 'statistik') planZeichnen();
+}
+const TAGE = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+function tageText(loops) {
+  const l = String(loops || '').padEnd(7, '0');
+  if (l === '1111111') return 'Täglich';
+  if (l === '0111110') return 'Mo–Fr';
+  if (l === '1000001') return 'Sa + So';
+  const reihe = [1, 2, 3, 4, 5, 6, 0].filter(i => l[i] === '1').map(i => TAGE[i]);
+  return reihe.length ? reihe.join(', ') : 'Einmalig';
+}
+function aktionText(a) {
+  const g = daten && daten.nachId.get(a.id);
+  const wer = g ? g.name : 'Gerät';
+  if (a.code === 'temp_set') { const f = g && g.faktor ? g.faktor : 10; return wer + ' ' + grad(Number(a.wert) / f) + ' °C'; }
+  if (a.code === 'mode') return wer + ': ' + modusName(a.wert);
+  if (a.code === 'switch_led') return wer + (a.wert ? ' an' : ' aus');
+  return wer;
+}
+function planZeichnen() {
+  if (plan === null) { $('planListe').replaceChildren(h('p', { class: 'leise klein', style: 'margin-top:8px' }, 'Lade …')); planLaden(); return; }
+  /* Nur Automationen, die Heizkörper stellen */
+  const heiz = plan.filter(p => p.aktionen.some(a => a.code === 'temp_set' || a.code === 'mode'));
+  $('planListe').replaceChildren(...(heiz.length ? heiz.map(p => h('div', { class: 'plan' },
+    h('b', { class: p.an ? '' : 'leise' }, p.name + (p.an ? '' : ' (ausgeschaltet)')),
+    h('span', {}, p.zeiten.length ? p.zeiten.map(z => tageText(z.tage) + ' ' + z.zeit + ' Uhr').join('; ') : 'Ohne feste Uhrzeit, wird durch ein Gerät oder eine Bedingung ausgelöst'),
+    h('span', { class: 'leise', style: 'display:block' }, p.aktionen.filter(a => a.code !== 'switch_led').map(aktionText).join(', '))))
+    : [h('p', { class: 'leise klein', style: 'margin-top:8px' }, 'Keine Automationen gefunden, die Heizkörper stellen.')]));
 }
 
 function statistikZeichnen() {
@@ -1054,14 +1514,21 @@ function statistikZeichnen() {
   /* Heizdauer: heute und Summe der letzten 7 Tage je Raum */
   const tage = Object.keys(hd).sort(), heute = (stat && stat.heute) || tage[tage.length - 1];
   const heuteW = Object.entries(hd[heute] || {}).sort((a, b) => b[1] - a[1]);
-  const woche = {};
-  for (const t of tage.slice(-7)) for (const [r, m] of Object.entries(hd[t] || {})) woche[r] = (woche[r] || 0) + Number(m || 0);
+  /* Diese Woche (letzte 7 Tage inkl. heute) gegen die 7 Tage davor */
+  const summe = liste => { const o = {}; for (const t of liste) for (const [r, m] of Object.entries(hd[t] || {})) o[r] = (o[r] || 0) + Number(m || 0); return o; };
+  const iTag = tage.indexOf(heute) >= 0 ? tage.indexOf(heute) : tage.length - 1;
+  const dieseTage = tage.slice(Math.max(0, iTag - 6), iTag + 1), vorTage = tage.slice(Math.max(0, iTag - 13), Math.max(0, iTag - 6));
+  const woche = summe(dieseTage), vorwoche = summe(vorTage);
   const wocheW = Object.entries(woche).sort((a, b) => b[1] - a[1]);
   $('statHeiz').hidden = !tage.length;
   $('heizText').textContent = 'Zeit, in der das Thermostat wärmer wollte, als es im Raum war (Soll über Ist).';
-  $('heizBalken').replaceChildren(
+  $('heizBalken').replaceChildren(...[
     h('p', { class: 'klein', style: 'font-weight:650' }, 'Heute'), ...(heuteW.length ? balkenListe(heuteW) : [h('p', { class: 'leise klein' }, 'Heute hat noch kein Raum geheizt.')]),
-    h('p', { class: 'klein', style: 'font-weight:650;margin-top:8px' }, 'Letzte ' + Math.min(7, tage.length) + ' Tage'), ...(wocheW.length ? balkenListe(wocheW) : [h('p', { class: 'leise klein' }, 'Noch keine Werte.')]));
+    h('p', { class: 'klein', style: 'font-weight:650;margin-top:8px' }, 'Diese Woche' + (vorTage.length ? ', Strich = Vorwoche' : '')),
+    ...(wocheW.length ? balkenListe(wocheW, vorTage.length ? vorwoche : null) : [h('p', { class: 'leise klein' }, 'Noch keine Werte.')]),
+    vorTage.length ? null : h('p', { class: 'leise klein' }, 'Vergleich mit der Vorwoche, sobald 8 Tage gesammelt sind.')].filter(Boolean));   // replaceChildren macht aus null den Text „null“
+  verlaufVergleichZeichnen();
+  planZeichnen();
   /* Lüften je Fenster */
   const jeF = new Map();
   for (const e of lf) { const k = e.id || e.name; if (!jeF.has(k)) jeF.set(k, []); jeF.get(k).push(e); }
@@ -1069,7 +1536,7 @@ function statistikZeichnen() {
   $('luftListe').replaceChildren(...[...jeF.values()].sort((a, b) => b.length - a.length).map(l => {
     const summe = l.reduce((n, e) => n + (e.bis - e.von) / 60000, 0), geheizt = l.filter(e => e.geheizt).length, letzt = l[l.length - 1];
     const tag = new Date(letzt.bis).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
-    return h('div', { class: 'luft' }, h('b', {}, letzt.name + (letzt.raum ? ' (' + letzt.raum + ')' : '')),
+    return h('div', { class: 'luft' }, h('b', {}, mitRaum(letzt.name, letzt.raum)),
       h('span', { class: 'leise' }, satz(l.length + '× gelüftet, zusammen ' + dauer(summe)) + ' '),
       geheizt ? h('span', { class: 'offen' }, geheizt + '× lief dabei die Heizung. ') : null,
       h('span', { class: 'leise' }, satz('Zuletzt ' + tag + ' ' + uhrzeit(letzt.bis) + ' Uhr, ' + dauer((letzt.bis - letzt.von) / 60000) +
@@ -1079,8 +1546,20 @@ function statistikZeichnen() {
   const ger = daten.geraete.filter(g => g.batterie || !g.online)
     .sort((a, b) => ((b.batterie && b.batterie.schwach) || !b.online) - ((a.batterie && a.batterie.schwach) || !a.online) || a.name.localeCompare(b.name, 'de'));
   $('statGesund').hidden = !ger.length;
-  $('gesundListe').replaceChildren(...ger.map(g => h('div', { class: 'luft' }, h('b', { class: (!g.online || (g.batterie && g.batterie.schwach)) ? 'offen' : '' }, g.name + (g.raum ? ' (' + g.raum + ')' : '')),
-    h('span', { class: 'leise' }, (g.online ? 'Online' : 'Offline') + (g.batterie ? ', Batterie ' + battText(g.batterie) + (g.batterie.schwach ? ' – bald wechseln' : '') : '')))));
+  const problem = g => !g.online || (g.batterie && g.batterie.schwach);
+  const zeile = g => h('div', { class: 'luft' }, h('b', { class: problem(g) ? 'offen' : '' }, mitRaum(g.name, g.raum)),
+    h('span', { class: 'leise' }, (g.online ? 'Online' : 'Offline') + (g.batterie ? ', Batterie ' + battText(g.batterie) + (g.batterie.schwach ? ' – bald wechseln' : '') : '')));
+  const schlecht = ger.filter(problem), gut = ger.filter(g => !problem(g));
+  /* Nur Probleme offen zeigen, der Rest steht zugeklappt darunter */
+  $('gesundListe').replaceChildren(...[
+    ...(schlecht.length ? schlecht.map(zeile) : [h('p', { class: 'klein', style: 'margin-top:8px' }, 'Alle Geräte erreichbar, keine Batterie schwach.')]),
+    gut.length ? h('details', { class: 'geraete' }, h('summary', {}, 'Alle anderen Geräte (' + gut.length + '), alles in Ordnung'), ...gut.map(zeile)) : null].filter(Boolean));
+}
+/* Raum in Klammern nur, wenn er nicht schon im Gerätenamen steckt („Fenster Badezimmer“) */
+function mitRaum(name, raum) {
+  if (!raum) return name;
+  const n = name.toLowerCase(), r = raum.toLowerCase();
+  return n.includes(r) || r.split(/[\s/-]+/).some(w => w.length > 3 && n.includes(w)) ? name : name + ' (' + raum + ')';
 }
 
 /* ---------- Schnellzugriff ----------
@@ -1092,6 +1571,7 @@ async function aktionAusAdresse() {
   if (!a) return;
   history.replaceState(null, '', location.pathname);
   if (a === 'abwesend' && await frage('Abwesend einschalten?', 'Alle Heizkörper gehen auf 16 °C. „Zurück“ stellt die jetzigen Werte wieder her.', 'Einschalten')) return abwesendSchalten(true);
+  if (a === 'homeoffice' && await frage('Homeoffice einschalten?', 'Alle Heizkörper gehen auf 16 °C, wie wenn niemand da ist. „Zurück“ stellt die jetzigen Werte wieder her.', 'Einschalten')) return abwesendSchalten(true, 'homeoffice');
   if (a === 'zurueck' && await frage('Zurück von abwesend?', 'Die Heizkörper bekommen ihre vorherigen Werte zurück.', 'Zurückstellen')) return abwesendSchalten(false);
   if (a === 'nacht') {
     if (!daten) await laden();
@@ -1123,7 +1603,24 @@ function dashNorm(d) {
     }
     seiten.push({ id, name: String(sx.name || 'Seite').slice(0, 30), kacheln });
   }
-  return { v: 1, seiten };
+  /* ohne: Geräte, die nur angezeigt und nicht gesteuert werden */
+  const ohne = (d && Array.isArray(d.ohne) ? d.ohne : []).filter(x => typeof x === 'string' && /^[A-Za-z0-9]{6,40}$/.test(x)).slice(0, 300);
+  /* wunsch: Wunschtemperatur je Raum { min, max } oder { aus: true } für „kein Wunsch“ */
+  const wunsch = {};
+  for (const [r, w] of Object.entries(d && d.wunsch && typeof d.wunsch === 'object' ? d.wunsch : {}).slice(0, 60)) {
+    if (!w || typeof w !== 'object') continue;
+    if (w.aus === true) { wunsch[String(r).slice(0, 40)] = { aus: true }; continue; }
+    const mn = Number(w.min), mx = Number(w.max);
+    if (Number.isFinite(mn) && Number.isFinite(mx) && mn >= 10 && mx <= 26 && mn <= mx) wunsch[String(r).slice(0, 40)] = { min: mn, max: mx };
+  }
+  /* lszenen: Szenen zum Schalten von Lampen, die Tuya nicht direkt steuern lässt; '' = keine */
+  const lszenen = {};
+  for (const [id, z] of Object.entries(d && d.lszenen && typeof d.lszenen === 'object' ? d.lszenen : {}).slice(0, 200)) {
+    if (!/^[A-Za-z0-9]{6,40}$/.test(id) || !z || typeof z !== 'object') continue;
+    const ok = x => typeof x === 'string' && (x === '' || /^[A-Za-z0-9]{1,40}$/.test(x));
+    lszenen[id] = { an: ok(z.an) ? z.an : null, aus: ok(z.aus) ? z.aus : null };
+  }
+  return { v: 1, seiten, ohne, wunsch, lszenen };
 }
 
 const lokal = lesen(DASH_LOKAL, {});
@@ -1293,13 +1790,13 @@ function kachelBauen(k) {
   const kopf = h('div', { class: 'steuer-kopf' }, h('span', {}, h('h3', {}, d.name), h('span', { class: 'unter' }, d.raum || d.art)), d.online ? null : h('span', { class: 'aus' }, 'offline'));
   if (d.therm) {
     const n = huelle('pegel', kopf,
-      h('div', { class: 'mittel' }, grad(d.temp), h('small', {}, '°C')),
-      h('div', { class: 'fuss' }, sollSteuer(d)), g !== 'k' ? modusSteuer(d) : null);
+      h('div', { class: 'mittel' }, grad(d.temp), h('small', {}, '°C')), h('span', { class: 'unter' }, 'Ist im Raum'),
+      h('div', { class: 'fuss' }, h('span', { class: 'unter' }, 'Soll' + (nurAnzeige(d) ? ' (nur anzeigen)' : '')), sollSteuer(d)), g !== 'k' ? modusSteuer(d) : null);
     n.style.setProperty('--pegel', tempFarbe(d.temp));
     return n;
   }
   if (d.lampe) {
-    const n = huelle(d.an ? 'lampe-an' : '', h('div', { class: 'steuer-kopf' }, h('span', {}, h('h3', {}, d.name), h('span', { class: 'unter' }, d.online ? (d.an ? 'An' : 'Aus') + (d.an && d.hell !== null ? ', ' + d.hell + ' %' : '') : 'offline')), schalter(d)),
+    const n = huelle(d.an ? 'lampe-an' : '', h('div', { class: 'steuer-kopf' }, g !== 'k' ? lampenKopf(d, h('h3', {}, d.name)) : h('span', {}, h('h3', {}, d.name), h('span', { class: 'unter' }, lampenText(d).replace(' – Helligkeit: antippen', ''))), schalter(d)),
       g !== 'k' ? h('div', { class: 'fuss' }, hellSteuer(d)) : null);
     return n;
   }
@@ -1401,7 +1898,7 @@ function ziehEnde() {
    Temperaturen werden auf diesem Gerät gesammelt, solange die App offen ist:
    je Raum ein Wert pro 10 Minuten, 3 Tage lang. */
 function verlaufMerken() {
-  const v = lesen(VERLAUF, {}), jetzt = Math.floor(Date.now() / 600000), grenze = jetzt - 3 * 144;
+  const v = lesen(VERLAUF, {}), jetzt = Math.floor(Date.now() / 600000), grenze = jetzt - 30 * 144;
   for (const r of daten.raeume) {
     if (r.temp === null || r.name === 'Ohne Raum') continue;
     const a = Array.isArray(v[r.name]) ? v[r.name].filter(p => Array.isArray(p) && p[0] > grenze) : [];
@@ -1409,7 +1906,7 @@ function verlaufMerken() {
     v[r.name] = a;
   }
   for (const k of Object.keys(v)) if (!Array.isArray(v[k]) || !v[k].length || v[k][v[k].length - 1][0] < grenze) delete v[k];
-  schreiben(VERLAUF, v);
+  schreiben(VERLAUF, verlaufVereinen(v, {}));
 }
 
 function verlaufDiagramm(raum, stunden) {
@@ -1455,8 +1952,18 @@ const zehnMin = () => Math.floor(Date.now() / 600000);
 
 /* Zwei Verläufe vereinen: je Raum und 10-Minuten-Feld ein Wert, a hat Vorrang.
    Unbrauchbare Einträge fallen raus, älter als 3 Tage auch. */
+/* 3 Tage im 10-Minuten-Raster, ältere Werte bis 30 Tage als Stundenmittel – wie im Script */
+function verdichten(liste) {
+  const jetzt = zehnMin(), fein = jetzt - 3 * 144, grob = jetzt - 30 * 144, std = new Map(), aus = [];
+  for (const p of liste) {
+    if (p[0] <= grob) continue;
+    if (p[0] > fein) { aus.push(p); continue; }
+    const b = Math.floor(p[0] / 6) * 6; if (!std.has(b)) std.set(b, []); std.get(b).push(p[1]);
+  }
+  return [...std.entries()].sort((x, y) => x[0] - y[0]).map(([b, w]) => [b, Math.round(w.reduce((s, x) => s + x, 0) / w.length * 10) / 10]).concat(aus);
+}
 function verlaufVereinen(a, b) {
-  const grenze = zehnMin() - 3 * 144, aus = {};
+  const grenze = zehnMin() - 30 * 144, aus = {};
   for (const quelle of [b, a]) {
     if (!quelle || typeof quelle !== 'object') continue;
     for (const [raum, liste] of Object.entries(quelle).slice(0, 60)) {
@@ -1466,7 +1973,7 @@ function verlaufVereinen(a, b) {
     }
   }
   const ende = {};
-  for (const [raum, m] of Object.entries(aus)) if (m.size) ende[raum] = [...m.entries()].sort((x, y) => x[0] - y[0]);
+  for (const [raum, m] of Object.entries(aus)) if (m.size) ende[raum] = verdichten([...m.entries()].sort((x, y) => x[0] - y[0]));
   return ende;
 }
 const verlaufPunkte = v => Object.values(v).reduce((n, l) => n + l.length, 0);
@@ -1680,8 +2187,96 @@ async function fbLesen(name) {
     const iv = ausB64(f.iv.stringValue), daten = ausB64(f.data.stringValue);
     const klar = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, await fbSchluessel(), daten);
     return { wert: JSON.parse(new TextDecoder().decode(klar)), zeit: String(d.updateTime || '') };
-  } catch (e) { throw new Error('Die Daten in Firebase lassen sich nicht entschlüsseln. Wurde auf einem anderen Gerät ein anderes Passwort benutzt?'); }
+  } catch (e) {
+    const f = new Error('Die Daten in Firebase lassen sich mit diesem Passwort nicht entschlüsseln (anderes oder zurückgesetztes Passwort). Mit „Daten dieses Geräts hochladen“ fängst du in Firebase neu an.');
+    f.unlesbar = true; throw f;
+  }
 }
+
+/* Nur den Stand (updateTime) eines Dokuments, ohne zu entschlüsseln – fürs Überschreiben */
+async function fbZeit(name) {
+  const { res, d } = await fbHolen(fbDocUrl(name), { headers: { Authorization: 'Bearer ' + await fbTokenHolen() } });
+  if (res.status === 404) return null;
+  if (!res.ok || !d) throw new Error(fbFehlerSatz(d, res.status));
+  return String(d.updateTime || '');
+}
+
+/* Nach einem neuen Passwort sind die alten Daten unlesbar. Dann die Daten dieses
+   Geräts mit dem neuen Schlüssel hochladen und die alten damit ersetzen. */
+let fbUnlesbar = false;
+async function fbNeuHochladen() {
+  if (!await frage('Daten dieses Geräts hochladen?', 'Die bisherigen, nicht mehr lesbaren Daten in Firebase werden durch Dashboards, Verlauf und Script-Zugang dieses Geräts ersetzt.', 'Hochladen')) return;
+  $('btnFbNeuHoch').disabled = true; meldung('mFb', 'Lade hoch …');
+  try {
+    const werte = { einst: cfg.key ? { url: cfg.url, key: cfg.key, stand: Date.now() } : {}, dash, verlauf: lesen(VERLAUF, {}) };
+    for (const name of ['einst', 'dash', 'verlauf']) {
+      for (let v = 0; v < 3; v++) {
+        try { fbStand[name] = await fbSchreiben(name, werte[name], await fbZeit(name)); break; }
+        catch (e) { if (!e.konflikt || v === 2) throw e; }
+      }
+    }
+    schreiben(FB_STAND, fbStand); dashOffen = false; dashLokal();
+    fbUnlesbar = false; fbFehlerWeg(); fbLetzt = Date.now();
+    meldung('mFb', 'Hochgeladen. Andere Geräte melden sich einmal mit dem neuen Passwort an.', 'ok');
+  } catch (e) { meldung('mFb', e.message, 'fehler'); }
+  finally { $('btnFbNeuHoch').disabled = false; fbStatusZeigen(); zeigeEinrichtungWennOffen(); }
+}
+function zeigeEinrichtungWennOffen() { if (!$('einrichtung').hidden) zeigeEinrichtung(); }
+
+/* Passwort vergessen: Firebase schickt eine E-Mail. Damit der Link zurück in die App
+   führt (und nicht auf Googles Seite, die das Passwort ohne unsere Ableitung setzen
+   würde), muss in der Firebase-Konsole die Aktions-URL auf Heimklima zeigen. */
+async function fbPasswortVergessen() {
+  const apiKey = $('fbKey').value.trim(), mail = $('fbMail').value.trim();
+  if (!/^AIza[0-9A-Za-z_-]{30,50}$/.test(apiKey)) return meldung('mFb', 'Bitte zuerst den apiKey eintragen.', 'fehler');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return meldung('mFb', 'Bitte zuerst deine E-Mail eintragen.', 'fehler');
+  if (!await frage('Passwort zurücksetzen?', 'Firebase schickt dir eine E-Mail mit einem Link. Öffne ihn auf diesem Gerät. Wichtig: Die alten Daten in Firebase sind danach nicht mehr lesbar; die App lädt dann die Daten dieses Geräts neu hoch.', 'E-Mail schicken')) return;
+  const { res, d } = await fbHolen(FB_AUTH + 'sendOobCode?key=' + encodeURIComponent(apiKey), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requestType: 'PASSWORD_RESET', email: mail }) });
+  if (!res.ok) return meldung('mFb', fbFehlerSatz(d, res.status), 'fehler');
+  fb.projectId = $('fbPid').value.trim() || fb.projectId; fb.apiKey = apiKey; fb.email = mail; fbMerken();
+  meldung('mFb', 'E-Mail ist unterwegs. Falls der Link auf einer Google-Seite landet: In der Firebase-Konsole die Aktions-URL wie in der Anleitung einstellen und neu anfordern.', 'ok');
+}
+
+/* Link aus der E-Mail: ?mode=resetPassword&oobCode=…&apiKey=… */
+async function resetAusAdresse() {
+  const q = new URLSearchParams(location.search);
+  if (q.get('mode') !== 'resetPassword') return;
+  const code = q.get('oobCode') || '', apiKey = q.get('apiKey') || fb.apiKey || '';
+  history.replaceState(null, '', location.pathname);                  // Einmal-Code nicht in Verlauf und Lesezeichen lassen
+  if (!/^[A-Za-z0-9_-]{10,300}$/.test(code) || !/^AIza[0-9A-Za-z_-]{30,50}$/.test(apiKey)) return toast('Der Link zum Zurücksetzen ist unvollständig.');
+  const pruef = await fbHolen(FB_AUTH + 'resetPassword?key=' + encodeURIComponent(apiKey), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ oobCode: code }) });
+  if (!pruef.res.ok || !pruef.d || !pruef.d.email) return toast('Der Link ist abgelaufen oder wurde schon benutzt. Bitte neu anfordern.');
+  const mail = pruef.d.email;
+  await new Promise(fertig => {
+    const dlg = $('dlgReset');
+    $('drMail').value = mail; $('drPid').value = fb.projectId || ''; $('drPass').value = $('drPass2').value = ''; meldung('mDr', '');
+    const ende = () => { dlg.close(); $('drForm').onsubmit = $('drAbbr').onclick = null; $('drPass').value = $('drPass2').value = ''; fertig(); };
+    $('drAbbr').onclick = ende; dlg.oncancel = ende;
+    $('drForm').onsubmit = async e => {
+      e.preventDefault();
+      const pid = $('drPid').value.trim(), pass = $('drPass').value;
+      if (!/^[a-z0-9-]{4,40}$/.test(pid)) return meldung('mDr', 'Bitte die Projekt-ID eintragen.', 'fehler');
+      if (pass.length < 10) return meldung('mDr', 'Das Passwort braucht mindestens 10 Zeichen.', 'fehler');
+      if (pass !== $('drPass2').value) return meldung('mDr', 'Die beiden Passwörter sind verschieden.', 'fehler');
+      $('drOk').disabled = true; meldung('mDr', 'Speichere …');
+      try {
+        const r = await fbHolen(FB_AUTH + 'resetPassword?key=' + encodeURIComponent(apiKey), { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ oobCode: code, newPassword: await fbAnmeldewert(pass, mail) }) });
+        if (!r.res.ok) throw new Error(fbFehlerSatz(r.d, r.res.status));
+        /* Gleich mit dem neuen Passwort anmelden – über das normale Formular */
+        $('fbPid').value = pid; $('fbKey').value = apiKey; $('fbMail').value = mail; $('fbPass').value = pass;
+        ende();
+        zeigeEinrichtung(); einstOffen.add('fbKarte'); zeigeEinrichtung();
+        await fbAnmelden(false);
+      } catch (err) { meldung('mDr', err.message, 'fehler'); }
+      finally { $('drOk').disabled = false; }
+    };
+    dlg.showModal();
+  });
+}
+$('btnFbVergessen').addEventListener('click', fbPasswortVergessen);
+$('btnFbNeuHoch').addEventListener('click', fbNeuHochladen);
 
 async function fbSchreiben(name, wert, zeit) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -1760,8 +2355,8 @@ async function fbAbgleichAlles(erzwingen) {
       await fbAbgleich('einst', einstMischen);
       await fbAbgleich('dash', dashMischen);
       await fbAbgleich('verlauf', verlaufMischen);
-      fbLetzt = Date.now(); fbFehlerWeg();
-    } catch (e) { fbFehlerZeigen(e); if (erzwingen) throw e; }
+      fbLetzt = Date.now(); fbFehlerWeg(); fbUnlesbar = false;
+    } catch (e) { fbUnlesbar = !!e.unlesbar; fbFehlerZeigen(e); if (erzwingen) throw e; }
     finally { fbLaeuft = null; fbStatusZeigen(); }
   })();
   return fbLaeuft;
@@ -1779,6 +2374,7 @@ function fbStatusZeigen() {
     if (fb.neu) meldung('mFb', 'Die Firebase-Anmeldung ist abgelaufen. Bitte neu anmelden.', 'fehler');
     return;
   }
+  $('btnFbNeuHoch').hidden = !fbUnlesbar;
   const uhr = fbLetzt ? new Date(fbLetzt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
   $('fbStatus').textContent = 'Angemeldet als ' + fb.email + '. ' + (fbFehlerText ? 'Letzter Abgleich fehlgeschlagen: ' + fbFehlerText : uhr ? 'Zuletzt abgeglichen um ' + uhr + ' Uhr.' : 'Noch nicht abgeglichen.');
 }
@@ -1847,12 +2443,22 @@ document.addEventListener('visibilitychange', () => {
 
 /* ---------- Start ---------- */
 (async function start() {
+  /* Link aus der „Passwort vergessen“-Mail: in den Einstellungen bleiben, dort steht danach „Daten dieses Geräts hochladen“ */
+  if (new URLSearchParams(location.search).get('mode') === 'resetPassword') {
+    zeigeEinrichtung(); await resetAusAdresse();
+    if (cfg.key) { try { const d = await rufen({ action: 'stat' }); tuyaStand = d.tuya || null; } catch (e) {} }
+    return zeigeEinrichtung();
+  }
   if (!cfg.key && fbAktiv()) { try { await fbAbgleichAlles(true); } catch (e) {} }
   if (!cfg.key) return zeigeEinrichtung();
+  /* Schnellstart: den zuletzt geladenen Stand sofort zeigen, frische Daten folgen */
+  const letzte = lesen(LETZTE, null);
+  if (letzte && letzte.d && Number.isFinite(letzte.zeit)) { try { datenSetzen(letzte.d, letzte.zeit, true); zeigeAnsicht(); } catch (e) { daten = null; } }
   try {
     const d = await rufen({ action: 'stat' }); tuyaStand = d.tuya || null; versionPruefen(d.version);
     if (!tuyaStand || !tuyaStand.hinterlegt) return zeigeEinrichtung();
-    zeigeAnsicht(); laden().then(aktionAusAdresse); dashLaden();
+    if ($('ansicht').hidden) zeigeAnsicht();
+    laden().then(aktionAusAdresse); dashLaden();
   } catch (err) {
     /* Nur ein abgelehnter Schlüssel führt zurück zur Einrichtung. Ohne Netz
        bleibt die Ansicht stehen und zeigt den Grund. */
