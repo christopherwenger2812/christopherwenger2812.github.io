@@ -2,6 +2,8 @@
 <!--
   Horizont City – Städtesimulation (Vorbild: moderne Städtebau-Simulationen)
   Änderungsprotokoll:
+  v0.8.9 – Große Karte: 3 × 3 Gebiete (4.608 m), Startgebiet in der Mitte, Gebiete kaufen (Werkzeug „Gebiete“, 40.000 ₵ steigend, Freischaltung nach Meilenstein), Fluss und Wald laufen weiter, Autobahn bis zum Kartenrand, nicht gekaufte Gebiete abgedunkelt; Spielstand-Format 5 (alte Städte werden ins mittlere Gebiet verschoben)
+  v0.8.8 – 3 Speicherplätze: bisheriger Spielstand liegt auf Platz 1, „Weiterspielen“ lädt den zuletzt gespielten Platz, Liste mit Karte, Modus, Einwohnern, Tag und Speicherzeit, Löschen je Platz mit Sicherheitsabfrage
   v0.8.7 – Leistung: Bildschlüssel als Zahlen (weniger Speichermüll pro Frame); Testszene zeigt die Spielrechenzeit im langsamsten Frame
   v0.8.6 – Leistung: wachsende Gebäude werden direkt gezeichnet, Gebäudebild erst nach dem Einrasten (vorher ständig neue Bilder); Leinwände werden wiederverwendet
   v0.8.5 – Leistung: Tagesberechnung auf mehrere Frames verteilt (kein Ruckler pro Spieltag), nur noch 3 Nachtstufen für Gebäudebilder, Grafikqualität Hoch/Mittel/Niedrig in den Einstellungen; Bildatlas entfernt
@@ -231,11 +233,16 @@
    1. CONFIG – alle Balancing-Werte und Konstanten
    ===================================================================== */
 const CONFIG = {
-  VERSION: '0.8.7',
+  VERSION: '0.8.9',
   DEBUG: false,
 
   // Karte
-  MAP_SIZE: 1536,          // Kantenlänge in Metern
+  MAP_SIZE: 4608,          // Kantenlänge der ganzen Karte in Metern (3 × 3 Gebiete)
+  TILE: 1536,              // Kantenlänge eines Gebiets; das Startgebiet ist das mittlere
+  TILES: 3,                // Gebiete je Richtung
+  TILE_PRICE: 40000,       // Preis je gekauftem Gebiet steigt: 40.000, 80.000, … 320.000
+  TILE_LIMITS: [1,1,3,5,9,9], // höchstens so viele Gebiete je Meilenstein (Siedlung, Dorf, Kleinstadt, Stadt, Großstadt, Metropole)
+  TILE_PREVIEW_RES: 0.25,  // nicht gekaufte Gebiete: Boden mit ¼ Auflösung, abgedunkelt (spart Speicher)
   GRID: 8,                 // Terrain-Raster in Metern
   RIVER_WIDTH: [38, 64],
   LAKES: [1, 3],
@@ -245,7 +252,7 @@ const CONFIG = {
   START_CLEAR_RADIUS: 170, // um das Kartenzentrum weniger Wald
 
   // Kamera
-  ZOOM_MIN: 0.28, ZOOM_MAX: 5, ZOOM_START: 1.15,
+  ZOOM_MIN: 0.1, ZOOM_MAX: 5, ZOOM_START: 1.15, TREES_MIN_ZOOM: 0.22,   // 0.1: ganze Karte (3 × 3 Gebiete) passt ins Bild
   HEIGHT_SCALE: 0.9,       // Bildschirm-Pixel pro Höhenmeter (vor Zoom)
   SUN_DIR: [0.78,-0.42],    // Richtung der Schlagschatten (Welt), Sonne von links oben
   SHADOW_LEN: 0.55,         // Schattenlänge je Höhenmeter
@@ -407,7 +414,8 @@ const CONFIG = {
   // Speichern
   BENCH: { SEED: 8, SIM_DAYS: 420, WARMUP: 3, MEASURE: 10, LAYER_WARMUP: 2, LAYER_MEASURE: 6 }, // Testszene ?bench=1 (&layers=1: Ebenen einzeln weglassen)
   IMPORT_MAX_BYTES: 15*1024*1024,
-  SAVE_KEY: 'horizontcity.save', SETTINGS_KEY: 'horizontcity.settings', SAVE_VERSION: 4, AUTOSAVE_DAYS: 30,
+  SAVE_KEY: 'horizontcity.save', SETTINGS_KEY: 'horizontcity.settings', SAVE_VERSION: 5, AUTOSAVE_DAYS: 30,
+  SAVE_SLOTS: 3, LAST_SLOT_KEY: 'horizontcity.lastslot',   // Platz 1 nutzt den alten Schlüssel: bisherige Spielstände liegen automatisch dort
 };
 
 /* =====================================================================
@@ -415,6 +423,8 @@ const CONFIG = {
    ===================================================================== */
 const state = {
   seed: 0,
+  tiles: [0,0,0,0,1,0,0,0,0], // gekaufte Gebiete (3 × 3, Mitte = Startgebiet)
+  treeTiles: [],              // Bäume je Gebiet (fürs Zeichnen)
   money: 0,
   day: 0,              // vergangene Spieltage (Gleitkomma)
   speed: 1,
@@ -445,7 +455,6 @@ let utilByComp = new Map();
 let pollution = null;
 let zonePaths = null, zonePathsDirty = true;
 let terrain = null;    // {n, water:Uint8Array, forest:Uint8Array}
-let groundCanvas = null;
 
 const cam = { x: 0, y: 0, zoom: CONFIG.ZOOM_START, ix: 0, iy: 0 };
 let W = 0, H = 0, DPR = 1;
@@ -495,26 +504,39 @@ function makeNoise(rng, size){
 }
 function fbm(noise, x, y){ return noise(x,y)*0.55 + noise(x*2.1+17,y*2.1+9)*0.3 + noise(x*4.3+3,y*4.3+31)*0.15; }
 
-/* ---------- Kartengenerator ---------- */
+/* ---------- Kartengenerator ----------
+   Die Karte hat 3 × 3 Gebiete. Das mittlere (Startgebiet) entsteht genau wie früher aus dem Seed,
+   damit alte Spielstände dasselbe Gelände behalten. Die 8 äußeren Gebiete kommen aus einem zweiten
+   Zufallsstrom: Fluss und Wald laufen weiter, dazu eigene Seen. */
+function tileOf(x,y){ const T=CONFIG.TILE, N=CONFIG.TILES; return clamp(Math.floor(y/T),0,N-1)*N + clamp(Math.floor(x/T),0,N-1); }
+function ownedAt(x,y){ return x>=0 && y>=0 && x<CONFIG.MAP_SIZE && y<CONFIG.MAP_SIZE && state.tiles[tileOf(x,y)]===1; }
 function generateMap(seed){
-  const rng = mulberry32(seed);
-  const S = CONFIG.MAP_SIZE, G = CONFIG.GRID, n = S/G;
+  const rng = mulberry32(seed), rng2 = mulberry32((seed^0x5bd1e995)>>>0);
+  const T = CONFIG.TILE, S = CONFIG.MAP_SIZE, G = CONFIG.GRID, n = S/G, O = T, N = CONFIG.TILES;
   const water = new Uint8Array(n*n), forest = new Uint8Array(n*n);
   const noise = makeNoise(rng, 64);
 
-  // Fluss: verläuft entlang einer Achse, seitlich versetzt vom Zentrum
+  // Fluss: verläuft entlang einer Achse, seitlich versetzt vom Zentrum (Koordinaten erst im Startgebiet)
   const horizontal = rng() < 0.5;
   const sideLow = rng() < 0.5;
-  const base = (sideLow ? lerp(0.12,0.27,rng()) : lerp(0.73,0.88,rng())) * S;
+  const base = (sideLow ? lerp(0.12,0.27,rng()) : lerp(0.73,0.88,rng())) * T;
   const rw = lerp(CONFIG.RIVER_WIDTH[0], CONFIG.RIVER_WIDTH[1], rng());
-  const river = [];
+  const mid = [];
   let lat = base, drift = 0;
-  for (let a=-40; a<=S+40; a+=24){
+  for (let a=-40; a<=T+40; a+=24){
     drift += (rng()-0.5)*14; drift *= 0.92;
     lat += drift;
     lat = clamp(lat, base-110, base+110);
-    river.push(horizontal ? [a, lat] : [lat, a]);
+    mid.push([a, lat]);
   }
+  // weiter in beide Richtungen bis zum Kartenrand (zweiter Zufallsstrom)
+  const fwd=[], back=[];
+  lat=mid[mid.length-1][1]; drift=0;
+  for (let a=T+64; a<=2*T+40; a+=24){ drift+=(rng2()-0.5)*14; drift*=0.92; lat=clamp(lat+drift, base-110, base+110); fwd.push([a,lat]); }
+  lat=mid[0][1]; drift=0;
+  for (let a=-64; a>=-T-40; a-=24){ drift+=(rng2()-0.5)*14; drift*=0.92; lat=clamp(lat+drift, base-110, base+110); back.unshift([a,lat]); }
+  const pre=back.length;
+  const river = back.concat(mid, fwd).map(([a,l])=> horizontal ? [a+O, l+O] : [l+O, a+O]);
   const markDisc = (cx,cy,r)=>{
     const x0=Math.max(0,Math.floor((cx-r)/G)), x1=Math.min(n-1,Math.ceil((cx+r)/G));
     const y0=Math.max(0,Math.floor((cy-r)/G)), y1=Math.min(n-1,Math.ceil((cy+r)/G));
@@ -525,56 +547,86 @@ function generateMap(seed){
   };
   for (let i=0;i<river.length-1;i++){
     const [ax,ay]=river[i], [bx,by]=river[i+1];
-    const steps=Math.ceil(dist(ax,ay,bx,by)/4);
+    const steps=Math.ceil(dist(ax,ay,bx,by)/4), wi=i-pre;   // wi: gleiche Breitenschwankung wie früher im Startgebiet
     for (let k=0;k<=steps;k++){
-      const t=k/steps, w=rw*(0.85+0.3*noise(i*0.7+k*0.03, 5));
+      const t=k/steps, w=rw*(0.85+0.3*noise(wi*0.7+k*0.03, 5));
       markDisc(lerp(ax,bx,t), lerp(ay,by,t), w/2);
     }
   }
 
-  // Seen (nicht zu nah am Zentrum)
-  const lakeCount = CONFIG.LAKES[0] + Math.floor(rng()*(CONFIG.LAKES[1]-CONFIG.LAKES[0]+1));
-  for (let l=0; l<lakeCount; l++){
-    let cx, cy, tries=0;
-    do { cx = lerp(120,S-120,rng()); cy = lerp(120,S-120,rng()); tries++; }
-    while (dist(cx,cy,S/2,S/2) < 330 && tries<40);
-    const R = lerp(CONFIG.LAKE_RADIUS[0], CONFIG.LAKE_RADIUS[1], rng());
-    const ph = rng()*10;
-    for (let gy=0;gy<n;gy++) for (let gx=0;gx<n;gx++){
+  // Seen
+  const lake=(cx,cy,R,ph)=>{
+    const g0x=Math.max(0,Math.floor((cx-R*1.5)/G)), g1x=Math.min(n-1,Math.ceil((cx+R*1.5)/G));
+    const g0y=Math.max(0,Math.floor((cy-R*1.5)/G)), g1y=Math.min(n-1,Math.ceil((cy+R*1.5)/G));
+    for (let gy=g0y;gy<=g1y;gy++) for (let gx=g0x;gx<=g1x;gx++){
       const px=gx*G+G/2-cx, py=gy*G+G/2-cy, d=Math.hypot(px,py);
       if (d > R*1.5) continue;
       const ang=Math.atan2(py,px);
       const rr = R*(0.75 + 0.35*noise(Math.cos(ang)*2+ph, Math.sin(ang)*2+ph));
       if (d<rr) water[gy*n+gx]=1;
     }
+  };
+  const lakeCount = CONFIG.LAKES[0] + Math.floor(rng()*(CONFIG.LAKES[1]-CONFIG.LAKES[0]+1));
+  for (let l=0; l<lakeCount; l++){      // Startgebiet: nicht zu nah am Zentrum
+    let cx, cy, tries=0;
+    do { cx = lerp(120,T-120,rng()); cy = lerp(120,T-120,rng()); tries++; }
+    while (dist(cx,cy,T/2,T/2) < 330 && tries<40);
+    const R = lerp(CONFIG.LAKE_RADIUS[0], CONFIG.LAKE_RADIUS[1], rng());
+    lake(cx+O, cy+O, R, rng()*10);
+  }
+  for (let ti=0; ti<N*N; ti++){          // äußere Gebiete
+    if (ti===4) continue;
+    const ox=(ti%N)*T, oy=Math.floor(ti/N)*T, cnt=CONFIG.LAKES[0]+Math.floor(rng2()*(CONFIG.LAKES[1]-CONFIG.LAKES[0]+1));
+    for (let l=0;l<cnt;l++){
+      const cx=ox+lerp(150,T-150,rng2()), cy=oy+lerp(150,T-150,rng2()), R=lerp(CONFIG.LAKE_RADIUS[0], CONFIG.LAKE_RADIUS[1], rng2());
+      lake(cx, cy, R, rng2()*10);
+    }
   }
 
-  // Wald
+  // Wald (Rauschen in Startgebiet-Koordinaten, damit das Startgebiet gleich bleibt)
   for (let gy=0;gy<n;gy++) for (let gx=0;gx<n;gx++){
     const i=gy*n+gx; if (water[i]) continue;
-    const px=gx*G, py=gy*G;
+    const px=gx*G-O, py=gy*G-O;
     let v = fbm(noise, px/190, py/190);
-    const dc = dist(px,py,S/2,S/2);
+    const dc = dist(px,py,T/2,T/2);
     if (dc < CONFIG.START_CLEAR_RADIUS*1.6) v -= 0.18*(1 - dc/(CONFIG.START_CLEAR_RADIUS*1.6));
     if (v > CONFIG.FOREST_THRESHOLD) forest[i]=1;
   }
 
   terrain = { n, water, forest, river, horizontal, sideLow };
 
-  // Bäume
+  // Bäume: erst das Startgebiet (alter Zufallsstrom), dann die äußeren Gebiete
   const trees=[];
   const sp=CONFIG.TREE_SPACING;
-  for (let y=sp/2;y<S;y+=sp) for (let x=sp/2;x<S;x+=sp){
-    const tx=x+(rng()-0.5)*sp*0.8, ty=y+(rng()-0.5)*sp*0.8;
-    if (tx<4||ty<4||tx>S-4||ty>S-4) continue;
-    const gi=terrainIndex(tx,ty);
-    if (water[gi]) continue;
-    if (forest[gi] ? rng()<0.85 : rng()<0.012){
-      if (nearWater(tx,ty,6)) continue;
-      trees.push({x:tx,y:ty,s:0.75+rng()*0.6,alive:true,v:rng()});
+  const plant=(ox,oy,r)=>{
+    for (let y=sp/2;y<T;y+=sp) for (let x=sp/2;x<T;x+=sp){
+      const tx=x+(r()-0.5)*sp*0.8, ty=y+(r()-0.5)*sp*0.8;
+      if (tx<4||ty<4||tx>T-4||ty>T-4) continue;
+      const wx=tx+ox, wy=ty+oy, gi=terrainIndex(wx,wy);
+      if (water[gi]) continue;
+      if (forest[gi] ? r()<0.85 : r()<0.012){
+        if (nearWater(wx,wy,6)) continue;
+        trees.push({x:wx,y:wy,s:0.75+r()*0.6,alive:true,v:r(),tile:tileOf(wx,wy)});
+      }
     }
-  }
+  };
+  plant(O,O,rng);
+  for (let ti=0; ti<N*N; ti++) if (ti!==4) plant((ti%N)*T, Math.floor(ti/N)*T, rng2);
   return trees;
+}
+/* Bäume je Gebiet: Zeichnen geht nur durch die Gebiete im Bild */
+function indexTrees(){
+  state.treeTiles=Array.from({length:CONFIG.TILES*CONFIG.TILES},()=>[]);
+  for (const t of state.trees) state.treeTiles[t.tile].push(t);
+}
+/* Welt-Rechteck, das gerade auf dem Bildschirm zu sehen ist, und die Gebiete darin */
+const VIEW={x0:0,y0:0,x1:0,y1:0, tiles:[]};
+function updateView(){
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  for (const [sx,sy] of [[0,-80],[W,-80],[0,H+80],[W,H+80]]){ const w=screenToWorld(sx,sy); x0=Math.min(x0,w.x); y0=Math.min(y0,w.y); x1=Math.max(x1,w.x); y1=Math.max(y1,w.y); }
+  VIEW.x0=x0; VIEW.y0=y0; VIEW.x1=x1; VIEW.y1=y1; VIEW.tiles.length=0;
+  const T=CONFIG.TILE, N=CONFIG.TILES;
+  for (let i=0;i<N*N;i++){ const ox=(i%N)*T, oy=Math.floor(i/N)*T; if (ox<=x1 && ox+T>=x0 && oy<=y1 && oy+T>=y0) VIEW.tiles.push(i); }
 }
 function terrainIndex(x,y){
   const n=terrain.n, G=CONFIG.GRID;
@@ -591,7 +643,7 @@ function nearWater(x,y,r){
 
 /* ---------- Autobahnanschluss ---------- */
 function placeHighway(){
-  const S=CONFIG.MAP_SIZE, L=CONFIG.HIGHWAY_LEN;
+  const S=CONFIG.TILE, L=CONFIG.HIGHWAY_LEN, O=CONFIG.TILE;   // gerechnet im Startgebiet, Ergebnis um O verschoben
   const t=terrain;
   // Auf der dem Fluss gegenüberliegenden Seite einfahren
   let ex, ey, ix, iy;
@@ -603,16 +655,30 @@ function placeHighway(){
       ey=off; ex = t.sideLow ? S : 0; iy=off; ix = t.sideLow ? S-L : L;
     }
     let ok=true;
-    for (let k=0;k<=20;k++) if (nearWater(lerp(ex,ix,k/20), lerp(ey,iy,k/20), 14)) { ok=false; break; }
+    for (let k=0;k<=20;k++) if (nearWater(lerp(ex,ix,k/20)+O, lerp(ey,iy,k/20)+O, 14)) { ok=false; break; }
     if (ok) break;
   }
+  ex+=O; ey+=O; ix+=O; iy+=O;
   const a = addNode(ex,ey); a.outside=true;
   const b = addNode(ix,iy);
   addSeg(a, b, (ex+ix)/2, (ey+iy)/2, 'highway');
   state.highwayInner = b.id;
+  extendHighway();
   return b;
 }
 
+/* Autobahn-Einfahrt bis zum Rand der großen Karte verlängern (auch bei alten Spielständen) */
+function extendHighway(){
+  const S=CONFIG.MAP_SIZE;
+  for (const nd of state.nodes.values()){
+    if (!nd.outside || nd.segs.length!==1) continue;
+    const sg=state.segs.get(nd.segs[0]), o=state.nodes.get(sg.a===nd.id?sg.b:sg.a);
+    if (!o || sg.type!=='highway') continue;
+    const dx=nd.x-o.x, dy=nd.y-o.y;
+    if (Math.abs(dx)>Math.abs(dy)) nd.x = dx>0 ? S : 0; else nd.y = dy>0 ? S : 0;
+    sg.cx=(nd.x+o.x)/2; sg.cy=(nd.y+o.y)/2; buildSegGeom(sg);
+  }
+}
 /* ---------- Straßennetz: Knoten & Segmente ---------- */
 function addNode(x,y){
   const nd={id:state.nextId++, x, y, segs:[], outside:false};
@@ -940,6 +1006,7 @@ function validateRoad(g, type){
   let len=0, px=A.x, py=A.y, waterLen=0, run=0, maxRun=0;
   const S=CONFIG.MAP_SIZE;
   if (isWater(A.x,A.y) || isWater(B.x,B.y)) return {ok:false, len:0, cost:0, reason:'Anfang und Ende müssen an Land liegen'};
+  if (!ownedAt(A.x,A.y) || !ownedAt(B.x,B.y) || !ownedAt(cx,cy)) return {ok:false, len:0, cost:0, reason:'Gebiet nicht gekauft (Werkzeug „Gebiete“)'};
   for (let i=1;i<=n;i++){
     bezPt(A.x,A.y,cx,cy,B.x,B.y,i/n,_p);
     const d=dist(px,py,_p.x,_p.y);
@@ -1109,8 +1176,8 @@ function onNetworkChanged(){
   refreshBusLines();
 }
 
-function removeTreesOnRoads(){
-  for (const t of state.trees){
+function removeTreesOnRoads(all){
+  for (let ti=0; ti<state.treeTiles.length; ti++) if (all || state.tiles[ti]) for (const t of state.treeTiles[ti]){   // gebaut wird nur in eigenen Gebieten
     if (!t.alive) continue;
     const ns=nearestSeg(t.x,t.y,14);
     if (ns && ns.d < CONFIG.ROAD[ns.seg.type].width*0.5+2.5) t.alive=false;
@@ -1206,6 +1273,7 @@ function regenCells(){
 function cellValid(x,y,hash){
   const C=CONFIG.CELL, S=CONFIG.MAP_SIZE;
   if (x<C/2||y<C/2||x>S-C/2||y>S-C/2) return false;
+  if (!ownedAt(x,y)) return false;   // Zonen nur in gekauften Gebieten
   if (nearWater(x,y,C*0.45)) return false;
   const rc=roadClearance(x,y,C+14);
   if (rc && rc.c < C*0.5-0.6) return false;
@@ -1238,7 +1306,11 @@ function footprintHitsRoad(b){
   return false;
 }
 function clearTreesIn(b){
-  for (const t of state.trees) if (t.alive && inOBB(b,t.x,t.y,2)) t.alive=false;
+  const r=b.hw+b.hd+4, seen=new Set();
+  for (const [x,y] of [[b.x-r,b.y-r],[b.x+r,b.y-r],[b.x-r,b.y+r],[b.x+r,b.y+r]]){   // nur Gebiete unter dem Gebäude
+    const ti=tileOf(x,y); if (seen.has(ti)) continue; seen.add(ti);
+    for (const t of state.treeTiles[ti]) if (t.alive && inOBB(b,t.x,t.y,2)) t.alive=false;
+  }
 }
 function reattachBuildings(loading){
   for (const c of state.cells) c.bld=0;
@@ -1518,6 +1590,7 @@ function dykeTap(wx,wy){
     if (bi<0){ toast('Hier ist kein Deich','bad'); return; }
     state.dykes.splice(bi,1); updateFloodProtection(); sfx('demolish'); toast('Deich abgerissen','good'); return;
   }
+  if (!ownedAt(wx,wy)){ toast('Gebiet nicht gekauft (Werkzeug „Gebiete“)','bad'); sfx('err'); return; }
   if (!tool.dykeA){ tool.dykeA={x:wx,y:wy}; updateHint(); return; }
   const a=tool.dykeA, len=dist(a.x,a.y,wx,wy);
   if (len<6){ toast('Deich zu kurz','bad'); return; }
@@ -1812,11 +1885,11 @@ function computePlacement(wx,wy,type){
   let waterHit=false, roadHit=false, out=false;
   for (let a=-1;a<=1.001;a+=0.25) for (let b=-1;b<=1.001;b+=0.25){
     const px=res.x+res.tx*res.hw*a+nx*res.hd*b, py=res.y+res.ty*res.hw*a+ny*res.hd*b;
-    if (px<2||py<2||px>Sz-2||py>Sz-2) out=true;
+    if (px<2||py<2||px>Sz-2||py>Sz-2 || !ownedAt(px,py)) out=true;
     if (isWater(px,py)) waterHit=true;
     const rc=roadClearance(px,py,30); if (rc && rc.c<0.2) roadHit=true;
   }
-  if (out) res.reason='Außerhalb der Karte';
+  if (out) res.reason='Gebiet nicht gekauft (Werkzeug „Gebiete“)';
   else if (waterHit) res.reason='Nicht auf Wasser';
   else if (roadHit) res.reason='Überlappt eine Straße';
   else if (S.needsWater && !waterBehind(res)) res.reason='Muss nah am Wasser stehen';
@@ -2138,9 +2211,15 @@ function drawRails(){
     ctx.beginPath(); ctx.moveTo(b.x+px,b.y+py); ctx.lineTo(e.ex+px,e.ey+py); ctx.moveTo(b.x-px,b.y-py); ctx.lineTo(e.ex-px,e.ey-py); ctx.stroke();
   }
 }
+/* Nächster Rand des eigenen Gebiets (Rechteck um alle gekauften Gebiete) – bis die vorverlegte Bahnstrecke kommt */
+function ownedRect(){
+  const T=CONFIG.TILE, N=CONFIG.TILES; let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  for (let i=0;i<N*N;i++) if (state.tiles[i]){ const ox=(i%N)*T, oy=Math.floor(i/N)*T; x0=Math.min(x0,ox); y0=Math.min(y0,oy); x1=Math.max(x1,ox+T); y1=Math.max(y1,oy+T); }
+  return {x0,y0,x1,y1};
+}
 function edgeInfo(x,y){
-  const S=CONFIG.MAP_SIZE, c=[[x,0,x,-1],[S-x,1,S-x,0],[y,2,y,0],[S-y,3,S-y,0]];
-  const opts=[{d:x,ex:0,ey:y},{d:S-x,ex:S,ey:y},{d:y,ex:x,ey:0},{d:S-y,ex:x,ey:S}];
+  const r=ownedRect();
+  const opts=[{d:x-r.x0,ex:r.x0,ey:y},{d:r.x1-x,ex:r.x1,ey:y},{d:y-r.y0,ex:x,ey:r.y0},{d:r.y1-y,ex:x,ey:r.y1}];
   return opts.reduce((a,b)=>b.d<a.d?b:a);
 }
 function cargoEnd(ob){
@@ -2896,10 +2975,12 @@ function screenToWorld(sx,sy){
   return {x: iy+ix/2, y: iy-ix/2};
 }
 
+/* Boden: ein Farbraster für die ganze Karte (1 Pixel = 8 m), daraus je Gebiet eine eigene Leinwand.
+   Gekaufte Gebiete: 1 Pixel je Meter mit Strand und Uferlinie. Andere: ¼ Auflösung, abgedunkelt (nur Vorschau). */
+const groundTiles=[]; let groundLo=null, groundDepth=null;
 function bakeGround(){
-  const S=CONFIG.MAP_SIZE, G=CONFIG.GRID, n=terrain.n;
+  const G=CONFIG.GRID, n=terrain.n, O=CONFIG.TILE/G;
   const rng=mulberry32(state.seed^0x9e37), noise=makeNoise(rng,64);
-  // 1) Farbraster in niedriger Auflösung (1 Pixel = 8 m); beim Hochskalieren entstehen weiche Verläufe
   const lo=document.createElement('canvas'); lo.width=lo.height=n;
   const lg=lo.getContext('2d'), img=lg.createImageData(n,n), px=img.data;
   // Abstand jeder Wasserzelle zum Ufer (für die Wassertiefe)
@@ -2914,7 +2995,8 @@ function bakeGround(){
     const i=gy*n+gx; let c;
     if (terrain.water[i]) c=mix(SH,DEEP,Math.min(1,(depth[i]-1)/9));
     else {
-      const v=fbm(noise,gx/26,gy/26), m=noise(gx/9+40,gy/9+40);
+      const lx=gx-O, ly=gy-O;   // Rauschen wie früher in Startgebiet-Koordinaten
+      const v=fbm(noise,lx/26,ly/26), m=noise(lx/9+40,ly/9+40);
       c=mix(GR1,GR2,clamp(v*1.3-0.15,0,1));
       if (m>0.72) c=mix(c,MEAD,(m-0.72)*2.2);
       if (terrain.forest[i]) c=mix(c,FOR,0.7);
@@ -2922,20 +3004,39 @@ function bakeGround(){
     px[i*4]=c[0]; px[i*4+1]=c[1]; px[i*4+2]=c[2]; px[i*4+3]=255;
   }
   lg.putImageData(img,0,0);
-  // 2) Auf volle Größe: weiches Gelände, dann Strand, dann Wasser mit scharfer Uferlinie
-  const cv=document.createElement('canvas'); cv.width=cv.height=S;
+  groundLo=lo; groundDepth=depth;
+  for (let i=0;i<CONFIG.TILES*CONFIG.TILES;i++) bakeTile(i);
+}
+function bakeTile(i){
+  const T=CONFIG.TILE, S=CONFIG.MAP_SIZE, G=CONFIG.GRID, n=terrain.n, N=CONFIG.TILES;
+  const own=state.tiles[i]===1, res=own?1:CONFIG.TILE_PREVIEW_RES, ox=(i%N)*T, oy=Math.floor(i/N)*T;
+  const old=groundTiles[i];
+  const cv=(old && old.res===res) ? old.cv : document.createElement('canvas');
+  cv.width=cv.height=Math.round(T*res);
   const g=cv.getContext('2d');
+  g.setTransform(res,0,0,res,-ox*res,-oy*res);   // ab hier in Weltmetern zeichnen
   g.imageSmoothingEnabled=true; g.imageSmoothingQuality='high';
-  g.drawImage(lo,0,0,S,S);
-  const shape=(r)=>{ const p=new Path2D(); for (let i=0;i<n*n;i++){ if (!terrain.water[i]) continue; const cx=(i%n)*G+G/2, cy=((i/n)|0)*G+G/2; p.moveTo(cx+r,cy); p.arc(cx,cy,r,0,Math.PI*2); } return p; };
-  g.fillStyle='#e3d39a'; g.fill(shape(G*1.22));
-  g.fillStyle='#cdbd84'; g.fill(shape(G*1.02));
-  g.save(); g.clip(shape(G*0.86)); g.drawImage(lo,0,0,S,S); g.restore();
-  // heller Saum nur am Ufer (Wasserzellen mit Land daneben)
-  const rim=new Path2D(), r=G*0.86;
-  for (let i=0;i<n*n;i++){ if (depth[i]!==1) continue; const cx=(i%n)*G+G/2, cy=((i/n)|0)*G+G/2; rim.moveTo(cx+r,cy); rim.arc(cx,cy,r,0,Math.PI*2); }
-  g.save(); g.clip(shape(G*0.86)); g.strokeStyle='rgba(255,255,255,.28)'; g.lineWidth=1.6; g.stroke(rim); g.restore();
-  groundCanvas=cv;
+  g.drawImage(groundLo,0,0,S,S);
+  if (own){
+    // Wasserzellen dieses Gebiets (mit Rand), daraus Strand und scharfe Uferlinie
+    const m=3, gx0=Math.max(0,ox/G-m), gx1=Math.min(n-1,(ox+T)/G+m), gy0=Math.max(0,oy/G-m), gy1=Math.min(n-1,(oy+T)/G+m);
+    const shape=(r)=>{ const p=new Path2D(); for (let gy=gy0;gy<=gy1;gy++) for (let gx=gx0;gx<=gx1;gx++){ if (!terrain.water[gy*n+gx]) continue; const cx=gx*G+G/2, cy=gy*G+G/2; p.moveTo(cx+r,cy); p.arc(cx,cy,r,0,Math.PI*2); } return p; };
+    g.fillStyle='#e3d39a'; g.fill(shape(G*1.22));
+    g.fillStyle='#cdbd84'; g.fill(shape(G*1.02));
+    const sh=shape(G*0.86);
+    g.save(); g.clip(sh); g.drawImage(groundLo,0,0,S,S); g.restore();
+    const rim=new Path2D(), r=G*0.86;
+    for (let gy=gy0;gy<=gy1;gy++) for (let gx=gx0;gx<=gx1;gx++){ if (groundDepth[gy*n+gx]!==1) continue; const cx=gx*G+G/2, cy=gy*G+G/2; rim.moveTo(cx+r,cy); rim.arc(cx,cy,r,0,Math.PI*2); }
+    g.save(); g.clip(sh); g.strokeStyle='rgba(255,255,255,.28)'; g.lineWidth=1.6; g.stroke(rim); g.restore();
+  } else {
+    g.fillStyle='rgba(28,34,48,.38)'; g.fillRect(ox,oy,T,T);   // nicht gekauft: abgedunkelt
+  }
+  groundTiles[i]={cv, res, ox, oy};
+}
+function drawGround(){
+  if (bench.noGround) return;
+  const T=CONFIG.TILE;
+  for (const i of VIEW.tiles){ const t=groundTiles[i]; if (t) ctx.drawImage(t.cv, t.ox, t.oy, T, T); }
 }
 
 /* Hintergrund (Himmelsverlauf) und Erdschicht unter dem Kartenrand */
@@ -3191,6 +3292,7 @@ const ICONS={
   ring:'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 2v5M12 17v5M2 12h5M17 12h5',
   light:'M9 2h6v14H9zM12 16v6M12 5.5h.01M12 9h.01M12 12.5h.01',
   map:'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14',
+  tiles:'M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18',
   radio:'M12 13a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8',
   gauge:'M4 17a8 8 0 1 1 16 0M12 17l4-5M3 20h18',
   layers:'M12 3 2 8l10 5 10-5zM2 13l10 5 10-5M2 18l10 5 10-5',
@@ -4035,7 +4137,7 @@ function drawIcons(list){
 
 function drawFarTrees(){
   const z=cam.zoom, dark=new Path2D(), light=new Path2D();
-  for (const t of state.trees){
+  for (const ti of VIEW.tiles) for (const t of state.treeTiles[ti]){
     if (!t.alive) continue;
     proj(t.x,t.y,0);
     if (PX<-10||PX>W+10||PY<-10||PY>H+10) continue;
@@ -4051,8 +4153,9 @@ function drawUpright(){
   drawList.length=0;
   SPR.frame++; SPR.made=0;
   const m=60;
-  if (cam.zoom<0.55) drawFarTrees();   // weit weg: Bäume als weiche Punkte in einem Zug, ohne Sortierung
-  else for (const t of state.trees){
+  if (cam.zoom<CONFIG.TREES_MIN_ZOOM) {}   // ganz weit weg: Wald zeigt nur noch der Boden
+  else if (cam.zoom<0.55) drawFarTrees();   // weit weg: Bäume als weiche Punkte in einem Zug, ohne Sortierung
+  else for (const ti of VIEW.tiles) for (const t of state.treeTiles[ti]){
     if (!t.alive) continue;
     proj(t.x,t.y,0);
     if (PX<-m||PX>W+m||PY<-m||PY>H+m*2) continue;
@@ -4186,6 +4289,67 @@ function drawInfoReach(){
   if (b._key!==key){ b._key=key; b._reach=reachPath(b.seg,b.segS,S.range); }
   drawReach(b._reach);
 }
+/* ---------- Gebiete kaufen ---------- */
+function tileCount(){ return state.tiles.reduce((a,v)=>a+v,0); }
+function tileNeighbors(i){ const N=CONFIG.TILES, x=i%N, y=Math.floor(i/N), r=[]; if (x>0) r.push(i-1); if (x<N-1) r.push(i+1); if (y>0) r.push(i-N); if (y<N-1) r.push(i+N); return r; }
+/* Kann Gebiet i gekauft werden? Liefert {ok, price, reason} */
+function tileBuyInfo(i){
+  const c=tileCount(), price=state.sandbox?0:CONFIG.TILE_PRICE*c;
+  if (state.tiles[i]) return {ok:false, price, reason:'Gehört schon zu deiner Stadt'};
+  if (!tileNeighbors(i).some(j=>state.tiles[j])) return {ok:false, price, reason:'Nur Gebiete direkt neben deinen eigenen'};
+  if (!state.sandbox){
+    const L=CONFIG.TILE_LIMITS, lim=L[Math.min(state.milestone,L.length-1)];
+    if (c>=lim){ const m=L.findIndex(v=>v>c); return {ok:false, price, reason:`Weitere Gebiete ab „${CONFIG.MILESTONES[m].name}“`}; }
+    if (state.money<price) return {ok:false, price, reason:'Nicht genug Geld'};
+  }
+  return {ok:true, price, reason:''};
+}
+function tileTap(wx,wy){
+  if (wx<0||wy<0||wx>=CONFIG.MAP_SIZE||wy>=CONFIG.MAP_SIZE) return;
+  const i=tileOf(wx,wy), inf=tileBuyInfo(i);
+  if (!inf.ok){ toast(inf.reason, state.tiles[i]?'':'bad'); if (!state.tiles[i]) sfx('err'); return; }
+  openModal(`<h2>${ico('tiles')}Gebiet kaufen?</h2>
+    <p style="font-size:13px;margin-bottom:12px">Das Gebiet wird Teil deiner Stadt: Straßen, Zonen und Gebäude sind dort danach erlaubt.<br>Preis: <b>${fmtMoney(inf.price)}</b></p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="tileOk">${ico('check')}Kaufen</button><button class="btn sec" id="tileNo">Abbrechen</button></div>`);
+  $('tileNo').onclick=closeModal;
+  $('tileOk').onclick=()=>{ closeModal(); buyTile(i); };
+}
+function buyTile(i){
+  const inf=tileBuyInfo(i); if (!inf.ok){ toast(inf.reason,'bad'); return; }
+  state.money-=inf.price; state.tiles[i]=1;
+  bakeTile(i); regenCells(); computeFloodRisk();
+  sfx('build'); toast(`Neues Gebiet gekauft${inf.price?' · '+fmtMoney(inf.price):''}`,'good');
+  saveGame(true);
+}
+/* Rand des eigenen Gebiets immer, beim Werkzeug „Gebiete“ zusätzlich Preis bzw. Sperrgrund je Nachbargebiet */
+function drawTileOverlay(){
+  const T=CONFIG.TILE, N=CONFIG.TILES;
+  setWorldTransform();
+  const edge=new Path2D();
+  for (let i=0;i<N*N;i++){
+    if (!state.tiles[i]) continue;
+    const ox=(i%N)*T, oy=Math.floor(i/N)*T, x=i%N, y=Math.floor(i/N);
+    if (y===0 || !state.tiles[i-N]){ edge.moveTo(ox,oy); edge.lineTo(ox+T,oy); }
+    if (y===N-1 || !state.tiles[i+N]){ edge.moveTo(ox,oy+T); edge.lineTo(ox+T,oy+T); }
+    if (x===0 || !state.tiles[i-1]){ edge.moveTo(ox,oy); edge.lineTo(ox,oy+T); }
+    if (x===N-1 || !state.tiles[i+1]){ edge.moveTo(ox+T,oy); edge.lineTo(ox+T,oy+T); }
+  }
+  ctx.lineWidth=(tool.kind==='tiles'?3:1.6)/cam.zoom; ctx.strokeStyle=tool.kind==='tiles'?'rgba(255,233,140,.95)':'rgba(255,255,255,.45)';
+  ctx.setLineDash([10/cam.zoom,7/cam.zoom]); ctx.stroke(edge); ctx.setLineDash([]);
+  setScreenTransform();
+  if (tool.kind!=='tiles') return;
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  for (let i=0;i<N*N;i++){
+    if (state.tiles[i]) continue;
+    const inf=tileBuyInfo(i); if (!tileNeighbors(i).some(j=>state.tiles[j])) continue;
+    proj((i%N)*T+T/2, Math.floor(i/N)*T+T/2, 0);
+    ctx.font='700 13px system-ui,sans-serif';
+    const t1=inf.ok?(inf.price?fmtMoney(inf.price):'kostenlos'):inf.reason, w=ctx.measureText(t1).width+24;
+    ctx.fillStyle=inf.ok?'rgba(40,120,70,.92)':'rgba(30,36,50,.88)'; roundRect(PX-w/2,PY-15,w,30,9); ctx.fill();
+    ctx.fillStyle='#fff'; ctx.fillText(t1,PX,PY+1);
+  }
+  ctx.textAlign='left'; ctx.textBaseline='alphabetic';
+}
 function drawPlacementLabel(){
   if (tool.kind!=='place' || !tool.place) return;
   const r=tool.place;
@@ -4269,11 +4433,12 @@ function drawTreeShapes(t){
 
 let frameDt=0;
 function render(){
+  updateView();
   setScreenTransform();
   drawBackdrop();
   setWorldTransform();
   ctx.imageSmoothingEnabled=true;
-  if (!bench.noGround) ctx.drawImage(groundCanvas,0,0,CONFIG.MAP_SIZE,CONFIG.MAP_SIZE);
+  drawGround();
   drawWaterPollution();
   drawWeatherGround();
   drawFlood();
@@ -4301,6 +4466,7 @@ function render(){
   drawPreviewLabel();
   drawTouchAids();
   drawPlacementLabel();
+  drawTileOverlay();
   drawDistrictLabels();
 }
 
@@ -4354,6 +4520,7 @@ const TOOLS=[
   {id:'park', icon:'tree', label:'Parks'},
   {id:'landmark', icon:'trophy', label:'Wahrzeichen'},
   {id:'city', icon:'map', label:'Stadt'},
+  {id:'tiles', icon:'tiles', label:'Gebiete'},
   {id:'bulldoze', icon:'trash', label:'Abriss'},
   {id:'bus', icon:'bus', label:'ÖPNV'},
   {id:'views', icon:'layers', label:'Ansichten'},
@@ -4376,7 +4543,7 @@ function onToolButton(id, on){
   if (on){ selectTool('none'); return; }
   if (id==='bus' && !isUnlocked('bus')){ toast(`Buslinien: freigeschaltet ab ${unlockText('bus')}`,'bad'); return; }
   if (id==='city' && !isUnlocked('city')){ toast(`Bezirke und Kreuzungen: freigeschaltet ab ${unlockText('city')}`,'bad'); return; }
-  if (id==='road'||id==='zone'||id==='bulldoze'||id==='bus'||id==='city'){ if (id==='city' && !tool.cityMode) tool.cityMode='round'; selectTool(id); }
+  if (id==='road'||id==='zone'||id==='bulldoze'||id==='bus'||id==='city'||id==='tiles'){ if (id==='city' && !tool.cityMode) tool.cityMode='round'; selectTool(id); }
   else selectTool('menu:'+id); // Kategorie mit Gebäudeauswahl
 }
 function optButton(html, on, onclick, locked){
@@ -4470,7 +4637,8 @@ function buildSubmenu(){
 }
 function updateHint(){
   let t='';
-  if (tool.kind==='road'){
+  if (tool.kind==='tiles') t='Gebiet antippen, um es zu kaufen · nur Gebiete neben deinen eigenen';
+  else if (tool.kind==='road'){
     const k=tool.pts.length;
     if (tool.pend) t = 'Punkte ziehen zum Anpassen, dann „Bauen“';
     else if (tool.roadMode==='straight') t = k===0 ? 'Startpunkt tippen' : 'Endpunkt tippen';
@@ -4744,7 +4912,7 @@ canvas.addEventListener('pointerdown', e=>{
     else gesture={type:'pan', lx:e.clientX, ly:e.clientY, moved:0, button:0};
     return;
   }
-  const tapTool = tool.kind==='road'||tool.kind==='zone'||tool.kind==='place'||tool.kind==='bulldoze'||tool.kind==='bus'||tool.kind==='city';
+  const tapTool = tool.kind==='road'||tool.kind==='zone'||tool.kind==='place'||tool.kind==='bulldoze'||tool.kind==='bus'||tool.kind==='city'||tool.kind==='tiles';
   if ((isMouse && e.button!==0) || !tapTool){
     gesture={type:'pan', lx:e.clientX, ly:e.clientY, moved:0, button:e.button};
   } else {
@@ -4844,6 +5012,7 @@ function onToolMove(sx,sy,down){
 }
 function onToolTap(sx,sy){
   const w=screenToWorld(sx,sy);
+  if (tool.kind==='tiles'){ tileTap(w.x,w.y); return; }
   if (tool.kind==='bus'){
     if (tool.busMode==='delete'){ deleteBusLineAt(w.x,w.y); return; }
     const st=busSnap(w.x,w.y);
@@ -4988,7 +5157,7 @@ function serialize(){
   const r1=v=>Math.round(v*100)/100;
   return {
     v: CONFIG.SAVE_VERSION, gameVersion: CONFIG.VERSION, savedAt: Date.now(),
-    seed: state.seed, money: Math.round(state.money), day: state.day, lastDay: state.lastDay, nextId: state.nextId,
+    seed: state.seed, tiles: state.tiles.slice(), money: Math.round(state.money), day: state.day, lastDay: state.lastDay, nextId: state.nextId,
     tax: state.tax, loans: state.loans, demand: state.demand, milestone: state.milestone, highwayInner: state.highwayInner,
     cam: {x:r1(cam.x), y:r1(cam.y), zoom:r1(cam.zoom)},
     nodes: [...state.nodes.values()].map(n=>[n.id, r1(n.x), r1(n.y), n.outside?1:0, n.ctrl||0]),
@@ -5006,10 +5175,15 @@ function serialize(){
   };
 }
 let lastSaveOk=0;
+/* ---------- Speicherplätze ---------- */
+let curSlot=1;
+function slotKey(n){ return n===1 ? CONFIG.SAVE_KEY : CONFIG.SAVE_KEY+'.'+n; }
+function setSlot(n){ curSlot=n; try { localStorage.setItem(CONFIG.LAST_SLOT_KEY, String(n)); } catch(e){} }
+function lastSlot(){ try { const n=parseInt(localStorage.getItem(CONFIG.LAST_SLOT_KEY),10); return n>=1&&n<=CONFIG.SAVE_SLOTS ? n : 1; } catch(e){ return 1; } }
 function saveGame(silent){
   if (bench.on) return false; // Testszene speichert nie
   try {
-    localStorage.setItem(CONFIG.SAVE_KEY, JSON.stringify(serialize()));
+    localStorage.setItem(slotKey(curSlot), JSON.stringify(serialize()));
     lastSaveOk=Date.now();
     if (!silent) toast('Spiel gespeichert','good');
     return true;
@@ -5018,10 +5192,10 @@ function saveGame(silent){
     return false;
   }
 }
-function readSaveRaw(){ try { return localStorage.getItem(CONFIG.SAVE_KEY); } catch(e){ return null; } }
+function readSaveRaw(n=curSlot){ try { return localStorage.getItem(slotKey(n)); } catch(e){ return null; } }
 /* Liefert einen geprüften Spielstand oder null. Ein unlesbarer Spielstand bleibt im Speicher liegen (wird nie gelöscht). */
-function readSave(){
-  try { const raw=readSaveRaw(); if (!raw) return null; const d=migrateSave(JSON.parse(raw)); return d && !validateSave(d) ? d : null; }
+function readSave(n=curSlot){
+  try { const raw=readSaveRaw(n); if (!raw) return null; const d=migrateSave(JSON.parse(raw)); return d && !validateSave(d) ? d : null; }
   catch(e){ return null; }
 }
 /* Prüft Form und Wertebereiche eines Spielstands (lokal oder aus einer Datei). Liefert null oder einen Fehlertext. */
@@ -5063,6 +5237,7 @@ function validateSave(d){
     const did=new Set(d.districts.map(x=>x.id));
     for (const c of d.dcells) if (!Array.isArray(c) || !inMap(c[0],c[1]) || !did.has(c[2])) return 'Bezirke fehlerhaft';
   }
+  if (d.tiles!==undefined && (!Array.isArray(d.tiles) || d.tiles.length!==CONFIG.TILES*CONFIG.TILES || !d.tiles.every(v=>v===0||v===1) || d.tiles[4]!==1)) return 'Gebiete fehlerhaft';
   if (d.dykes!==undefined && (!Array.isArray(d.dykes) || d.dykes.length>CONFIG.FLOOD.MAX_DYKES || !d.dykes.every(x=>Array.isArray(x) && x.length===4 && inMap(x[0],x[1]) && inMap(x[2],x[3])))) return 'Deiche fehlerhaft';
   if (d.flood!==undefined && (!d.flood || !int(d.flood.warn) || !int(d.flood.active) || d.flood.warn<0 || d.flood.warn>10 || d.flood.active<0 || d.flood.active>10)) return 'Hochwasser fehlerhaft';
   if ((d.sandbox!==undefined && ![0,1].includes(d.sandbox)) || (d.everLoan!==undefined && ![0,1].includes(d.everLoan))) return 'Spielmodus fehlerhaft';
@@ -5100,7 +5275,7 @@ function importSave(){
     const err = d ? validateSave(d) : 'keine gültige Spielstand-Datei';
     if (err){ toast('Import abgelehnt: '+err,'bad'); sfx('err'); return; }
     openModal(`<h2>${ico('alert')}Spielstand importieren?</h2>
-      <p style="font-size:13px;margin-bottom:12px">Der aktuelle Spielstand wird ersetzt. Sichere ihn vorher als Datei, wenn du ihn behalten willst.</p>
+      <p style="font-size:13px;margin-bottom:12px">Der Spielstand auf Platz ${curSlot} wird ersetzt. Sichere ihn vorher als Datei, wenn du ihn behalten willst.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="impOk">Importieren</button><button class="btn sec" id="impNo">Abbrechen</button></div>`);
     $('impNo').onclick=closeModal;
     $('impOk').onclick=()=>{ if (safeLoad(d)){ saveGame(true); startPlaying(); toast('Spielstand importiert','good'); } };
@@ -5108,13 +5283,26 @@ function importSave(){
   inp.click();
 }
 /* Ältere Spielstände an das aktuelle Format anpassen (nie stillschweigend löschen) */
+/* Alle Koordinaten eines Spielstands verschieben. Unerwartete Werte bleiben unverändert – die Prüfung danach lehnt sie ab. */
+function shiftSave(d,O){
+  const sh=v=>typeof v==='number' ? v+O : v, arr=a=>Array.isArray(a)?a:[];
+  for (const n of arr(d.nodes)) if (Array.isArray(n)){ n[1]=sh(n[1]); n[2]=sh(n[2]); }
+  for (const g of arr(d.segs)) if (Array.isArray(g)){ g[3]=sh(g[3]); g[4]=sh(g[4]); }
+  for (const z of arr(d.zones)) if (Array.isArray(z)){ z[0]=sh(z[0]); z[1]=sh(z[1]); }
+  for (const c of arr(d.dcells)) if (Array.isArray(c)){ c[0]=sh(c[0]); c[1]=sh(c[1]); }
+  for (const l of arr(d.busLines)) if (l && Array.isArray(l.stops)) for (const st of l.stops) if (Array.isArray(st)){ st[0]=sh(st[0]); st[1]=sh(st[1]); }
+  for (const b of arr(d.buildings)) if (b && typeof b==='object'){ b.x=sh(b.x); b.y=sh(b.y); }
+  for (const k of arr(d.dykes)) if (Array.isArray(k)){ for (let i=0;i<4;i++) k[i]=sh(k[i]); }
+  if (d.cam && typeof d.cam==='object'){ d.cam.x=sh(d.cam.x); d.cam.y=sh(d.cam.y); }
+}
 function migrateSave(d){
   if (!d || typeof d!=='object') return null;
   if (!d.v) d.v=1;
   if (d.v===1){ d.busLines=[]; d.v=2; }   // Format 2: Buslinien
   if (d.v===2){ d.v=3; }   // Format 3: Bezirke, Kreuzungen, Statistik, Wetter, Herausforderung (alles optional, Standardwerte beim Laden)
   if (d.v===3){ d.v=4; }   // Format 4: Deiche, Hochwasser, Sandbox, Kreditverlauf (optional)
-  // Künftige Formatänderungen: if (d.v===4){ ...; d.v=5; }
+  if (d.v===4){ shiftSave(d, CONFIG.TILE); d.tiles=[0,0,0,0,1,0,0,0,0]; d.v=5; }   // Format 5: große Karte, die alte Stadt wird das mittlere Gebiet
+  // Künftige Formatänderungen: if (d.v===5){ ...; d.v=6; }
   if (d.v>CONFIG.SAVE_VERSION) return null; // aus einer neueren Spielversion
   return d;
 }
@@ -5125,13 +5313,15 @@ function loadGame(d){
   resetExtras();
   state.milestone=d.milestone||0; state.highwayInner=d.highwayInner; state.cars=[]; state.overlay=null; state.busLines=[]; busCount=0;
   state.nodes.clear(); state.segs.clear(); state.buildings.clear(); state.cells=[]; cellHash=null; pollution=null;
-  state.trees=generateMap(state.seed);
+  state.tiles = Array.isArray(d.tiles) ? d.tiles.map(v=>v?1:0) : [0,0,0,0,1,0,0,0,0];
+  state.trees=generateMap(state.seed); indexTrees();
   for (const [id,x,y,o,ct] of d.nodes){ const n={id,x,y,segs:[],outside:!!o,ctrl:ct||0}; state.nodes.set(id,n); }
   for (const [id,a,b,cx,cy,type] of d.segs){
     const s={id,a,b,cx,cy,type}; buildSegGeom(s); state.segs.set(id,s);
     state.nodes.get(a).segs.push(id); state.nodes.get(b).segs.push(id);
   }
-  rebuildRoadHash(); removeTreesOnRoads(); computeNetwork();
+  extendHighway();
+  rebuildRoadHash(); removeTreesOnRoads(true); computeNetwork();
   regenCells();
   // Zonen an gleicher Stelle wiederherstellen
   for (const [x,y,z] of d.zones||[]){
@@ -5226,7 +5416,7 @@ function updateUndoBtn(){
   $('undoBtn').classList.toggle('show', ok && !menuOpen);
 }
 function clearUndo(){ undoStack.length=0; updateUndoBtn(); }
-function deleteSave(){ try { localStorage.removeItem(CONFIG.SAVE_KEY); } catch(e){} }
+function deleteSave(n=curSlot){ try { localStorage.removeItem(slotKey(n)); } catch(e){} }
 function loadSettings(){
   try { const s=JSON.parse(localStorage.getItem(CONFIG.SETTINGS_KEY)||'{}'); if (typeof s.sound==='boolean') soundOn=s.sound; if (typeof s.fps==='boolean') showFps=s.fps; if (typeof s.fx==='boolean') fxOn=s.fx; if (typeof s.grid==='boolean') tool.grid=s.grid; if (CONFIG.QUALITY_DPR[s.quality]) quality=s.quality; } catch(e){}
 }
@@ -5246,23 +5436,75 @@ const HELP_HTML=`<h2>${ico('book')}Anleitung</h2>
 <b>8. Budget</b> – Steuern anpassen und bei Bedarf Kredite aufnehmen.<br><br>
 <b>Steuerung:</b> Zwei Finger verschieben und zoomen die Karte. Ohne Werkzeug Gebäude oder Straßen antippen für Infos. Am PC: Maus (rechts ziehen = verschieben), Mausrad, WASD, Leertaste = Pause.
 </p>`;
+/* Kurzinfo eines Speicherplatzes für die Liste */
+function slotInfo(n){
+  const raw=readSaveRaw(n);
+  if (!raw) return {n, empty:true};
+  const d=readSave(n);
+  if (!d) return {n, broken:true};
+  const pop=d.hist&&d.hist.pop&&d.hist.pop.length ? d.hist.pop[d.hist.pop.length-1] : 0;
+  const S=d.scenario&&CONFIG.SCENARIOS.find(x=>x.id===d.scenario.id);
+  const mode=d.sandbox?'Sandbox':S?'Herausforderung: '+S.name:'Freies Spiel';
+  const when=d.savedAt?new Date(d.savedAt).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'–';
+  return {n, map:d.mapType||'Flusstal', mode, pop:Math.round(pop), day:Math.floor(d.day), when};
+}
+/* Speicherplätze: mode 'load' = Spiel laden, 'new' = Platz für ein neues Spiel wählen */
+function openSlots(mode){
+  const rows=[];
+  for (let n=1;n<=CONFIG.SAVE_SLOTS;n++){
+    const i=slotInfo(n);
+    const head=`<b>Platz ${n}${n===curSlot&&!i.empty?' · zuletzt gespielt':''}</b>`;
+    let body, can;
+    if (i.empty){ body='<small style="opacity:.7">leer</small>'; can = mode==='new'; }
+    else if (i.broken){ body='<small style="opacity:.8">Spielstand nicht lesbar – bleibt gespeichert</small>'; can = mode==='new'; }
+    else { body=`<small style="opacity:.8">${i.map} · ${i.mode}<br>${i.pop.toLocaleString('de-DE')} Einwohner · Tag ${i.day} · gespeichert ${i.when}</small>`; can=true; }
+    rows.push(`<div class="line" style="align-items:center;gap:8px;margin-top:6px">
+      <button class="btn big ${can?'':'sec'}" data-slot="${n}" ${can?'':'disabled'} style="flex:1;text-align:left;flex-direction:column;align-items:flex-start"><span style="display:block">${head}</span><span style="display:block;text-align:left">${body}</span></button>
+      ${i.broken?`<button class="btn sec" data-slotfile="${n}" title="Als Datei sichern">${ico('download')}</button>`:''}
+      ${!i.empty?`<button class="btn sec" data-slotdel="${n}" title="Löschen">${ico('trash')}</button>`:''}</div>`);
+  }
+  openModal(`<h2>${ico(mode==='new'?'city':'save')}${mode==='new'?'Neues Spiel: Platz wählen':'Spielstände'}</h2>${rows.join('')}`);
+  for (const b of document.querySelectorAll('[data-slot]')) b.onclick=()=>{
+    const n=+b.dataset.slot, i=slotInfo(n);
+    if (mode==='new'){
+      if (!i.empty && !confirmTwice(b, ico('alert')+`Platz ${n} überschreiben?`)) return;
+      setSlot(n); openNewGameMenu();
+    } else {
+      const d=readSave(n); if (!d){ toast('Spielstand konnte nicht gelesen werden','bad'); return; }
+      setSlot(n); if (safeLoad(d)) startPlaying();
+    }
+  };
+  for (const b of document.querySelectorAll('[data-slotfile]')) b.onclick=()=>downloadText(`horizont-city-platz${b.dataset.slotfile}-unlesbar.json`, readSaveRaw(+b.dataset.slotfile)||'');
+  for (const b of document.querySelectorAll('[data-slotdel]')) b.onclick=()=>{
+    const n=+b.dataset.slotdel;
+    if (!confirmTwice(b, ico('alert')+'Löschen?')) return;
+    deleteSave(n); toast(`Platz ${n} gelöscht`,'good'); openSlots(mode); showMainMenuButtons();
+  };
+}
 function showMainMenu(){
   menuOpen=true;
   $('undoBtn').classList.remove('show'); $('roadOk').classList.remove('show');
+  showMainMenuButtons();
+  $('mainmenu').classList.add('show');
+}
+function showMainMenuButtons(){
+  if (!menuOpen) return;
   const has=!!readSave(), broken=!has && !!readSaveRaw();
+  let any=false; for (let n=1;n<=CONFIG.SAVE_SLOTS;n++) if (readSaveRaw(n)) any=true;
   $('mmBtns').innerHTML=`
-    ${has?`<button class="btn big" id="mmCont">${ico('play')}Weiterspielen</button>`:''}
-    ${broken?`<button class="btn big sec" id="mmBroken">${ico('alert')}Spielstand nicht lesbar: als Datei sichern</button>`:''}
+    ${has?`<button class="btn big" id="mmCont">${ico('play')}Weiterspielen <small style="opacity:.75;font-weight:400">(Platz ${curSlot})</small></button>`:''}
+    ${broken?`<button class="btn big sec" id="mmBroken">${ico('alert')}Spielstand Platz ${curSlot} nicht lesbar: als Datei sichern</button>`:''}
+    ${any?`<button class="btn big sec" id="mmSlots">${ico('save')}Spielstände</button>`:''}
     <button class="btn big ${has?'sec':''}" id="mmNew">${ico('city')}Neues Spiel</button>
     <button class="btn big sec" id="mmAch">${ico('trophy')}Erfolge (${ACHIEVEMENTS.filter(a=>achDone[a.id]).length}/${ACHIEVEMENTS.length})</button>
     <button class="btn big sec" id="mmHelp">${ico('book')}Anleitung</button>
     <button class="btn big sec" id="mmSet">${ico('settings')}Einstellungen</button>`;
-  $('mainmenu').classList.add('show');
+  if (any) $('mmSlots').onclick=()=>openSlots('load');
   if (has) $('mmCont').onclick=()=>{ const d=readSave(); if (!d){ toast('Spielstand konnte nicht gelesen werden','bad'); return; } if (safeLoad(d)) startPlaying(); };
   if (broken) $('mmBroken').onclick=()=>downloadText('horizont-city-unlesbar.json', readSaveRaw()||'');
   $('mmNew').onclick=()=>{
-    if ((has||broken) && !confirmTwice($('mmNew'),ico('alert')+'Spielstand überschreiben?')) return;
-    openNewGameMenu();
+    if (!any){ setSlot(1); openNewGameMenu(); return; }   // noch kein Spielstand: direkt los auf Platz 1
+    openSlots('new');
   };
   $('mmHelp').onclick=()=>openModal(HELP_HTML);
   $('mmSet').onclick=openSettings;
@@ -5312,7 +5554,7 @@ function openSettings(){
     <div class="line" style="align-items:center;margin-top:8px"><span>Tag/Nacht und Wetter-Effekte<br><small style="opacity:.6">Aus spart Leistung auf schwachen Geräten</small></span><button class="btn ${fxOn?'':'sec'}" id="stFx">${ico('sun')}${fxOn?'An':'Aus'}</button></div>
     <div class="line" style="align-items:center;margin-top:8px"><span>Grafikqualität<br><small style="opacity:.6">Mittel/Niedrig zeichnen mit weniger Pixeln: flüssiger, etwas unschärfer</small></span><span style="display:flex;gap:4px">${Object.keys(QUALITY_NAMES).map(q=>`<button class="btn ${quality===q?'':'sec'}" data-q="${q}">${QUALITY_NAMES[q]}</button>`).join('')}</span></div>
     <div class="line" style="align-items:center;margin-top:8px"><span>Spielstand aus Datei laden</span><button class="btn sec" id="stImport">${ico('upload')}Importieren</button></div>
-    <div class="line" style="align-items:center;margin-top:8px"><span>Spielstand zurücksetzen</span><button class="btn sec" id="stReset">${ico('trash')}Löschen</button></div>
+    <div class="line" style="align-items:center;margin-top:8px"><span>Spielstand Platz ${curSlot} löschen</span><button class="btn sec" id="stReset">${ico('trash')}Löschen</button></div>
     <p style="font-size:11px;opacity:.6;margin-top:12px">Horizont City v${CONFIG.VERSION} · Spielstand-Format ${CONFIG.SAVE_VERSION}</p>`);
   $('stSound').onclick=()=>{ soundOn=!soundOn; saveSettings(); if (soundOn) unlockAudio(); openSettings(); };
   $('stImport').onclick=importSave;
@@ -5322,7 +5564,7 @@ function openSettings(){
   $('stReset').onclick=()=>{
     const b=$('stReset');
     if (!confirmTwice(b,ico('alert')+'Wirklich löschen?')) return;
-    deleteSave(); toast('Spielstand gelöscht','good'); closeModal(); showMainMenu();
+    deleteSave(); toast(`Platz ${curSlot} gelöscht`,'good'); closeModal(); showMainMenu();
   };
 }
 
@@ -5377,10 +5619,11 @@ function newGame(seed){
   state.milestone=0; state.cars=[]; state.overlay=null; pollution=null; state.busLines=[]; busCount=0;
   state.budget={incR:0,incC:0,incI:0,roads:0,svc:0,loans:0};
   resetExtras();
-  state.trees = generateMap(state.seed);
+  state.tiles=[0,0,0,0,1,0,0,0,0];
+  state.trees = generateMap(state.seed); indexTrees();
   computeFloodRisk();
   const hw = placeHighway();
-  onNetworkChanged();
+  onNetworkChanged(); removeTreesOnRoads(true);   // die Autobahn führt auch durch fremde Gebiete
   bakeGround();
   cam.x=hw.x; cam.y=hw.y; cam.zoom=CONFIG.ZOOM_START;
   // Kamera etwas Richtung Kartenmitte
@@ -5425,11 +5668,11 @@ function benchBuildCity(){
   for (let k=0;k<60;k++) updateTraffic(0.1);
   // Ansichten
   const mid=P(250,0), cross=P(170,0);
-  bench.views=[ {name:'weit', x:mid.x, y:mid.y, zoom:0.45}, {name:'mittel', x:mid.x, y:mid.y, zoom:1.0}, {name:'nah', x:cross.x, y:cross.y, zoom:2.6} ];
+  bench.views=[ {name:'weit', x:mid.x, y:mid.y, zoom:0.45}, {name:'mittel', x:mid.x, y:mid.y, zoom:1.0}, {name:'nah', x:cross.x, y:cross.y, zoom:2.6}, {name:'Karte', x:CONFIG.MAP_SIZE/2, y:CONFIG.MAP_SIZE/2, zoom:0.12} ];
   // &layers=1: nur Ansicht „mittel“, jeweils eine Ebene weggelassen – zeigt, was auf dem Handy die Zeit kostet
   if (new URLSearchParams(location.search).get('layers')==='1'){
     const m=bench.views[1];
-    bench.views=BENCH_LAYERS.map(([name,off])=>({name, x:m.x, y:m.y, zoom:m.zoom, off}));
+    bench.views=BENCH_LAYERS.map(([name,off])=>({name, x:m.x, y:m.y, zoom:m.zoom, off})); bench.layers=true;
   }
 }
 const BENCH_LAYERS=[
@@ -5469,7 +5712,7 @@ function benchNextView(){
 }
 function benchFrame(rawDt, workMs){
   if (!bench.on || bench.phase<0 || bench.phase>=bench.views.length) return;
-  const B=CONFIG.BENCH, lay=bench.views.length>3, WU=lay?B.LAYER_WARMUP:B.WARMUP, ME=lay?B.LAYER_MEASURE:B.MEASURE;
+  const B=CONFIG.BENCH, lay=!!bench.layers, WU=lay?B.LAYER_WARMUP:B.WARMUP, ME=lay?B.LAYER_MEASURE:B.MEASURE;
   bench.t+=rawDt;
   if (bench.t<WU) return;
   if (rawDt>bench.worst) bench.worstWork=workMs;   // Rechenzeit im langsamsten Frame: klein = Pause außerhalb des Spiels (Speicherbereinigung, Browser)
@@ -5490,7 +5733,7 @@ function benchShowResults(){
     `Einwohner ${state.pop} · Gebäude ${state.buildings.size} · Autos ${state.cars.length} · Bäume ${state.trees.filter(t=>t.alive).length}`,
     `Auflösung ${canvas.width}×${canvas.height} · DPR ${DPR.toFixed(2)} · Bildschirm ${screen.width}×${screen.height}`,
     `Browser ${navigator.userAgent}`, ''];
-  for (const r of bench.results) lines.push(`${r.view.padEnd(bench.views.length>3?10:7)} FPS ${r.fps.toFixed(1)} · 5%-Tief ${r.low5.toFixed(1)} · langsamster Frame ${Math.round(r.worst)} ms (davon Spiel ${Math.round(r.worstWork)}) · Rechenzeit ${r.work.toFixed(1)} ms`);
+  for (const r of bench.results) lines.push(`${r.view.padEnd(bench.layers?10:7)} FPS ${r.fps.toFixed(1)} · 5%-Tief ${r.low5.toFixed(1)} · langsamster Frame ${Math.round(r.worst)} ms (davon Spiel ${Math.round(r.worstWork)}) · Rechenzeit ${r.work.toFixed(1)} ms`);
   const txt=lines.join('\n');
   openModal(`<h2>${ico('gauge')}Messergebnis</h2>
     <pre id="benchTxt" style="font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;background:rgba(0,0,0,.25);padding:10px;border-radius:10px;user-select:text;-webkit-user-select:text">${txt.replace(/</g,'&lt;')}</pre>
@@ -5508,6 +5751,7 @@ hydrateIcons();
 $('mmVer').textContent='Version '+CONFIG.VERSION;
 newGame((Math.random()*2**32)>>>0);   // Hintergrundkarte fürs Menü
 buildToolbar();
+curSlot=lastSlot();
 if (new URLSearchParams(location.search).get('bench')==='1') benchStart(); else showMainMenu();
 requestAnimationFrame(frame);
 /* Offline-Speicher und Installierbarkeit (nur über https, z. B. GitHub Pages) */
