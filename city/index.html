@@ -2,6 +2,7 @@
 <!--
   Horizont City – Städtesimulation (Vorbild: moderne Städtebau-Simulationen)
   Änderungsprotokoll:
+  v0.8.7 – Leistung: Bildschlüssel als Zahlen (weniger Speichermüll pro Frame); Testszene zeigt die Spielrechenzeit im langsamsten Frame
   v0.8.6 – Leistung: wachsende Gebäude werden direkt gezeichnet, Gebäudebild erst nach dem Einrasten (vorher ständig neue Bilder); Leinwände werden wiederverwendet
   v0.8.5 – Leistung: Tagesberechnung auf mehrere Frames verteilt (kein Ruckler pro Spieltag), nur noch 3 Nachtstufen für Gebäudebilder, Grafikqualität Hoch/Mittel/Niedrig in den Einstellungen; Bildatlas entfernt
   v0.8.4 – Testszene: ?bench=1&layers=1 misst die Ansicht „mittel“ mit je einer weggelassenen Ebene
@@ -230,7 +231,7 @@
    1. CONFIG – alle Balancing-Werte und Konstanten
    ===================================================================== */
 const CONFIG = {
-  VERSION: '0.8.6',
+  VERSION: '0.8.7',
   DEBUG: false,
 
   // Karte
@@ -3548,7 +3549,10 @@ function blitSprite(sp,x,y){
   ctx.drawImage(sp.cv, PX-sp.ax*f, PY-sp.ay*f, sp.sw*f, sp.sh*f);
 }
 /* Gebäude: neu zeichnen nur bei anderer Zoomstufe, Nachtstufe, Stufe, Höhe oder Farbe */
-function sprKey(b,zb){ return zb+'|'+Math.round(NIGHT_K*CONFIG.SPRITES.NIGHT_STEPS)+'|'+b.lvl+'|'+Math.round(b.h*4)+'|'+(b.abandoned?1:0); }
+/* Schlüssel als Zahl statt Text: jedes Frame wird er für jedes Gebäude gebildet, Texte wären Müll für die Speicherbereinigung */
+function sprZoomIdx(zb){ return Math.round(Math.log2(zb)*CONFIG.SPRITES.STEPS)+40; }
+function sprNight(){ return Math.round(NIGHT_K*CONFIG.SPRITES.NIGHT_STEPS); }
+function sprKey(b,zb){ return ((((sprZoomIdx(zb)*8+sprNight())*8+b.lvl)*2+(b.abandoned?1:0))*100000)+Math.round(b.h*4); }
 function sprGet(b){
   if (b.h!==b.hTarget) return null;   // wächst gerade: direkt zeichnen, sonst entstünde jedes Frame ein neues Bild
   const zb=sprZoom(), key=sprKey(b,zb);
@@ -3563,11 +3567,13 @@ function sprGet(b){
   return sp;
 }
 /* Fahrzeuge: ein Bild je Farbe, Art, Richtung (48 Stufen), Zoom- und Nachtstufe */
-const CAR_SPR=new Map();
+const CAR_SPR=new Map(), CAR_BASE=new Map();
+function carSprBase(t){ let v=CAR_BASE.get(t); if (v===undefined){ v=CAR_BASE.size; CAR_BASE.set(t,v); } return v; }
 function drawCarSprite(c,kind,roof){
   const zb=sprZoom(), N=48, ai=((Math.round(Math.atan2(c.ty,c.tx)/(Math.PI*2)*N)%N)+N)%N;
   const det = cam.zoom>=CONFIG.CAR_DETAIL_ZOOM;
-  const key=kind+'|'+c.faces[1]+'|'+c.top+'|'+(roof||'')+'|'+ai+'|'+zb+'|'+Math.round(NIGHT_K*CONFIG.SPRITES.NIGHT_STEPS)+'|'+(det?1:0)+'|'+(c.tram?1:0);
+  if (c._sb===undefined) c._sb=carSprBase(kind+'|'+c.faces[1]+'|'+c.top+'|'+(roof||'')+'|'+(c.tram?1:0));   // einmal je Fahrzeug
+  const key=((((c._sb*48+ai)*64+sprZoomIdx(zb))*8+sprNight())*2)+(det?1:0);
   let sp=CAR_SPR.get(key);
   if (!sp){
     if (CAR_SPR.size>1500) CAR_SPR.clear();   // nach vielen Zoomwechseln: alte Fahrzeugbilder verwerfen
@@ -5457,7 +5463,7 @@ function benchNextView(){
   if (bench.phase>=bench.views.length){ benchShowResults(); return; }
   const v=bench.views[bench.phase];
   cam.x=v.x; cam.y=v.y; cam.zoom=v.zoom; updateCam(); benchSetLayers(v.off);
-  bench.t=0; bench.acc=0; bench.n=0; bench.worst=0; bench.work=0; bench.frames=[];
+  bench.t=0; bench.acc=0; bench.n=0; bench.worst=0; bench.worstWork=0; bench.work=0; bench.frames=[];
   $('hintT').textContent=`Messung ${bench.phase+1}/${bench.views.length}: Ansicht „${v.name}“ …`;
   $('hint').classList.add('show');
 }
@@ -5466,6 +5472,7 @@ function benchFrame(rawDt, workMs){
   const B=CONFIG.BENCH, lay=bench.views.length>3, WU=lay?B.LAYER_WARMUP:B.WARMUP, ME=lay?B.LAYER_MEASURE:B.MEASURE;
   bench.t+=rawDt;
   if (bench.t<WU) return;
+  if (rawDt>bench.worst) bench.worstWork=workMs;   // Rechenzeit im langsamsten Frame: klein = Pause außerhalb des Spiels (Speicherbereinigung, Browser)
   bench.acc+=rawDt; bench.n++; bench.work+=workMs; bench.worst=Math.max(bench.worst,rawDt); bench.frames.push(rawDt);
   const left=Math.ceil(WU+ME-bench.t);
   $('hintT').textContent=`Messung ${bench.phase+1}/${bench.views.length}: Ansicht „${bench.views[bench.phase].name}“ · noch ${left} s`;
@@ -5473,7 +5480,7 @@ function benchFrame(rawDt, workMs){
     const f=bench.frames.slice().sort((a,b)=>b-a);
     const low=f.slice(0,Math.max(1,Math.floor(f.length*0.05)));
     bench.results.push({ view:bench.views[bench.phase].name, fps:bench.n/bench.acc,
-      low5:low.length/low.reduce((s,x)=>s+x,0), worst:bench.worst*1000, work:bench.work/bench.n });
+      low5:low.length/low.reduce((s,x)=>s+x,0), worst:bench.worst*1000, worstWork:bench.worstWork, work:bench.work/bench.n });
     benchNextView();
   }
 }
@@ -5483,7 +5490,7 @@ function benchShowResults(){
     `Einwohner ${state.pop} · Gebäude ${state.buildings.size} · Autos ${state.cars.length} · Bäume ${state.trees.filter(t=>t.alive).length}`,
     `Auflösung ${canvas.width}×${canvas.height} · DPR ${DPR.toFixed(2)} · Bildschirm ${screen.width}×${screen.height}`,
     `Browser ${navigator.userAgent}`, ''];
-  for (const r of bench.results) lines.push(`${r.view.padEnd(bench.views.length>3?10:7)} FPS ${r.fps.toFixed(1)} · 5%-Tief ${r.low5.toFixed(1)} · langsamster Frame ${Math.round(r.worst)} ms · Rechenzeit ${r.work.toFixed(1)} ms`);
+  for (const r of bench.results) lines.push(`${r.view.padEnd(bench.views.length>3?10:7)} FPS ${r.fps.toFixed(1)} · 5%-Tief ${r.low5.toFixed(1)} · langsamster Frame ${Math.round(r.worst)} ms (davon Spiel ${Math.round(r.worstWork)}) · Rechenzeit ${r.work.toFixed(1)} ms`);
   const txt=lines.join('\n');
   openModal(`<h2>${ico('gauge')}Messergebnis</h2>
     <pre id="benchTxt" style="font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;background:rgba(0,0,0,.25);padding:10px;border-radius:10px;user-select:text;-webkit-user-select:text">${txt.replace(/</g,'&lt;')}</pre>
