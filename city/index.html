@@ -2,6 +2,7 @@
 <!--
   Horizont City – Städtesimulation (Vorbild: moderne Städtebau-Simulationen)
   Änderungsprotokoll:
+  v0.8.6 – Leistung: wachsende Gebäude werden direkt gezeichnet, Gebäudebild erst nach dem Einrasten (vorher ständig neue Bilder); Leinwände werden wiederverwendet
   v0.8.5 – Leistung: Tagesberechnung auf mehrere Frames verteilt (kein Ruckler pro Spieltag), nur noch 3 Nachtstufen für Gebäudebilder, Grafikqualität Hoch/Mittel/Niedrig in den Einstellungen; Bildatlas entfernt
   v0.8.4 – Testszene: ?bench=1&layers=1 misst die Ansicht „mittel“ mit je einer weggelassenen Ebene
   v0.8.3 – Leistung: fertige Zonengebäude und Fahrzeuge werden je Zoom- und Nachtstufe einmal vorgezeichnet und danach nur kopiert (Zoom 0,55–2,0); Testszene vergleicht Varianten mit &spr=0/1/2
@@ -229,7 +230,7 @@
    1. CONFIG – alle Balancing-Werte und Konstanten
    ===================================================================== */
 const CONFIG = {
-  VERSION: '0.8.5',
+  VERSION: '0.8.6',
   DEBUG: false,
 
   // Karte
@@ -2855,6 +2856,7 @@ function update(dt){
     if (b.kind!=='zone') continue;
     const tgt=b.hTarget*(b.built<1?Math.max(0.15,b.built):1);
     b.h += (tgt-b.h)*k;
+    if (Math.abs(tgt-b.h)<0.05) b.h=tgt;   // einrasten, damit das Gebäudebild danach gleich bleibt
   }
 }
 
@@ -3527,9 +3529,12 @@ const SPR={ busy:false, frame:0, made:0, gen:1 };
 function sprReset(){ SPR.gen++; CAR_SPR.clear(); }
 /* Zeichnet fn() mit Zoom zb in eine eigene kleine Leinwand (sw×sh CSS-Pixel), sodass der Weltpunkt (wx,wy) bei (ax,ay) liegt.
    Gemessen auf dem Handy: eine Leinwand je Bild ist schneller als ein gemeinsamer großer Atlas. */
-function renderToSprite(wx,wy,zb,sw,sh,ax,ay,fn){
-  const pw=Math.ceil(sw*DPR), ph=Math.ceil(sh*DPR), cv=document.createElement('canvas');
-  cv.width=pw; cv.height=ph;
+function renderToSprite(wx,wy,zb,sw,sh,ax,ay,fn,old){
+  const pw=Math.ceil(sw*DPR), ph=Math.ceil(sh*DPR);
+  // alte Leinwand gleicher Größe weiterverwenden: weniger Müll für die Speicherbereinigung
+  let cv=old;
+  if (cv && cv.width===pw && cv.height===ph) cv.getContext('2d').clearRect(0,0,pw,ph);
+  else { cv=document.createElement('canvas'); cv.width=pw; cv.height=ph; }
   const sv={z:cam.zoom, ix:cam.ix, iy:cam.iy, W, H};
   cam.zoom=zb; W=0; H=0; cam.ix=(wx-wy)-ax/zb; cam.iy=0.5*(wx+wy)-ay/zb;
   ctx=cv.getContext('2d'); SPR.busy=true;
@@ -3545,13 +3550,14 @@ function blitSprite(sp,x,y){
 /* Gebäude: neu zeichnen nur bei anderer Zoomstufe, Nachtstufe, Stufe, Höhe oder Farbe */
 function sprKey(b,zb){ return zb+'|'+Math.round(NIGHT_K*CONFIG.SPRITES.NIGHT_STEPS)+'|'+b.lvl+'|'+Math.round(b.h*4)+'|'+(b.abandoned?1:0); }
 function sprGet(b){
+  if (b.h!==b.hTarget) return null;   // wächst gerade: direkt zeichnen, sonst entstünde jedes Frame ein neues Bild
   const zb=sprZoom(), key=sprKey(b,zb);
   if (b.spr && b.spr.gen===SPR.gen && b.spr.key===key && b.spr.cols===b.cols) return b.spr;
   if (SPR.made>=CONFIG.SPRITES.PER_FRAME) return null;   // Rest zeichnet in diesem Frame direkt
   SPR.made++;
   const top=(Math.max(0.5,b.h)+(b.zone==='I'?7+b.lvl*2:6))*zb*CONFIG.HEIGHT_SCALE, r=(b.hw+b.hd+2)*zb*1.5;
   const sw=Math.ceil(2*r+8), sh=Math.ceil(2*r+top+8);
-  const sp=renderToSprite(b.x,b.y, zb, sw,sh, sw/2, top+r+4, ()=>drawZoneBuildingGfx(b));
+  const sp=renderToSprite(b.x,b.y, zb, sw,sh, sw/2, top+r+4, ()=>drawZoneBuildingGfx(b), b.spr&&b.spr.cv);
   if (!sp) return null;
   sp.key=key; sp.cols=b.cols; b.spr=sp;
   return sp;
