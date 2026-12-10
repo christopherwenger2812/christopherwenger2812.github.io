@@ -2,6 +2,7 @@
 <!--
   Horizont City – Städtesimulation (Vorbild: moderne Städtebau-Simulationen)
   Änderungsprotokoll:
+  v0.8.0 – Straßenbau mit Raster (8 m) und 45°/90°-Einrasten, Comic-Stil mit Konturen; Sandbox, Fotomodus, Erfolge; Landwert; Löschzüge mit echter Wirkung, Polizei- und Krankenwagen; Abwasser, Kläranlage, Gewässerverschmutzung; Hochwasser mit Warnung und Deichen; Güterbahnhof; Bürger antippen und verfolgen; weniger Zeichenaufwand je Fassade (Spielstand-Format 4)
   v0.7.0 – Detailgrafik (Fassaden mit Fenstern, Gärten, warme Farben), neue Versorgungs- und Dienstgebäude, realistischere Autos; Müllabfuhr (Deponie mit Füllstand, Verbrennung, Müllwagen, Müllsäcke); Statistik-Diagramme, Stadtfunk; Bezirke mit Richtlinien; Kreisverkehre und Ampeln (Kreuzungen bremsen jetzt); Straßenbahn auf Alleen; Wahrzeichen mit Tourismus; Gymnasium und Uni (Stufe 3 für Büros/Industrie braucht Bildung); Jahreszeiten, Wetter, Tag/Nacht (abschaltbar); Herausforderungen (Spielstand-Format 3)
   v0.6.0 – Balancing (Strom nach Gebäudestufe, Einnahmen), Info-Ansichten, Straßen aufwerten, Spielstand-Export/Import mit Prüfung, CSP, Brände, Buslinien (Spielstand-Format 2 mit Migration); Grafik: weicher Boden, Wassertiefe mit Strand, Gebäudeschatten, Zebrastreifen, Erdkante am Kartenrand, Himmel per CSS, Bäume in der Fernansicht als Punkte
   v0.5.2 – Ruckler beim Wachsen behoben: Zonen-Layer wird nicht mehr bei jedem neuen Gebäude neu aufgebaut (kostete 12–24 ms), nur noch beim Malen und bei Straßen-/Dienstbau
@@ -63,7 +64,7 @@
   .tool.locked{opacity:.35}
 
   /* Untermenü */
-  #sub{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(8px,env(safe-area-inset-bottom)) + 72px);display:none;gap:6px;padding:6px;border-radius:14px;z-index:5;max-width:96vw;overflow-x:auto}
+  #sub{position:fixed;left:0;right:0;margin:0 auto;width:max-content;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 72px);display:none;gap:6px;padding:6px;border-radius:14px;z-index:5;max-width:96vw;overflow-x:auto}
   #sub.show{display:flex}
   .opt{min-width:64px;height:50px;padding:3px 7px;border-radius:11px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:rgba(255,255,255,.05);font-size:18px;flex-shrink:0}
   .opt span{font-size:10px;line-height:1.1;text-align:center}
@@ -90,6 +91,10 @@
   .feedList li{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.08)}
   .feedList b{color:#9cc6ff;font-weight:600}
   .feedList small{opacity:.6;margin-left:6px}
+  body.photo #top, body.photo #bar, body.photo #sub, body.photo #hint, body.photo #feed, body.photo #toasts, body.photo #info, body.photo #debug{display:none!important}
+  #photoBar{position:fixed;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20;display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:14px}
+  #photoBar label{display:flex;align-items:center;gap:6px;padding:0 6px}
+  #photoBar input{width:min(28vw,200px);accent-color:#6ea8ff}
   #toasts{position:fixed;right:max(10px,env(safe-area-inset-right));top:106px;display:flex;flex-direction:column;gap:6px;z-index:6;pointer-events:none;align-items:flex-end}
   .toast{padding:8px 12px;border-radius:10px;font-size:13px;max-width:320px;animation:tin .25s ease-out}
   .toast.bad{border-color:rgba(255,120,120,.5)}
@@ -207,7 +212,7 @@
    1. CONFIG – alle Balancing-Werte und Konstanten
    ===================================================================== */
 const CONFIG = {
-  VERSION: '0.7.0',
+  VERSION: '0.8.0',
   DEBUG: false,
 
   // Karte
@@ -243,6 +248,7 @@ const CONFIG = {
   },
   ROAD_MIN_LEN: 14,
   ROAD_SAMPLE: 4,          // Abtastabstand der Kurven in Metern
+  BUILD_GRID: { CELL:8, MAJOR:4, ANGLES:45 },   // Bauraster: 8 m, dicke Linie alle 32 m; Einrasten in 45°-Schritten
   ROAD_SNAP_PX: 24,        // Einrast-Radius in Bildschirm-Pixeln
   ROAD_MAX_TURN_DEG: 120,  // max. Krümmung einer Kurve
   ROAD_REFUND: 0.5,        // Rückerstattung beim Abriss
@@ -289,6 +295,9 @@ const CONFIG = {
     coal: { cat:'util', label:'Kraftwerk',   icon:'plant', cost:16000, upkeep:1400, w:30, d:24, h:14, power:32, pollution:3, pollRadius:150, wall:'#9c7a64', roof:'#6d6e70' },
     wind: { cat:'util', label:'Windrad',     icon:'wind', cost:3500,  upkeep:220,  w:10, d:10, h:3,  power:3.2 },
     pump: { cat:'util', label:'Wasserpumpe', icon:'drop', cost:6000,  upkeep:550,  w:16, d:14, h:6,  water:1400, needsWater:true, wall:'#d9d4c8', roof:'#7d838a' },
+    cargo:  { cat:'util', label:'Güterbahnhof', icon:'train', cost:30000, upkeep:1500, w:40, d:22, h:9, edge:true, wall:'#c7744c', roof:'#6d6e70' },
+    outlet: { cat:'util', label:'Abwasserauslass', icon:'pipe', cost:3000, upkeep:250, w:12, d:10, h:3, sewer:1500, needsWater:true, outlet:true, wall:'#a9a59b', roof:'#6f6c66' },
+    sewage: { cat:'util', label:'Kläranlage', icon:'pipe', cost:16000, upkeep:1200, w:26, d:22, h:5, sewer:1600, wall:'#cfd3d6', roof:'#7c8389' },
     police: { cat:'svc', label:'Polizei',   icon:'shield', cost:9000,  upkeep:700, w:18, d:16, h:7,  range:520, bonus:6, bit:1,  wall:'#d3dbe8', roof:'#3f5f9e' },
     fire:   { cat:'svc', label:'Feuerwehr', icon:'flame', cost:9000,  upkeep:700, w:20, d:16, h:8,  range:520, bonus:6, bit:2,  wall:'#ead8d0', roof:'#b8402f' },
     clinic: { cat:'svc', label:'Klinik',    icon:'cross', cost:12000, upkeep:900, w:20, d:18, h:11, range:560, bonus:7, bit:4,  wall:'#f2f4f6', roof:'#d9dde2' },
@@ -308,6 +317,12 @@ const CONFIG = {
   EDU: { LEVEL3_SHARE:0.35, HIGHTECH_POLL:0.5 },
   // Straßenbahn: nur auf Alleen (Gleise im Mittelstreifen)
   TRAM: { STOP_COST:1500, UPKEEP:900, FARE:0.8, STOP_RANGE:400, BONUS:6, CAR_SAVE:0.35, MAX_LINES:4, SPACING:900, MAX_PER_LINE:3 },
+  // Abwasser: Bedarf wie Wasser; Auslass verschmutzt Gewässer im Umkreis (Wasserzellen), Pumpen dort liefern schmutziges Wasser
+  SEWAGE: { FROM_MILESTONE:1, PENALTY:14, DIRTY_PENALTY:12, POLL_RANGE:320, DIRTY_AT:0.15 },
+  // Hochwasser: Warnung bei Starkregen im Frühling/Herbst, überflutete Gebäude stehen leer (keine Zerstörung)
+  FLOOD: { FROM_MILESTONE:1, P_PER_RAIN_DAY:0.12, WARN_DAYS:3, DAYS:4, RISK_DIST:24, DYKE_PROTECT:22, DYKE_COST:9, MAX_DYKES:200 },
+  // Güterverkehr: Lkw der Industrie fahren zum nächsten Güterbahnhof statt zur Autobahn
+  CARGO: { EDGE_DIST:170, SHARE:0.85, TRAIN_PERIOD:26 },
   // Müllabfuhr: Müll pro Bewohner/Arbeitsplatz und Tag; ohne Abholung sammelt er sich (Tage) und senkt die Zufriedenheit
   GARBAGE: { FROM_MILESTONE:1, PER_CAP:0.012, BASE_SHARE:0.2, GROW:1, CLEAR:6, MAX:60, FREE_DAYS:12, PENALTY:0.8, MAX_PENALTY:28, BAGS_AT:10, TRUCKS_PER_FAC:3, TRUCK_EVERY:5 },
   // Buslinien
@@ -315,7 +330,8 @@ const CONFIG = {
          BUS_SPACING:700, MAX_BUSES_PER_LINE:4, DWELL:1.6,
          COLORS:['#e2552b','#2b6cd4','#2e9d5b','#a43fc4','#d4a017','#1fa6a6','#d43f7a','#6b7b8c'] },
   // Brände (Werte mit prototype-braende.html über 200 Spieljahre geprüft: ohne Feuerwehr ~3 % Ruinen/Jahr, mit voller Abdeckung keine)
-  FIRE: { FROM_MILESTONE:1, P_UNCOVERED:0.00006, P_COVERED:0.000012, P_SPREAD:0.016, COVERED_SPREAD:0.2, SPREAD_DIST:14, BURN_DAYS:6, EXT_DAYS:2 },   // Zufriedenheit für Stufe 2 bzw. Stufe 3
+  FIRE: { FROM_MILESTONE:1, P_UNCOVERED:0.00006, P_COVERED:0.000012, P_SPREAD:0.016, COVERED_SPREAD:0.2, SPREAD_DIST:14, BURN_DAYS:6, EXT_DAYS:2,
+          TRUCK_MAX_DAYS:12, ON_SITE_DAYS:1, SIREN_SPEED:1.8, PATROL_EVERY:7, PATROLS_PER_STATION:2 },  // Löschzug muss ankommen; Streifen sind Deko   // Zufriedenheit für Stufe 2 bzw. Stufe 3
 
   // Bezirke und Richtlinien
   DISTRICT: { MAX:8, NAMES:['Altstadt','Nordviertel','Seeufer','Lindenhain','Westpark','Kirchberg','Sonnenhang','Mühlental'],
@@ -337,15 +353,19 @@ const CONFIG = {
   ],
   // Statistik und Stadtfunk
   CAR_DETAIL_ZOOM: 1.5,       // ab diesem Zoom Autos mit Fensterkabine
+  SANDBOX_MONEY: 1e9,
+  // Landwert 0–100: Basis plus Boni/Abzüge, nähert sich täglich dem Zielwert an
+  LAND: { BASE:40, PARK:12, BUS:6, TRAM:10, LANDMARK:12, SCHOOL:4, GYM:4, UNI:4, POLICE:3, CLINIC:3, WATER:10, POLL:8, TRASH:12,
+          SMOOTH:0.1, L2:35, L3:60, TAX_MIN:0.8, TAX_MAX:1.2 },
   HISTORY_MAX: 120,           // Monatswerte (10 Jahre)
   FEED: { EVERY_DAYS:9, SHOW_SEC:9, MAX:30 },
 
   // Meilensteine (Einwohner)
   MILESTONES: [
     { name:'Siedlung',   pop:0,     bonus:0,      unlock:['road_small','coal','wind','pump','park'] },
-    { name:'Dorf',       pop:300,   bonus:15000,  unlock:['road_avenue','police','fire','dump','city'] },
+    { name:'Dorf',       pop:300,   bonus:15000,  unlock:['road_avenue','police','fire','dump','city','outlet','sewage'] },
     { name:'Kleinstadt', pop:800,   bonus:25000,  unlock:['road_oneway','clinic','school','bus','townhall'] },
-    { name:'Stadt',      pop:2000,  bonus:40000,  unlock:['level3','incin','gym','museum'] },
+    { name:'Stadt',      pop:2000,  bonus:40000,  unlock:['level3','incin','gym','museum','cargo'] },
     { name:'Großstadt',  pop:5000,  bonus:75000,  unlock:['uni','stadium','tram'] },
     { name:'Metropole',  pop:10000, bonus:120000, unlock:['tower'] },
   ],
@@ -358,7 +378,7 @@ const CONFIG = {
   // Speichern
   BENCH: { SEED: 8, SIM_DAYS: 420, WARMUP: 3, MEASURE: 10 }, // Testszene ?bench=1
   IMPORT_MAX_BYTES: 15*1024*1024,
-  SAVE_KEY: 'horizontcity.save', SETTINGS_KEY: 'horizontcity.settings', SAVE_VERSION: 3, AUTOSAVE_DAYS: 30,
+  SAVE_KEY: 'horizontcity.save', SETTINGS_KEY: 'horizontcity.settings', SAVE_VERSION: 4, AUTOSAVE_DAYS: 30,
 };
 
 /* =====================================================================
@@ -402,7 +422,7 @@ const cam = { x: 0, y: 0, zoom: CONFIG.ZOOM_START, ix: 0, iy: 0 };
 let W = 0, H = 0, DPR = 1;
 
 /* Werkzeug-Zustand */
-const tool = {
+const tool = { grid:true,
   kind: 'none',        // 'none' | 'road' | 'bulldoze'
   roadType: 'small',
   roadMode: 'straight',// 'straight' | 'curve'
@@ -806,6 +826,61 @@ function snapAt(wx,wy, allowSnap=true){
     }
   }
   return {x:clamp(wx,4,CONFIG.MAP_SIZE-4), y:clamp(wy,4,CONFIG.MAP_SIZE-4)};
+}
+
+/* ---------- Raster und Winkel ---------- */
+function gridPt(x,y){ const G=CONFIG.BUILD_GRID.CELL; return {x:clamp(Math.round(x/G)*G,4,CONFIG.MAP_SIZE-4), y:clamp(Math.round(y/G)*G,4,CONFIG.MAP_SIZE-4)}; }
+// Richtungen der Straßen, an denen ein Punkt ansetzt (für Winkel relativ zur Straße)
+function baseDirs(p){
+  const out=[];
+  const tang=(sg,t)=>{ const A=state.nodes.get(sg.a), B=state.nodes.get(sg.b); const dx=2*(1-t)*(sg.cx-A.x)+2*t*(B.x-sg.cx), dy=2*(1-t)*(sg.cy-A.y)+2*t*(B.y-sg.cy); return Math.atan2(dy,dx); };
+  if (p.seg){ const sg=state.segs.get(p.seg); if (sg) out.push(tang(sg,p.t||0.5)); }
+  else if (p.node){ const nd=state.nodes.get(p.node); if (nd) for (const id of nd.segs){ const sg=state.segs.get(id); if (sg) out.push(tang(sg, sg.a===nd.id?0:1)); } }
+  return out;
+}
+function roadSnap(wx,wy,isControl){
+  const sn=snapAt(wx,wy,!isControl);
+  tool.snapAng=null;
+  if (!tool.grid) return sn;
+  const prev = tool.pts.length ? tool.pts[tool.pts.length-1] : null;
+  const angled = prev && (tool.roadMode==='straight' || isControl);
+  if (!angled) return (sn.node||sn.seg) ? sn : gridPt(sn.x,sn.y);
+  if ((sn.node||sn.seg) && !isControl && dist(sn.x,sn.y,wx,wy)<CONFIG.ROAD_SNAP_PX/cam.zoom*0.6) return sn; // vorhandene Straße hat Vorrang
+  const raw=Math.atan2(wy-prev.y, wx-prev.x), L=Math.hypot(wx-prev.x, wy-prev.y);
+  if (L<2) return sn;
+  const step=CONFIG.BUILD_GRID.ANGLES*Math.PI/180, bases=[0, ...baseDirs(prev)];
+  let best=null;
+  for (const b of bases){
+    const k=Math.round((raw-b)/step), a=b+k*step;
+    let d=Math.abs(Math.atan2(Math.sin(raw-a),Math.cos(raw-a)));
+    if (b!==0) d-=0.01;   // bei Gleichstand gilt der Winkel zur Straße
+    if (!best || d<best.d) best={a, d, b, rel:b!==0};
+  }
+  const G=CONFIG.BUILD_GRID.CELL, diag=!best.rel && Math.abs(Math.round(best.a/step))%2===1;
+  const unit=diag?G*Math.SQRT2:G, len=Math.max(unit,Math.round(L/unit)*unit);
+  let x=prev.x+Math.cos(best.a)*len, y=prev.y+Math.sin(best.a)*len;
+  // achsparallel: Endpunkt auf die nächste Rasterlinie, damit spätere Querstraßen im Raster liegen
+  if (Math.abs(Math.cos(best.a))>0.999) x=Math.round(x/G)*G; else if (Math.abs(Math.sin(best.a))>0.999) y=Math.round(y/G)*G;
+  x=clamp(x,4,CONFIG.MAP_SIZE-4); y=clamp(y,4,CONFIG.MAP_SIZE-4);
+  const nd=nearestNode(x,y,3); // genau getroffener Knoten
+  const deg=Math.round(Math.abs(((best.a-best.b)*180/Math.PI)%180+180)%180);
+  tool.snapAng={deg: deg===0&&best.rel?180:deg, rel:best.rel};
+  if (nd && !nd.outside) return {x:nd.x, y:nd.y, node:nd.id};
+  if (!isControl){ const ns=nearestSeg(x,y,2.5); if (ns) return {x:ns.x, y:ns.y, seg:ns.seg.id, t:ns.t}; }
+  return {x,y};
+}
+function drawBuildGrid(){
+  if (!tool.grid || (tool.kind!=='road' && tool.kind!=='zone')) return;
+  const G=CONFIG.BUILD_GRID.CELL, M=G*CONFIG.BUILD_GRID.MAJOR;
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  for (const [sx,sy] of [[0,0],[W,0],[0,H],[W,H]]){ const w=screenToWorld(sx,sy); x0=Math.min(x0,w.x); y0=Math.min(y0,w.y); x1=Math.max(x1,w.x); y1=Math.max(y1,w.y); }
+  const S=CONFIG.MAP_SIZE; x0=Math.max(0,Math.floor(x0/M)*M); y0=Math.max(0,Math.floor(y0/M)*M); x1=Math.min(S,x1); y1=Math.min(S,y1);
+  const fine=cam.zoom>=0.6, minor=new Path2D(), major=new Path2D();
+  for (let x=x0;x<=x1;x+=G){ const p=(Math.round(x/G)%CONFIG.BUILD_GRID.MAJOR===0)?major:fine?minor:null; if (p){ p.moveTo(x,y0); p.lineTo(x,y1); } }
+  for (let y=y0;y<=y1;y+=G){ const p=(Math.round(y/G)%CONFIG.BUILD_GRID.MAJOR===0)?major:fine?minor:null; if (p){ p.moveTo(x0,y); p.lineTo(x1,y); } }
+  ctx.lineCap='butt';
+  if (fine){ ctx.strokeStyle='rgba(255,255,255,.16)'; ctx.lineWidth=0.25; ctx.stroke(minor); }
+  ctx.strokeStyle='rgba(255,255,255,.32)'; ctx.lineWidth=0.55; ctx.stroke(major);
 }
 
 /* ---------- Straßen prüfen und bauen ---------- */
@@ -1216,7 +1291,8 @@ function setLevel(b,l){
   b.cap=Math.round(b.cellsN*Z.perCell*Z.lvlMult[l-1]);
   b.cols=buildingColors(b);
 }
-function maxLevel(b){ const d=distOf(b); if (d && d.hr && b.zone!=='I') return 2; if (b.zone!=='R' && (state.stats.edu||0)<CONFIG.EDU.LEVEL3_SHARE) return 2; return isUnlocked('level3')?3:2; }
+function maxLevel(b){ const d=distOf(b);
+  if (b.zone!=='I'){ const lv=b.lv===undefined?50:b.lv; if (lv<CONFIG.LAND.L2) return 1; if (lv<CONFIG.LAND.L3) return 2; } if (d && d.hr && b.zone!=='I') return 2; if (b.zone!=='R' && (state.stats.edu||0)<CONFIG.EDU.LEVEL3_SHARE) return 2; return isUnlocked('level3')?3:2; }
 /* Dienste wirken über die Wegstrecke im Straßennetz (in beide Richtungen) */
 function netDistFrom(segId, sPos, maxD){
   const distM=new Map(), s=state.segs.get(segId);
@@ -1247,9 +1323,10 @@ function computeCoverage(){
   for (const b of svcs){
     const S=CONFIG.SERVICES[b.type]; if (!S.bit || !b.seg) continue;
     if (S.garbage){ b.load=0; b.gt=[]; if (S.cap && (b.fill||0)>=S.cap) continue; } // volle Deponie nimmt nichts mehr an
+    else b.cl=[];
     const dm=netDistFrom(b.seg, b.segS, S.range);
     for (const z of zones) if (pointNetDist(dm, z.seg, z.segS, b.seg, b.segS)<=S.range){
-      z.cov|=S.bit;
+      z.cov|=S.bit; if (b.cl && b.cl.length<60) b.cl.push(z.id);
       if (S.garbage && !z._gb && z.built>=1 && !z.abandoned){ z._gb=b.id; b.load+=(z.occ+z.cap*G.BASE_SHARE)*G.PER_CAP; if (b.gt.length<60) b.gt.push(z.id); }
     }
   }
@@ -1322,6 +1399,128 @@ function computeNetwork(){
 function compOfSeg(id){ const s=state.segs.get(id); return s ? netComp.get(s.a) : -1; }
 
 /* ---------- Umweltbelastung ---------- */
+/* ---------- Hochwasser und Deiche ---------- */
+let floodRisk=null, floodProt=null, floodPaths=null;
+// Landzellen nahe am Wasser (einmal pro Karte)
+function computeFloodRisk(){
+  const n=terrain.n, F=CONFIG.FLOOD, maxD=Math.round(F.RISK_DIST/CONFIG.GRID);
+  floodRisk=new Uint8Array(n*n); const d=new Int16Array(n*n).fill(-1), q=[];
+  for (let i=0;i<n*n;i++) if (terrain.water[i]===1){ d[i]=0; q.push(i); }
+  for (let h=0; h<q.length; h++){
+    const i=q[h]; if (d[i]>=maxD) continue; const x=i%n, y=(i/n)|0;
+    for (const j of [x>0?i-1:-1, x<n-1?i+1:-1, y>0?i-n:-1, y<n-1?i+n:-1]) if (j>=0 && d[j]<0){ d[j]=d[i]+1; floodRisk[j]=1; q.push(j); }
+  }
+  updateFloodProtection();
+}
+function distPointSeg(px,py,x1,y1,x2,y2){ const dx=x2-x1, dy=y2-y1, L=dx*dx+dy*dy||1, t=clamp(((px-x1)*dx+(py-y1)*dy)/L,0,1); return Math.hypot(px-x1-dx*t, py-y1-dy*t); }
+function updateFloodProtection(){
+  if (!floodRisk) return;
+  const n=terrain.n, G=CONFIG.GRID, R=CONFIG.FLOOD.DYKE_PROTECT;
+  floodProt=new Uint8Array(n*n); floodPaths=null;
+  for (const [x1,y1,x2,y2] of state.dykes){
+    const gx0=Math.floor((Math.min(x1,x2)-R)/G), gx1=Math.ceil((Math.max(x1,x2)+R)/G), gy0=Math.floor((Math.min(y1,y2)-R)/G), gy1=Math.ceil((Math.max(y1,y2)+R)/G);
+    for (let y=Math.max(0,gy0); y<=Math.min(n-1,gy1); y++) for (let x=Math.max(0,gx0); x<=Math.min(n-1,gx1); x++){
+      const i=y*n+x; if (floodRisk[i] && distPointSeg(x*G+G/2,y*G+G/2,x1,y1,x2,y2)<=R) floodProt[i]=1; }
+  }
+}
+function floodCellAt(x,y){ if (!floodRisk) return 0; const i=terrainIndex(x,y); return floodRisk[i] && !floodProt[i] ? 1 : 0; }
+// täglich: Warnung, Hochwasser, Rückgang
+function floodDay(){
+  const F=CONFIG.FLOOD, fl=state.flood;
+  if (state.milestone<F.FROM_MILESTONE) return;
+  if (fl.warn>0){
+    if (--fl.warn===0){
+      fl.active=F.DAYS; let hit=0;
+      for (const b of state.buildings.values()) if (b.kind==='zone' && b.built>=1 && floodCellAt(b.x,b.y)){ b.flood=F.DAYS; hit++; }
+      if (!bench.on){ toast(hit?`Hochwasser! ${hit} Gebäude stehen unter Wasser und sind ${F.DAYS} Tage leer.`:'Hochwasser! Die Deiche halten, nichts überflutet.', hit?'bad':'good'); sfx(hit?'err':'click'); }
+    }
+    return;
+  }
+  if (fl.active>0){ fl.active--; return; }
+  const si=seasonIdx();
+  if ((si===1||si===3) && state.weather.type==='rain' && Math.random()<F.P_PER_RAIN_DAY){
+    fl.warn=F.WARN_DAYS;
+    if (!bench.on){ toast(`Hochwasserwarnung: Starkregen, in ${F.WARN_DAYS} Tagen tritt das Wasser über die Ufer. Ansicht „Hochwasser“ zeigt die gefährdeten Ufer.`,'bad'); pushFeed('Wetterdienst','Hochwasserwarnung für die Ufer! Jetzt Deiche bauen.'); }
+  }
+}
+function drawFlood(){
+  const show=state.overlay==='flood', act=state.flood && state.flood.active>0;
+  if ((!show && !act) || !floodRisk) return;
+  if (!floodPaths){
+    const n=terrain.n, G=CONFIG.GRID; floodPaths={risk:new Path2D(), prot:new Path2D()};
+    for (let i=0;i<floodRisk.length;i++) if (floodRisk[i]) (floodProt[i]?floodPaths.prot:floodPaths.risk).rect((i%n)*G,((i/n)|0)*G,G,G);
+  }
+  if (act){ ctx.fillStyle=`rgba(70,130,190,${(0.55+0.08*Math.sin(animT*2)).toFixed(2)})`; ctx.fill(floodPaths.risk); }
+  if (show){ ctx.fillStyle='rgba(225,70,60,.35)'; ctx.fill(floodPaths.risk); ctx.fillStyle='rgba(60,170,90,.35)'; ctx.fill(floodPaths.prot); }
+}
+function drawDykes(){
+  if (!state.dykes.length && !(tool.kind==='city' && tool.cityMode==='dyke' && tool.dykeA)) return;
+  ctx.lineCap='round';
+  const line=(x1,y1,x2,y2)=>{ ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke(); };
+  for (const [x1,y1,x2,y2] of state.dykes){
+    ctx.strokeStyle='#6f6a4c'; ctx.lineWidth=4.2; line(x1,y1,x2,y2);
+    ctx.strokeStyle='#8fb45c'; ctx.lineWidth=3; line(x1,y1,x2,y2);
+    ctx.strokeStyle='rgba(255,255,255,.35)'; ctx.lineWidth=0.6; line(x1,y1,x2,y2);
+  }
+  if (tool.kind==='city' && tool.cityMode==='dyke' && tool.dykeA && tool.zoneHover){
+    ctx.strokeStyle='rgba(143,180,92,.75)'; ctx.lineWidth=3; ctx.setLineDash([3,2]); line(tool.dykeA.x,tool.dykeA.y,tool.zoneHover.x,tool.zoneHover.y); ctx.setLineDash([]);
+  }
+}
+function dykeTap(wx,wy){
+  const F=CONFIG.FLOOD;
+  if (tool.cityMode==='dykeDel'){
+    let bi=-1, bd=10/cam.zoom+4;
+    state.dykes.forEach((d,i)=>{ const dd=distPointSeg(wx,wy,...d); if (dd<bd){ bd=dd; bi=i; } });
+    if (bi<0){ toast('Hier ist kein Deich','bad'); return; }
+    state.dykes.splice(bi,1); updateFloodProtection(); sfx('demolish'); toast('Deich abgerissen','good'); return;
+  }
+  if (!tool.dykeA){ tool.dykeA={x:wx,y:wy}; updateHint(); return; }
+  const a=tool.dykeA, len=dist(a.x,a.y,wx,wy);
+  if (len<6){ toast('Deich zu kurz','bad'); return; }
+  if (state.dykes.length>=F.MAX_DYKES){ toast(`Höchstens ${F.MAX_DYKES} Deichstücke`,'bad'); return; }
+  const cost=Math.round(len*F.DYKE_COST);
+  if (state.money<cost){ toast('Nicht genug Geld','bad'); sfx('err'); return; }
+  state.money-=cost; state.dykes.push([Math.round(a.x*10)/10,Math.round(a.y*10)/10,Math.round(wx*10)/10,Math.round(wy*10)/10]);
+  tool.dykeA={x:wx,y:wy}; // nächstes Stück schließt an
+  updateFloodProtection(); sfx('build'); toast(`Deich ${Math.round(len)} m · ${fmtMoney(cost)}`,'good'); updateHint();
+}
+let waterPoll=null, waterPollPaths=null;
+function sewageOn(){ return state.milestone>=CONFIG.SEWAGE.FROM_MILESTONE; }
+function computeWaterPollution(){
+  const n=terrain.n, G=CONFIG.GRID, maxD=Math.round(CONFIG.SEWAGE.POLL_RANGE/G);
+  waterPoll=new Float32Array(n*n); waterPollPaths=null;
+  for (const b of state.buildings.values()){
+    if (b.kind!=='svc' || !CONFIG.SERVICES[b.type].outlet) continue;
+    // nächste Wasserzelle hinter dem Auslass suchen
+    let start=-1, bd=1e9;
+    const gx0=Math.floor(b.x/G), gy0=Math.floor(b.y/G), R=Math.ceil((CONFIG.PUMP_REACH+b.hd+b.hw)/G);
+    for (let y=Math.max(0,gy0-R); y<=Math.min(n-1,gy0+R); y++) for (let x=Math.max(0,gx0-R); x<=Math.min(n-1,gx0+R); x++){
+      const i=y*n+x; if (terrain.water[i]!==1) continue; const d=(x-gx0)**2+(y-gy0)**2; if (d<bd){ bd=d; start=i; } }
+    if (start<0) continue;
+    const dist=new Int16Array(n*n).fill(-1), q=[start]; dist[start]=0;
+    for (let h=0; h<q.length; h++){
+      const i=q[h], d=dist[i]; const v=1-d/maxD; if (v>waterPoll[i]) waterPoll[i]=v;
+      if (d>=maxD) continue;
+      const x=i%n, y=(i/n)|0;
+      for (const j of [x>0?i-1:-1, x<n-1?i+1:-1, y>0?i-n:-1, y<n-1?i+n:-1]) if (j>=0 && dist[j]<0 && terrain.water[j]===1){ dist[j]=d+1; q.push(j); }
+    }
+  }
+}
+function waterDirtyAt(x,y,r){
+  if (!waterPoll) return 0;
+  const n=terrain.n, G=CONFIG.GRID, gx0=Math.floor(x/G), gy0=Math.floor(y/G), R=Math.ceil(r/G); let m=0;
+  for (let yy=Math.max(0,gy0-R); yy<=Math.min(n-1,gy0+R); yy++) for (let xx=Math.max(0,gx0-R); xx<=Math.min(n-1,gx0+R); xx++) m=Math.max(m,waterPoll[yy*n+xx]);
+  return m;
+}
+function drawWaterPollution(){
+  if (!waterPoll) return;
+  if (!waterPollPaths){
+    const n=terrain.n, G=CONFIG.GRID; waterPollPaths=[new Path2D(),new Path2D(),new Path2D()];
+    for (let i=0;i<waterPoll.length;i++){ const v=waterPoll[i]; if (v<0.05) continue; waterPollPaths[v>0.66?2:v>0.33?1:0].rect((i%n)*G,((i/n)|0)*G,G,G); }
+  }
+  const a=[0.22,0.38,0.55];
+  for (let k=0;k<3;k++){ ctx.fillStyle=`rgba(112,86,40,${a[k]})`; ctx.fill(waterPollPaths[k]); }
+}
 function computePollution(){
   const G=CONFIG.POLLUTION_GRID, n=Math.ceil(CONFIG.MAP_SIZE/G);
   if (!pollution) pollution=new Float32Array(n*n); else pollution.fill(0);
@@ -1348,11 +1547,12 @@ function pollutionAt(x,y){
 const hash01=id=>((Math.imul(id,2654435761)>>>0)/4294967296);
 function computeUtilities(){
   utilByComp=new Map();
-  const get=c=>{ let u=utilByComp.get(c); if (!u){ u={pp:0,pu:0,wp:0,wu:0}; utilByComp.set(c,u);} return u; };
+  const get=c=>{ let u=utilByComp.get(c); if (!u){ u={pp:0,pu:0,wp:0,wu:0,sp:0,wd:0}; utilByComp.set(c,u);} return u; };
   for (const b of state.buildings.values()){
     if (!b.seg) continue;
     const u=get(compOfSeg(b.seg));
-    if (b.kind==='svc'){ const S=CONFIG.SERVICES[b.type]; if (S.power) u.pp+=S.power; if (S.water) u.wp+=S.water; }
+    if (b.kind==='svc'){ const S=CONFIG.SERVICES[b.type]; if (S.power) u.pp+=S.power; if (S.sewer) u.sp+=S.sewer;
+      if (S.water){ u.wp+=S.water; b.dirty = waterDirtyAt(b.x,b.y,CONFIG.PUMP_REACH+Math.max(b.hw,b.hd))>CONFIG.SEWAGE.DIRTY_AT; if (b.dirty) u.wd+=S.water; } }
     else if (!b.abandoned && b.built>=1){
       const use=CONFIG.USE[b.zone], amt=(b.occ+b.cap*CONFIG.BASE_USE_SHARE)*CONFIG.USE_LEVEL[b.lvl-1];
       u.pu+=amt*use.power; u.wu+=amt*use.water;
@@ -1361,11 +1561,14 @@ function computeUtilities(){
   for (const b of state.buildings.values()){
     if (b.kind!=='zone') continue;
     const u=b.seg ? utilByComp.get(compOfSeg(b.seg)) : null;
-    if (!u){ b.power=false; b.water=false; continue; }
+    if (!u){ b.power=false; b.water=false; b.sewer=false; b.dirtyW=false; continue; }
     const pr=u.pu>0?u.pp/u.pu:(u.pp>0?1:0), wr=u.wu>0?u.wp/u.wu:(u.wp>0?1:0);
     const h=hash01(b.id);
     b.power = pr>=1 || h<pr;
     b.water = wr>=1 || ((h*7.31)%1)<wr;
+    const sr=u.wu>0?u.sp/u.wu:(u.sp>0?1:0);
+    b.sewer = sr>=1 || ((h*3.17)%1)<sr;
+    b.dirtyW = b.water && u.wp>0 && ((h*5.13)%1)<u.wd/u.wp;
   }
 }
 
@@ -1373,8 +1576,11 @@ function computeUtilities(){
 function dayTick(){
   if (netDirty) computeNetwork();
   computePollution();
+  computeWaterPollution();
   computeUtilities();
+  if (state.sandbox) state.money=Math.max(state.money,CONFIG.SANDBOX_MONEY);
   computeCoverage();
+  updateLandValues();
   garbageDay();
   const st=state.stats;
   const fill=computeStats();
@@ -1392,6 +1598,25 @@ function dayTick(){
   onDayExtra();
 }
 
+function landTarget(b){
+  const L=CONFIG.LAND, c=b.cov||0;
+  let v=L.BASE;
+  if (c&1) v+=L.POLICE; if (c&4) v+=L.CLINIC;
+  if (c&16) v+=L.PARK; if (c&64) v+=L.LANDMARK; if (c&8) v+=L.SCHOOL; if (c&128) v+=L.GYM; if (c&256) v+=L.UNI;
+  if (b.tram) v+=L.TRAM; else if (b.bus) v+=L.BUS;
+  if (b.nearW===undefined) b.nearW = nearWater(b.x,b.y,40)||nearWater(b.x,b.y,70);
+  if (b.nearW) v+=L.WATER;
+  v-=Math.min(3,pollutionAt(b.x,b.y))*L.POLL;
+  if ((b.trash||0)>CONFIG.GARBAGE.FREE_DAYS) v-=L.TRASH;
+  return clamp(v,0,100);
+}
+function updateLandValues(){
+  const L=CONFIG.LAND;
+  for (const b of state.buildings.values()){
+    if (b.kind!=='zone') continue;
+    const t=landTarget(b); b.lv = b.lv===undefined ? t : b.lv+(t-b.lv)*L.SMOOTH;
+  }
+}
 function garbageOn(){ return state.milestone>=CONFIG.GARBAGE.FROM_MILESTONE; }
 function garbageDay(){
   for (const b of state.buildings.values()){
@@ -1426,6 +1651,7 @@ function updateBuilding(b, fill){
   let t=CONFIG.HAPPY_BASE;
   t += b.power?8:-36;
   t += b.water?8:-36;
+  if (sewageOn()){ if (!b.sewer) t-=CONFIG.SEWAGE.PENALTY; if (b.dirtyW) t-=CONFIG.SEWAGE.DIRTY_PENALTY; }
   const poll=pollutionAt(b.x,b.y);
   if (Z==='R') t-=Math.min(35,poll*9); else if (Z==='C') t-=Math.min(12,poll*3);
   t -= (state.tax[Z]-10)*2.2;
@@ -1450,6 +1676,7 @@ function updateBuilding(b, fill){
   } else {
     b.occ=b.cap*fill*((b.power&&b.water)?1:0.4);
   }
+  if (b.flood>0){ b.flood--; b.occ=0; }   // überflutet: vorübergehend leer, danach ziehen alle wieder ein (Wohnen über die normale Einzugsrate)
   if (b.lvl<maxLevel(b) && b.happy>=CONFIG.LEVEL_UP_NEED[b.lvl]){
     if (++b.hiDays>=CONFIG.LEVEL_UP_DAYS){ b.hiDays=0; setLevel(b,b.lvl+1); }
   } else b.hiDays=Math.max(0,b.hiDays-1);
@@ -1472,7 +1699,7 @@ function growth(){
 /* ---------- Finanzen ---------- */
 function economyDay(){
   const st=state.stats, T=state.tax, TI=CONFIG.TAX_INCOME, B=state.budget;
-  B.tour=tourismIncome(); B.incR=st.pop*T.R*TI.R; B.incC=st.occC*T.C*TI.C; B.incI=(st.occI-(st.occIBan||0)*CONFIG.POLICY.SMOKE_INCOME_CUT)*T.I*TI.I; B.fares=busFares();
+  B.tour=tourismIncome(); B.incR=(st.popTax??st.pop)*T.R*TI.R; B.incC=st.occC*T.C*TI.C; B.incI=(st.occI-(st.occIBan||0)*CONFIG.POLICY.SMOKE_INCOME_CUT)*T.I*TI.I; B.fares=busFares();
   const expenses=computeExpenses();
   state.money += (B.incR+B.incC+B.incI+B.fares+B.tour-expenses)/30;
   for (const l of state.loans) l.remaining-=l.payment/30;
@@ -1498,7 +1725,7 @@ function tourismIncome(){ let t=0; for (const b of state.buildings.values()) if 
 function monthlyNet(){ const B=state.budget; return B.incR+B.incC+B.incI+(B.fares||0)+(B.tour||0)-B.roads-B.svc-B.loans-(B.bus||0); }
 function takeLoan(i){
   if (state.loans.length>=CONFIG.MAX_LOANS){ toast('Maximal '+CONFIG.MAX_LOANS+' Kredite gleichzeitig','bad'); return; }
-  scenarioBreak('loan');
+  scenarioBreak('loan'); state.everLoan=true;
   const L=CONFIG.LOANS[i], total=L.amount*(1+L.rate*L.months/12);
   state.loans.push({amount:L.amount, remaining:total, payment:total/L.months, rate:L.rate});
   state.money+=L.amount; sfx('build'); toast(`Kredit über ${fmtMoney(L.amount)} aufgenommen`,'good');
@@ -1536,6 +1763,7 @@ function computePlacement(wx,wy,type){
   else if (S.needsWater && !waterBehind(res)) res.reason='Muss nah am Wasser stehen';
   else if (overlapsSvc(res)) res.reason='Überlappt ein anderes Gebäude';
   else if (S.unique && [...state.buildings.values()].some(b=>b.kind==='svc' && b.type===type)) res.reason='Gibt es nur einmal pro Stadt';
+  else if (S.edge && edgeInfo(res.x,res.y).d>CONFIG.CARGO.EDGE_DIST) res.reason='Muss nah am Kartenrand stehen (Gleisanschluss)';
   else if (state.money<S.cost) res.reason='Nicht genug Geld';
   else res.ok=true;
   return res;
@@ -1839,6 +2067,32 @@ function outsideEnd(){
   return null;
 }
 function bldEnd(b){ const s=state.segs.get(b.seg); if (!s) return null; return {seg:s, s:clamp(b.segS,1,s.len-1)}; }
+function drawRails(){
+  for (const b of state.buildings.values()){
+    if (b.kind!=='svc' || b.type!=='cargo') continue;
+    const e=edgeInfo(b.x,b.y);
+    ctx.lineCap='butt';
+    ctx.strokeStyle='#8a7f72'; ctx.lineWidth=3.4; ctx.beginPath(); ctx.moveTo(b.x,b.y); ctx.lineTo(e.ex,e.ey); ctx.stroke();
+    ctx.strokeStyle='#5b4a3a'; ctx.lineWidth=2.6; ctx.setLineDash([0.5,1.2]); ctx.beginPath(); ctx.moveTo(b.x,b.y); ctx.lineTo(e.ex,e.ey); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle='#c9ccd1'; ctx.lineWidth=0.3;
+    const dx=e.ex-b.x, dy=e.ey-b.y, L=Math.hypot(dx,dy)||1, px=-dy/L*0.75, py=dx/L*0.75;
+    ctx.beginPath(); ctx.moveTo(b.x+px,b.y+py); ctx.lineTo(e.ex+px,e.ey+py); ctx.moveTo(b.x-px,b.y-py); ctx.lineTo(e.ex-px,e.ey-py); ctx.stroke();
+  }
+}
+function edgeInfo(x,y){
+  const S=CONFIG.MAP_SIZE, c=[[x,0,x,-1],[S-x,1,S-x,0],[y,2,y,0],[S-y,3,S-y,0]];
+  const opts=[{d:x,ex:0,ey:y},{d:S-x,ex:S,ey:y},{d:y,ex:x,ey:0},{d:S-y,ex:x,ey:S}];
+  return opts.reduce((a,b)=>b.d<a.d?b:a);
+}
+function cargoEnd(ob){
+  let best=null, bd=1e9;
+  for (const b of state.buildings.values()){
+    if (b.kind!=='svc' || b.type!=='cargo' || !b.seg) continue;
+    if (netComp.get(state.segs.get(b.seg).a)!==netComp.get(state.segs.get(ob.seg).a)) continue;
+    const d=dist(b.x,b.y,ob.x,ob.y); if (d<bd){ bd=d; best=b; }
+  }
+  return best ? bldEnd(best) : null;
+}
 function spawnTrip(){
   const L=tripLists, r=Math.random();
   let o=null, d=null, truck=false, ob=null;
@@ -1846,14 +2100,14 @@ function spawnTrip(){
   let db=null;
   if (r<0.45){ ob=pickWeighted(L.R); db=Math.random()<0.4?pickWeighted(L.C):pickWeighted(L.I); if (ob&&db){ o=bldEnd(ob); d=bldEnd(db);} }
   else if (r<0.65){ ob=pickWeighted(L.R); db=pickWeighted(L.C); if (ob&&db){ o=bldEnd(ob); d=bldEnd(db);} }
-  else if (r<0.82){ ob=pickWeighted(L.I); if (ob){ truck=true; if (Math.random()<0.5){ o=bldEnd(ob); d=out; } else { o=out; d=bldEnd(ob); } } }
+  else if (r<0.82){ ob=pickWeighted(L.I); if (ob){ truck=true; const cg=Math.random()<CONFIG.CARGO.SHARE?cargoEnd(ob):null, x=cg||out; if (Math.random()<0.5){ o=bldEnd(ob); d=x; } else { o=x; d=bldEnd(ob); } } }
   else { const c=pickWeighted(L.C)||pickWeighted(L.R); if (c){ ob=c; truck=Math.random()<0.3; if (Math.random()<0.5){ o=out; d=bldEnd(c);} else { o=bldEnd(c); d=out; } } }
   if (!o||!d||o.seg===d.seg&&Math.abs(o.s-d.s)<20) return;
   if (netComp.get(o.seg.a)!==netComp.get(d.seg.a)) return;
   const legs=findPath(o.seg,o.s,d.seg,d.s);
   if (!legs||!legs.length||legs.length>120) return;
   const col=truck?(Math.random()<0.5?'#e8e3d6':'#c9a227'):CAR_COLORS[Math.floor(Math.random()*CAR_COLORS.length)];
-  const c={ kind:'car', id:carId++, legs, li:0, p:0, v:0, truck, wait:0, t:0, free:legFreeTime(legs), ob:ob?ob.id:0,
+  const c={ kind:'car', id:carId++, legs, li:0, p:0, v:0, truck, wait:0, t:0, free:legFreeTime(legs), ob:ob?ob.id:0, db:db?db.id:0,
     lane:0, x:0, y:0, tx:1, ty:0, d:0,
     faces:[shade(col,0.78),shade(col,0.95),shade(col,0.78),shade(col,0.95)], top:shade(col,1.12) };
   setLegStart(c);
@@ -1882,6 +2136,7 @@ function updateTraffic(dt){
   const target=Math.round(Math.min(T.MAX_CARS, st.pop*T.CARS_PER_POP+(st.jobsC+st.jobsI)*T.CARS_PER_JOB)*busFactor);
   spawnAcc+=dt*T.SPAWN_PER_SEC*Math.min(sp,2.5);
   garbAcc+=dt*Math.min(sp,2.5);
+  if (!bench.on) patrolTick(dt*Math.min(sp,2.5));
   if (garbAcc>=CONFIG.GARBAGE.TRUCK_EVERY/ Math.max(1,garbFacCount)){ garbAcc=0; spawnGarbageTruck(); }
   let spawned=0;
   while (spawnAcc>=1 && state.cars.length-busCount<target && spawned<4){ spawnAcc-=1; spawnTrip(); spawned++; }
@@ -1902,7 +2157,7 @@ function updateTraffic(dt){
     a.sort((u,v)=>v.p-u.p);
     const seg=a[0].legs[a[0].li].seg;
     seg.cnt+=a.length;
-    const vmax=CONFIG.ROAD[seg.type].speed*(seg.t30?CONFIG.POLICY.T30_SPEED:1)*wxSpeed();
+    const vmax=CONFIG.ROAD[seg.type].speed*(seg.t30?CONFIG.POLICY.T30_SPEED:1)*wxSpeed()*(c.siren?CONFIG.FIRE.SIREN_SPEED:1);
     for (let i=0;i<a.length;i++){
       const c=a[i], l=c.legs[c.li];
       let limit=Infinity;
@@ -2069,8 +2324,37 @@ function spawnGarbageTruck(){
   const c={ kind:'car', id:carId++, legs, li:0, p:0, v:0, truck:true, garbage:f.id, wait:0, t:0, free:1, ob:0, lane:0, x:0, y:0, tx:1, ty:0, d:0, ...carCols('#f2f2ee') };
   setLegStart(c); state.cars.push(c);
 }
+function truckAlive(b){ return !!b.truck && state.cars.some(c=>c.id===b.truck && !c.dead); }
+function spawnSvcVehicle(from,to,svc,extra){
+  if (!from.seg || !to.seg) return null;
+  const o=bldEnd(from), d=bldEnd(to); if (!o||!d||o.seg===d.seg) return null;
+  const legs=findPath(o.seg,o.s,d.seg,d.s); if (!legs||!legs.length||legs.length>150) return null;
+  const c={ kind:'car', id:carId++, legs, li:0, p:0, v:0, svc, truck:svc==='fire', wait:0, t:0, free:1, ob:0, lane:0, x:0, y:0, tx:1, ty:0, d:0, ...SVC_CARS[svc==='ambulance'?'clinic':svc], ...(extra||{}) };
+  setLegStart(c); state.cars.push(c); return c;
+}
+function dispatchFireTruck(b){
+  let best=null, bd=1e9;
+  for (const s of state.buildings.values()){ if (s.kind!=='svc'||s.type!=='fire'||!s.seg) continue; const d=dist(s.x,s.y,b.x,b.y); if (d<bd){ bd=d; best=s; } }
+  if (!best) return false;
+  const c=spawnSvcVehicle(best,b,'fire',{target:b.id, siren:true});
+  if (!c) return false;
+  b.truck=c.id; return true;
+}
+let patrolAcc=0;
+function patrolTick(dt){
+  patrolAcc+=dt; if (patrolAcc<CONFIG.FIRE.PATROL_EVERY) return; patrolAcc=0;
+  for (const s of state.buildings.values()){
+    if (s.kind!=='svc' || (s.type!=='police' && s.type!=='clinic') || !s.cl || !s.cl.length) continue;
+    const svc=s.type==='police'?'police':'ambulance';
+    let n=0; for (const c of state.cars) if (c.svc===svc && c.home===s.id && !c.dead) n++;
+    if (n>=CONFIG.FIRE.PATROLS_PER_STATION) continue;
+    const t=state.buildings.get(s.cl[Math.floor(Math.random()*s.cl.length)]); if (!t) continue;
+    spawnSvcVehicle(s,t,svc,{home:s.id, siren:svc==='ambulance' && Math.random()<0.5});
+  }
+}
 function arriveCar(c){
   c.dead=true;
+  if (c.svc==='fire'){ const t=state.buildings.get(c.target); if (t && t.fire){ t.onSite=CONFIG.FIRE.ON_SITE_DAYS; } }
   const b=state.buildings.get(c.ob);
   if (b && b.kind==='zone') b.commute=b.commute*0.8+(c.t/c.free)*0.2;
 }
@@ -2092,6 +2376,7 @@ function carPositions(){
 
 /* ---------- Meilensteine & Freischaltungen ---------- */
 function isUnlocked(key){
+  if (state.sandbox) return true;
   for (let i=0;i<=state.milestone;i++) if (CONFIG.MILESTONES[i].unlock.includes(key)) return true;
   return false;
 }
@@ -2141,34 +2426,38 @@ function fireTick(){
   }
   // Brennende Gebäude: gelöscht (mit Feuerwehr) oder abgebrannt
   for (const b of burning){
+    if (b.onSite){ if (--b.onSite<=0){ b.fire=0; b.truck=0; b.fwait=0; } continue; }
+    if (fireCovered(b) && !truckAlive(b)) dispatchFireTruck(b);  // z. B. nach dem Laden
+    if (truckAlive(b) && b.fire>1 && (b.fwait=(b.fwait||0)+1)<CONFIG.FIRE.TRUCK_MAX_DAYS*5) continue;   // Löschzug unterwegs: brennt weiter, aber erst die Zusatzfrist zählt
     if (--b.fire>0) continue;
-    if (fireCovered(b)){ b.fire=0; }
-    else { demolishBuilding(b); }
+    demolishBuilding(b);   // ohne Feuerwehr oder Löschzug kam nicht rechtzeitig durch
   }
   for (const b of ignite){
     if (b.fire || !state.buildings.has(b.id)) continue;
-    b.fire = fireCovered(b) ? F.EXT_DAYS : F.BURN_DAYS;
+    b.fire = F.BURN_DAYS; b.onSite=0;
+    if (fireCovered(b) && dispatchFireTruck(b)) b.fire=F.TRUCK_MAX_DAYS;
     const now=performance.now();
     if (now-lastFireToast>8000 && !bench.on){ lastFireToast=now; toast(fireCovered(b)?'Brand! Die Feuerwehr ist unterwegs.':'Brand! Hier fehlt eine Feuerwache in Reichweite.','bad'); }
   }
 }
 
 /* Einwohner, Arbeitsplätze und Belegung aus den fertigen Gebäuden; liefert die Besetzungsquote der Arbeitsplätze */
+function landTaxF(b){ const L=CONFIG.LAND, lv=b.lv===undefined?50:b.lv; return L.TAX_MIN+(L.TAX_MAX-L.TAX_MIN)*lv/100; }
 function computeStats(){
-  let pop=0, jobsC=0, jobsI=0, occC=0, occI=0;
+  let pop=0, popTax=0, jobsC=0, jobsI=0, occC=0, occI=0;
   for (const b of state.buildings.values()){
     if (b.kind!=='zone'||b.abandoned||b.built<1) continue;
-    if (b.zone==='R') pop+=b.occ; else if (b.zone==='C'){ jobsC+=b.cap; occC+=b.occ; } else { jobsI+=b.cap; occI+=b.occ; }
+    if (b.zone==='R'){ pop+=b.occ; popTax+=b.occ*landTaxF(b); } else if (b.zone==='C'){ jobsC+=b.cap; occC+=b.occ; } else { jobsI+=b.cap; occI+=b.occ; }
   }
   const workers=pop*CONFIG.WORKER_RATIO, jobs=jobsC+jobsI, employed=Math.min(workers,jobs);
-  Object.assign(state.stats,{pop, workers, jobsC, jobsI, employed, occC, occI});
+  Object.assign(state.stats,{pop, popTax, workers, jobsC, jobsI, employed, occC, occI});
   state.pop=Math.round(pop);
   return jobs>0?employed/jobs:0;
 }
 function onDayExtra(){
   if (netDirty) computeNetwork();
   if (state.lastDay%30===0) recordHistory();
-  weatherDay(); scenarioDay();
+  weatherDay(); floodDay(); scenarioDay(); achievementTick();
   if (++feedDay>=CONFIG.FEED.EVERY_DAYS){ feedDay=0; cityFeedTick(); }
   rebuildTripLists();
   checkMilestones();
@@ -2198,13 +2487,13 @@ function updateWeatherIcon(){
 // Helligkeit: 0 = Tag, 1 = tiefe Nacht. Läuft in Echtzeit, unabhängig vom Spieltempo
 let NIGHT_K=0;
 function updateDayNight(){
-  if (!fxOn || bench.on){ NIGHT_K=0; return; }
-  const tod=(animT/CONFIG.DAYNIGHT.CYCLE_SEC+0.3)%1, sun=Math.cos(2*Math.PI*(tod-0.5));
+  if ((!fxOn && !photo.on) || bench.on){ NIGHT_K=0; return; }
+  const tod=photo.on&&photo.tod!==null ? photo.tod : (animT/CONFIG.DAYNIGHT.CYCLE_SEC+0.3)%1, sun=Math.cos(2*Math.PI*(tod-0.5));
   NIGHT_K=clamp((0.25-sun)/0.75,0,1);
 }
 function nightFill(){ return `rgba(12,20,48,${(CONFIG.DAYNIGHT.DARK*NIGHT_K).toFixed(3)})`; }
 function drawWeatherGround(){
-  const t=state.weather.type, S=CONFIG.MAP_SIZE, si=seasonIdx();
+  const t=wxVisual(), S=CONFIG.MAP_SIZE, si=seasonIdx();
   if (t==='snow'){ ctx.fillStyle='rgba(246,249,253,.5)'; ctx.fillRect(-60,-60,S+120,S+120); }
   else if (si===3){ ctx.fillStyle='rgba(205,120,40,.10)'; ctx.fillRect(-60,-60,S+120,S+120); }
   else if (si===0){ ctx.fillStyle='rgba(180,190,200,.12)'; ctx.fillRect(-60,-60,S+120,S+120); }
@@ -2237,8 +2526,8 @@ function drawNightLights(){
 // Regen und Schnee als wenige Bildschirm-Partikel (Liste wird wiederverwendet)
 const particles=[]; let flashT=0;
 function drawPrecip(dt){
-  const t=state.weather.type;
-  if (!fxOn || bench.on || (t!=='rain' && t!=='snow' && t!=='storm')){ particles.length=0; return; }
+  const t=wxVisual();
+  if ((!fxOn && !photo.on) || bench.on || (t!=='rain' && t!=='snow' && t!=='storm')){ particles.length=0; return; }
   const N=CONFIG.WEATHER.PARTICLES*(t==='storm'?1.4:1)|0;
   while (particles.length<N) particles.push({x:Math.random()*W, y:Math.random()*H, s:0.6+Math.random()*0.8});
   if (particles.length>N) particles.length=N;
@@ -2289,14 +2578,101 @@ function openNewGameMenu(){
   const opt=(id,name,desc)=>`<button class="btn big sec" data-sc="${id}" style="text-align:left;flex-direction:column;align-items:flex-start"><b>${name}</b><small style="opacity:.75;font-weight:400">${desc}</small></button>`;
   openModal(`<h2>${ico('city')}Neues Spiel</h2><div style="display:flex;flex-direction:column;gap:8px">
     ${opt('free','Freies Spiel','Ohne Ziel, baue nach Lust und Laune')}
+    ${opt('sandbox','Sandbox','Unbegrenztes Geld, alles freigeschaltet, keine Erfolge')}
     ${CONFIG.SCENARIOS.map(s=>opt(s.id,'Herausforderung: '+s.name,s.desc)).join('')}</div>`);
   for (const b of document.querySelectorAll('[data-sc]')) b.onclick=()=>{
     const id=b.dataset.sc, S=CONFIG.SCENARIOS.find(s=>s.id===id);
     newGame((Math.random()*2**32)>>>0);
     if (S){ state.scenario={id, start:0, done:0}; if (S.money) state.money=S.money; }
+    if (id==='sandbox'){ state.sandbox=true; state.money=CONFIG.SANDBOX_MONEY; }
     startPlaying(); saveGame(true);
-    toast(S?`Herausforderung: ${S.desc}`:'Verbinde zuerst den Autobahnanschluss mit einer Straße','good');
+    toast(S?`Herausforderung: ${S.desc}`:id==='sandbox'?'Sandbox: alles freigeschaltet, Geld unbegrenzt':'Verbinde zuerst den Autobahnanschluss mit einer Straße','good');
   };
+}
+/* ---------- Erfolge (gespeichert unabhängig vom Spielstand) ---------- */
+const ACH_KEY='horizontcity.achievements';
+const ACHIEVEMENTS=[
+  {id:'road',     tier:1, name:'Erster Spatenstich', desc:'Die erste eigene Straße bauen'},
+  {id:'village',  tier:1, name:'Dorfgründung',        desc:'Meilenstein „Dorf“ erreichen'},
+  {id:'bus',      tier:1, name:'Einsteigen bitte',    desc:'Die erste Buslinie einrichten'},
+  {id:'parks',    tier:1, name:'Grüne Lunge',         desc:'5 Parks gleichzeitig'},
+  {id:'district', tier:1, name:'Kiezgefühl',          desc:'Den ersten Bezirk anlegen'},
+  {id:'town',     tier:2, name:'Stadtrecht',          desc:'Meilenstein „Stadt“ erreichen'},
+  {id:'tram',     tier:2, name:'Bimmelbahn',          desc:'Die erste Straßenbahnlinie einrichten'},
+  {id:'landmark', tier:2, name:'Postkartenmotiv',     desc:'Ein Wahrzeichen bauen'},
+  {id:'happy',    tier:2, name:'Glückliche Stadt',    desc:'Mindestens 1.000 Einwohner mit Zufriedenheit 75 oder mehr'},
+  {id:'flow',     tier:2, name:'Freie Fahrt',         desc:'Mindestens 2.000 Einwohner und kaum Stau'},
+  {id:'rich',     tier:2, name:'Volle Kasse',         desc:'500.000 ₵ auf dem Konto'},
+  {id:'metro',    tier:3, name:'Metropole',           desc:'Meilenstein „Metropole“ erreichen'},
+  {id:'allmarks', tier:3, name:'Sehenswürdig',        desc:'Alle vier Wahrzeichen in einer Stadt'},
+  {id:'debtfree', tier:3, name:'Schuldenfrei',        desc:'10 Spieljahre ohne einen einzigen Kredit'},
+  {id:'challenge',tier:3, name:'Herausforderer',      desc:'Eine Herausforderung meistern'},
+];
+let achDone={};
+function loadAchievements(){ try { const d=JSON.parse(localStorage.getItem(ACH_KEY)||'{}'); achDone = (d && typeof d==='object') ? d : {}; } catch(e){ achDone={}; } }
+function saveAchievements(){ try { localStorage.setItem(ACH_KEY, JSON.stringify(achDone)); } catch(e){} }
+function achievementTick(){
+  if (state.sandbox || bench.on) return;
+  const st=state.stats, svc=[...state.buildings.values()].filter(b=>b.kind==='svc');
+  const zr=[...state.buildings.values()].filter(b=>b.kind==='zone' && b.zone==='R' && b.built>=1);
+  const avgCom=zr.length ? zr.reduce((a,b)=>a+(b.commute||1),0)/zr.length : 9;
+  const test={
+    road: [...state.segs.values()].some(s=>s.type!=='highway'),
+    village: state.milestone>=1, town: state.milestone>=3, metro: state.milestone>=5,
+    bus: state.busLines.some(l=>l.mode!=='tram'), tram: state.busLines.some(l=>l.mode==='tram'),
+    parks: svc.filter(b=>b.type==='park').length>=5,
+    district: state.districts.length>0,
+    landmark: svc.some(b=>CONFIG.SERVICES[b.type].cat==='landmark'),
+    allmarks: ['townhall','museum','stadium','tower'].every(t=>svc.some(b=>b.type===t)),
+    happy: st.pop>=1000 && avgHappy()>=75,
+    flow: st.pop>=2000 && avgCom<1.15,
+    rich: state.money>=500000,
+    debtfree: !state.everLoan && state.day>=3600,
+    challenge: !!(state.scenario && state.scenario.done===1),
+  };
+  for (const a of ACHIEVEMENTS){
+    if (achDone[a.id] || !test[a.id]) continue;
+    achDone[a.id]=new Date().toISOString().slice(0,10);
+    saveAchievements(); sfx('milestone');
+    toast(`Erfolg freigeschaltet: ${a.name}`,'good');
+  }
+}
+function openAchievements(){
+  const tierName=['','Leicht','Mittel','Schwer'], n=ACHIEVEMENTS.filter(a=>achDone[a.id]).length;
+  let h=`<h2>${ico('trophy')}Erfolge · ${n}/${ACHIEVEMENTS.length}</h2><p style="font-size:12px;opacity:.7;margin-bottom:8px">Gelten für alle Spielstände. Im Sandbox-Modus gibt es keine Erfolge.</p>`;
+  for (const t of [1,2,3]){
+    h+=`<h4>${tierName[t]}</h4>`;
+    for (const a of ACHIEVEMENTS.filter(x=>x.tier===t)){
+      const d=achDone[a.id];
+      h+=`<div class="line" style="opacity:${d?1:.5}"><span>${ico(d?'check':'lock')} <b>${a.name}</b><br><small>${a.desc}</small></span><span>${d?d.split('-').reverse().join('.'):''}</span></div>`;
+    }
+  }
+  openModal(h);
+}
+/* ---------- Fotomodus ---------- */
+const photo={on:false, tod:null, wx:null};
+function wxVisual(){ return (photo.on && photo.wx) || state.weather.type; }
+function openPhotoMode(){
+  closeModal(); selectTool('none'); hideInfo();
+  photo.on=true; photo.tod=0.5; photo.wx=null;
+  document.body.classList.add('photo');
+  const bar=document.createElement('div'); bar.id='photoBar'; bar.className='panel';
+  bar.innerHTML=`<label>${ico('sun')}<input id="phTod" type="range" min="0" max="1" step="0.01" value="0.5" aria-label="Tageszeit"></label>
+    ${['clear','rain','snow','storm'].map(k=>`<button class="btn sec" data-wx="${k}" title="${CONFIG.WEATHER.LABEL[k]}">${ico({clear:'sun',rain:'rain',snow:'snow',storm:'storm'}[k])}</button>`).join('')}
+    <button class="btn" id="phShot">${ico('download')}Foto</button><button class="btn sec" id="phEnd">${ico('x')}</button>`;
+  document.body.appendChild(bar);
+  $('phTod').oninput=e=>{ photo.tod=+e.target.value; };
+  for (const b of bar.querySelectorAll('[data-wx]')) b.onclick=()=>{ photo.wx=b.dataset.wx; particles.length=0; };
+  $('phShot').onclick=()=>{
+    render(); bar.style.visibility='hidden';
+    canvas.toBlob(bl=>{ bar.style.visibility=''; if (!bl){ toast('Foto konnte nicht erstellt werden','bad'); return; }
+      const a=document.createElement('a'); a.href=URL.createObjectURL(bl); a.download=`horizont-city-${dateString().replace(/\s+/g,'-')}.png`; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000); sfx('click'); }, 'image/png');
+  };
+  $('phEnd').onclick=closePhotoMode;
+}
+function closePhotoMode(){
+  photo.on=false; photo.tod=null; photo.wx=null; particles.length=0;
+  document.body.classList.remove('photo'); const bar=$('photoBar'); if (bar) bar.remove();
 }
 /* ---------- Statistik ---------- */
 function avgHappy(){ let s=0,n=0; for (const b of state.buildings.values()) if (b.kind==='zone' && b.built>=1 && !b.abandoned){ s+=b.happy; n++; } return n?s/n:0; }
@@ -2314,6 +2690,8 @@ function cityFeedTick(){
   const n=zs.length, frac=f=>zs.filter(f).length/n, st=state.stats, msgs=[];
   if (frac(b=>!b.power)>0.08) msgs.push([3,'Schon wieder Stromausfall! Ich sitze im Dunkeln.']);
   if (frac(b=>!b.water)>0.08) msgs.push([3,'Kein Wasser aus dem Hahn. Wie soll ich so duschen?']);
+  if (sewageOn() && frac(b=>!b.sewer)>0.08) msgs.push([3,'Das Klo läuft über! Wir brauchen eine Kanalisation.']);
+  if (frac(b=>b.dirtyW)>0.08) msgs.push([2,'Das Leitungswasser ist braun. Kommt das vom Abwasser im Fluss?']);
   if (frac(b=>b.trash>20)>0.1) msgs.push([3,'Vor unserem Haus stapeln sich die Müllsäcke. Wann kommt endlich die Müllabfuhr?']);
   if (frac(b=>b.fire)>0) msgs.push([3,'Bei uns im Viertel brennt es! Hoffentlich ist die Feuerwehr schnell da.']);
   if (frac(b=>b.commute>CONFIG.TRAFFIC.JAM_START+0.3)>0.15) msgs.push([2,'Eine Stunde im Stau für drei Kilometer. Wir brauchen bessere Straßen oder einen Bus.']);
@@ -2391,8 +2769,16 @@ function dateString(){
   const d=Math.floor(state.day), m=Math.floor(d/30)%12, y=Math.floor(d/360)+1;
   return `${MONTHS[m]} J${y}`;
 }
+let camFollow=0;
+function followCam(dt){
+  if (!camFollow) return;
+  const c=state.cars.find(x=>x.id===camFollow && !x.dead);
+  if (!c){ camFollow=0; if (infoTarget && infoTarget.kind==='car') renderInfo(); return; }
+  const k=Math.min(1,dt*4); cam.x+=(c.x-cam.x)*k; cam.y+=(c.y-cam.y)*k; updateCam();
+}
 function update(dt){
   if (menuOpen) return;
+  followCam(dt);
   const sp=CONFIG.SPEEDS[state.speed];
   if (sp>0 && !state.paused){
     state.day += dt*sp/CONFIG.SECONDS_PER_DAY;
@@ -2621,6 +3007,12 @@ function drawRoadPreview(){
       ctx.beginPath(); ctx.moveTo(g.A.x,g.A.y); ctx.lineTo(g.cx,g.cy); ctx.lineTo(g.B.x,g.B.y); ctx.stroke();
     }
   }
+  // Hilfslinie in Fortsetzung der gewählten Richtung
+  if (tool.grid && tool.snapAng && tool.hover && tool.pts.length){
+    const a=tool.pts[tool.pts.length-1], dx=tool.hover.x-a.x, dy=tool.hover.y-a.y, L=Math.hypot(dx,dy)||1;
+    ctx.strokeStyle='rgba(255,211,77,.7)'; ctx.lineWidth=0.4; ctx.setLineDash([3,3]);
+    ctx.beginPath(); ctx.moveTo(a.x-dx/L*40,a.y-dy/L*40); ctx.lineTo(tool.hover.x+dx/L*60,tool.hover.y+dy/L*60); ctx.stroke(); ctx.setLineDash([]);
+  }
   // Punkte
   const all=tool.pts.concat(tool.hover?[tool.hover]:[]);
   for (let i=0;i<all.length;i++){
@@ -2635,7 +3027,8 @@ function drawPreviewLabel(){
   const g=roadGeometry(tool.pts, tool.hover);
   if (!g || !tool.check) return;
   proj(tool.hover.x, tool.hover.y, 0);
-  const txt = tool.check.ok ? `${Math.round(tool.check.len)} m${tool.check.waterLen>0?` (Brücke ${Math.round(tool.check.waterLen)} m)`:''} · ${fmtMoney(tool.check.cost)}` : tool.check.reason;
+  const ang = !tool.snapAng ? '' : (tool.snapAng.rel && tool.snapAng.deg===180) ? ' · geradeaus' : ` · ${tool.snapAng.deg}°${tool.snapAng.rel?' zur Straße':''}`;
+  const txt = tool.check.ok ? `${Math.round(tool.check.len)} m${ang}${tool.check.waterLen>0?` (Brücke ${Math.round(tool.check.waterLen)} m)`:''} · ${fmtMoney(tool.check.cost)}` : tool.check.reason;
   ctx.font='600 12px system-ui,sans-serif';
   const w=ctx.measureText(txt).width+14;
   const x=PX+14, y=PY-34;
@@ -2697,6 +3090,11 @@ const ICONS={
   ruin:'M4 11l8-7 8 7M6 9.5V20h12V9.5M12 8l-2 4 3 2-1 4',
   noroad:'M8 3 5 21M16 3l3 18M9 9l6 6M15 9l-6 6',
   trend:'M3 17l6-6 4 4 8-8M15 7h6v6',
+  eye:'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+  train:'M6 4h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM4 11h16M8 17l-2 4M16 17l2 4M8 14h.01M16 14h.01',
+  wall:'M2 18h20M4 18l3-7h10l3 7M7 11l2-4h6l2 4',
+  pipe:'M3 9h8v5H3zM11 7h4v9h-4zM15 11.5h5M19 15.5c0 1.6 2 1.6 2 0 0-1.2-1-2.5-1-2.5s-1 1.3-1 2.5z',
+  grid:'M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18',
   sun:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
   rain:'M7 15a4 4 0 1 1 1-7.9A5 5 0 0 1 17.6 9 3.5 3.5 0 0 1 17 15zM8 18l-1 2M12 18l-1 2M16 18l-1 2',
   snow:'M12 2v20M4 7l16 10M20 7 4 17M9 4l3 2 3-2M9 20l3-2 3 2',
@@ -2767,12 +3165,14 @@ function drawBoxAt(cx,cy,tx,ty,nx,ny,hw,hd,h0,h1,faces,top){
     proj(QX[k],QY[k],h1); ctx.lineTo(PX,PY);
     ctx.closePath(); ctx.fill();
     if (NIGHT_K>0.01){ ctx.fillStyle=nightFill(); ctx.fill(); }
+    if (OUTLINE && cam.zoom>0.7){ ctx.strokeStyle=OUT_COL; ctx.lineWidth=outlineW(); ctx.stroke(); }
   }
   if (top){
     ctx.fillStyle=top; ctx.beginPath();
     for (let k=0;k<4;k++){ proj(QX[k],QY[k],h1); if (k) ctx.lineTo(PX,PY); else ctx.moveTo(PX,PY); }
     ctx.closePath(); ctx.fill();
     if (NIGHT_K>0.01){ ctx.fillStyle=nightFill(); ctx.fill(); }
+    if (OUTLINE && cam.zoom>0.7){ ctx.strokeStyle=OUT_COL; ctx.lineWidth=outlineW(); ctx.stroke(); }
   }
 }
 function drawWindowBands(b,h,col){
@@ -2814,9 +3214,11 @@ function drawGableRoof(b,h,rh,cols){
 let animT=0;
 /* Info-Ansichten: Gebäude nach Wert einfärben (Farben je Gebäude zwischengespeichert) */
 const OV_HAPPY=['#c8423a','#d9683a','#e3a03b','#d7c23f','#9fc04a','#5cae55','#3a9a52'];
+const OV_LAND=['#e8eef7','#c7d7ee','#a3bfe5','#7fa8dc','#5a8bc9','#3a6db3','#1f4f9a'];
 const OV_SVC=['#8a9099','#c8423a','#e3893b','#d7c23f','#8fc04a','#3a9a52'];
 function overlayHex(b){
   if (state.overlay==='happy') return b.abandoned ? '#5d5955' : OV_HAPPY[clamp(Math.floor(b.happy/100*OV_HAPPY.length),0,OV_HAPPY.length-1)];
+  if (state.overlay==='land') return OV_LAND[clamp(Math.floor((b.lv??50)/100*OV_LAND.length),0,OV_LAND.length-1)];
   if (state.overlay==='services'){ let n=0, m=b.cov||0; while (m){ n+=m&1; m>>=1; } return OV_SVC[Math.min(5,n)]; }
   return '#c9ccd1'; // Umwelt: Gebäude neutral, die Belastung liegt als Fläche am Boden
 }
@@ -2834,6 +3236,16 @@ function drawPollutionOverlay(){
     ctx.fillRect((i%n)*G,Math.floor(i/n)*G,G,G);
   }
 }
+/* ----- Comic-Stil: kräftige Farben und dunkle Konturen ----- */
+const OUTLINE=true, OUT_COL='rgba(40,32,52,.6)';
+Object.assign(PALETTE,{
+  R1:{wall:['#fbe8c6','#ffd9ad','#fdf0dc','#f7cfa6','#ffe7bd','#f3ddd0'], roof:['#e2553c','#d0442f','#ea7a3e','#c95a6e','#5b84c4']},
+  R2:{wall:['#f39a6b','#f7bf78','#fde0a8','#faf3e4','#ec7d5d','#bfe0d2'], roof:['#9aa3ad','#a69c8e']},
+  C: {wall:['#a9dcf0','#f8e8c2','#cfeac6','#fbcdb9','#d6d0f0'], roof:['#8e98a3','#7f8995']},
+  C3:{wall:['#7cc7ee','#9ad6f3','#84bde6'], roof:['#6b7a8a']},
+  I: {wall:['#e3bf92','#d2d2bd','#ebd09f','#c9d6dc'], roof:['#9a9384','#878d93']},
+});
+function outlineW(){ return Math.max(0.7,cam.zoom*0.4); }
 /* ----- Fassaden-Texturen (einmal gebacken, Einheit Meter) ----- */
 const PXM=10;
 function makeTile(wm,hm,fn){
@@ -2911,7 +3323,11 @@ function buildTiles(){
   return T;
 }
 // Fassaden des Quaders texturiert zeichnen (Flächen sind im Bild Parallelogramme → affine Abbildung)
+const SHADE_C=new Map();
+function shadeCached(hex,k){ const key=hex+k; let v=SHADE_C.get(key); if (!v){ v=shade(hex,k); if (SHADE_C.size>4000) SHADE_C.clear(); SHADE_C.set(key,v); } return v; }
+const OL=[]; // Konturpunkte der sichtbaren Fassaden (wiederverwendet)
 function gfxFaces(b,cx,cy,hw,hd,H,wall,tile,shopTile,band){
+  OL.length=0;
   if (!TILES) TILES=buildTiles();
   const tx=b.tx,ty=b.ty,nx=b.nx,ny=b.ny, ax=tx*hw, ay=ty*hw, bx=nx*hd, by=ny*hd;
   QX[0]=cx-ax-bx; QY[0]=cy-ay-by; QX[1]=cx+ax-bx; QY[1]=cy+ay-by;
@@ -2920,10 +3336,11 @@ function gfxFaces(b,cx,cy,hw,hd,H,wall,tile,shopTile,band){
   for (let k=0;k<4;k++){
     const fx=NN[k*2], fy=NN[k*2+1]; if (!faceVisible(fx,fy)) continue;
     const k2=(k+1)&3, len=(k&1)?hd*2:hw*2;
-    proj(QX[k],QY[k],0); const ox=PX, oy=PY; proj(QX[k2],QY[k2],0);
-    ctx.save(); ctx.transform((PX-ox)/len,(PY-oy)/len,0,zh,ox,oy);
+    proj(QX[k],QY[k],0); const ox=PX, oy=PY; proj(QX[k2],QY[k2],0); const ex=PX, ey=PY;
+    if (OUTLINE){ OL.push(ox,oy,ex,ey); }
+    ctx.setTransform(DPR*(PX-ox)/len,DPR*(PY-oy)/len,0,DPR*zh,DPR*ox,DPR*oy);   // statt save/restore: billiger bei vielen Fassaden
     const k01=faceShade(fx,fy), dim=k01<0.85;
-    ctx.fillStyle=shade(wall,k01*(k01<0.995?1:GFX.sunK)); ctx.fillRect(0,-H,len,H);
+    ctx.fillStyle=shadeCached(wall,k01*(k01<0.995?1:GFX.sunK)); ctx.fillRect(0,-H,len,H);
     if (detail && tile){
       const off=(len%3)/2; ctx.translate(off,0);
       let base=0;
@@ -2938,7 +3355,12 @@ function gfxFaces(b,cx,cy,hw,hd,H,wall,tile,shopTile,band){
       ctx.fillStyle=nightFill(); ctx.fillRect(0,-H,len,H);
       if (detail && tile && NIGHT_K>0.3){ ctx.globalAlpha=NIGHT_K; ctx.translate((len%3)/2,0); const Hf=Math.floor((H-0.5)/FL)*FL; ctx.fillStyle=TILES.lit; ctx.fillRect(-(len%3)/2,-Hf,len,Hf); ctx.globalAlpha=1; }
     }
-    ctx.restore();
+  }
+  setScreenTransform();
+  if (OUTLINE && OL.length && cam.zoom>0.7){
+    const zh=cam.zoom*CONFIG.HEIGHT_SCALE*H; ctx.beginPath();
+    for (let i=0;i<OL.length;i+=4){ const ox=OL[i],oy=OL[i+1],ex=OL[i+2],ey=OL[i+3]; ctx.moveTo(ox,oy); ctx.lineTo(ex,ey); ctx.lineTo(ex,ey-zh); ctx.lineTo(ox,oy-zh); ctx.closePath(); }
+    ctx.strokeStyle=OUT_COL; ctx.lineWidth=outlineW(); ctx.stroke();
   }
 }
 function gfxFlatRoof(cx,cy,b,hw,hd,H,col){
@@ -2946,13 +3368,14 @@ function gfxFlatRoof(cx,cy,b,hw,hd,H,col){
   proj(cx-ax-bx,cy-ay-by,H); const ox=PX, oy=PY;
   proj(cx+ax-bx,cy+ay-by,H); const ux=(PX-ox)/(2*hw), uy=(PY-oy)/(2*hw);
   proj(cx-ax+bx,cy-ay+by,H); const vx=(PX-ox)/(2*hd), vy=(PY-oy)/(2*hd);
-  ctx.save(); ctx.transform(ux,uy,vx,vy,ox,oy);
+  ctx.setTransform(DPR*ux,DPR*uy,DPR*vx,DPR*vy,DPR*ox,DPR*oy);
   ctx.fillStyle=col; ctx.fillRect(0,0,2*hw,2*hd);
-  ctx.strokeStyle='rgba(255,255,255,.35)'; ctx.lineWidth=0.45; ctx.strokeRect(0.25,0.25,2*hw-0.5,2*hd-0.5);
-  ctx.strokeStyle='rgba(0,0,0,.18)'; ctx.lineWidth=0.3; ctx.strokeRect(0.6,0.6,2*hw-1.2,2*hd-1.2);
-  if (state.weather.type==='snow'){ ctx.fillStyle='rgba(248,250,253,.75)'; ctx.fillRect(0.4,0.4,2*hw-0.8,2*hd-0.8); }
+  if (cam.zoom>=1.3){ ctx.strokeStyle='rgba(255,255,255,.35)'; ctx.lineWidth=0.45; ctx.strokeRect(0.25,0.25,2*hw-0.5,2*hd-0.5);
+  ctx.strokeStyle='rgba(0,0,0,.18)'; ctx.lineWidth=0.3; ctx.strokeRect(0.6,0.6,2*hw-1.2,2*hd-1.2); }
+  if (wxVisual()==='snow'){ ctx.fillStyle='rgba(248,250,253,.75)'; ctx.fillRect(0.4,0.4,2*hw-0.8,2*hd-0.8); }
   if (NIGHT_K>0.01){ ctx.fillStyle=nightFill(); ctx.fillRect(0,0,2*hw,2*hd); }
-  ctx.restore();
+  if (OUTLINE && cam.zoom>0.7){ ctx.strokeStyle=OUT_COL; ctx.lineWidth=outlineW()/Math.max(Math.hypot(ux,uy),0.01); ctx.strokeRect(0,0,2*hw,2*hd); }
+  setScreenTransform();
 }
 function gfxRoofLines(b,cx,cy,hw,hd,h,rh){
   // Ziegelreihen auf der sichtbaren Dachfläche
@@ -3242,11 +3665,28 @@ function drawSvcBuilding(b){
         ctx.strokeStyle='#333'; ctx.lineWidth=Math.max(0.6,0.2*z); ctx.beginPath(); ctx.moveTo(PX,PY); ctx.lineTo(PX,PY-1.1*z); ctx.moveTo(PX,PY); ctx.lineTo(PX+0.8*z,PY); ctx.stroke();
       }
     });
-  } else if (b.type==='pump'){
-    for (const u of [-0.45,0.45]){ // Klärbecken
+  } else if (b.type==='cargo'){
+    lotQuad(b,-0.98,-0.98,0.98,0.98,'#a8a49b');
+    ctx.strokeStyle='#5b4a3a'; ctx.lineWidth=Math.max(0.8,0.5*z); ctx.beginPath(); lotLine(b,-0.98,0.35,0.98,0.35); lotLine(b,-0.98,0.6,0.98,0.6); ctx.stroke();
+    add(-0.45,-0.45,()=>{ const cx=lotX(b,-0.45,-0.45), cy=lotY(b,-0.45,-0.45), hw=b.hw*0.45, hd=b.hd*0.4; gfxFaces(b,cx,cy,hw,hd,8,c.wall,TILES.ind,null); gfxFlatRoof(cx,cy,b,hw,hd,8,c.top); });
+    const ccol=[['#d24b3e','#a9372d'],['#2f6fb3','#245890'],['#e3b23c','#b88f2c'],['#3d9a5a','#2f7a47']];
+    for (let i=0;i<5;i++){ const u=0.15+i*0.16, k=(b.id+i)%4; add(u,-0.5,()=>drawBoxAt(lotX(b,u,-0.5),lotY(b,u,-0.5),b.tx,b.ty,b.nx,b.ny,1.2,3,0,2.6+(i%2)*2.6,[ccol[k][1],ccol[k][0],ccol[k][1],ccol[k][0]],ccol[k][0])); }
+    // Zug: fährt vom Kartenrand ein, hält, fährt wieder aus
+    const e=edgeInfo(b.x,b.y), P=CONFIG.CARGO.TRAIN_PERIOD, ph=((animT+b.id*3)%P)/P;
+    const dx=e.ex-b.x, dy=e.ey-b.y, L=Math.hypot(dx,dy)||1, ux=dx/L, uy=dy/L;
+    const pos = ph<0.35 ? (1-ph/0.35)*(L+120) : ph<0.6 ? 0 : (ph-0.6)/0.4*(L+120);
+    add(0.5,0.6,()=>{ for (let w=0;w<6;w++){ const off=pos+w*7.5; if (off>L+2) continue; const x=b.x+ux*off, y=b.y+uy*off;
+      const col=w===0?['#2b4f9e','#3d6ac0']:['#7a5a3c','#94704d']; drawBoxAt(x,y,ux,uy,-uy,ux,3.4,1.3,0.4,w===0?3.4:2.8,[col[0],col[1],col[0],col[1]],w===0?'#c9ccd1':'#5b4a3a'); } });
+  } else if (b.type==='outlet'){
+    lotQuad(b,-0.95,-0.95,0.95,0.95,'#b9b5ab');
+    add(0,-0.3,()=>{ const cx=lotX(b,0,-0.3), cy=lotY(b,0,-0.3); drawBoxAt(cx,cy,b.tx,b.ty,b.nx,b.ny,b.hw*0.6,b.hd*0.4,0,3,c.faces,c.top); });
+    add(0,0.7,()=>{ const x=lotX(b,0,0.95), y=lotY(b,0,0.95); cyl(x,y,1.1,0.2,2.4,'#8d9095','#62666b','#3d2f1f'); });
+  } else if (b.type==='sewage' || b.type==='pump'){
+    const sw=b.type==='sewage';
+    for (const u of (sw?[-0.55,0,0.55]:[-0.45,0.45])){ // Klärbecken
       proj(lotX(b,u,0.45),lotY(b,u,0.45),0.3); const r=Math.min(b.hw*0.4,b.hd*0.42)*z;
       ctx.fillStyle='#c4c7cb'; ctx.beginPath(); ctx.ellipse(PX,PY,r*1.414,r*0.707,0,0,Math.PI*2); ctx.fill();
-      ctx.fillStyle='#4f8fb8'; ctx.beginPath(); ctx.ellipse(PX,PY,r*1.2,r*0.6,0,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle=sw?(u<0?'#7c6a3e':u>0?'#4f8fb8':'#6b8a5a'):'#4f8fb8'; ctx.beginPath(); ctx.ellipse(PX,PY,r*1.2,r*0.6,0,0,Math.PI*2); ctx.fill();
       ctx.fillStyle='rgba(255,255,255,.28)'; ctx.beginPath(); ctx.ellipse(PX-r*0.35,PY-r*0.15,r*0.5,r*0.18,0,0,Math.PI*2); ctx.fill();
       ctx.strokeStyle='#e4e6e8'; ctx.lineWidth=Math.max(1,0.6*z); ctx.beginPath(); ctx.moveTo(PX-r*1.2,PY); ctx.lineTo(PX+r*1.2,PY); ctx.stroke();
     }
@@ -3291,7 +3731,7 @@ function drawSvcBuilding(b){
     });
   }
   parts.sort((p,q)=>p.d-q.d); for (const p of parts) p.fn();
-  if (cam.zoom>0.5 && cam.zoom<1.6){
+  if (!photo.on && cam.zoom>0.5 && cam.zoom<1.6){
     const sz=Math.max(12,Math.min(24,16*cam.zoom));
     proj(b.x,b.y,(b.type==='coal'?30:b.type==='tower'?86:b.h)+5);
     ctx.drawImage(emblemSprite(S.icon),PX-sz/2,PY-sz/2,sz,sz);
@@ -3357,11 +3797,14 @@ function buildingIcon(b){
   if (b.abandoned) return 'ruin';
   if (!b.seg || !outsideRoots.has(compOfSeg(b.seg))) return 'noroad';
   if (!b.power) return 'bolt';
+  if (b.flood>0) return 'rain';
   if (!b.water) return 'drop';
+  if (sewageOn() && !b.sewer) return 'pipe';
   if (b.trash>30) return 'trash';
   return null;
 }
 function drawIcons(list){
+  if (photo.on) return;
   if (cam.zoom<0.4) return;
   const s=Math.max(9,Math.min(24,17*cam.zoom));
   const blink=(animT%1.6)<1.2;
@@ -3491,7 +3934,10 @@ function drawCar(c){
   if (z<0.5){ proj(c.x,c.y,0); ctx.fillStyle=c.bus?c.faces[1]:c.top; ctx.fillRect(PX-1.2,PY-1.2,2.4,2.4); return; }
   const L=c.tram?8:c.bus?5.4:c.truck?3.6:2.2, Wd=c.bus?1.3:c.truck?1.2:0.95, h=c.bus?3.1:c.truck?2.9:1.45;
   if (z<CONFIG.CAR_DETAIL_ZOOM) return drawBoxAt(c.x,c.y,c.tx,c.ty,-c.ty,c.tx,L,Wd,0.25,h,c.faces,c.top);
-  drawCarBody(c.x,c.y,c.tx,c.ty,L,Wd,c,c.bus?'bus':c.garbage?'garbage':c.truck?'truck':'car');
+  drawCarBody(c.x,c.y,c.tx,c.ty,L,Wd,c,c.bus?'bus':c.garbage?'garbage':c.truck?'truck':'car', c.svc==='police'?'#2b4f9e':undefined);
+  if (c.siren){ proj(c.x,c.y,c.truck?2.7:1.7); const on=Math.floor(animT*6)%2; const r=Math.max(1.2,0.5*z);
+    ctx.fillStyle=on?'#3d8bff':'#ff4a3d'; ctx.beginPath(); ctx.arc(PX,PY,r,0,Math.PI*2); ctx.fill();
+    ctx.globalCompositeOperation='lighter'; ctx.fillStyle=on?'rgba(61,139,255,.35)':'rgba(255,74,61,.35)'; ctx.beginPath(); ctx.arc(PX,PY,r*3,0,Math.PI*2); ctx.fill(); ctx.globalCompositeOperation='source-over'; }
 }
 
 /* Platzierungsvorschau */
@@ -3546,10 +3992,12 @@ function ensureTreeSprites(){
     g.fillStyle='rgba(0,0,0,.16)'; g.beginPath(); g.ellipse(bx+2*z, by+0.5*z, 3.6*k, 1.8*k, 0, 0, Math.PI*2); g.fill();
     g.fillStyle='#6b4a2f'; g.fillRect(bx-0.5*z, by-4*k, 1*z, 4*k);
     if (kind===0){
-      g.fillStyle='#2f6b38'; g.beginPath(); g.moveTo(bx,by-15*k); g.lineTo(bx+3.8*k,by-3*k); g.lineTo(bx-3.8*k,by-3*k); g.closePath(); g.fill();
+      g.fillStyle='#2f9150'; g.beginPath(); g.moveTo(bx,by-15*k); g.lineTo(bx+3.8*k,by-3*k); g.lineTo(bx-3.8*k,by-3*k); g.closePath(); g.fill();
+      g.strokeStyle=OUT_COL; g.lineWidth=Math.max(1,0.4*z); g.stroke();
       g.fillStyle='rgba(255,255,255,.08)'; g.beginPath(); g.moveTo(bx,by-15*k); g.lineTo(bx-3.8*k,by-3*k); g.lineTo(bx,by-4*k); g.closePath(); g.fill();
     } else {
-      g.fillStyle=kind===1?'#3f8a3a':'#4d9a3e'; g.beginPath(); g.arc(bx,by-8*k,4.4*k,0,Math.PI*2); g.fill();
+      g.fillStyle=kind===1?'#4fb045':'#6cc04f'; g.beginPath(); g.arc(bx,by-8*k,4.4*k,0,Math.PI*2); g.fill();
+      g.strokeStyle=OUT_COL; g.lineWidth=Math.max(1,0.4*z); g.stroke();
       g.fillStyle='rgba(255,255,255,.12)'; g.beginPath(); g.arc(bx-1.4*k,by-9.4*k,2.2*k,0,Math.PI*2); g.fill();
     }
     return {cv, w, h, ax:bx, ay:by, s};
@@ -3604,7 +4052,12 @@ function render(){
   setWorldTransform();
   ctx.imageSmoothingEnabled=true;
   ctx.drawImage(groundCanvas,0,0,CONFIG.MAP_SIZE,CONFIG.MAP_SIZE);
+  drawWaterPollution();
   drawWeatherGround();
+  drawFlood();
+  drawDykes();
+  drawRails();
+  drawBuildGrid();
   drawRoads();
   drawParksGround();
   drawZones();
@@ -3632,7 +4085,7 @@ function render(){
 const $=id=>document.getElementById(id);
 let hudTimer=0;
 function updateHUD(){
-  $('moneyV').textContent=fmtMoney(state.money);
+  $('moneyV').textContent=state.sandbox?'∞ Sandbox':fmtMoney(state.money);
   $('money').classList.toggle('neg', state.money<0);
   const net=monthlyNet();
   const ne=$('net'); ne.textContent=(net>=0?' +':' ')+Math.round(net).toLocaleString('de-DE')+'/M';
@@ -3718,11 +4171,13 @@ function svcButtons(sub, cat){
       }, locked));
   }
 }
-const VIEWS=[[null,'x','Aus'],['traffic','traffic','Verkehr'],['happy','happy','Zufriedenheit'],['pollution','factory','Umwelt'],['services','services','Dienste']];
+const VIEWS=[[null,'x','Aus'],['traffic','traffic','Verkehr'],['happy','happy','Zufriedenheit'],['land','coins','Landwert'],['flood','rain','Hochwasser'],['pollution','factory','Umwelt'],['services','services','Dienste']];
 const LEGEND={
   traffic:'Verkehr: <i class="zdot" style="background:#3fae5a"></i>frei <i class="zdot" style="background:#e3c13b"></i>zäh <i class="zdot" style="background:#d6403a"></i>Stau',
   happy:'Zufriedenheit: <i class="zdot" style="background:#c8423a"></i>niedrig <i class="zdot" style="background:#d7c23f"></i>mittel <i class="zdot" style="background:#3a9a52"></i>hoch',
   pollution:'Umwelt: je dunkler der Boden, desto stärker die Belastung durch Industrie und Kraftwerke',
+  land:'Landwert: <i class="zdot" style="background:#e8eef7"></i>niedrig <i class="zdot" style="background:#7fa8dc"></i>mittel (Stufe 2 ab 35) <i class="zdot" style="background:#1f4f9a"></i>hoch (Stufe 3 ab 60)',
+  flood:'Hochwasser: <i class="zdot" style="background:#e1463c"></i>gefährdet <i class="zdot" style="background:#3caa5a"></i>durch Deich geschützt. Deiche baust du im Werkzeug „Stadt“',
   services:'Dienste in Reichweite: <i class="zdot" style="background:#8a9099"></i>keiner <i class="zdot" style="background:#e3893b"></i>2 <i class="zdot" style="background:#3a9a52"></i>alle 5',
 };
 function buildSubmenu(){
@@ -3740,6 +4195,8 @@ function buildSubmenu(){
     for (const [mode,ic,lb] of [['straight','straight','Gerade'],['curve','curve','Kurve'],['upgrade','upgrade','Aufwerten']]){
       sub.appendChild(optButton(`${ico(ic)}<span>${lb}</span>`, tool.roadMode===mode, ()=>{ tool.roadMode=mode; tool.pts=[]; buildSubmenu(); updateHint(); refreshPreview(); }));
     }
+    sep();
+    sub.appendChild(optButton(`${ico('grid')}<span>Raster ${tool.grid?'an':'aus'}</span><small>8 m · 45°</small>`, tool.grid, ()=>{ tool.grid=!tool.grid; saveSettings(); buildSubmenu(); refreshPreview(); }));
   } else if (tool.kind==='zone'){
     for (const z of ['R','C','I']){
       const Z=CONFIG.ZONES[z];
@@ -3762,6 +4219,9 @@ function buildSubmenu(){
     const D=CONFIG.DISTRICT, J=CONFIG.JUNCTION;
     for (const k of ['round','signal']) sub.appendChild(optButton(`${ico(k==='round'?'ring':'light')}<span>${J[k].label}</span><small>${fmtMoney(J[k].cost)}</small>`, tool.cityMode===k, ()=>{ tool.cityMode=k; buildSubmenu(); updateHint(); }));
     sub.appendChild(optButton(`${ico('erase')}<span>Kreuzung normal</span>`, tool.cityMode==='plain', ()=>{ tool.cityMode='plain'; buildSubmenu(); updateHint(); }));
+    sep();
+    sub.appendChild(optButton(`${ico('wall')}<span>Deich</span><small>${CONFIG.FLOOD.DYKE_COST} ₵/m</small>`, tool.cityMode==='dyke', ()=>{ tool.cityMode='dyke'; tool.dykeA=null; state.overlay='flood'; buildSubmenu(); updateHint(); }));
+    sub.appendChild(optButton(`${ico('erase')}<span>Deich weg</span>`, tool.cityMode==='dykeDel', ()=>{ tool.cityMode='dykeDel'; tool.dykeA=null; buildSubmenu(); updateHint(); }));
     sep();
     for (const d of state.districts) sub.appendChild(optButton(`${ico('brush')}<span><i class="zdot" style="background:${d.color}"></i>${d.name}</span>`, tool.cityMode==='paint' && tool.dist===d.id, ()=>{ tool.cityMode='paint'; tool.dist=d.id; buildSubmenu(); updateHint(); }));
     if (state.districts.length<D.MAX) sub.appendChild(optButton(`${ico('map')}<span>Neuer Bezirk</span>`, false, ()=>{ const d=newDistrict(); tool.cityMode='paint'; tool.dist=d.id; buildSubmenu(); updateHint(); }));
@@ -3804,7 +4264,9 @@ function updateHint(){
     (tool.busStops.length===0 ? (tool.transit==='tram' ? 'Haltestellen auf Alleen antippen. Die Bahn fährt im Kreis und nur über Alleen' : `Haltestellen auf Straßen antippen. Die Linie fährt im Kreis`) : `Haltestelle ${tool.busStops.length} gesetzt · weitere antippen oder „Fertig“`);
   if (tool.kind==='city'){
     const m=tool.cityMode;
-    if (m==='round') t='Kreuzung mit mindestens drei Straßen antippen: Kreisverkehr. Der Verkehr fließt ohne Halt, solange es nicht zu voll ist';
+    if (m==='dyke') t = tool.dykeA ? 'Endpunkt antippen. Das nächste Stück schließt an. Grüne Ufer sind geschützt, rote gefährdet' : 'Anfang des Deichs am Ufer antippen';
+    else if (m==='dykeDel') t='Deich antippen, um ihn abzureißen';
+    else if (m==='round') t='Kreuzung mit mindestens drei Straßen antippen: Kreisverkehr. Der Verkehr fließt ohne Halt, solange es nicht zu voll ist';
     else if (m==='signal') t='Kreuzung antippen: Ampel. Gegenüberliegende Straßen haben gleichzeitig grün';
     else if (m==='plain') t='Kreuzung antippen, um Kreisverkehr oder Ampel zu entfernen';
     else if (m==='erase') t='Über Zellen wischen, um sie aus ihrem Bezirk zu nehmen';
@@ -3821,8 +4283,9 @@ function selectTool(k){
 
 /* ---------- Info-Fenster ---------- */
 let infoTarget=null;
-function showInfo(t){ infoTarget=t; renderInfo(); $('info').classList.add('show'); }
-function hideInfo(){ infoTarget=null; $('info').classList.remove('show'); }
+let lastInfoHtml='';
+function showInfo(t){ infoTarget=t; lastInfoHtml=''; renderInfo(); $('info').classList.add('show'); }
+function hideInfo(){ camFollow=0; infoTarget=null; $('info').classList.remove('show'); }
 function row(k,v){ return `<div class="row"><span>${k}</span><b>${v}</b></div>`; }
 function yesNo(v){ return v?`<span class="pos" title="ja">${ico('check')}</span>`:`<span class="negc" title="nein">${ico('x')}</span>`; }
 function renderInfo(){
@@ -3841,7 +4304,8 @@ function renderInfo(){
     const hp=Math.round(t.happy), col=hp>=65?'#58c766':hp>=40?'#f0b941':'#ff6b6b';
     h+=`<div class="row"><span>Zufriedenheit</span><b>${hp} %</b></div><div class="bar"><i style="width:${hp}%;background:${col}"></i></div>`;
     h+=row('Strom', yesNo(t.power));
-    h+=row('Wasser', yesNo(t.water));
+    h+=row('Wasser', t.water && t.dirtyW ? '<span class="negc">verschmutzt</span>' : yesNo(t.water));
+    if (sewageOn()) h+=row('Abwasser', yesNo(t.sewer));
     h+=row('Straße zur Autobahn', yesNo(t.seg && outsideRoots.has(compOfSeg(t.seg))));
     const p=pollutionAt(t.x,t.y);
     h+=row('Umweltbelastung', p<0.5?'gering':p<2?'mittel':'<span class="negc">hoch</span>');
@@ -3856,8 +4320,29 @@ function renderInfo(){
     if (S.power){ h+=row('Leistung', S.power+' MW'); if (u) h+=row('Netz: Erzeugung / Bedarf', `${u.pp.toFixed(1)} / ${u.pu.toFixed(1)} MW`); }
     if (S.cap) h+=row('Füllstand', `${Math.round(100*(t.fill||0)/S.cap)} %${(t.fill||0)>=S.cap?' <span class="negc">voll</span>':''}`);
     if (S.garbage) h+=row('Müll pro Tag', (t.load||0).toFixed(1)+' t');
+    if (S.sewer){ h+=row('Abwasser', S.sewer+' m³'+(S.outlet?' · <span class="negc">verschmutzt Gewässer</span>':' · sauber')); if (u) h+=row('Netz: Abwasser / Bedarf', `${Math.round(u.sp)} / ${Math.round(u.wu)} m³`); }
+    if (S.water && t.dirty) h+=row('Wasserqualität','<span class="negc">verschmutzt (Abwasser in der Nähe)</span>');
     if (S.water){ h+=row('Förderung', S.water+' m³'); if (u) h+=row('Netz: Förderung / Bedarf', `${Math.round(u.wp)} / ${Math.round(u.wu)} m³`); }
     h+=infoExtra(t);
+  } else if (t.kind==='car'){
+    const c=state.cars.find(x=>x.id===t.id && !x.dead);
+    if (!c){ if (camFollow===t.id){ camFollow=0; toast('Angekommen','good'); } hideInfo(); return; }
+    const home=state.buildings.get(c.ob), work=state.buildings.get(c.db);
+    const svcName={fire:'Löschzug',police:'Streifenwagen',ambulance:'Krankenwagen'}[c.svc];
+    if (svcName || c.garbage){
+      h+=`<h3>${ico(c.garbage?'trash':'shield')}${svcName||'Müllwagen'}</h3>`;
+      h+=row('Fahrer', citizenName(c.id)); if (c.svc==='fire') h+=row('Einsatz', placeName(state.buildings.get(c.target)));
+    } else {
+      h+=`<h3>${ico('people')}${citizenName(c.ob||c.id)}</h3>`;
+      h+=row('Fahrzeug', c.truck?'Lieferwagen':'Auto');
+      h+=row('Wohnt', home&&home.zone==='R'?placeName(home):'außerhalb der Stadt');
+      h+=row('Unterwegs zu', work?placeName(work):(home&&home.zone!=='R'?placeName(home):'Autobahn (außerhalb)'));
+      if (home && home.zone==='R') h+=row('Laune', moodText(home.happy));
+    }
+    let len=0; for (const l of c.legs) len+=Math.abs(l.s1-l.s0);
+    h+=row('Strecke', Math.round(len)+' m');
+    h+=row('Verkehr', c.wait>1.5?'<span class="negc">steht im Stau</span>':c.v<2?'stockend':'<span class="pos">rollt</span>');
+    h+=`<button class="btn ${camFollow===c.id?'':'sec'}" id="carFollow" style="margin-top:8px">${ico('eye')}${camFollow===c.id?'Folgen beenden':'Folgen'}</button>`;
   } else if (t.kind==='seg'){
     const s=state.segs.get(t.id); if (!s){ hideInfo(); return; }
     const R=CONFIG.ROAD[s.type];
@@ -3868,7 +4353,9 @@ function renderInfo(){
     h+=row('Mit Autobahn verbunden', yesNo(outsideRoots.has(compOfSeg(s.id))));
     h+=infoExtra(t);
   }
-  $('infoC').innerHTML=h;
+  if (h===lastInfoHtml) return;   // nur bei Änderung neu aufbauen, sonst gehen Klicks auf Knöpfe verloren
+  lastInfoHtml=h; $('infoC').innerHTML=h;
+  const fb=$('carFollow'); if (fb) fb.onclick=()=>{ camFollow = camFollow===t.id ? 0 : t.id; renderInfo(); };
 }
 function infoExtra(t){
   let h='';
@@ -3880,7 +4367,22 @@ function infoExtra(t){
     h+=row('Wege / Verkehr', cm<1.25?'<span class="pos">flüssig</span>':cm<1.6?'zäh':'<span class="negc">Stau</span>');
     if (isUnlocked('bus')) h+=row('Bushaltestelle in der Nähe', yesNo(t.bus));
     if (t.lvl<maxLevel(t)) h+=row('Für nächste Stufe', `${CONFIG.LEVEL_UP_NEED[t.lvl]} % Zufriedenheit`);
-    else if (t.lvl<3) h+=row('Stufe 3', 'ab Meilenstein '+CONFIG.MILESTONES[3].name);
+    else if (t.lvl<3){
+      const L=CONFIG.LAND, lv=t.lv??50, need=t.lvl===1?L.L2:L.L3;
+      const why = t.zone!=='I' && lv<need ? `Landwert ${Math.round(lv)} von ${need} nötig (Parks, ÖPNV, Wasserlage, wenig Industrie)`
+        : !isUnlocked('level3') ? 'ab Meilenstein '+CONFIG.MILESTONES[3].name
+        : t.zone!=='R' && (state.stats.edu||0)<CONFIG.EDU.LEVEL3_SHARE ? 'mehr Bildung (Gymnasium oder Uni)' : 'Bezirk erlaubt keine Hochhäuser';
+      h+=row('Nächste Stufe', why);
+    }
+    if (t.zone!=='I') h+=row('Landwert', Math.round(t.lv??50)+' / 100');
+    if (t.zone==='R' && t.occ>0){
+      const n=Math.min(3,Math.max(1,Math.round(t.occ/10)));
+      h+='<h4 style="margin-top:8px">Bewohner</h4>';
+      for (let i=0;i<n;i++){
+        const seed=t.id*10+i, job=hash01(seed*1.7)<0.6?'Gewerbe':'Industrie', m=clamp(t.happy+(hash01(seed*9.1)-0.5)*20,0,100);
+        h+=row(citizenName(seed), `${job} · ${moodText(m)}`);
+      }
+    }
   }
   if (t.kind==='svc'){ const S=CONFIG.SERVICES[t.type]; if (S.range) h+=row('Reichweite (Wegstrecke)', S.range+' m'); if (S.bonus) h+=row('Zufriedenheit', '+'+S.bonus); }
   if (t.kind==='seg'){ const s=state.segs.get(t.id); if (s){ const c=s.cong||0; h+=row('Auslastung', `<span style="color:${congColor(c)}">${Math.round(Math.min(1,c)*100)} %</span>`); } }
@@ -3936,7 +4438,7 @@ function openBudget(){
 }
 function economyPreview(){
   const st=state.stats, T=state.tax, TI=CONFIG.TAX_INCOME, B=state.budget;
-  B.tour=tourismIncome(); B.incR=st.pop*T.R*TI.R; B.incC=st.occC*T.C*TI.C; B.incI=(st.occI-(st.occIBan||0)*CONFIG.POLICY.SMOKE_INCOME_CUT)*T.I*TI.I; B.fares=busFares();
+  B.tour=tourismIncome(); B.incR=(st.popTax??st.pop)*T.R*TI.R; B.incC=st.occC*T.C*TI.C; B.incI=(st.occI-(st.occIBan||0)*CONFIG.POLICY.SMOKE_INCOME_CUT)*T.I*TI.I; B.fares=busFares();
 }
 $('budgetBtn').onclick=()=>{ sfx('click'); openBudget(); };
 $('statsBtn').onclick=()=>{ sfx('click'); openStats(); };
@@ -4048,7 +4550,7 @@ function onToolMove(sx,sy,down){
     tool.upHover=ns?ns.seg:null; tool.upOk=ns?upgradeCheck(ns.seg,tool.roadType).ok:false;
   } else if (tool.kind==='road'){
     const isControl = tool.roadMode==='curve' && tool.pts.length===1;
-    tool.hover = snapAt(w.x,w.y,!isControl);
+    tool.hover = roadSnap(w.x,w.y,isControl);
     refreshPreview();
   } else if (tool.kind==='zone'){
     tool.zoneHover=w;
@@ -4084,7 +4586,7 @@ function onToolTap(sx,sy){
   }
   if (tool.kind==='road'){
     const isControl = tool.roadMode==='curve' && tool.pts.length===1;
-    const sn = snapAt(w.x,w.y,!isControl);
+    const sn = roadSnap(w.x,w.y,isControl);
     const need = tool.roadMode==='straight' ? 2 : 3;
     if (tool.pts.length===0){
       tool.pts.push(sn);
@@ -4100,7 +4602,8 @@ function onToolTap(sx,sy){
     tool.hover = (pointers.size===0 && lastPointerType!=='mouse') ? null : sn;
     refreshPreview(); updateHint();
   } else if (tool.kind==='city'){
-    if (tool.cityMode==='paint'||tool.cityMode==='erase') paintDistrictAt(w.x,w.y); else junctionAt(w.x,w.y);
+    if (tool.cityMode!=='dyke') tool.dykeA=null;
+    if (tool.cityMode==='paint'||tool.cityMode==='erase') paintDistrictAt(w.x,w.y); else if (tool.cityMode==='dyke'||tool.cityMode==='dykeDel') dykeTap(w.x,w.y); else junctionAt(w.x,w.y);
     if (lastPointerType!=='mouse') tool.zoneHover=null;
   } else if (tool.kind==='zone'){
     if (tool.zoneMode==='fill') fillZoneAt(w.x,w.y); else paintZoneAt(w.x,w.y);
@@ -4121,7 +4624,24 @@ function cancelRoadChain(){
   if (tool.pts.length){ tool.pts=[]; tool.check=null; updateHint(); }
   else selectTool('none');
 }
+function pickCar(sx,sy){
+  let best=null, bd=16;
+  for (const c of state.cars){ if (c.dead) continue; proj(c.x,c.y,1); const d=Math.hypot(PX-sx,PY-sy); if (d<bd){ bd=d; best=c; } }
+  return best;
+}
+const LAST_NAMES=['Becker','Yilmaz','Hoffmann','Novak','Schulte','Kaya','Brandt','Lindner','Petersen','Krämer','Akin','Vogel','Seidel','Horn','Albers','Roth'];
+const FIRST_NAMES=['Mila','Jonas','Lea','Ömer','Frieda','Paul','Nele','Arda','Greta','Tom','Ida','Karim','Lotte','Ben','Yara','Emil','Sofia','Malik','Hanna','Leon'];
+function citizenName(seed){ const h=hash01(seed*7.13+1), g=hash01(seed*3.71+5); return FIRST_NAMES[Math.floor(h*FIRST_NAMES.length)]+' '+LAST_NAMES[Math.floor(g*LAST_NAMES.length)]; }
+function placeName(b){
+  if (!b) return 'außerhalb der Stadt';
+  const d=b.kind==='zone'?distOf(b):null, names={R:['Einfamilienhaus','Mehrfamilienhaus','Wohnturm'],C:['Laden','Geschäftshaus','Einkaufszentrum'],I:['Werkstatt','Fabrik','Industrieanlage']};
+  const n=b.kind==='zone'?names[b.zone][b.lvl-1]:CONFIG.SERVICES[b.type].label;
+  return n+(d?' in '+d.name:'');
+}
+function moodText(h){ return h>=75?'<span class="pos">sehr zufrieden</span>':h>=55?'zufrieden':h>=35?'genervt':'<span class="negc">unglücklich</span>'; }
 function onInspect(sx,sy){
+  const car=pickCar(sx,sy);
+  if (car && !car.bus){ showInfo({kind:'car', id:car.id}); sfx('click'); return; }
   const b=pickBuilding(sx,sy);
   if (b){ showInfo(b); sfx('click'); return; }
   const w=screenToWorld(sx,sy);
@@ -4188,7 +4708,7 @@ function serialize(){
     nodes: [...state.nodes.values()].map(n=>[n.id, r1(n.x), r1(n.y), n.outside?1:0, n.ctrl||0]),
     segs: [...state.segs.values()].map(s=>[s.id, s.a, s.b, r1(s.cx), r1(s.cy), s.type]),
     zones: state.cells.filter(c=>c.zone).map(c=>[r1(c.x), r1(c.y), c.zone]),
-    hist: state.hist, weather: state.weather, scenario: state.scenario,
+    hist: state.hist, weather: state.weather, scenario: state.scenario, sandbox: state.sandbox?1:0, everLoan: state.everLoan?1:0, dykes: state.dykes, flood: state.flood,
     districts: state.districts.map(d=>({id:d.id, name:d.name, color:d.color, t30:d.t30?1:0, smoke:d.smoke?1:0, hr:d.hr?1:0})),
     dcells: state.cells.filter(c=>c.dist).map(c=>[r1(c.x), r1(c.y), c.dist]),
     busLines: state.busLines.map(l=>({color:l.color, mode:l.mode, stops:l.stops.map(st=>[r1(st.x),r1(st.y)])})),
@@ -4196,7 +4716,7 @@ function serialize(){
       ? {k:'s', id:b.id, type:b.type, x:r1(b.x), y:r1(b.y), tx:b.tx, ty:b.ty, nx:b.nx, ny:b.ny, hw:b.hw, hd:b.hd, v:b.v, v2:b.v2, fill:r1(b.fill||0)}
       : {k:'z', id:b.id, zone:b.zone, x:r1(b.x), y:r1(b.y), tx:b.tx, ty:b.ty, nx:b.nx, ny:b.ny, hw:b.hw, hd:b.hd, n:b.cellsN,
          lvl:b.lvl, built:b.built, occ:r1(b.occ), happy:r1(b.happy), ab:b.abandoned?1:0, abD:b.abDays, hi:b.hiDays, lo:b.loDays,
-         v:b.v, v2:b.v2, roof:b.roof, com:r1(b.commute), fi:b.fire||0, tr:b.trash|0}),
+         v:b.v, v2:b.v2, roof:b.roof, com:r1(b.commute), fi:b.fire||0, tr:b.trash|0, fl:b.flood|0}),
   };
 }
 let lastSaveOk=0;
@@ -4238,7 +4758,7 @@ function validateSave(d){
     if (!b || typeof b!=='object' || !int(b.id) || !inMap(b.x,b.y)) return 'Gebäude fehlerhaft';
     for (const k of ['tx','ty','nx','ny','hw','hd']) if (!num(b[k]) || Math.abs(b[k])>200) return 'Gebäude fehlerhaft';
     if (b.k==='s'){ if (!has(CONFIG.SERVICES,b.type) || (b.fill!==undefined && (!num(b.fill) || b.fill<0 || b.fill>1e6))) return 'Gebäudetyp unbekannt'; }
-    else if (b.k==='z'){ if (!has(CONFIG.ZONES,b.zone) || ![1,2,3].includes(b.lvl) || !int(b.n) || b.n<1 || b.n>64 || (b.fi!==undefined && (!int(b.fi) || b.fi<0 || b.fi>30)) || (b.tr!==undefined && (!int(b.tr) || b.tr<0 || b.tr>100))) return 'Gebäude fehlerhaft'; }
+    else if (b.k==='z'){ if (!has(CONFIG.ZONES,b.zone) || ![1,2,3].includes(b.lvl) || !int(b.n) || b.n<1 || b.n>64 || (b.fi!==undefined && (!int(b.fi) || b.fi<0 || b.fi>30)) || (b.tr!==undefined && (!int(b.tr) || b.tr<0 || b.tr>100)) || (b.fl!==undefined && (!int(b.fl) || b.fl<0 || b.fl>10))) return 'Gebäude fehlerhaft'; }
     else return 'Gebäude fehlerhaft';
   }
   for (const l of ll) if (!l || !num(l.amount) || !num(l.remaining) || !num(l.payment) || l.payment<=0) return 'Kredit fehlerhaft';
@@ -4257,6 +4777,9 @@ function validateSave(d){
     const did=new Set(d.districts.map(x=>x.id));
     for (const c of d.dcells) if (!Array.isArray(c) || !inMap(c[0],c[1]) || !did.has(c[2])) return 'Bezirke fehlerhaft';
   }
+  if (d.dykes!==undefined && (!Array.isArray(d.dykes) || d.dykes.length>CONFIG.FLOOD.MAX_DYKES || !d.dykes.every(x=>Array.isArray(x) && x.length===4 && inMap(x[0],x[1]) && inMap(x[2],x[3])))) return 'Deiche fehlerhaft';
+  if (d.flood!==undefined && (!d.flood || !int(d.flood.warn) || !int(d.flood.active) || d.flood.warn<0 || d.flood.warn>10 || d.flood.active<0 || d.flood.active>10)) return 'Hochwasser fehlerhaft';
+  if ((d.sandbox!==undefined && ![0,1].includes(d.sandbox)) || (d.everLoan!==undefined && ![0,1].includes(d.everLoan))) return 'Spielmodus fehlerhaft';
   if (d.weather!==undefined && (!d.weather || !has(CONFIG.WEATHER.LABEL,d.weather.type) || !int(d.weather.days) || d.weather.days<0 || d.weather.days>60)) return 'Wetter fehlerhaft';
   if (d.scenario!==undefined && d.scenario!==null && (!CONFIG.SCENARIOS.some(x=>x.id===d.scenario.id) || !num(d.scenario.start) || ![-1,0,1].includes(d.scenario.done))) return 'Herausforderung fehlerhaft';
   if (d.hist!==undefined){
@@ -4304,7 +4827,8 @@ function migrateSave(d){
   if (!d.v) d.v=1;
   if (d.v===1){ d.busLines=[]; d.v=2; }   // Format 2: Buslinien
   if (d.v===2){ d.v=3; }   // Format 3: Bezirke, Kreuzungen, Statistik, Wetter, Herausforderung (alles optional, Standardwerte beim Laden)
-  // Künftige Formatänderungen: if (d.v===3){ ...; d.v=4; }
+  if (d.v===3){ d.v=4; }   // Format 4: Deiche, Hochwasser, Sandbox, Kreditverlauf (optional)
+  // Künftige Formatänderungen: if (d.v===4){ ...; d.v=5; }
   if (d.v>CONFIG.SAVE_VERSION) return null; // aus einer neueren Spielversion
   return d;
 }
@@ -4343,7 +4867,7 @@ function loadGame(d){
     } else {
       b={id:o.id, kind:'zone', zone:o.zone, x:o.x, y:o.y, tx:o.tx, ty:o.ty, nx:o.nx, ny:o.ny, hw:o.hw, hd:o.hd, cellsN:o.n,
         lvl:1, h:0, hTarget:0, built:o.built, occ:o.occ, cap:0, happy:o.happy, hiDays:o.hi||0, loDays:o.lo||0,
-        abandoned:!!o.ab, abDays:o.abD||0, power:true, water:true, seg:0, segS:0, v:o.v, v2:o.v2, roof:o.roof||0, commute:o.com||1, fire:o.fi||0, trash:o.tr||0};
+        abandoned:!!o.ab, abDays:o.abD||0, power:true, water:true, seg:0, segS:0, v:o.v, v2:o.v2, roof:o.roof||0, commute:o.com||1, fire:o.fi||0, trash:o.tr||0, flood:o.fl||0};
       setLevel(b,o.lvl||1);
       b.h=b.hTarget*(b.built<1?Math.max(0.15,b.built):1);
     }
@@ -4367,7 +4891,11 @@ function loadGame(d){
   respawnBuses();
   if (d.hist) state.hist={pop:d.hist.pop.slice(), money:d.hist.money.slice(), happy:d.hist.happy.slice()};
   if (d.weather) state.weather={type:d.weather.type, days:d.weather.days};
+  state.sandbox=d.sandbox===1; state.everLoan=d.everLoan===1;
   if (d.scenario) state.scenario={id:d.scenario.id, start:d.scenario.start, done:d.scenario.done};
+  if (d.dykes) state.dykes=d.dykes.map(x=>x.slice());
+  if (d.flood) state.flood={warn:d.flood.warn, active:d.flood.active};
+  computeFloodRisk();
   updateWeatherIcon();
   computePollution(); computeUtilities(); computeCoverage();
   computeStats();
@@ -4377,9 +4905,9 @@ function loadGame(d){
 }
 function deleteSave(){ try { localStorage.removeItem(CONFIG.SAVE_KEY); } catch(e){} }
 function loadSettings(){
-  try { const s=JSON.parse(localStorage.getItem(CONFIG.SETTINGS_KEY)||'{}'); if (typeof s.sound==='boolean') soundOn=s.sound; if (typeof s.fps==='boolean') showFps=s.fps; if (typeof s.fx==='boolean') fxOn=s.fx; } catch(e){}
+  try { const s=JSON.parse(localStorage.getItem(CONFIG.SETTINGS_KEY)||'{}'); if (typeof s.sound==='boolean') soundOn=s.sound; if (typeof s.fps==='boolean') showFps=s.fps; if (typeof s.fx==='boolean') fxOn=s.fx; if (typeof s.grid==='boolean') tool.grid=s.grid; } catch(e){}
 }
-function saveSettings(){ try { localStorage.setItem(CONFIG.SETTINGS_KEY, JSON.stringify({sound:soundOn, fps:showFps, fx:fxOn})); } catch(e){} }
+function saveSettings(){ try { localStorage.setItem(CONFIG.SETTINGS_KEY, JSON.stringify({sound:soundOn, fps:showFps, fx:fxOn, grid:tool.grid})); } catch(e){} }
 
 /* ---------- Menüs ---------- */
 const HELP_HTML=`<h2>${ico('book')}Anleitung</h2>
@@ -4402,6 +4930,7 @@ function showMainMenu(){
     ${has?`<button class="btn big" id="mmCont">${ico('play')}Weiterspielen</button>`:''}
     ${broken?`<button class="btn big sec" id="mmBroken">${ico('alert')}Spielstand nicht lesbar: als Datei sichern</button>`:''}
     <button class="btn big ${has?'sec':''}" id="mmNew">${ico('city')}Neues Spiel</button>
+    <button class="btn big sec" id="mmAch">${ico('trophy')}Erfolge (${ACHIEVEMENTS.filter(a=>achDone[a.id]).length}/${ACHIEVEMENTS.length})</button>
     <button class="btn big sec" id="mmHelp">${ico('book')}Anleitung</button>
     <button class="btn big sec" id="mmSet">${ico('settings')}Einstellungen</button>`;
   $('mainmenu').classList.add('show');
@@ -4413,6 +4942,7 @@ function showMainMenu(){
   };
   $('mmHelp').onclick=()=>openModal(HELP_HTML);
   $('mmSet').onclick=openSettings;
+  $('mmAch').onclick=openAchievements;
 }
 function confirmTwice(btn,text){
   if (btn.dataset.armed==='1') return true;
@@ -4431,6 +4961,8 @@ function openPause(){
     <div style="display:flex;flex-direction:column;gap:8px">
       <button class="btn big" id="pmCont">${ico('play')}Weiterspielen</button>
       <button class="btn big sec" id="pmSave">${ico('save')}Speichern</button>
+      <button class="btn big sec" id="pmPhoto">${ico('sun')}Fotomodus</button>
+      <button class="btn big sec" id="pmAch">${ico('trophy')}Erfolge</button>
       <button class="btn big sec" id="pmExport">${ico('download')}Als Datei sichern</button>
       <button class="btn big sec" id="pmHelp">${ico('book')}Anleitung</button>
       <button class="btn big sec" id="pmSet">${ico('settings')}Einstellungen</button>
@@ -4439,6 +4971,8 @@ function openPause(){
   $('pmCont').onclick=()=>{ closeModal(); setSpeed(prevSpeed||1); };
   $('pmSave').onclick=()=>{ saveGame(false); };
   $('pmExport').onclick=exportSave;
+  $('pmPhoto').onclick=()=>{ setSpeed(prevSpeed||1); openPhotoMode(); };
+  $('pmAch').onclick=openAchievements;
   $('pmHelp').onclick=()=>openModal(HELP_HTML);
   $('pmSet').onclick=openSettings;
   $('pmMenu').onclick=()=>{ saveGame(true); closeModal(); showMainMenu(); };
@@ -4499,6 +5033,8 @@ function resetExtras(){
   state.feed=[]; feedDay=0;
   state.districts=[]; districtPaths=null;
   state.weather={type:'clear', days:4}; state.scenario=null; particles.length=0;
+  state.sandbox=false; state.everLoan=false;
+  state.dykes=[]; state.flood={warn:0, active:0}; floodRisk=null; floodProt=null; floodPaths=null;
 }
 function newGame(seed){
   state.seed = seed>>>0;
@@ -4511,6 +5047,7 @@ function newGame(seed){
   state.budget={incR:0,incC:0,incI:0,roads:0,svc:0,loans:0};
   resetExtras();
   state.trees = generateMap(state.seed);
+  computeFloodRisk();
   const hw = placeHighway();
   onNetworkChanged();
   bakeGround();
@@ -4547,11 +5084,11 @@ function benchBuildCity(){
     const a=(c.x-hw.x)*ux+(c.y-hw.y)*uy, b=(c.x-hw.x)*px+(c.y-hw.y)*py;
     c.zone = b<-15 ? 'R' : b>130 ? 'I' : (a>260 ? 'R' : 'C');
   }
-  const nw=CONFIG.SERVICES.pump.needsWater; CONFIG.SERVICES.pump.needsWater=false;
+  const nw=CONFIG.SERVICES.pump.needsWater; CONFIG.SERVICES.pump.needsWater=false; CONFIG.SERVICES.outlet.needsWater=false;
   const place=(type,filter)=>{ for (let a=40;a<=420;a+=20) for (const b of [-225,225,-130,130,-60,60]){ if (filter && !filter(b)) continue; const q=P(a,b); const r=computePlacement(q.x,q.y,type); if (r.ok){ placeService(r); return; } } };
   place('coal',b=>b>100); place('coal',b=>b>100); place('pump'); place('pump'); place('wind'); place('wind');
-  for (const t of ['police','fire','clinic','school','park','park','park','dump','incin']) place(t);
-  CONFIG.SERVICES.pump.needsWater=nw;
+  for (const t of ['police','fire','clinic','school','park','park','park','dump','incin','sewage','sewage','sewage']) place(t);
+  CONFIG.SERVICES.pump.needsWater=nw; CONFIG.SERVICES.outlet.needsWater=true;
   for (let d=0; d<CONFIG.BENCH.SIM_DAYS; d++){ state.lastDay++; dayTick(); for (let k=0;k<3;k++) updateTraffic(0.1); }
   state.day=state.lastDay;
   for (let k=0;k<60;k++) updateTraffic(0.1);
@@ -4615,7 +5152,7 @@ function benchShowResults(){
 }
 
 resize();
-loadSettings();
+loadSettings(); loadAchievements();
 $('debug').classList.toggle('show', showFps||CONFIG.DEBUG);
 hydrateIcons();
 $('mmVer').textContent='Version '+CONFIG.VERSION;

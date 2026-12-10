@@ -20,6 +20,7 @@ In Chrome auf Android lässt sich das Spiel über ⋮ und „App installieren“
 - Die Straße wird automatisch fortgesetzt. Mit ✖ beendest du sie.
 - Neue Straßen rasten an Knoten und Straßen ein. Kreuzungen werden automatisch erkannt.
 - Die Vorschau zeigt Länge und Kosten. Geht der Bau nicht, steht dort der Grund.
+- Beim Bauen erscheint ein Raster mit 8 m Kantenlänge und einer dicken Linie alle 32 m. Gerade Straßen rasten auf 45° und 90° ein, bezogen auf das Raster und auf die Straße, an der du ansetzt. Die Länge rastet in 8-m-Schritten. Eine gelbe Hilfslinie zeigt die Richtung, die Vorschau den Winkel. Im Straßenmenü schaltest du das Raster ab, dann baust du frei wie vorher.
 
 | Typ | Kosten | Besonderheit |
 |---|---|---|
@@ -50,6 +51,11 @@ Strom und Wasser fließen über das Straßennetz. Versorgt ist jedes Gebäude, d
 | Kraftwerk | 16.000 ₵ | 32 MW, verschmutzt die Umgebung |
 | Windrad | 3.500 ₵ | 3,2 MW, sauber |
 | Wasserpumpe | 6.000 ₵ | 1.400 m³, muss nah am Wasser stehen |
+| Abwasserauslass | 3.000 ₵ | 1.500 m³ Abwasser, muss am Wasser stehen, verschmutzt Gewässer im Umkreis |
+| Kläranlage | 16.000 ₵ | 1.600 m³ Abwasser, sauber |
+| Güterbahnhof | 30.000 ₵ | ab „Stadt“, nah am Kartenrand, Industrie-Lkw fahren dorthin statt zur Autobahn |
+
+Ab „Dorf“ brauchen Gebäude auch Abwasser, in derselben Menge wie Wasser. Steht eine Pumpe in verschmutztem Wasser, kommt bei einem Teil der Häuser schmutziges Wasser an. Beides kostet Zufriedenheit.
 
 Fehlt etwas, erscheint ⚡ oder 💧 über dem Gebäude. Ohne Versorgung zieht niemand ein.
 
@@ -119,20 +125,42 @@ Bei „Neues Spiel“ wählst du ein freies Spiel oder eine Herausforderung: Sch
 ## Brände
 
 - Ab „Dorf“ können Gebäude in Brand geraten. Ein brennendes Gebäude verliert Bewohner und Zufriedenheit und kann auf Nachbarn übergreifen.
-- Mit Feuerwehr in Reichweite brennt es viel seltener, und der Brand ist nach zwei Tagen gelöscht. Ohne Feuerwehr bleibt nach sechs Tagen eine Ruine.
+- Mit Feuerwehr in Reichweite brennt es viel seltener. Ein Löschzug fährt mit Blaulicht los, gelöscht wird, sobald er ankommt. Stau verzögert das, das Feuer kann dann übergreifen. Ohne Feuerwehr bleibt nach sechs Tagen eine Ruine.
+- Polizei und Krankenwagen fahren sichtbar Streife. Das ist Deko ohne Spielwirkung.
+
+## Landwert
+
+- Wohn- und Gewerbegebäude haben einen Landwert von 0 bis 100. Park, Bus oder Straßenbahn, Wahrzeichen, Schule, Gymnasium, Uni, Polizei, Klinik und Wasserlage heben ihn, Verschmutzung und Müll senken ihn.
+- Stufe 2 braucht mindestens 35, Stufe 3 mindestens 60. Wohnhäuser auf teurem Land zahlen bis zu 20 % mehr Steuern, auf billigem bis zu 20 % weniger. Industrie hängt nicht vom Landwert ab.
+
+## Hochwasser und Deiche
+
+- Bei Regen im Frühling oder Herbst kommt manchmal eine Hochwasserwarnung. Drei Tage später tritt das Wasser über die Ufer. Gefährdet sind Landstreifen bis 24 m vom Wasser.
+- Überflutete Gebäude stehen 4 Tage leer und werden nicht zerstört.
+- Die Ansicht „Hochwasser“ zeigt gefährdete Ufer rot und geschützte grün. Deiche baust du im Werkzeug „Stadt“ (9 ₵ pro Meter). Ein Deich schützt Ufer bis 22 m Abstand.
+
+## Bürger
+
+Ohne Werkzeug ein Auto antippen: Die Karte zeigt einen erfundenen Namen, Wohnung, Ziel, Laune und Verkehrslage. „Folgen“ führt die Kamera mit. Wohnhäuser zeigen im Info-Fenster einige ihrer Bewohner.
+
+## Sandbox, Fotomodus und Erfolge
+
+- Sandbox (bei „Neues Spiel“): unbegrenztes Geld, alles freigeschaltet, keine Erfolge.
+- Fotomodus (im Pausemenü): Die Oberfläche verschwindet, Tageszeit und Wetter lassen sich für das Bild einstellen, „Foto“ speichert ein PNG.
+- 15 Erfolge in drei Stufen, im Haupt- und Pausemenü. Sie gelten für alle Spielstände.
 
 ## Info-Ansichten
 
-Das Werkzeug „Ansichten“ färbt die Karte nach Verkehr, Zufriedenheit, Strom, Wasser, Verschmutzung oder Abdeckung einzelner Dienste. Eine Legende erklärt die Farben.
+Das Werkzeug „Ansichten“ färbt die Karte nach Verkehr, Zufriedenheit, Landwert, Hochwassergefahr, Verschmutzung oder Abdeckung der Dienste. Eine Legende erklärt die Farben.
 
 ## Meilensteine
 
 | Meilenstein | Einwohner | Bonus | Freigeschaltet |
 |---|---|---|---|
 | Siedlung | 0 | kein | Kleine Straße, Kraftwerk, Windrad, Wasserpumpe, Park |
-| Dorf | 300 | 15.000 ₵ | Allee, Polizei, Feuerwehr, Mülldeponie, Bezirke und Kreuzungen |
+| Dorf | 300 | 15.000 ₵ | Allee, Polizei, Feuerwehr, Mülldeponie, Bezirke und Kreuzungen, Deiche, Abwasserauslass, Kläranlage |
 | Kleinstadt | 800 | 25.000 ₵ | Einbahnstraße, Klinik, Schule, Buslinien, Rathaus |
-| Stadt | 2.000 | 40.000 ₵ | Gebäude-Stufe 3, Müllverbrennung, Gymnasium, Museum |
+| Stadt | 2.000 | 40.000 ₵ | Gebäude-Stufe 3, Müllverbrennung, Gymnasium, Museum, Güterbahnhof |
 | Großstadt | 5.000 | 75.000 ₵ | Universität, Stadion, Straßenbahn |
 | Metropole | 10.000 | 120.000 ₵ | Fernsehturm |
 
@@ -197,6 +225,7 @@ city/
 
 | Version | Neu |
 |---|---|
+| 0.8.0 | Raster und 45°/90°-Einrasten beim Straßenbau, Comic-Stil mit Konturen; Sandbox, Fotomodus, Erfolge; Landwert; Löschzüge mit echter Wirkung; Abwasser und Kläranlage; Hochwasser und Deiche; Güterbahnhof; Bürger verfolgen |
 | 0.7.0 | Detailgrafik mit Fassaden, Gärten und neuen Versorgungs- und Dienstgebäuden, realistischere Autos; Müllabfuhr; Statistik und Stadtfunk; Bezirke mit Richtlinien; Kreisverkehre und Ampeln; Straßenbahn; Wahrzeichen; Gymnasium und Uni; Wetter, Jahreszeiten, Tag und Nacht; Herausforderungen |
 | 0.6.0 | Buslinien, Brände, Info-Ansichten, Straßen aufwerten, Spielstand als Datei sichern und importieren; Strombedarf sinkt mit der Gebäudestufe, Steuereinnahmen gesenkt; neue Grafik mit weichem Boden, Strand, Schatten und Zebrastreifen |
 | 0.5.2 | Ruckler beim Wachsen der Stadt behoben |
