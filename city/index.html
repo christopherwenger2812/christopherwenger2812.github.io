@@ -2,6 +2,7 @@
 <!--
   Horizont City – Städtesimulation (Vorbild: moderne Städtebau-Simulationen)
   Änderungsprotokoll:
+  v0.8.5 – Leistung: Tagesberechnung auf mehrere Frames verteilt (kein Ruckler pro Spieltag), nur noch 3 Nachtstufen für Gebäudebilder, Grafikqualität Hoch/Mittel/Niedrig in den Einstellungen; Bildatlas entfernt
   v0.8.4 – Testszene: ?bench=1&layers=1 misst die Ansicht „mittel“ mit je einer weggelassenen Ebene
   v0.8.3 – Leistung: fertige Zonengebäude und Fahrzeuge werden je Zoom- und Nachtstufe einmal vorgezeichnet und danach nur kopiert (Zoom 0,55–2,0); Testszene vergleicht Varianten mit &spr=0/1/2
   v0.8.2 – Straßenbau am Handy: Baupunkt sitzt über dem Finger (mit Hilfslinie), Straße liegt erst als Vorschau mit verschiebbaren Griffen bereit und wird mit „Bauen“ gebaut; Rückgängig-Knopf (letzte 5 Bau-/Abrissschritte bis 3 Tage, Geld zurück, Strg+Z)
@@ -228,7 +229,7 @@
    1. CONFIG – alle Balancing-Werte und Konstanten
    ===================================================================== */
 const CONFIG = {
-  VERSION: '0.8.4',
+  VERSION: '0.8.5',
   DEBUG: false,
 
   // Karte
@@ -267,7 +268,9 @@ const CONFIG = {
   BUILD_GRID: { CELL:8, MAJOR:4, ANGLES:45 },   // Bauraster: 8 m, dicke Linie alle 32 m; Einrasten in 45°-Schritten
   TOUCH_ROAD: { OFFSET_PX:64, HANDLE_PX:34 },  // Handy: Baupunkt 64 px über dem Finger; Greifradius der Griffe
   UNDO: { STEPS:5, MAX_DAYS:3 },               // Rückgängig: letzte 5 Bau-/Abrissschritte, höchstens 3 Spieltage alt
-  SPRITES: { ON:true, MIN_ZOOM:0.55, MAX_ZOOM:2.0, STEPS:4, PER_FRAME:24, MODE:'single', PAGE:2048, PAGES:4, NIGHT_STEPS:6 }, // Gebäude und Fahrzeuge als vorgezeichnete Bilder (Zoomstufen je Viertel-Oktave); MODE 'single': eine Leinwand je Bild, 'atlas': gemeinsame große Leinwände
+  DAY_SPLIT: { ON:true, BUDGET_MS:3, CHUNK:40 }, // Tagesberechnung auf mehrere Frames verteilt: höchstens 3 ms je Frame, 40 Gebäude je Schritt
+  QUALITY_DPR: { high:2, mid:1.5, low:1 },     // Grafikqualität: höchste Pixeldichte der Leinwand
+  SPRITES: { ON:true, MIN_ZOOM:0.55, MAX_ZOOM:2.0, STEPS:4, PER_FRAME:24, NIGHT_STEPS:3 }, // Gebäude und Fahrzeuge als vorgezeichnete Bilder (Zoomstufen je Viertel-Oktave, 3 Nachtstufen)
   ROAD_SNAP_PX: 24,        // Einrast-Radius in Bildschirm-Pixeln
   ROAD_MAX_TURN_DEG: 120,  // max. Krümmung einer Kurve
   ROAD_REFUND: 0.5,        // Rückerstattung beim Abriss
@@ -444,6 +447,8 @@ let groundCanvas = null;
 
 const cam = { x: 0, y: 0, zoom: CONFIG.ZOOM_START, ix: 0, iy: 0 };
 let W = 0, H = 0, DPR = 1;
+let quality = 'high';   // Grafikqualität (Einstellungen): high / mid / low
+const QUALITY_NAMES = { high:'Hoch', mid:'Mittel', low:'Niedrig' };
 
 /* Werkzeug-Zustand */
 const tool = { grid:true,
@@ -1610,29 +1615,44 @@ function computeUtilities(){
 }
 
 /* ---------- Tagessimulation ---------- */
-function dayTick(){
+/* Tagesberechnung in Schritten: dieselbe Reihenfolge wie früher, nur mit Pausen dazwischen,
+   damit ein Frame nie die ganze Rechnung tragen muss (vorher ein Ruckler pro Spieltag) */
+function* dayTickSteps(){
   if (netDirty) computeNetwork();
   computePollution();
   computeWaterPollution();
   computeUtilities();
   if (state.sandbox) state.money=Math.max(state.money,CONFIG.SANDBOX_MONEY);
+  yield;
   computeCoverage();
+  yield;
   updateLandValues();
   garbageDay();
   const st=state.stats;
   const fill=computeStats();
   updateDemand();
-  let occC=0, occI=0, occIBan=0;
+  yield;
+  let occC=0, occI=0, occIBan=0, k=0;
   for (const b of [...state.buildings.values()]){
-    if (b.kind!=='zone') continue;
+    if (b.kind!=='zone' || !state.buildings.has(b.id)) continue;
     updateBuilding(b,fill);
     if (state.buildings.has(b.id) && !b.abandoned && b.built>=1){ if (b.zone==='C') occC+=b.occ; else if (b.zone==='I'){ occI+=b.occ; const d=distOf(b); if (d&&d.smoke) occIBan+=b.occ; } }
+    if (++k%CONFIG.DAY_SPLIT.CHUNK===0) yield;
   }
   st.occC=occC; st.occI=occI; st.occIBan=occIBan;
+  yield;
   fireTick();
   growth();
   economyDay();
   onDayExtra();
+}
+function dayTick(){ for (const _ of dayTickSteps()); }   // ganzer Tag am Stück (Testszene, Aufbau)
+let dayJob=null;
+function finishDayJob(){ if (dayJob){ const j=dayJob; dayJob=null; for (const _ of j); } }
+function runDayJob(ms){
+  if (!dayJob) return;
+  const t0=performance.now();
+  while (performance.now()-t0<ms){ if (dayJob.next().done){ dayJob=null; return; } }
 }
 
 function landTarget(b){
@@ -2820,9 +2840,14 @@ function update(dt){
   if (sp>0 && !state.paused){
     state.day += dt*sp/CONFIG.SECONDS_PER_DAY;
     let n=0;
-    while (state.lastDay < Math.floor(state.day) && n<10){ state.lastDay++; dayTick(); n++; }
+    while (state.lastDay < Math.floor(state.day) && n<10){
+      finishDayJob();                      // ein neuer Tag beginnt erst, wenn der vorige fertig ist
+      state.lastDay++; n++;
+      if (CONFIG.DAY_SPLIT.ON) dayJob=dayTickSteps(); else dayTick();
+    }
     if (n>=10) state.lastDay=Math.floor(state.day);
   }
+  runDayJob(CONFIG.DAY_SPLIT.BUDGET_MS);
   if (!state.paused) updateTraffic(dt);
   // Bauanimation: Höhe gleitet zum Ziel
   const k=Math.min(1,dt*2.5);
@@ -2841,7 +2866,7 @@ let ctx=canvas.getContext('2d');   // let: Gebäudebilder werden mit denselben Z
 const mainCtx=ctx;
 
 function resize(){
-  DPR=Math.min(window.devicePixelRatio||1, 2);
+  DPR=Math.min(window.devicePixelRatio||1, CONFIG.QUALITY_DPR[quality]||2);
   W=window.innerWidth; H=window.innerHeight;
   canvas.width=Math.round(W*DPR); canvas.height=Math.round(H*DPR);
 }
@@ -3497,54 +3522,32 @@ function drawZoneBuildingGfx(b){
 /* ---------- Vorgezeichnete Gebäudebilder ----------
    Ein fertiges Zonengebäude ändert sich selten. Es wird einmal je Zoomstufe (Viertel-Oktave, aufgerundet), Nachtstufe,
    Gebäudestufe und Höhe in eine eigene Leinwand gezeichnet und danach nur noch als Bild kopiert. */
-const SPR={ busy:false, frame:0, made:0, gen:1, pages:[], full:false };
-/* Bildatlas: wenige große Leinwände (2048×2048 Gerätepixel), darin Regale mit Gebäude- und Fahrzeugbildern.
-   Große Leinwände liegen in der Grafikkarte; viele kleine würden pro Bild neu hochgeladen. Ist der Atlas voll,
-   wird er geleert und Bild für Bild neu gefüllt (höchstens PER_FRAME je Frame). */
-function sprReset(){
-  SPR.gen++; SPR.full=false; CAR_SPR.clear();
-  for (const pg of SPR.pages){ pg.x=0; pg.y=0; pg.rowH=0; pg.ctx.setTransform(1,0,0,1,0,0); pg.ctx.clearRect(0,0,pg.cv.width,pg.cv.height); }
-}
-function sprAlloc(pw,ph){
-  const P=CONFIG.SPRITES.PAGE, pad=2;
-  if (pw+pad>P || ph+pad>P) return null;
-  for (const pg of SPR.pages){
-    if (pg.x+pw+pad>P){ pg.x=0; pg.y+=pg.rowH; pg.rowH=0; }
-    if (pg.y+ph+pad<=P){ const s={pg, x:pg.x, y:pg.y}; pg.x+=pw+pad; pg.rowH=Math.max(pg.rowH,ph+pad); return s; }
-  }
-  if (SPR.pages.length>=CONFIG.SPRITES.PAGES){ SPR.full=true; return null; }
-  const cv=document.createElement('canvas'); cv.width=P; cv.height=P;
-  SPR.pages.push({cv, ctx:cv.getContext('2d'), x:0, y:0, rowH:0});
-  return sprAlloc(pw,ph);
-}
-/* Zeichnet fn() mit Zoom zb in ein freies Atlasfeld (sw×sh CSS-Pixel), sodass der Weltpunkt (wx,wy) bei (ax,ay) des Felds liegt */
+const SPR={ busy:false, frame:0, made:0, gen:1 };
+/* Alle Bilder verwerfen (z. B. nach Wechsel der Grafikqualität) – sie entstehen danach Stück für Stück neu */
+function sprReset(){ SPR.gen++; CAR_SPR.clear(); }
+/* Zeichnet fn() mit Zoom zb in eine eigene kleine Leinwand (sw×sh CSS-Pixel), sodass der Weltpunkt (wx,wy) bei (ax,ay) liegt.
+   Gemessen auf dem Handy: eine Leinwand je Bild ist schneller als ein gemeinsamer großer Atlas. */
 function renderToSprite(wx,wy,zb,sw,sh,ax,ay,fn){
-  const pw=Math.ceil(sw*DPR), ph=Math.ceil(sh*DPR);
-  let sl;
-  if (CONFIG.SPRITES.MODE==='atlas') sl=sprAlloc(pw,ph);
-  else { const cv=document.createElement('canvas'); cv.width=pw; cv.height=ph; sl={pg:{cv, ctx:cv.getContext('2d')}, x:0, y:0}; }
-  if (!sl) return null;
-  const g=sl.pg.ctx, ox=sl.x/DPR, oy=sl.y/DPR;
-  g.setTransform(1,0,0,1,0,0); g.save(); g.beginPath(); g.rect(sl.x,sl.y,pw,ph); g.clip(); g.clearRect(sl.x,sl.y,pw,ph);
+  const pw=Math.ceil(sw*DPR), ph=Math.ceil(sh*DPR), cv=document.createElement('canvas');
+  cv.width=pw; cv.height=ph;
   const sv={z:cam.zoom, ix:cam.ix, iy:cam.iy, W, H};
-  // proj() rechnet + W/2: so landet alles im Feld (ox,oy) des Atlas
-  cam.zoom=zb; W=2*ox; H=2*oy; cam.ix=(wx-wy)-ax/zb; cam.iy=0.5*(wx+wy)-ay/zb;
-  ctx=g; SPR.busy=true;
+  cam.zoom=zb; W=0; H=0; cam.ix=(wx-wy)-ax/zb; cam.iy=0.5*(wx+wy)-ay/zb;
+  ctx=cv.getContext('2d'); SPR.busy=true;
   try { setScreenTransform(); fn(); }
-  finally { SPR.busy=false; g.restore(); ctx=mainCtx; cam.zoom=sv.z; cam.ix=sv.ix; cam.iy=sv.iy; W=sv.W; H=sv.H; setScreenTransform(); }
-  return {cv:sl.pg.cv, sx:sl.x, sy:sl.y, pw, ph, ax, ay, sw, sh, zb, gen:SPR.gen};
+  finally { SPR.busy=false; ctx=mainCtx; cam.zoom=sv.z; cam.ix=sv.ix; cam.iy=sv.iy; W=sv.W; H=sv.H; setScreenTransform(); }
+  return {cv, pw, ph, ax, ay, sw, sh, zb, gen:SPR.gen};
 }
 function sprZoom(){ const q=CONFIG.SPRITES.STEPS; return Math.pow(2, Math.ceil(Math.log2(cam.zoom)*q-1e-6)/q); }
 function blitSprite(sp,x,y){
   proj(x,y,0); const f=cam.zoom/sp.zb;
-  ctx.drawImage(sp.cv, sp.sx, sp.sy, sp.pw, sp.ph, PX-sp.ax*f, PY-sp.ay*f, sp.sw*f, sp.sh*f);
+  ctx.drawImage(sp.cv, PX-sp.ax*f, PY-sp.ay*f, sp.sw*f, sp.sh*f);
 }
 /* Gebäude: neu zeichnen nur bei anderer Zoomstufe, Nachtstufe, Stufe, Höhe oder Farbe */
 function sprKey(b,zb){ return zb+'|'+Math.round(NIGHT_K*CONFIG.SPRITES.NIGHT_STEPS)+'|'+b.lvl+'|'+Math.round(b.h*4)+'|'+(b.abandoned?1:0); }
 function sprGet(b){
   const zb=sprZoom(), key=sprKey(b,zb);
   if (b.spr && b.spr.gen===SPR.gen && b.spr.key===key && b.spr.cols===b.cols) return b.spr;
-  if (SPR.made>=CONFIG.SPRITES.PER_FRAME || SPR.full) return null;   // Rest zeichnet in diesem Frame direkt
+  if (SPR.made>=CONFIG.SPRITES.PER_FRAME) return null;   // Rest zeichnet in diesem Frame direkt
   SPR.made++;
   const top=(Math.max(0.5,b.h)+(b.zone==='I'?7+b.lvl*2:6))*zb*CONFIG.HEIGHT_SCALE, r=(b.hw+b.hd+2)*zb*1.5;
   const sw=Math.ceil(2*r+8), sh=Math.ceil(2*r+top+8);
@@ -3562,7 +3565,7 @@ function drawCarSprite(c,kind,roof){
   let sp=CAR_SPR.get(key);
   if (!sp){
     if (CAR_SPR.size>1500) CAR_SPR.clear();   // nach vielen Zoomwechseln: alte Fahrzeugbilder verwerfen
-    if (SPR.made>=CONFIG.SPRITES.PER_FRAME || SPR.full) return false;
+    if (SPR.made>=CONFIG.SPRITES.PER_FRAME) return false;
     SPR.made++;
     const a=ai/N*Math.PI*2, tx=Math.cos(a), ty=Math.sin(a), L=c.tram?8:c.bus?5.4:c.truck?3.6:2.2, h=c.bus?3.1:c.truck?2.9:1.45;
     const r=(L+2)*zb*1.5, top=(h+1)*zb*CONFIG.HEIGHT_SCALE, sw=Math.ceil(2*r+6), sh=Math.ceil(2*r+top+6);
@@ -4034,7 +4037,7 @@ function drawFarTrees(){
 const drawList=[];
 function drawUpright(){
   drawList.length=0;
-  SPR.frame++; SPR.made=0; if (SPR.full) sprReset();
+  SPR.frame++; SPR.made=0;
   const m=60;
   if (cam.zoom<0.55) drawFarTrees();   // weit weg: Bäume als weiche Punkte in einem Zug, ohne Sortierung
   else for (const t of state.trees){
@@ -5213,9 +5216,9 @@ function updateUndoBtn(){
 function clearUndo(){ undoStack.length=0; updateUndoBtn(); }
 function deleteSave(){ try { localStorage.removeItem(CONFIG.SAVE_KEY); } catch(e){} }
 function loadSettings(){
-  try { const s=JSON.parse(localStorage.getItem(CONFIG.SETTINGS_KEY)||'{}'); if (typeof s.sound==='boolean') soundOn=s.sound; if (typeof s.fps==='boolean') showFps=s.fps; if (typeof s.fx==='boolean') fxOn=s.fx; if (typeof s.grid==='boolean') tool.grid=s.grid; } catch(e){}
+  try { const s=JSON.parse(localStorage.getItem(CONFIG.SETTINGS_KEY)||'{}'); if (typeof s.sound==='boolean') soundOn=s.sound; if (typeof s.fps==='boolean') showFps=s.fps; if (typeof s.fx==='boolean') fxOn=s.fx; if (typeof s.grid==='boolean') tool.grid=s.grid; if (CONFIG.QUALITY_DPR[s.quality]) quality=s.quality; } catch(e){}
 }
-function saveSettings(){ try { localStorage.setItem(CONFIG.SETTINGS_KEY, JSON.stringify({sound:soundOn, fps:showFps, fx:fxOn, grid:tool.grid})); } catch(e){} }
+function saveSettings(){ try { localStorage.setItem(CONFIG.SETTINGS_KEY, JSON.stringify({sound:soundOn, fps:showFps, fx:fxOn, grid:tool.grid, quality})); } catch(e){} }
 
 /* ---------- Menüs ---------- */
 const HELP_HTML=`<h2>${ico('book')}Anleitung</h2>
@@ -5286,16 +5289,22 @@ function openPause(){
   $('pmSet').onclick=openSettings;
   $('pmMenu').onclick=()=>{ saveGame(true); closeModal(); showMainMenu(); };
 }
+function setQuality(q){
+  if (!CONFIG.QUALITY_DPR[q] || q===quality) return;
+  quality=q; saveSettings(); resize(); sprReset(); openSettings();
+}
 function openSettings(){
   openModal(`<h2>${ico('settings')}Einstellungen</h2>
     <div class="line" style="align-items:center"><span>Ton</span><button class="btn ${soundOn?'':'sec'}" id="stSound">${soundOn?ico('sound')+'An':ico('mute')+'Aus'}</button></div>
     <div class="line" style="align-items:center;margin-top:8px"><span>Leistungsanzeige (FPS)</span><button class="btn ${showFps?'':'sec'}" id="stFps">${ico('gauge')}${showFps?'An':'Aus'}</button></div>
     <div class="line" style="align-items:center;margin-top:8px"><span>Tag/Nacht und Wetter-Effekte<br><small style="opacity:.6">Aus spart Leistung auf schwachen Geräten</small></span><button class="btn ${fxOn?'':'sec'}" id="stFx">${ico('sun')}${fxOn?'An':'Aus'}</button></div>
+    <div class="line" style="align-items:center;margin-top:8px"><span>Grafikqualität<br><small style="opacity:.6">Mittel/Niedrig zeichnen mit weniger Pixeln: flüssiger, etwas unschärfer</small></span><span style="display:flex;gap:4px">${Object.keys(QUALITY_NAMES).map(q=>`<button class="btn ${quality===q?'':'sec'}" data-q="${q}">${QUALITY_NAMES[q]}</button>`).join('')}</span></div>
     <div class="line" style="align-items:center;margin-top:8px"><span>Spielstand aus Datei laden</span><button class="btn sec" id="stImport">${ico('upload')}Importieren</button></div>
     <div class="line" style="align-items:center;margin-top:8px"><span>Spielstand zurücksetzen</span><button class="btn sec" id="stReset">${ico('trash')}Löschen</button></div>
     <p style="font-size:11px;opacity:.6;margin-top:12px">Horizont City v${CONFIG.VERSION} · Spielstand-Format ${CONFIG.SAVE_VERSION}</p>`);
   $('stSound').onclick=()=>{ soundOn=!soundOn; saveSettings(); if (soundOn) unlockAudio(); openSettings(); };
   $('stImport').onclick=importSave;
+  document.querySelectorAll('[data-q]').forEach(el=>el.onclick=()=>setQuality(el.dataset.q));
   $('stFx').onclick=()=>{ fxOn=!fxOn; saveSettings(); openSettings(); };
   $('stFps').onclick=()=>{ showFps=!showFps; saveSettings(); $('debug').classList.toggle('show', showFps||CONFIG.DEBUG); openSettings(); };
   $('stReset').onclick=()=>{
@@ -5338,6 +5347,7 @@ document.addEventListener('visibilitychange', ()=>{ state.paused=document.hidden
 window.addEventListener('resize', ()=>{ resize(); updateCam(); });
 
 function resetExtras(){
+  dayJob=null;   // halb gerechneter Tag gehört zur alten Stadt
   state.hist={pop:[],money:[],happy:[]};
   state.feed=[]; feedDay=0;
   state.districts=[]; districtPaths=null;
@@ -5413,7 +5423,7 @@ function benchBuildCity(){
 const BENCH_LAYERS=[
   ['alles', []], ['−Bäume', ['drawTree','drawFarTrees']], ['−Autos', ['drawCar']], ['−Zonenbau', ['drawZoneBuilding']],
   ['−Dienste', ['drawSvcBuilding']], ['−Straßen', ['drawRoads','drawJunctions','drawTramTracks']], ['−Zonen', ['drawZones','drawParksGround']],
-  ['−Schatten', ['drawShadows']], ['−Wetter', ['drawWaterPollution','drawWeatherGround','drawFlood','drawPrecip','drawNightLights']], ['−Boden', ['ground']] ];
+  ['−Schatten', ['drawShadows']], ['−Wetter', ['drawWaterPollution','drawWeatherGround','drawFlood','drawPrecip','drawNightLights']], ['−Boden', ['ground']], ['alles', []] ];
 const benchOrig={};
 function benchSetLayers(off){
   for (const k in benchOrig){ window[k]=benchOrig[k]; delete benchOrig[k]; }
@@ -5422,9 +5432,10 @@ function benchSetLayers(off){
 }
 function benchStart(){
   bench.on=true; menuOpen=false;
-  // ?spr=0 ohne Gebäudebilder, 1 eine Leinwand je Bild, 2 Atlas – zum Vergleich auf dem Handy
-  const sp=new URLSearchParams(location.search).get('spr');
-  if (sp==='0') CONFIG.SPRITES.ON=false; else if (sp==='1') CONFIG.SPRITES.MODE='single'; else if (sp==='2') CONFIG.SPRITES.MODE='atlas';
+  // ?spr=0 ohne vorgezeichnete Bilder – zum Vergleich
+  const qs=new URLSearchParams(location.search);
+  if (qs.get('spr')==='0') CONFIG.SPRITES.ON=false;
+  if (CONFIG.QUALITY_DPR[qs.get('q')]){ quality=qs.get('q'); resize(); }   // &q=mid / low: Grafikqualität messen (wird nicht gespeichert)
   $('mainmenu').classList.remove('show');
   $('debug').classList.add('show');
   toast('Testszene wird aufgebaut …');
@@ -5462,7 +5473,7 @@ function benchFrame(rawDt, workMs){
 }
 function benchShowResults(){
   setSpeed(0); $('hint').classList.remove('show'); benchSetLayers(null);
-  const lines=[`Horizont City ${CONFIG.VERSION} · Testszene (Seed ${CONFIG.BENCH.SEED}) · Bilder ${CONFIG.SPRITES.ON?CONFIG.SPRITES.MODE:'aus'}`,
+  const lines=[`Horizont City ${CONFIG.VERSION} · Testszene (Seed ${CONFIG.BENCH.SEED}) · Bilder ${CONFIG.SPRITES.ON?'an':'aus'} · Qualität ${QUALITY_NAMES[quality]}`,
     `Einwohner ${state.pop} · Gebäude ${state.buildings.size} · Autos ${state.cars.length} · Bäume ${state.trees.filter(t=>t.alive).length}`,
     `Auflösung ${canvas.width}×${canvas.height} · DPR ${DPR.toFixed(2)} · Bildschirm ${screen.width}×${screen.height}`,
     `Browser ${navigator.userAgent}`, ''];
@@ -5478,8 +5489,7 @@ function benchShowResults(){
   window.benchResultText=txt;
 }
 
-resize();
-loadSettings(); loadAchievements();
+loadSettings(); resize(); loadAchievements();   // Einstellungen zuerst: sie legen die Grafikqualität fest
 $('debug').classList.toggle('show', showFps||CONFIG.DEBUG);
 hydrateIcons();
 $('mmVer').textContent='Version '+CONFIG.VERSION;
