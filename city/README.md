@@ -141,7 +141,18 @@ Gebäude steigen nur auf, wenn sie zufrieden sind. Für Stufe 2 und 3 braucht es
 
 ## Statistik und Stadtfunk
 
-- „Statistik“ oben zeigt Einwohner, Kontostand und Zufriedenheit der letzten 10 Jahre (ein Wert pro Monat). Antippen zeigt den genauen Wert.
+„Statistik“ oben öffnet rechts eine Seitenleiste mit Reitern:
+
+| Reiter | Inhalt |
+|---|---|
+| Übersicht | Einwohner, Arbeitsplätze, Arbeitslosenquote, Nachfrage, Gebäude je Stufe, verlassene Gebäude, bebaute Zonenfläche, Zufriedenheit, Landwert; Tabelle der Bezirke |
+| Verlauf | Einwohner, Kontostand, Zufriedenheit, Arbeitslosenquote, Strombedarf (ein Wert pro Monat, 10 Jahre; Antippen zeigt den Wert) |
+| Versorgung | Strom, Wasser, Abwasser: Erzeugung gegen Bedarf; Füllstände von Deponien und Friedhöfen; alle Anlagen mit Leistung und Kosten |
+| Dienste | Abdeckung je Dienst in Prozent; was die Bürger am meisten stört |
+| Finanzen | Einnahmen und Ausgaben als Verlauf, Ausgaben nach Bereich, teuerster Gebäudetyp |
+| Verkehr | Autos, gestaute Straßen, Linien, Anschluss an Bus, Straßenbahn und Bahn, Fahrkarten, die 5 vollsten Straßen (Antippen springt hin) |
+| Stadtfunk | alle Bürgermeldungen |
+
 - Der Stadtfunk meldet sich regelmäßig mit kurzen Bürgerstimmen zu dem, was gerade am meisten stört oder gefällt. Alle Meldungen stehen unter „Statistik“.
 
 ## Jahreszeiten, Wetter, Tag und Nacht
@@ -201,7 +212,11 @@ Beim Planen von Bus- und Straßenbahnlinien und beim Aufwerten von Straßen werd
 
 ## Bahn
 
-- Güterbahnhof (ab „Stadt“) und **Personenbahnhof** (ab „Stadt“, 18.000 ₵) müssen höchstens 20 m neben der Strecke stehen.
+- Güterbahnhof (ab „Stadt“) und **Personenbahnhof** (ab „Stadt“, 18.000 ₵, beliebig viele) rasten auf ein Gleis ein: bis 60 m daneben antippen. Die Gleise laufen mittig durch den Bahnhof, das Empfangsgebäude zeigt zur Straße (höchstens 80 m entfernt).
+- **Eigene Gleise** (ab „Stadt“): Verkehr → Bahn → „Gleis bauen“. Bedienung wie beim Straßenbau (gerade oder Kurve, Raster, am Handy Griffe und „Bauen“). Immer zweigleisig, 30 ₵/m, Unterhalt 0,6 ₵/m im Monat, über Wasser als Brücke.
+- Ein eigenes Gleis beginnt an der Hauptstrecke (Weiche) oder an einem eigenen Gleis. Kreuzt es eine Straße, entsteht ein Bahnübergang mit Schranken. Andere Gleise kreuzt es nur an Anschlusspunkten.
+- Auf jeder zusammenhängenden eigenen Strecke pendelt ein Regionalzug von Ende zu Ende und hält an jedem Bahnhof (1.200 ₵ im Monat). Bahnhöfe an eigenen Strecken wirken wie Personenbahnhöfe und bringen Fahrkarten-Einnahmen.
+- Das Abriss-Werkzeug entfernt eigene Gleisstücke (erst den Bahnhof darauf abreißen). Die Hauptstrecke bleibt.
 - Güter- und Personenzüge halten an ihrem Bahnhof, dazu fahren Durchgangszüge.
 - Der Personenbahnhof erreicht Wohnhäuser bis 400 m Wegstrecke: 25 % weniger Autofahrten von dort, Landwert +8. Er bringt außerdem Touristen.
 - Wo eine Straße die Gleise kreuzt, entsteht ein Bahnübergang. Kommt ein Zug, schließen die Schranken und die Autos warten.
@@ -244,7 +259,7 @@ Mit Rathaus im Budget: **Recyclingpflicht** (30 % weniger Müll, kostet je Einwo
 | Siedlung | 0 | kein | Kleine Straße, Kraftwerk, Windrad, Wasserpumpe, Park |
 | Dorf | 300 | 15.000 ₵ | Allee, Polizei, Feuerwehr, Mülldeponie, Bezirke und Kreuzungen, Deiche, Abwasserauslass, Kläranlage, Solarpark, Friedhof |
 | Kleinstadt | 800 | 25.000 ₵ | Einbahnstraße, Klinik, Schule, Buslinien, Rathaus, Wasserkraftwerk, Batteriespeicher |
-| Stadt | 2.000 | 40.000 ₵ | Gebäude-Stufe 3, Müllverbrennung, Gymnasium, Museum, Güter- und Personenbahnhof, Krematorium, Hafen, Aussichtsturm, Strandpromenade |
+| Stadt | 2.000 | 40.000 ₵ | Gebäude-Stufe 3, Müllverbrennung, Gymnasium, Museum, Güter- und Personenbahnhof, eigene Gleise, Krematorium, Hafen, Aussichtsturm, Strandpromenade |
 | Großstadt | 5.000 | 75.000 ₵ | Universität, Stadion, Straßenbahn, Flughafen |
 | Metropole | 10.000 | 120.000 ₵ | Fernsehturm |
 
@@ -316,6 +331,8 @@ city/
 
 | Version | Neu |
 |---|---|
+| 1.1.1 | Fix: Gewerbe und Industrie bieten zusammen genug Arbeitsplätze, große Städte wachsen weiter |
+| 1.1.0 | Statistik mit sieben Reitern und neuen Verläufen; Bahnhöfe rasten auf Gleise ein; eigene Gleise mit Weichen, Bahnübergängen und Regionalzügen |
 | 1.0.0 | Überarbeitung: Stadtname; neue Leiste mit 6 Gruppen und Seitenleiste rechts; eigene Modelle für Bahnhof, Krematorium, Gymnasium; Wasser mit Wellen und Funkeln, weiche Waldränder, Höhenschattierung; Strom und Wasser halb so viel Verbrauch, „reicht für ca.“ im Baumenü; Ansichten Bildung, Gesundheit, Polizei, Feuerwehr, Müll; Müllabfuhr mit größerer Reichweite; langsamere Uhr und halbes Wachstum (Großstadt nach etwa 4 Stunden); Durchsicht beim Linienplanen; Deiche lassen sich abreißen und rückgängig machen |
 | 0.9.0 | Große Karte mit 3 × 3 kaufbaren Gebieten, Kartenwahl (Flusstal, Seenplatte, Insel, Küste, Seed), 3 Speicherplätze, Cloud-Sync, Straßenbau fürs Handy mit Griffen, Rückgängig; Bahnstrecke mit Personenbahnhof und Schranken, Schiffe, neue Deiche und Schutzmauer; Tutorial; Solarpark, Wasserkraft, Batteriespeicher, Stromausfälle; Friedhof und Krematorium; Flughafen und Hafen; Verordnungen; Tourismus mit Hotels, Sternen und Abgabe; deutlich flüssiger bei mittlerem Zoom (Spielstand-Format 5) |
 | 0.8.1 | Fünf Parkarten im eigenen Werkzeug „Parks“ |

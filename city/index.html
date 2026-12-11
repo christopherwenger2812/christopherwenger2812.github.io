@@ -2,6 +2,8 @@
 <!--
   Horizont City – Städtesimulation (Vorbild: moderne Städtebau-Simulationen)
   Änderungsprotokoll:
+  v1.1.1 – Fix: Arbeitsplatz-Nachfrage von Gewerbe und Industrie deckt alle Arbeitskräfte ab (vorher blieb die Wohnnachfrage bei großen Städten bei 0 stehen)
+  v1.1.0 – Statistik mit Reitern (Übersicht, Verlauf, Versorgung, Dienste, Finanzen, Verkehr, Stadtfunk), neue Verläufe Arbeitslosigkeit, Strombedarf, Einnahmen, Ausgaben; Bahnhöfe rasten auf Gleise ein (bis 60 m); eigene Gleise bauen (ab „Stadt“, 30 ₵/m) mit Weiche an der Hauptstrecke, Bahnübergängen und Regionalzug je Strecke
   v1.0.0 – Überarbeitung: Stadtname (Neues Spiel, Umbenennen, Leiste, Spielstände, Fotomodus, Stadtfunk); neue Leiste mit 6 Gruppen und festem „Zurück“, Budget/Statistik/Einstellungen/Info als Seitenleiste rechts; eigene Modelle für Bahnhof, Krematorium, Gymnasium; Wasser mit Wellen und Funkeln, weiche Waldränder, leichte Höhenschattierung; Strom- und Wasserverbrauch halbiert, Baumenü zeigt „ca. … Einw.“; Ansichten Bildung, Gesundheit, Polizei, Feuerwehr, Müll; Müllabfuhr reicht weiter (Deponie 1.400 m, Verbrennung 1.800 m); Uhr langsamer (▶ 0,4 / ▶▶ 1 / ▶▶▶ 2 Tage/s) und Wachstum halb so schnell, Zeitlimits der Herausforderungen verdoppelt; Durchsicht beim Linienplanen und Straßen-Aufwerten; Abriss entfernt auch Deiche, „Zurück“ bei Deichen, Schutzmauer-Kette repariert; Sand im Fluss entfernt; Code aufgeräumt
   v0.9.0 – Bahnübergänge mit haltenden Autos, Schiffe, Deich als Erdwall und Hochwasserschutzmauer, Tutorial, Solarpark/Wasserkraft/Batteriespeicher mit Stromausfällen, Friedhof und Krematorium mit Leichenwagen, Aussichtsturm, Strandpromenade, Flughafen, Hafen, Verordnungen, Tourismus (Besucher, Hotels/Restaurants, Sterne, Abgabe, Ansicht), Cloud-Sync (Firebase)
   v0.8.11 – Vorverlegte zweigleisige Bahnstrecke parallel zur Autobahn über die ganze Karte (Brücken, Bahnübergänge mit Schranken), Güterbahnhof und neuer Personenbahnhof (ab „Stadt“) direkt an der Strecke, Güter-, Personen- und Durchgangszüge
@@ -112,6 +114,21 @@
   #feed svg{flex:none;width:16px;height:16px;color:#8fc0ff}
   @keyframes feedIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
   .chartBox{position:relative;margin:4px 0 10px}
+  .stTabs{display:flex;gap:4px;overflow-x:auto;margin:2px 0 10px;padding-bottom:2px}
+  .stTab{flex-shrink:0;padding:7px 11px;border-radius:9px;background:rgba(255,255,255,.06);font-size:13px}
+  .stTab.on{background:#2f6fd8;color:#fff}
+  .sbar{margin:6px 0 8px}
+  .sbarT{display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-bottom:3px}
+  .sbarB{height:8px;border-radius:4px;background:rgba(255,255,255,.08);overflow:hidden}
+  .sbarB i{display:block;height:100%;border-radius:4px;background:#5cae6a}
+  .sbarB i.bad{background:#d6564a}
+  .stab{width:100%;border-collapse:collapse;font-size:12.5px;margin:4px 0 8px}
+  .stab th{text-align:left;font-weight:600;opacity:.7;padding:3px 4px;border-bottom:1px solid rgba(255,255,255,.12)}
+  .stab td{padding:4px;border-bottom:1px solid rgba(255,255,255,.06);font-variant-numeric:tabular-nums}
+  .snote{font-size:12px;opacity:.7;margin:4px 0 10px;line-height:1.4}
+  .slegend{display:flex;gap:14px;font-size:12px;opacity:.85;margin:-4px 0 8px}
+  .slegend i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+  .srow{display:flex;justify-content:space-between;width:100%;margin:4px 0;text-align:left}
   .chartBox canvas{width:100%;height:120px;display:block;touch-action:none}
   .chartTip{position:absolute;top:0;pointer-events:none;background:rgba(10,16,26,.92);border:1px solid rgba(255,255,255,.15);border-radius:7px;padding:3px 7px;font-size:12px;white-space:nowrap;display:none}
   .feedList{list-style:none;font-size:13px}
@@ -265,7 +282,7 @@
    1. CONFIG – alle Balancing-Werte und Konstanten
    ===================================================================== */
 const CONFIG = {
-  VERSION: '1.0.0',
+  VERSION: '1.1.1',
   DEBUG: false,
 
   // Karte
@@ -347,8 +364,8 @@ const CONFIG = {
   LEVEL_UP_DAYS: 50,       // vorher 25
   ABANDON_HAPPY: 25, ABANDON_DAYS: 30, ABANDON_CLEAR_DAYS: 45,
   WORKER_RATIO: 0.55,
-  SHOP_JOBS_PER_RES: 0.16,
-  INDUSTRY_SHARE: 0.55,
+  SHOP_JOBS_PER_RES: 0.22,     // v1.1.1: vorher 0.16 – zusammen mit Industrie so viele Arbeitsplätze wie Arbeitskräfte
+  INDUSTRY_SHARE: 0.6,         // v1.1.1: vorher 0.55 (0,22 + 0,6 × 0,55 = 0,55 = WORKER_RATIO)
   POLLUTION_GRID: 32,
   HAPPY_BASE: 47,         // ohne Dienste reicht es nicht für Stufe 2
 
@@ -419,7 +436,9 @@ const CONFIG = {
               smoke:{label:'Rauchmelderpflicht', desc:'halb so viele Brände, kostet 1,5 ₵ je Gebäude und Monat', perBld:1.5, fire:0.5} },
   ENERGY: { OUTAGE_P:0.3, FROM_MILESTONE:2, RIVER_DIST:70 },   // Gewitter: Stromausfall je Netz 30 % pro Tag, ab „Kleinstadt“; Speicher überbrückt
   RAIL: { OFFSETS:[120,-120,170,-170,220,-220,90,-90], TRACK:2.2, BED:9, NEAR:20, CLEAR:7,   // Strecke neben der Autobahn; Bahnhöfe höchstens 20 m daneben
-          TRAIN_SHARE:0.25, PAX_PERIOD:18, THROUGH_PERIOD:40, CLOSE_DIST:110, STOP_GAP:9 },                    // Personenbahnhof: 25 % weniger Autofahrten aus versorgten Wohnhäusern
+          TRAIN_SHARE:0.25, PAX_PERIOD:18, THROUGH_PERIOD:40, CLOSE_DIST:110, STOP_GAP:9,
+          // eigene Gleise: Kosten je Meter, Unterhalt je Meter und Monat, Regionalzug (m/s, Halt in s, Wagen), Bahnhof rastet bis 60 m ein
+          OWN:{ COST:30, UPKEEP:0.6, MIN_LEN:24, MAX_TURN_DEG:75, SNAP:60, ROAD_NEAR:80, TRAIN_SPEED:14, DWELL:5, CARS:3, CAR_LEN:9, TRAIN_UPKEEP:1200, FARE:0.6 } },                    // Personenbahnhof: 25 % weniger Autofahrten aus versorgten Wohnhäusern
   // Müllabfuhr: Müll pro Bewohner/Arbeitsplatz und Tag; ohne Abholung sammelt er sich (Tage) und senkt die Zufriedenheit
   DEATH: { FROM_MILESTONE:1, RATE:0.0005, FREE_DAYS:4, PENALTY:2, MAX_PENALTY:16, HEARSES:1 },   // Bestattungen: Sterberate je Einwohner und Tag; ohne Friedhof/Krematorium sinkt die Zufriedenheit
   GARBAGE: { FROM_MILESTONE:1, PER_CAP:0.012, BASE_SHARE:0.2, GROW:1, CLEAR:6, MAX:60, FREE_DAYS:12, PENALTY:0.8, MAX_PENALTY:28, BAGS_AT:10, TRUCKS_PER_FAC:3, TRUCK_EVERY:5 },
@@ -463,7 +482,7 @@ const CONFIG = {
     { name:'Siedlung',   pop:0,     bonus:0,      unlock:['road_small','coal','wind','pump','park','plaza','playground'] },
     { name:'Dorf',       pop:300,   bonus:15000,  unlock:['road_avenue','police','fire','dump','city','outlet','sewage','solar','cemetery'] },
     { name:'Kleinstadt', pop:800,   bonus:25000,  unlock:['road_oneway','clinic','school','bus','townhall','sports','hydro','battery'] },
-    { name:'Stadt',      pop:2000,  bonus:40000,  unlock:['level3','incin','gym','museum','cargo','station','botanic','crematorium','harbor','viewtower','promenade'] },
+    { name:'Stadt',      pop:2000,  bonus:40000,  unlock:['level3','incin','gym','museum','cargo','station','rail','botanic','crematorium','harbor','viewtower','promenade'] },
     { name:'Großstadt',  pop:5000,  bonus:75000,  unlock:['uni','stadium','tram','airport'] },
     { name:'Metropole',  pop:10000, bonus:120000, unlock:['tower'] },
   ],
@@ -489,6 +508,8 @@ const state = {
   mapType: 'river',           // Kartentyp (CONFIG.MAP_TYPES)
   cityName: 'Horizont City',  // vom Spieler gewählter Name
   rail: null,                 // vorverlegte Bahnstrecke {axis, c}
+  railNodes: new Map(),       // eigene Gleise: Knoten
+  railSegs: new Map(),        // eigene Gleise: Stücke
   tour: {A:0, V:0, stars:1, good:[], bad:[], income:0, origin:{car:1}, over:false, hotels:0, rests:0},   // Tourismus (wird täglich berechnet)
   tourTax: 10,                // Tourismusabgabe in %
   policies: {},               // Verordnungen (Rathaus): recycle, transit, smoke
@@ -799,6 +820,231 @@ function railClearTrees(){
 }
 /* Haltepunkt eines Bahnhofs auf der Strecke */
 function railStop(b){ const p=railPoint(railT(b.x,b.y)); return p; }
+/* ---------- Eigene Gleise ----------
+   Spieler baut zweigleisige Strecken wie Straßen (gerade oder Kurve). Sie beginnen an der Hauptstrecke (Weiche) oder an
+   einem eigenen Gleis. state.railNodes: id → {id,x,y,main,segs}, state.railSegs: id → {id,a,b,cx,cy} (+ Geometrie).
+   Jede zusammenhängende Strecke bekommt einen Regionalzug, der zwischen den Enden pendelt und an jedem Bahnhof hält. */
+function railSegGeom(s){
+  const A=state.railNodes.get(s.a), B=state.railNodes.get(s.b);
+  const approx=dist(A.x,A.y,s.cx,s.cy)+dist(s.cx,s.cy,B.x,B.y), n=Math.max(4,Math.ceil(approx/4));
+  const pts=new Array((n+1)*2), cum=new Array(n+1); let len=0, wet=0, mx=1e9, my=1e9, Mx=-1e9, My=-1e9;
+  for (let i=0;i<=n;i++){
+    bezPt(A.x,A.y,s.cx,s.cy,B.x,B.y,i/n,_p); pts[i*2]=_p.x; pts[i*2+1]=_p.y;
+    if (i>0){ const d=dist(pts[i*2-2],pts[i*2-1],_p.x,_p.y); len+=d; if (isWater((pts[i*2-2]+_p.x)/2,(pts[i*2-1]+_p.y)/2)) wet+=d; }
+    cum[i]=len; mx=Math.min(mx,_p.x); my=Math.min(my,_p.y); Mx=Math.max(Mx,_p.x); My=Math.max(My,_p.y);
+  }
+  const m=CONFIG.RAIL.BED;
+  Object.assign(s,{pts,cum,n,len,waterLen:wet,minx:mx-m,miny:my-m,maxx:Mx+m,maxy:My+m});
+}
+function addRailNode(x,y,main){ const nd={id:state.nextId++, x, y, main:!!main, segs:[]}; state.railNodes.set(nd.id,nd); return nd; }
+function addRailSeg(a,b,cx,cy){
+  const s={id:state.nextId++, a:a.id, b:b.id, cx, cy}; state.railSegs.set(s.id,s); railSegGeom(s);
+  a.segs.push(s.id); b.segs.push(s.id); return s;
+}
+function removeRailSegRaw(s){
+  state.railSegs.delete(s.id);
+  for (const id of [s.a,s.b]){ const nd=state.railNodes.get(id); if (!nd) continue; nd.segs=nd.segs.filter(x=>x!==s.id); if (!nd.segs.length) state.railNodes.delete(id); }
+}
+/* nächster Punkt auf einem eigenen Gleis: {seg, d, x, y, t (0..1), arc, tx, ty} */
+function ownRailNear(x,y,maxD,skip){
+  let best=null;
+  for (const s of state.railSegs.values()){
+    if (s===skip || x<s.minx-maxD||x>s.maxx+maxD||y<s.miny-maxD||y>s.maxy+maxD) continue;
+    const p=s.pts;
+    for (let i=0;i<s.n;i++){
+      const ax=p[i*2], ay=p[i*2+1], dx=p[i*2+2]-ax, dy=p[i*2+3]-ay, l2=dx*dx+dy*dy||1, u=clamp(((x-ax)*dx+(y-ay)*dy)/l2,0,1);
+      const qx=ax+dx*u, qy=ay+dy*u, d=Math.hypot(x-qx,y-qy);
+      if (d<maxD && (!best||d<best.d)){ const L=Math.sqrt(l2), arc=s.cum[i]+(s.cum[i+1]-s.cum[i])*u; best={seg:s, d, x:qx, y:qy, arc, t:s.len?arc/s.len:0, tx:dx/L, ty:dy/L}; }
+    }
+  }
+  return best;
+}
+function mainRailNear(x,y,maxD){
+  if (!state.rail) return null;
+  const d=Math.abs(railDist(x,y)); if (d>maxD) return null;
+  const p=railPoint(railT(x,y)), k=state.rail.axis==='y';
+  return {main:true, d, x:p.x, y:p.y, tx:k?0:1, ty:k?1:0};
+}
+function anyRailNear(x,y,maxD){
+  const a=ownRailNear(x,y,maxD), b=mainRailNear(x,y,maxD);
+  return a&&b ? (a.d<=b.d?a:b) : (a||b);
+}
+function railNodeNear(x,y,r){ let best=null, bd=r; for (const nd of state.railNodes.values()){ const d=dist(x,y,nd.x,nd.y); if (d<bd){ bd=d; best=nd; } } return best; }
+function onOwnRail(x,y,margin){ return state.railSegs.size ? !!ownRailNear(x,y,margin) : false; }
+/* Einrasten beim Gleisbau: eigener Knoten, eigenes Gleis oder Hauptstrecke */
+function railSnapAt(wx,wy,allowSnap=true,radius){
+  const r = radius || CONFIG.ROAD_SNAP_PX/cam.zoom;
+  if (allowSnap){
+    const nd=railNodeNear(wx,wy,r*0.9); if (nd) return {x:nd.x, y:nd.y, rnode:nd.id};
+    const os=ownRailNear(wx,wy,r), ms=mainRailNear(wx,wy,r);
+    if (os && (!ms || os.d<=ms.d)){
+      const A=state.railNodes.get(os.seg.a), B=state.railNodes.get(os.seg.b), M=CONFIG.NODE_MERGE_DIST*1.6;
+      if (dist(os.x,os.y,A.x,A.y)<M) return {x:A.x,y:A.y,rnode:A.id};
+      if (dist(os.x,os.y,B.x,B.y)<M) return {x:B.x,y:B.y,rnode:B.id};
+      return {x:os.x, y:os.y, rseg:os.seg.id, t:os.t};
+    }
+    if (ms) return {x:ms.x, y:ms.y, rmain:true};
+  }
+  return radius ? null : {x:clamp(wx,4,CONFIG.MAP_SIZE-4), y:clamp(wy,4,CONFIG.MAP_SIZE-4)};
+}
+function snapHit(p){ return !!(p.node||p.seg||p.rnode||p.rseg||p.rmain); }
+/* Richtungen der Gleise an einem Einrastpunkt (für das 45°-Raster) */
+function railBaseDirs(p){
+  const out=[], k=state.rail&&state.rail.axis==='y';
+  const tang=(s,t)=>{ const A=state.railNodes.get(s.a), B=state.railNodes.get(s.b); return Math.atan2(2*(1-t)*(s.cy-A.y)+2*t*(B.y-s.cy), 2*(1-t)*(s.cx-A.x)+2*t*(B.x-s.cx)); };
+  if (p.rmain && state.rail) out.push(k?Math.PI/2:0);
+  if (p.rseg){ const s=state.railSegs.get(p.rseg); if (s) out.push(tang(s,p.t||0.5)); }
+  if (p.rnode){ const nd=state.railNodes.get(p.rnode); if (nd){ if (nd.main && state.rail) out.push(k?Math.PI/2:0); for (const id of nd.segs){ const s=state.railSegs.get(id); if (s) out.push(tang(s,s.a===nd.id?0:1)); } } }
+  return out;
+}
+function validateRail(g){
+  const RO=CONFIG.RAIL.OWN, R=CONFIG.RAIL, {A,B,cx,cy}=g, S=CONFIG.MAP_SIZE;
+  const fail=(reason,len=0,cost=0)=>({ok:false,len,cost,reason});
+  if (!isUnlocked('rail')) return fail(`Eigene Gleise: freigeschaltet ab ${unlockText('rail')}`);
+  if (isWater(A.x,A.y) || isWater(B.x,B.y)) return fail('Anfang und Ende müssen an Land liegen');
+  if (!ownedAt(A.x,A.y) || !ownedAt(B.x,B.y) || !ownedAt(cx,cy)) return fail('Gebiet nicht gekauft (Bauen → Gebiete)');
+  const conn=p=>p.rnode||p.rseg||p.rmain;
+  if (!conn(A) && !conn(B)) return fail('Muss an der Bahnstrecke oder an einem eigenen Gleis beginnen');
+  if (A.rnode && B.rnode && A.rnode===B.rnode) return fail('Start und Ende gleich');
+  const approx=dist(A.x,A.y,cx,cy)+dist(cx,cy,B.x,B.y), n=Math.max(2,Math.ceil(approx/2));
+  let len=0, px=A.x, py=A.y, waterLen=0, run=0, maxRun=0, side=null, hit='';
+  const ends=R.BED*1.6, svcs=[...state.buildings.values()].filter(b=>b.kind==='svc');
+  for (let i=1;i<=n;i++){
+    bezPt(A.x,A.y,cx,cy,B.x,B.y,i/n,_p);
+    const d=dist(px,py,_p.x,_p.y); len+=d; px=_p.x; py=_p.y;
+    if (_p.x<2||_p.y<2||_p.x>S-2||_p.y>S-2) return fail('Außerhalb der Karte',len);
+    if (isWater(_p.x,_p.y)){ waterLen+=d; run+=d; if (run>maxRun) maxRun=run; } else run=0;
+    if (hit || dist(_p.x,_p.y,A.x,A.y)<ends || dist(_p.x,_p.y,B.x,B.y)<ends) continue;
+    if (state.rail){ const rd=railDist(_p.x,_p.y); if (Math.abs(rd)<R.BED*0.9 || (side!==null && (rd<0)!==side)) hit='Kreuzt die Bahnstrecke (nur am Anschlusspunkt)'; side=rd<0; }
+    if (!hit && ownRailNear(_p.x,_p.y,R.BED*0.9)) hit='Kreuzt ein anderes Gleis (nur an Anschlusspunkten)';
+    if (!hit) for (const b of svcs){ const lx=(_p.x-b.x)*b.tx+(_p.y-b.y)*b.ty, ly=(_p.x-b.x)*b.nx+(_p.y-b.y)*b.ny; if (Math.abs(lx)<b.hw+R.BED*0.5 && Math.abs(ly)<b.hd+R.BED*0.5){ hit='Ein Gebäude steht im Weg'; break; } }
+  }
+  const cost=Math.round((len+waterLen*(CONFIG.BRIDGE_COST_MULT-1))*RO.COST);
+  if (hit) return fail(hit,len,cost);
+  if (maxRun>CONFIG.BRIDGE_MAX_SPAN) return fail(`Brücke zu lang (max. ${CONFIG.BRIDGE_MAX_SPAN} m)`,len,cost);
+  if (len<RO.MIN_LEN) return fail('Zu kurz',len,cost);
+  if (!g.partial){
+    const v1x=cx-A.x, v1y=cy-A.y, v2x=B.x-cx, v2y=B.y-cy, l1=Math.hypot(v1x,v1y), l2=Math.hypot(v2x,v2y);
+    if (l1>1&&l2>1 && Math.acos(clamp((v1x*v2x+v1y*v2y)/(l1*l2),-1,1))*180/Math.PI>RO.MAX_TURN_DEG) return fail('Kurve zu eng für einen Zug',len,cost);
+  }
+  if (A.rnode && B.rnode){ const na=state.railNodes.get(A.rnode); if (na && na.segs.some(id=>{ const s=state.railSegs.get(id); return s && (s.a===B.rnode||s.b===B.rnode); })) return fail('Gleis existiert bereits',len,cost); }
+  if (overlapsExisting(A,B,cx,cy,R.BED)) return fail('Zu nah an einer Straße (kreuzen geht)',len,cost);
+  if (cost>state.money) return {ok:false,len,cost,waterLen,reason:'Nicht genug Geld'};
+  return {ok:true,len,cost,waterLen};
+}
+function splitRailSeg(s,t){
+  const A=state.railNodes.get(s.a), B=state.railNodes.get(s.b);
+  bezPt(A.x,A.y,s.cx,s.cy,B.x,B.y,t,_p);
+  const N=addRailNode(_p.x,_p.y,false);
+  const c1x=lerp(A.x,s.cx,t), c1y=lerp(A.y,s.cy,t), c2x=lerp(s.cx,B.x,t), c2y=lerp(s.cy,B.y,t);
+  removeRailSegRaw(s); if (!state.railNodes.has(A.id)) state.railNodes.set(A.id,A); if (!state.railNodes.has(B.id)) state.railNodes.set(B.id,B);
+  const s1=addRailSeg(A,N,c1x,c1y), s2=addRailSeg(N,B,c2x,c2y);
+  for (const b of state.buildings.values()) if (b.rs===s.id){ const n=ownRailNear(b.x,b.y,40); b.rs = n ? n.seg.id : s1.id; }
+  return N;
+}
+function resolveRailSnap(sn){
+  if (sn.rnode && state.railNodes.has(sn.rnode)) return state.railNodes.get(sn.rnode);
+  if (sn.rseg && state.railSegs.has(sn.rseg)) return splitRailSeg(state.railSegs.get(sn.rseg), clamp(sn.t,0.02,0.98));
+  const nd=railNodeNear(sn.x,sn.y,1.5); if (nd) return nd;
+  return addRailNode(sn.x,sn.y,!!sn.rmain);
+}
+function buildRail(g){
+  const chk=validateRail(g);
+  if (!chk.ok){ toast(chk.reason,'bad'); sfx('err'); return null; }
+  state.money-=chk.cost;
+  const A=resolveRailSnap(g.A), B=resolveRailSnap(g.B);
+  const s=addRailSeg(A,B,g.cx,g.cy);
+  clearRailCorridor(s);
+  railChanged(); sfx('build');
+  return B;
+}
+/* Zonengebäude und Bäume auf der neuen Trasse weichen */
+function clearRailCorridor(s){
+  const half=CONFIG.RAIL.BED*0.5+1, p=s.pts;
+  for (const b of [...state.buildings.values()]){
+    if (b.kind!=='zone' || b.x<s.minx-30||b.x>s.maxx+30||b.y<s.miny-30||b.y>s.maxy+30) continue;
+    for (let i=0;i<=s.n;i++){ const lx=(p[i*2]-b.x)*b.tx+(p[i*2+1]-b.y)*b.ty, ly=(p[i*2]-b.x)*b.nx+(p[i*2+1]-b.y)*b.ny; if (Math.abs(lx)<b.hw+half && Math.abs(ly)<b.hd+half){ demolishBuilding(b); break; } }
+  }
+  for (const t of state.trees){ if (t.alive && t.x>s.minx&&t.x<s.maxx&&t.y>s.miny&&t.y<s.maxy && ownRailNear(t.x,t.y,CONFIG.RAIL.CLEAR)) t.alive=false; }
+}
+function railChanged(){
+  regenCells(); computeRailLines(); computeRailCrossings(); computeExpenses();
+}
+/* Abriss: eigenes Gleisstück am Punkt (Hauptstrecke bleibt). Liefert true, wenn eines entfernt wurde. */
+function bulldozeRailAt(wx,wy){
+  const hitN=ownRailNear(wx,wy,10/cam.zoom+4); if (!hitN) return false;
+  const s=hitN.seg;
+  if ([...state.buildings.values()].some(b=>b.rs===s.id)){ toast('Auf diesem Gleis steht ein Bahnhof. Erst den Bahnhof abreißen','bad'); sfx('err'); return true; }
+  state.money+=Math.round((s.len+s.waterLen*(CONFIG.BRIDGE_COST_MULT-1))*CONFIG.RAIL.OWN.COST*CONFIG.ROAD_REFUND);
+  removeRailSegRaw(s); railChanged(); sfx('demolish'); toast('Gleis abgerissen','good');
+  return true;
+}
+/* Strecken: zusammenhängende eigene Gleise. Der Zug fährt den längsten Weg zwischen zwei Enden. */
+let railLines=[];
+function computeRailLines(){
+  railLines=[];
+  const seen=new Set();
+  for (const s0 of state.railSegs.values()){
+    if (seen.has(s0.id)) continue;
+    const comp=[], st=[s0]; seen.add(s0.id);
+    while (st.length){ const s=st.pop(); comp.push(s); for (const nid of [s.a,s.b]) for (const id of state.railNodes.get(nid).segs) if (!seen.has(id)){ seen.add(id); st.push(state.railSegs.get(id)); } }
+    const nodes=new Set(); for (const s of comp){ nodes.add(s.a); nodes.add(s.b); }
+    const far=(start)=>{ // Dijkstra über die Komponente
+      const D=new Map([[start,0]]), prev=new Map(), q=[start];
+      while (q.length){ q.sort((a,b)=>D.get(a)-D.get(b)); const u=q.shift();
+        for (const id of state.railNodes.get(u).segs){ const s=state.railSegs.get(id), v=s.a===u?s.b:s.a, nd=D.get(u)+s.len; if (!D.has(v)||nd<D.get(v)){ D.set(v,nd); prev.set(v,[u,s]); q.push(v); } } }
+      let best=start; for (const [k,v] of D) if (v>D.get(best)) best=k; return {best, prev};
+    };
+    const e0=[...nodes].find(id=>state.railNodes.get(id).segs.length===1) ?? [...nodes][0];
+    const a=far(e0).best, r=far(a), b=r.best;
+    const pts=[], cum=[]; let L=0, cur=b; const path=[];
+    while (cur!==a){ const [u,s]=r.prev.get(cur); path.push([s, s.b===cur]); cur=u; }   // von b nach a
+    path.reverse();
+    for (const [s,fwd] of path){
+      for (let j=0;j<=s.n;j++){ const i=fwd?j:s.n-j, x=s.pts[i*2], y=s.pts[i*2+1];
+        if (pts.length){ const d=dist(pts[pts.length-2],pts[pts.length-1],x,y); if (d<0.01) continue; L+=d; }
+        pts.push(x,y); cum.push(L); }
+    }
+    if (L<10) continue;
+    const line={id:railLines.length, segs:new Set(comp.map(s=>s.id)), pathSegs:new Set(path.map(p=>p[0].id)), pts, cum, L};
+    const arcOf=(x,y)=>{ let best=0, bd=1e9; for (let i=0;i+3<pts.length;i+=2){ const ax=pts[i],ay=pts[i+1],dx=pts[i+2]-ax,dy=pts[i+3]-ay,l2=dx*dx+dy*dy||1,u=clamp(((x-ax)*dx+(y-ay)*dy)/l2,0,1),d=Math.hypot(x-ax-dx*u,y-ay-dy*u); if (d<bd){ bd=d; best=cum[i/2]+(cum[i/2+1]-cum[i/2])*u; } } return best; };
+    line.arcOf=arcOf;
+    line.stops=[...state.buildings.values()].filter(b=>b.rs && line.pathSegs.has(b.rs)).map(b=>arcOf(b.x,b.y)).sort((x,y)=>x-y);
+    // Fahrplan für die Zugmitte: von Ende zu Ende (der ganze Zug bleibt auf dem Gleis), Halt an jedem Bahnhof
+    const RO=CONFIG.RAIL.OWN, TL=RO.CARS*RO.CAR_LEN, lo=Math.min(TL/2,L/2), hi=Math.max(L-TL/2,L/2);
+    const sched=(stops)=>{ const k=[[0,lo]]; let t=0, s=lo; for (let a of stops){ a=clamp(a,lo,hi); t+=(a-s)/RO.TRAIN_SPEED; k.push([t,a]); t+=RO.DWELL; k.push([t,a]); s=a; } t+=(hi-s)/RO.TRAIN_SPEED; k.push([t,hi]); return k; };
+    line.kf=sched(line.stops); line.kb=sched(line.stops.map(a=>L-a).reverse());
+    line.T=line.kf[line.kf.length-1][0]; line.Tb=line.kb[line.kb.length-1][0];
+    railLines.push(line);
+  }
+}
+/* Lage des Regionalzugs: Bogenlänge und Fahrtrichtung */
+function lineTrain(line){
+  const cyc=line.T+line.Tb, tau=(animT+line.id*13.7)%cyc, fwd=tau<line.T, k=fwd?line.kf:line.kb, tt=fwd?tau:tau-line.T;
+  let i=1; while (i<k.length-1 && k[i][0]<tt) i++;
+  const [t0,a0]=k[i-1], [t1,a1]=k[i], u=t1>t0?clamp((tt-t0)/(t1-t0),0,1):1;
+  const s=lerp(a0,a1,u*u*(3-2*u)), TL=CONFIG.RAIL.OWN.CARS*CONFIG.RAIL.OWN.CAR_LEN, dir=fwd?1:-1;
+  return {arc: (fwd?s:line.L-s)+dir*TL/2, dir};   // arc = Zugspitze
+}
+function linePoint(line,s,out){
+  const c=line.cum, p=line.pts; s=clamp(s,0,line.L);
+  let lo=0, hi=c.length-1; while (hi-lo>1){ const m=(lo+hi)>>1; if (c[m]<=s) lo=m; else hi=m; }
+  const u=(s-c[lo])/((c[hi]-c[lo])||1), ax=p[lo*2], ay=p[lo*2+1], bx=p[hi*2], by=p[hi*2+1], L=Math.hypot(bx-ax,by-ay)||1;
+  out.x=ax+(bx-ax)*u; out.y=ay+(by-ay)*u; out.tx=(bx-ax)/L; out.ty=(by-ay)/L; return out;
+}
+function ownCrossingClosed(li,arc){
+  const line=railLines[li]; if (!line) return false;
+  const tr=lineTrain(line), RO=CONFIG.RAIL.OWN, tail=tr.arc-tr.dir*RO.CARS*RO.CAR_LEN;
+  const inside=(arc-tr.arc)*(arc-tail)<0;
+  return inside || Math.min(Math.abs(tr.arc-arc),Math.abs(tail-arc))<CONFIG.RAIL.CLOSE_DIST*0.6;
+}
+function ownRailLength(){ let L=0; for (const s of state.railSegs.values()) L+=s.len+s.waterLen*(CONFIG.BRIDGE_UPKEEP_MULT-1); return L; }
+/* Fahrkarten der eigenen Strecken: Wohnhäuser im Umkreis eines Bahnhofs an einer eigenen Strecke */
+function railFares(){
+  const st=[...state.buildings.values()].filter(b=>b.rs), R2=CONFIG.SERVICES.station.range**2; if (!st.length || state.policies.transit) return 0;
+  let p=0; for (const b of state.buildings.values()){ if (b.kind!=='zone'||b.zone!=='R'||!(b.cov&8192)) continue; if (st.some(s=>(s.x-b.x)**2+(s.y-b.y)**2<R2)) p+=b.occ*CONFIG.RAIL.OWN.FARE; }
+  return p;
+}
 /* Autobahn-Einfahrt bis zum Rand der großen Karte verlängern (auch bei alten Spielständen) */
 function extendHighway(){
   const S=CONFIG.MAP_SIZE;
@@ -1070,16 +1316,16 @@ function baseDirs(p){
   return out;
 }
 function roadSnap(wx,wy,isControl){
-  const sn=snapAt(wx,wy,!isControl);
+  const sn=tool.rail ? railSnapAt(wx,wy,!isControl) : snapAt(wx,wy,!isControl);
   tool.snapAng=null;
   if (!tool.grid) return sn;
   const prev = tool.pts.length ? tool.pts[tool.pts.length-1] : null;
   const angled = prev && (tool.roadMode==='straight' || isControl);
-  if (!angled) return (sn.node||sn.seg) ? sn : gridPt(sn.x,sn.y);
-  if ((sn.node||sn.seg) && !isControl && dist(sn.x,sn.y,wx,wy)<CONFIG.ROAD_SNAP_PX/cam.zoom*0.6) return sn; // vorhandene Straße hat Vorrang
+  if (!angled) return snapHit(sn) ? sn : gridPt(sn.x,sn.y);
+  if (snapHit(sn) && !isControl && dist(sn.x,sn.y,wx,wy)<CONFIG.ROAD_SNAP_PX/cam.zoom*0.6) return sn; // vorhandene Straße hat Vorrang
   const raw=Math.atan2(wy-prev.y, wx-prev.x), L=Math.hypot(wx-prev.x, wy-prev.y);
   if (L<2) return sn;
-  const step=CONFIG.BUILD_GRID.ANGLES*Math.PI/180, bases=[0, ...baseDirs(prev)];
+  const step=CONFIG.BUILD_GRID.ANGLES*Math.PI/180, bases=[0, ...(tool.rail?railBaseDirs(prev):baseDirs(prev))];
   let best=null;
   for (const b of bases){
     const k=Math.round((raw-b)/step), a=b+k*step;
@@ -1093,6 +1339,8 @@ function roadSnap(wx,wy,isControl){
   // achsparallel: Endpunkt auf die nächste Rasterlinie, damit spätere Querstraßen im Raster liegen
   if (Math.abs(Math.cos(best.a))>0.999) x=Math.round(x/G)*G; else if (Math.abs(Math.sin(best.a))>0.999) y=Math.round(y/G)*G;
   x=clamp(x,4,CONFIG.MAP_SIZE-4); y=clamp(y,4,CONFIG.MAP_SIZE-4);
+  if (tool.rail){ const deg=Math.round(Math.abs(((best.a-best.b)*180/Math.PI)%180+180)%180); tool.snapAng={deg: deg===0&&best.rel?180:deg, rel:best.rel};
+    return (!isControl && railSnapAt(x,y,true,3)) || {x,y}; }
   const nd=nearestNode(x,y,3); // genau getroffener Knoten
   const deg=Math.round(Math.abs(((best.a-best.b)*180/Math.PI)%180+180)%180);
   tool.snapAng={deg: deg===0&&best.rel?180:deg, rel:best.rel};
@@ -1152,6 +1400,8 @@ function validateRoad(g, type){
     const na=state.nodes.get(A.node);
     for (const sid of na.segs){ const s=state.segs.get(sid); if ((s.a===A.node&&s.b===B.node)||(s.b===A.node&&s.a===B.node)) return {ok:false,len,cost,reason:'Straße existiert bereits'}; }
   }
+  // nicht längs auf einem eigenen Gleis (kreuzen geht)
+  if (state.railSegs.size){ let run=0; for (let i=0;i<=n;i++){ bezPt(A.x,A.y,cx,cy,B.x,B.y,i/n,_p); if (onOwnRail(_p.x,_p.y,(R.width+CONFIG.RAIL.BED)*0.5)){ run+=approx/n; if (run>R.width+CONFIG.RAIL.BED*1.5) return {ok:false,len,cost,reason:'Zu nah an einem Gleis (kreuzen geht)'}; } else run=0; } }
   // Überlappung mit parallel verlaufenden Straßen
   if (overlapsExisting(A,B,cx,cy,R.width)) return {ok:false,len,cost,reason:'Zu nah an einer anderen Straße'};
   if (cost > state.money) return {ok:false,len,cost,waterLen,reason:'Nicht genug Geld'};
@@ -1274,7 +1524,7 @@ function bulldozeAt(wx,wy,sx,sy){
     return;
   }
   const ns=nearestSeg(wx,wy,14/cam.zoom+4);
-  if (!ns){ if (dykeAt(wx,wy)>=0){ removeDyke(dykeAt(wx,wy)); return; } toast('Hier ist nichts zum Abreißen','bad'); return; }
+  if (!ns){ if (bulldozeRailAt(wx,wy)) return; if (dykeAt(wx,wy)>=0){ removeDyke(dykeAt(wx,wy)); return; } toast('Hier ist nichts zum Abreißen','bad'); return; }
   const s=ns.seg;
   if (CONFIG.ROAD[s.type].fixed){ toast('Der Autobahnanschluss kann nicht abgerissen werden','bad'); sfx('err'); return; }
   const refund=Math.round(segBuildCost(s)*CONFIG.ROAD_REFUND);
@@ -1395,6 +1645,7 @@ function cellValid(x,y,hash){
   if (x<C/2||y<C/2||x>S-C/2||y>S-C/2) return false;
   if (!ownedAt(x,y)) return false;   // Zonen nur in gekauften Gebieten
   if (Math.abs(railDist(x,y))<C*0.5+CONFIG.RAIL.BED*0.5+2) return false;   // nicht auf der Bahnstrecke
+  if (onOwnRail(x,y,C*0.5+CONFIG.RAIL.BED*0.5+2)) return false;           // nicht auf eigenen Gleisen
   if (nearWater(x,y,C*0.45)) return false;
   const rc=roadClearance(x,y,C+14);
   if (rc && rc.c < C*0.5-0.6) return false;
@@ -1450,6 +1701,7 @@ function reattachBuildings(loading){
 }
 function demolishBuilding(b){
   state.buildings.delete(b.id);
+  if (b.rs) computeRailLines();
   if (cellHash) cellHash.query(b.x,b.y,Math.max(b.hw,b.hd)+CONFIG.CELL,c=>{ if (c.bld===b.id) c.bld=0; });
   if (infoTarget===b) hideInfo();
 }
@@ -2000,15 +2252,15 @@ function computeExpenses(){
   B.roads=0; for (const s of state.segs.values()) B.roads+=segUpkeep(s);
   B.svc=0; for (const b of state.buildings.values()) if (b.kind==='svc') B.svc+=CONFIG.SERVICES[b.type].upkeep;
   B.loans=0; for (const l of state.loans) B.loans+=l.payment;
-  B.bus=(busCount-tramCount)*CONFIG.BUS.BUS_UPKEEP+tramCount*CONFIG.TRAM.UPKEEP;
+  B.bus=(busCount-tramCount)*CONFIG.BUS.BUS_UPKEEP+tramCount*CONFIG.TRAM.UPKEEP+railLines.length*CONFIG.RAIL.OWN.TRAIN_UPKEEP+ownRailLength()*CONFIG.RAIL.OWN.UPKEEP;
   const P=CONFIG.POLICIES; let nb=0; if (state.policies.smoke) for (const b of state.buildings.values()) if (b.kind==='zone') nb++;
   B.pol=(state.policies.recycle?(state.stats.pop||0)*P.recycle.perPop:0)+nb*P.smoke.perBld;
   return B.roads+B.svc+B.loans+B.bus+B.pol;
 }
 /* Fahrkarten: Einwohner mit Haltestelle in Reichweite */
 function busFares(){
-  if (!busCount || state.policies.transit) return 0;
-  let p=0; for (const b of state.buildings.values()) if (b.kind==='zone' && b.zone==='R' && b.bus) p+=b.occ*(b.tram?CONFIG.TRAM.FARE:CONFIG.BUS.FARE);
+  let p=railFares();
+  if (!busCount || state.policies.transit) return p; for (const b of state.buildings.values()) if (b.kind==='zone' && b.zone==='R' && b.bus) p+=b.occ*(b.tram?CONFIG.TRAM.FARE:CONFIG.BUS.FARE);
   return p;
 }
 function segUpkeep(s){ return (s.len+(s.waterLen||0)*(CONFIG.BRIDGE_UPKEEP_MULT-1))*CONFIG.ROAD_UPKEEP[s.type]; }
@@ -2109,9 +2361,38 @@ function buyTile(i){
   saveGame(true);
 }
 /* ---------- Gebäude platzieren (Versorgung/Dienste) ---------- */
+/* Bahnhöfe rasten auf ein Gleis bis 60 m entfernt ein: Gleise laufen durch, Vorderseite zur nächsten Straße */
+function computeRailPlacement(wx,wy,type,res){
+  const S=CONFIG.SERVICES[type], RO=CONFIG.RAIL.OWN, R=CONFIG.RAIL, Sz=CONFIG.MAP_SIZE;
+  const rn=anyRailNear(wx,wy,RO.SNAP);
+  if (!rn){ res.reason='Muss an einem Gleis stehen (bis 60 m daneben antippen)'; return res; }
+  res.x=rn.x; res.y=rn.y; res.tx=rn.tx; res.ty=rn.ty; res.hd=S.d/2+R.BED*0.5; res.onRail=true; res.rs=rn.seg?rn.seg.id:0;
+  const ns=nearestSeg(res.x,res.y,RO.ROAD_NEAR,g=>g.type!=='highway');
+  if (!ns){ res.reason=`Braucht eine Straße bis ${RO.ROAD_NEAR} m neben dem Gleis`; return res; }
+  let nx=-rn.ty, ny=rn.tx; if ((ns.x-res.x)*nx+(ns.y-res.y)*ny>0){ nx=-nx; ny=-ny; }   // Vorderseite (−n) zeigt zur Straße
+  res.nx=nx; res.ny=ny; res.seg=ns.seg.id; res.segS=ns.sArc;
+  let out=false, water=false, road=false, other=false;
+  for (let a=-1;a<=1.001;a+=0.25) for (let b=-1;b<=1.001;b+=0.25){
+    const px=res.x+res.tx*res.hw*a+nx*res.hd*b, py=res.y+res.ty*res.hw*a+ny*res.hd*b;
+    if (px<2||py<2||px>Sz-2||py>Sz-2 || !ownedAt(px,py)) out=true;
+    if (isWater(px,py)) water=true;
+    const rc=roadClearance(px,py,30); if (rc && rc.c<0.2) road=true;
+  }
+  // kein anderes Gleis und keine Weiche unter dem Bahnhof
+  for (const nd of state.railNodes.values()){ const lx=(nd.x-res.x)*res.tx+(nd.y-res.y)*res.ty, ly=(nd.x-res.x)*nx+(nd.y-res.y)*ny; if (Math.abs(lx)<res.hw+4 && Math.abs(ly)<res.hd && ((nd.main && nd.segs.length) || nd.segs.length>=3)) other=true; }
+  if (out) res.reason='Gebiet nicht gekauft (Bauen → Gebiete)';
+  else if (water) res.reason='Nicht auf Wasser (Brücke)';
+  else if (road) res.reason='Überlappt eine Straße oder einen Bahnübergang';
+  else if (other) res.reason='Nicht auf einer Weiche';
+  else if (overlapsSvc(res)) res.reason='Überlappt ein anderes Gebäude';
+  else if (state.money<S.cost) res.reason='Nicht genug Geld';
+  else res.ok=true;
+  return res;
+}
 function computePlacement(wx,wy,type){
   const S=CONFIG.SERVICES[type];
   const res={x:wx,y:wy,tx:1,ty:0,nx:0,ny:1,hw:S.w/2,hd:S.d/2,ok:false,reason:'',seg:0,cost:S.cost,type};
+  if (S.rail) return computeRailPlacement(wx,wy,type,res);
   const ns=nearestSeg(wx,wy,70,s=>s.type!=='highway');
   if (!ns){ res.reason='Muss an einer Straße stehen'; return res; }
   const q=segAt(ns.seg,ns.sArc,{x:0,y:0,tx:0,ty:0});
@@ -2126,7 +2407,7 @@ function computePlacement(wx,wy,type){
   for (let a=-1;a<=1.001;a+=0.25) for (let b=-1;b<=1.001;b+=0.25){
     const px=res.x+res.tx*res.hw*a+nx*res.hd*b, py=res.y+res.ty*res.hw*a+ny*res.hd*b;
     const rd=railDist(px,py); rMin=Math.min(rMin,Math.abs(rd)); if (rd<0) rNeg=true; else rPos=true;
-    if (Math.abs(rd)<CONFIG.RAIL.BED*0.5+1) railHit=true;
+    if (Math.abs(rd)<CONFIG.RAIL.BED*0.5+1 || onOwnRail(px,py,CONFIG.RAIL.BED*0.5+1)) railHit=true;
     if (px<2||py<2||px>Sz-2||py>Sz-2 || !ownedAt(px,py)) out=true;
     if (isWater(px,py)) waterHit=true;
     const rc=roadClearance(px,py,30); if (rc && rc.c<0.2) roadHit=true;
@@ -2173,10 +2454,12 @@ function placeService(r){
   state.money-=S.cost;
   const b={ id:state.nextId++, kind:'svc', type:r.type, x:r.x, y:r.y, tx:r.tx, ty:r.ty, nx:r.nx, ny:r.ny,
     hw:r.hw, hd:r.hd, h:S.h, seg:r.seg, v:Math.random(), v2:Math.random() };
+  if (r.onRail){ b.onRail=true; if (r.rs) b.rs=r.rs; }
   b.cols=buildingColors(b);
   let killed=0;
   for (const o of [...state.buildings.values()]) if (o.kind==='zone' && obbOverlap(b,o)){ demolishBuilding(o); killed++; }
   state.buildings.set(b.id,b);
+  if (b.rs) computeRailLines();   // neuer Halt für den Regionalzug
   clearTreesIn(b);
   reattachBuildings();
   sfx('build');
@@ -2420,7 +2703,8 @@ function trainAt(t0,len,dir,track,cars,col,loco){
 /* Bahnübergänge: wo eine Straße die Strecke kreuzt. Schranken sind zu, solange ein Zug nah ist (nur Optik). */
 let railCross=[], trainTs=[];
 function computeRailCrossings(){
-  railCross=[]; for (const g of state.segs.values()) g.rx=null;
+  railCross=[]; for (const g of state.segs.values()){ g.rx=null; g.rxo=null; }
+  computeOwnRailCrossings();
   if (!state.rail) return;
   for (const g of state.segs.values()){
     if (g.type==='highway') continue;
@@ -2433,6 +2717,28 @@ function computeRailCrossings(){
         (g.rx||(g.rx=[])).push(lerp(g.cum[i/2-1],g.cum[i/2],t));   // Lage auf der Straße (Bogenlänge) für haltende Autos
       }
       prev=d;
+    }
+  }
+}
+/* Straße × eigenes Gleis: Schnittpunkte der Linienzüge; die Schranke hängt am Regionalzug der Strecke */
+function computeOwnRailCrossings(){
+  if (!state.railSegs.size) return;
+  const lineOf=id=>railLines.findIndex(l=>l.pathSegs.has(id));
+  for (const g of state.segs.values()){
+    if (g.type==='highway') continue;
+    for (const r of state.railSegs.values()){
+      if (g.maxx<r.minx||g.minx>r.maxx||g.maxy<r.miny||g.miny>r.maxy) continue;
+      const P=g.pts, Q=r.pts;
+      for (let i=0;i+3<P.length;i+=2) for (let j=0;j+3<Q.length;j+=2){
+        const ax=P[i],ay=P[i+1],bx=P[i+2],by=P[i+3],cx=Q[j],cy=Q[j+1],dx=Q[j+2],dy=Q[j+3];
+        const den=(bx-ax)*(dy-cy)-(by-ay)*(dx-cx); if (Math.abs(den)<1e-9) continue;
+        const u=((cx-ax)*(dy-cy)-(cy-ay)*(dx-cx))/den, v=((cx-ax)*(by-ay)-(cy-ay)*(bx-ax))/den;
+        if (u<0||u>1||v<0||v>1) continue;
+        const x=ax+(bx-ax)*u, y=ay+(by-ay)*u, L=Math.hypot(bx-ax,by-ay)||1, RL=Math.hypot(dx-cx,dy-cy)||1, li=lineOf(r.id);
+        const arc=li>=0?railLines[li].arcOf(x,y):0;
+        railCross.push({x, y, tx:(bx-ax)/L, ty:(by-ay)/L, w:CONFIG.ROAD[g.type].width, own:true, rtx:(dx-cx)/RL, rty:(dy-cy)/RL, line:li, arc});
+        (g.rxo||(g.rxo=[])).push({s:lerp(g.cum[i/2],g.cum[i/2+1],u), line:li, arc});
+      }
     }
   }
 }
@@ -2455,6 +2761,7 @@ function updateTrains(){
   };
   for (const b of state.buildings.values()){
     if (b.kind!=='svc') continue;
+    if (b.rs) continue;   // Bahnhof an eigener Strecke: dort hält der Regionalzug
     if (b.type==='cargo') run(railT(b.x,b.y), CONFIG.CARGO.TRAIN_PERIOD, b.id*3, TRAIN_LOOK.cargo);
     else if (b.type==='station') run(railT(b.x,b.y), R.PAX_PERIOD, b.id*2, TRAIN_LOOK.pax);
   }
@@ -2564,6 +2871,10 @@ function updateTraffic(dt){
       if (seg.rx) for (const xs of seg.rx){   // Bahnübergang: vor geschlossener Schranke halten
         const pc=(l.dir>0?xs:seg.len-xs)-CONFIG.RAIL.STOP_GAP;
         if (c.p<=pc+0.5 && np>pc && crossingClosed(railT(...segPoint(seg,xs)))){ np=Math.max(c.p,pc); c.v=0; }
+      }
+      if (seg.rxo) for (const xo of seg.rxo){   // Bahnübergang an eigener Strecke
+        const pc=(l.dir>0?xo.s:seg.len-xo.s)-CONFIG.RAIL.STOP_GAP;
+        if (c.p<=pc+0.5 && np>pc && ownCrossingClosed(xo.line,xo.arc)){ np=Math.max(c.p,pc); c.v=0; }
       }
       c.t+=sdt;
       if (np>=endP){
@@ -2780,7 +3091,7 @@ function unlockText(key){
   for (let i=0;i<M.length;i++) if (M[i].unlock.includes(key)) return `${M[i].name} (${M[i].pop.toLocaleString('de-DE')} Einw.)`;
   return '';
 }
-const UNLOCK_NAMES={road_avenue:'Allee', road_oneway:'Einbahnstraße', level3:'Gebäude-Stufe 3', bus:'Buslinien', tram:'Straßenbahn', city:'Bezirke, Kreisverkehre und Ampeln'};
+const UNLOCK_NAMES={rail:'Eigene Gleise', road_avenue:'Allee', road_oneway:'Einbahnstraße', level3:'Gebäude-Stufe 3', bus:'Buslinien', tram:'Straßenbahn', city:'Bezirke, Kreisverkehre und Ampeln'};
 function unlockName(k){ return UNLOCK_NAMES[k] || (CONFIG.SERVICES[k]?CONFIG.SERVICES[k].label:k); }
 function checkMilestones(){
   const M=CONFIG.MILESTONES;
@@ -2994,10 +3305,16 @@ function closePhotoMode(){
 }
 /* ---------- Statistik ---------- */
 function avgHappy(){ let s=0,n=0; for (const b of state.buildings.values()) if (b.kind==='zone' && b.built>=1 && !b.abandoned){ s+=b.happy; n++; } return n?s/n:0; }
+const HIST_EXTRA=['jobless','power','inc','exp'], HIST_KEYS=['pop','money','happy',...HIST_EXTRA];
 function recordHistory(){
   const H=state.hist, M=CONFIG.HISTORY_MAX;
   H.pop.push(Math.round(state.stats.pop)); H.money.push(Math.round(state.money)); H.happy.push(Math.round(avgHappy()));
-  for (const k of ['pop','money','happy']) if (H[k].length>M) H[k].splice(0,H[k].length-M);
+  // ab v1.0: weitere Verläufe (alte Spielstände starten sie leer)
+  const st=state.stats, B=state.budget, T=supplyTotals();
+  for (const k of HIST_EXTRA) if (!H[k]) H[k]=[];
+  H.jobless.push(st.workers>0?Math.round((1-st.employed/st.workers)*100):0); H.power.push(Math.round(T.pu));
+  H.inc.push(Math.round(B.incR+B.incC+B.incI+(B.fares||0)+(B.tour||0))); H.exp.push(Math.round(computeExpenses()));
+  for (const k of HIST_KEYS) if (H[k].length>M) H[k].splice(0,H[k].length-M);
 }
 /* ---------- Stadtfunk: kurze Bürgermeldungen (erfundene Namen) ---------- */
 let feedDay=0, feedTimer=null;
@@ -3043,8 +3360,8 @@ function pushFeed(who,t){
   clearTimeout(feedTimer); feedTimer=setTimeout(()=>$('feed').classList.remove('show'), CONFIG.FEED.SHOW_SEC*1000);
 }
 function shortNum(v){ const a=Math.abs(v); return a>=1e6?(v/1e6).toFixed(1).replace('.',',')+' Mio':a>=1e4?Math.round(v/1e3)+' Tsd':Math.round(v).toLocaleString('de-DE'); }
-function attachChartHover(cv,tip,data,fmt){
-  const draw=()=>drawLineChart(cv,data,fmt);
+function attachChartHover(cv,tip,data,fmt,data2){
+  const draw=()=>drawLineChart(cv,data,fmt,data2);
   let geo=draw(); if (!geo) return;
   const move=e=>{
     const r=cv.getBoundingClientRect(), x=(e.touches?e.touches[0].clientX:e.clientX)-r.left;
@@ -3052,7 +3369,7 @@ function attachChartHover(cv,tip,data,fmt){
     geo=draw(); const g=cv.getContext('2d'), px=geo.X(i), py=geo.Y(data[i]);
     g.strokeStyle='rgba(255,255,255,.35)'; g.lineWidth=1; g.beginPath(); g.moveTo(px,8); g.lineTo(px,cv.clientHeight-18); g.stroke();
     g.fillStyle='#6ea8ff'; g.strokeStyle='#1b2433'; g.lineWidth=2; g.beginPath(); g.arc(px,py,4.5,0,Math.PI*2); g.fill(); g.stroke();
-    const ago=data.length-1-i; tip.textContent=`${fmt(data[i])} · ${ago?('vor '+ago+' Mon.'):'heute'}`; tip.style.display='block';
+    const ago=data.length-1-i; tip.textContent=`${fmt(data[i])}${data2&&data2.length===data.length?' / '+fmt(data2[i]):''} · ${ago?('vor '+ago+' Mon.'):'heute'}`; tip.style.display='block';
     tip.style.left=clamp(px-tip.offsetWidth/2,0,cv.clientWidth-tip.offsetWidth)+'px';
   };
   const leave=()=>{ tip.style.display='none'; geo=draw(); };
@@ -3267,6 +3584,7 @@ function drawSignal(o){
   }
 }
 function drawRails(){
+  drawOwnRails();
   const r=state.rail; if (!r) return;
   const S=CONFIG.MAP_SIZE, R=CONFIG.RAIL, k=r.axis==='y';
   // sichtbarer Abschnitt
@@ -3283,18 +3601,42 @@ function drawRails(){
   for (const o of [-R.TRACK,R.TRACK]){ const [ax,ay]=P(t0,o), [bx,by]=P(t1,o); railTrack(ax,ay,bx,by,'#8a7f72'); }
   // Anschlussgleise der Bahnhöfe
   for (const b of state.buildings.values()){
-    if (b.kind!=='svc' || !CONFIG.SERVICES[b.type].rail) continue;
+    if (b.kind!=='svc' || !CONFIG.SERVICES[b.type].rail || b.onRail) continue;
     const st=railStop(b); railTrack(b.x,b.y,st.x,st.y);
+  }
+}
+/* eigene Gleise: Schotterbett (über Wasser Brücke) und zwei Gleise entlang der Kurve */
+function drawOwnRails(){
+  if (!state.railSegs.size) return;
+  const R=CONFIG.RAIL;
+  for (const s of state.railSegs.values()){
+    if (s.maxx<VIEW.x0||s.minx>VIEW.x1||s.maxy<VIEW.y0||s.miny>VIEW.y1) continue;
+    const p=s.pts; ctx.lineCap='round'; ctx.lineJoin='round';
+    for (let i=0;i<s.n;i++){ const w=isWater((p[i*2]+p[i*2+2])/2,(p[i*2+1]+p[i*2+3])/2);
+      ctx.strokeStyle=w?'#9aa0a6':'#b5aa98'; ctx.lineWidth=R.BED; ctx.beginPath(); ctx.moveTo(p[i*2],p[i*2+1]); ctx.lineTo(p[i*2+2],p[i*2+3]); ctx.stroke(); }
+    if (cam.zoom<0.35) continue;
+    for (let i=0;i<s.n;i++){
+      const ax=p[i*2], ay=p[i*2+1], bx=p[i*2+2], by=p[i*2+3], L=Math.hypot(bx-ax,by-ay)||1, ox=-(by-ay)/L*R.TRACK, oy=(bx-ax)/L*R.TRACK;
+      for (const k of [-1,1]) railTrack(ax+ox*k,ay+oy*k,bx+ox*k,by+oy*k,'#8a7f72');
+    }
   }
 }
 function drawRailCrossings(){
   if (!railCross.length || cam.zoom<0.5) return;
-  const R=CONFIG.RAIL, k=state.rail.axis==='y';
+  const R=CONFIG.RAIL, k=state.rail&&state.rail.axis==='y';
   for (const c of railCross){
     if (c.x<VIEW.x0-30||c.x>VIEW.x1+30||c.y<VIEW.y0-30||c.y>VIEW.y1+30) continue;
-    const L=c.w*0.5+3, t=railT(c.x,c.y);
-    for (const o of [-R.TRACK,R.TRACK]){ const a=railPoint(t-L), b=railPoint(t+L); railTrack(a.x+(k?o:0),a.y+(k?0:o),b.x+(k?o:0),b.y+(k?0:o),'rgba(0,0,0,0)'); }
-    const closed=crossingClosed(t);
+    const L=c.w*0.5+3;
+    let closed;
+    if (c.own){   // Gleise über die Straße neu zeichnen
+      const ox=-c.rty*R.TRACK, oy=c.rtx*R.TRACK;
+      for (const s of [-1,1]) railTrack(c.x-c.rtx*L+ox*s,c.y-c.rty*L+oy*s,c.x+c.rtx*L+ox*s,c.y+c.rty*L+oy*s,'rgba(0,0,0,0)');
+      closed=ownCrossingClosed(c.line,c.arc);
+    } else {
+      const t=railT(c.x,c.y);
+      for (const o of [-R.TRACK,R.TRACK]){ const a=railPoint(t-L), b=railPoint(t+L); railTrack(a.x+(k?o:0),a.y+(k?0:o),b.x+(k?o:0),b.y+(k?0:o),'rgba(0,0,0,0)'); }
+      closed=crossingClosed(t);
+    }
     for (const sgn of [-1,1]){   // Schranken beidseits der Gleise
       const off=R.BED*0.5+2.2, bx=c.x+c.tx*off*sgn, by=c.y+c.ty*off*sgn, nx=-c.ty, ny=c.tx, half=c.w*0.5;
       ctx.lineCap='round';
@@ -3309,6 +3651,22 @@ function drawTrains(){
   updateTrains();
   const R=CONFIG.RAIL;
   for (const tr of trainTs) trainAt(tr.t, tr.look.len, tr.dir, tr.dir>0?-R.TRACK:R.TRACK, tr.look.cars, tr.look.col, tr.look.loco);
+  drawRegionalTrains();
+}
+/* Regionalzüge der eigenen Strecken */
+const REGIO_LOOK={col:['#e9eef2','#ffffff','#2f8a4f'], loco:['#2f8a4f','#3fa363']}, _lp={x:0,y:0,tx:1,ty:0};
+function drawRegionalTrains(){
+  const RO=CONFIG.RAIL.OWN, R=CONFIG.RAIL;
+  for (const line of railLines){
+    const tr=lineTrain(line);
+    for (let w=0;w<RO.CARS;w++){
+      const s=tr.arc-tr.dir*w*RO.CAR_LEN; if (s<0||s>line.L) continue;
+      linePoint(line,s,_lp); const ux=_lp.tx*tr.dir, uy=_lp.ty*tr.dir, off=tr.dir>0?-R.TRACK:R.TRACK;
+      const x=_lp.x-_lp.ty*off, y=_lp.y+_lp.tx*off; if (x<VIEW.x0-20||x>VIEW.x1+20||y<VIEW.y0-20||y>VIEW.y1+20) continue;
+      const c=w===0?REGIO_LOOK.loco:REGIO_LOOK.col;
+      drawBoxAt(x,y,ux,uy,-uy,ux,RO.CAR_LEN*0.46,1.3,0.4,w===0?3.4:3.1,[c[0],c[1],c[0],c[1]],w===0?'#c9ccd1':REGIO_LOOK.col[2]);
+    }
+  }
 }
 function drawWeatherGround(){
   const t=wxVisual(), S=CONFIG.MAP_SIZE, si=seasonIdx();
@@ -3441,32 +3799,159 @@ function drawPhotoTitle(){
   ctx.font=`600 ${fs*0.36}px system-ui,sans-serif`; ctx.lineWidth=fs*0.08; const sub=dateString();
   ctx.strokeText(sub,x+2,y-fs*0.95); ctx.fillStyle='rgba(255,248,230,.9)'; ctx.fillText(sub,x+2,y-fs*0.95);
 }
-function drawLineChart(cv,data,fmt){
+function drawLineChart(cv,data,fmt,data2){
   const dpr=window.devicePixelRatio||1, w=cv.clientWidth, h=cv.clientHeight;
   cv.width=w*dpr; cv.height=h*dpr; const g=cv.getContext('2d'); g.scale(dpr,dpr);
   const L=56, R=10, T=8, B=18;
   if (data.length<2){ g.fillStyle='rgba(255,255,255,.55)'; g.font='12px system-ui,sans-serif'; g.fillText('Noch zu wenig Daten (ein Wert pro Monat)',L,h/2); return null; }
-  let lo=Math.min(...data), hi=Math.max(...data); if (lo>0 && lo<hi*0.4) lo=0; if (hi===lo){ hi+=1; lo-=1; }
+  const all=data2&&data2.length?data.concat(data2):data;
+  let lo=Math.min(...all), hi=Math.max(...all); if (lo>0 && lo<hi*0.4) lo=0; if (hi===lo){ hi+=1; lo-=1; }
   const X=i=>L+(w-L-R)*i/(data.length-1), Y=v=>T+(h-T-B)*(1-(v-lo)/(hi-lo));
   g.strokeStyle='rgba(255,255,255,.08)'; g.lineWidth=1; g.fillStyle='rgba(255,255,255,.55)'; g.font='11px system-ui,sans-serif'; g.textAlign='right';
   for (let k=0;k<=2;k++){ const v=lo+(hi-lo)*k/2, y=Y(v); g.beginPath(); g.moveTo(L,y); g.lineTo(w-R,y); g.stroke(); g.fillText(shortNum(v),L-6,y+4); }
   g.textAlign='left'; g.fillText('vor '+(data.length-1)+' Monaten',L,h-4); g.textAlign='right'; g.fillText('heute',w-R,h-4);
   g.strokeStyle='#6ea8ff'; g.lineWidth=2; g.lineJoin='round'; g.beginPath(); data.forEach((v,i)=>i?g.lineTo(X(i),Y(v)):g.moveTo(X(i),Y(v))); g.stroke();
+  if (data2 && data2.length===data.length){ g.strokeStyle='#e8a23d'; g.beginPath(); data2.forEach((v,i)=>i?g.lineTo(X(i),Y(v)):g.moveTo(X(i),Y(v))); g.stroke(); }
   return {X,Y,L,R,w};
 }
-function openStats(tab){
-  const H=state.hist, money=v=>fmtMoney(Math.round(v)), num=v=>Math.round(v).toLocaleString('de-DE'), pct=v=>Math.round(v)+' %';
+/* ---------- Statistik-Fenster: Reiter mit Übersichten ----------
+   Alle Zahlen werden beim Öffnen frisch aus dem Spielzustand berechnet (nichts davon wird gespeichert, außer den Verläufen). */
+const STATS_TABS=[['overview','Übersicht'],['history','Verlauf'],['supply','Versorgung'],['services','Dienste'],['finance','Finanzen'],['traffic','Verkehr'],['feed','Stadtfunk']];
+let statsTab='overview';
+function statBar(label, val, max, txt, warnBelow){
+  const p=max>0?clamp(val/max,0,1):0, bad=warnBelow!==undefined && val<warnBelow;
+  return `<div class="sbar"><div class="sbarT"><span>${label}</span><b class="${bad?'negc':''}">${txt}</b></div><div class="sbarB"><i style="width:${Math.round(p*100)}%" class="${bad?'bad':''}"></i></div></div>`;
+}
+function statRow(label, val){ return `<div class="line"><span>${label}</span><b>${val}</b></div>`; }
+function zoneList(){ const z=[]; for (const b of state.buildings.values()) if (b.kind==='zone' && b.built>=1) z.push(b); return z; }
+/* Gründe für Unzufriedenheit: Anteil betroffener Wohnhäuser (gleiche Bedingungen wie der Stadtfunk) */
+function unhappyReasons(){
+  const R=zoneList().filter(b=>b.zone==='R' && !b.abandoned); if (!R.length) return [];
+  const f=fn=>R.filter(fn).length/R.length, list=[
+    ['Kein Strom', f(b=>!b.power)], ['Kein Wasser', f(b=>!b.water)],
+    ['Kein Abwasser', sewageOn()?f(b=>!b.sewer):0], ['Schmutziges Wasser', f(b=>b.dirtyW)],
+    ['Müll wird nicht abgeholt', garbageOn()?f(b=>(b.trash||0)>CONFIG.GARBAGE.FREE_DAYS):0],
+    ['Lange Wege, Stau', f(b=>b.commute>CONFIG.TRAFFIC.JAM_START)], ['Luftverschmutzung', f(b=>pollutionAt(b.x,b.y)>1.5)],
+    ['Keine Schule erreichbar', state.milestone>=2?f(b=>!(b.cov&(8|128|256))):0], ['Keine Klinik erreichbar', state.milestone>=2?f(b=>!(b.cov&4)):0],
+    ['Keine Polizei erreichbar', state.milestone>=1?f(b=>!(b.cov&1)):0], ['Keine Feuerwehr erreichbar', state.milestone>=1?f(b=>!(b.cov&2)):0],
+    ['Keine Bestattung erreichbar', state.milestone>=CONFIG.DEATH.FROM_MILESTONE?f(b=>!(b.cov&(16384|32768))):0],
+    ['Brand im Haus', f(b=>b.fire)],
+  ];
+  return list.filter(x=>x[1]>=0.02).sort((a,b)=>b[1]-a[1]).slice(0,6);
+}
+function statsOverview(){
+  const st=state.stats, Z=zoneList(), num=v=>Math.round(v).toLocaleString('de-DE');
+  const lvl=[0,0,0], ab=Z.filter(b=>b.abandoned).length; for (const b of Z) if (!b.abandoned) lvl[b.lvl-1]++;
+  const cells=state.cells.filter(c=>c.zone), built=cells.filter(c=>c.bld).length;
+  const jobless=st.workers>0?(1-st.employed/st.workers)*100:0;
+  const R=Z.filter(b=>b.zone!=='I' && !b.abandoned), lv=R.length?R.reduce((a,b)=>a+(b.lv??50),0)/R.length:0;
+  const dm=z=>{ const v=Math.round(state.demand[z]); return `<span class="${v<0?'negc':'pos'}">${v>0?'+':''}${v}</span>`; };
+  let h=scenarioHtml()+`<div class="cols2"><div>
+    ${statRow('Einwohner',num(st.pop))}${statRow('Arbeitskräfte',num(st.workers))}
+    ${statRow('Arbeitsplätze Gewerbe',num(st.jobsC))}${statRow('Arbeitsplätze Industrie',num(st.jobsI))}
+    ${statRow('Arbeitslosenquote',`<span class="${jobless>15?'negc':''}">${Math.round(jobless)} %</span>`)}
+    ${statRow('Nachfrage W / G / I',`${dm('R')} / ${dm('C')} / ${dm('I')}`)}
+  </div><div>
+    ${statRow('Gebäude Stufe 1 / 2 / 3',`${lvl[0]} / ${lvl[1]} / ${lvl[2]}`)}${statRow('Verlassene Gebäude',`<span class="${ab?'negc':''}">${ab}</span>`)}
+    ${statRow('Zonenfläche bebaut',`${cells.length?Math.round(built/cells.length*100):0} % von ${num(cells.length)} Zellen`)}
+    ${statRow('Zufriedenheit (Schnitt)',Math.round(avgHappy())+' %')}${statRow('Landwert Wohnen/Gewerbe (Schnitt)',Math.round(lv))}
+  </div></div>`;
+  if (state.districts.length){
+    h+=`<h4>Bezirke</h4><table class="stab"><tr><th>Bezirk</th><th>Einw.</th><th>Zufr.</th><th>Landwert</th><th>Richtlinien</th></tr>`;
+    for (const d of state.districts){
+      let p=0,hs=0,n=0,l=0,ln=0; for (const b of Z){ if (b.dist!==d.id || b.abandoned) continue; if (b.zone==='R') p+=b.occ; hs+=b.happy; n++; if (b.zone!=='I'){ l+=b.lv??50; ln++; } }
+      const rules=[d.t30?'Tempo 30':'',d.smoke?'Rauchverbot':'',d.hr?'Hochhausverbot':''].filter(Boolean).join(', ')||'–';
+      h+=`<tr><td><i class="zdot" style="background:${d.color}"></i>${d.name}</td><td>${num(p)}</td><td>${n?Math.round(hs/n)+' %':'–'}</td><td>${ln?Math.round(l/ln):'–'}</td><td>${rules}</td></tr>`;
+    }
+    h+=`</table>`;
+  }
+  return h;
+}
+const STAT_CHARTS=[['pop','Einwohner','num'],['money','Kontostand','money'],['happy','Zufriedenheit (Durchschnitt)','pct'],['jobless','Arbeitslosenquote','pct'],['power','Strombedarf','mw']];
+function statsHistory(){
+  return STAT_CHARTS.map(([k,t])=>`<h4>${t}</h4><div class="chartBox"><canvas id="ch_${k}" aria-label="${t} pro Monat"></canvas><div class="chartTip" id="tp_${k}"></div></div>`).join('')
+    +`<p class="snote">Ein Wert pro Monat, die letzten 10 Jahre. Arbeitslosigkeit und Strombedarf werden ab Version 1.0 aufgezeichnet.</p>`;
+}
+function supplyTotals(){
+  let pp=0,pu=0,wp=0,wu=0,sp=0; if (utilByComp) for (const u of utilByComp.values()){ pp+=u.pp; pu+=u.pu; wp+=u.wp; wu+=u.wu; sp+=u.sp; }
+  return {pp,pu,wp,wu,sp};
+}
+function statsSupply(){
+  const T=supplyTotals(), f=v=>Math.round(v).toLocaleString('de-DE');
+  const pc=(a,b)=>b>0?` (${Math.round(a/b*100)} %)`:'';
+  let h=`<h4>Erzeugung und Bedarf</h4>
+    ${statBar('Strom',T.pp,Math.max(T.pp,T.pu),`${f(T.pp)} / ${f(T.pu)} MW${pc(T.pp,T.pu)}`,T.pu)}
+    ${statBar('Wasser',T.wp,Math.max(T.wp,T.wu),`${f(T.wp)} / ${f(T.wu)} m³${pc(T.wp,T.wu)}`,T.wu)}
+    ${sewageOn()?statBar('Abwasser',T.sp,Math.max(T.sp,T.wu),`${f(T.sp)} / ${f(T.wu)} m³${pc(T.sp,T.wu)}`,T.wu):''}
+    <p class="snote">Linke Zahl: was deine Anlagen liefern. Rechte Zahl: was die Stadt braucht. Unter 100 % fehlt einem Teil der Häuser die Versorgung.</p>`;
+  const fills=[...state.buildings.values()].filter(b=>b.type==='dump'||b.type==='cemetery');
+  if (fills.length){ h+=`<h4>Füllstände</h4>`; let i={dump:0,cemetery:0};
+    for (const b of fills){ const cap=CONFIG.SERVICES[b.type].cap, v=b.fill||0; i[b.type]++;
+      h+=statBar(`${CONFIG.SERVICES[b.type].label} ${i[b.type]}`,v,cap,`${Math.round(v/cap*100)} % voll`); } }
+  const groups=new Map(); for (const b of state.buildings.values()){ if (b.kind!=='svc') continue; const S=CONFIG.SERVICES[b.type]; if (!(S.power||S.water||S.sewer||S.battery)) continue;
+    const g=groups.get(b.type)||{n:0,out:0}; g.n++; if (b.out>0) g.out++; groups.set(b.type,g); }
+  if (groups.size){ h+=`<h4>Anlagen</h4><table class="stab"><tr><th>Anlage</th><th>Anzahl</th><th>Leistung</th><th>Kosten/Monat</th></tr>`;
+    for (const [t,g] of groups){ const S=CONFIG.SERVICES[t];
+      const cap=S.power?`${f(S.power*g.n)} MW`:S.water?`${f(S.water*g.n)} m³ Wasser`:S.sewer?`${f(S.sewer*g.n)} m³ Abwasser`:'Speicher';
+      h+=`<tr><td>${S.label}${g.out?` <span class="negc">(${g.out} ausgefallen)</span>`:''}</td><td>${g.n}</td><td>${cap}</td><td>${fmtMoney(S.upkeep*g.n)}</td></tr>`; }
+    h+=`</table>`; }
+  return h;
+}
+function statsServices(){
+  const Z=zoneList().filter(b=>!b.abandoned), R=Z.filter(b=>b.zone==='R');
+  const share=(list,fn)=>list.length?list.filter(fn).length/list.length:0, pc=v=>Math.round(v*100)+' %';
+  const rows=[['Polizei',share(Z,b=>b.cov&1)],['Feuerwehr',share(Z,b=>b.cov&2)],['Klinik',share(Z,b=>b.cov&4)],['Bildung (Wohnen)',share(R,b=>b.cov&(8|128|256))],
+    ['Müllabfuhr',share(Z,b=>b.cov&32)],['Parks (Wohnen)',share(R,b=>b.cov&PARK_BITS)],['Bestattung (Wohnen)',share(R,b=>b.cov&(16384|32768))],['Bus, Bahn (Wohnen)',share(R,b=>b.bus||(b.cov&8192))]];
+  let h=`<h4>Abdeckung</h4>`+rows.map(([l,v])=>statBar(l,v,1,pc(v),0.6)).join('')+`<p class="snote">Anteil der Gebäude in Reichweite. Unter 60 % ist rot markiert. Die Ansichten unter Werkzeuge zeigen, wo die Lücken liegen.</p>`;
+  const r=unhappyReasons();
+  h+=`<h4>Was die Bürger am meisten stört</h4>`+(r.length ? r.map(([l,v])=>statBar(l,v,1,pc(v)+' der Wohnhäuser')).join('') : '<p class="snote">Nichts Nennenswertes. Die Bürger sind zufrieden.</p>');
+  return h;
+}
+function statsFinance(){
+  const B=state.budget, f=v=>fmtMoney(Math.round(v));
+  let util=0, svc=0; const byType=new Map();
+  for (const b of state.buildings.values()){ if (b.kind!=='svc') continue; const S=CONFIG.SERVICES[b.type]; if (S.cat==='util') util+=S.upkeep; else svc+=S.upkeep; byType.set(b.type,(byType.get(b.type)||0)+S.upkeep); }
+  const top=[...byType].sort((a,b)=>b[1]-a[1])[0];
+  const inc=B.incR+B.incC+B.incI+(B.fares||0)+(B.tour||0), exp=B.roads+util+svc+(B.bus||0)+B.loans+(B.pol||0);
+  const parts=[['Straßen',B.roads],['Versorgung',util],['Dienste, Parks, Wahrzeichen',svc],['Bus und Straßenbahn',B.bus||0],['Kredite',B.loans],['Verordnungen',B.pol||0]].filter(x=>x[1]>0);
+  let h=`<h4>Einnahmen und Ausgaben pro Monat</h4><div class="chartBox"><canvas id="ch_fin" aria-label="Einnahmen und Ausgaben pro Monat"></canvas><div class="chartTip" id="tp_fin"></div></div>
+    <div class="slegend"><span><i style="background:#6ea8ff"></i>Einnahmen</span><span><i style="background:#e8a23d"></i>Ausgaben</span></div>
+    ${statRow('Einnahmen jetzt',`<span class="pos">${f(inc)}</span>`)}${statRow('Ausgaben jetzt',`<span class="negc">${f(exp)}</span>`)}${statRow('Saldo',`<span class="${inc-exp<0?'negc':'pos'}">${f(inc-exp)}</span>`)}
+    <h4>Ausgaben nach Bereich</h4>`+parts.map(([l,v])=>statBar(l,v,exp,`${f(v)} · ${Math.round(v/Math.max(1,exp)*100)} %`)).join('');
+  if (top) h+=`<p class="snote">Teuerster Gebäudetyp: <b>${CONFIG.SERVICES[top[0]].label}</b> mit ${f(top[1])} im Monat.</p>`;
+  return h;
+}
+function statsTraffic(){
+  const segs=[...state.segs.values()].filter(s=>s.type!=='highway'), cars=state.cars.filter(c=>!c.dead&&!c.bus).length;
+  const jam=segs.length?segs.filter(s=>(s.cong||0)>0.7).length/segs.length:0;
+  const R=zoneList().filter(b=>b.zone==='R'&&!b.abandoned), occ=fn=>Math.round(R.filter(fn).reduce((a,b)=>a+b.occ,0)).toLocaleString('de-DE');
+  let h=`${statRow('Autos und Lkw unterwegs',cars.toLocaleString('de-DE'))}${statRow('Gestaute Straßen (über 70 % Auslastung)',`<span class="${jam>0.15?'negc':''}">${Math.round(jam*100)} %</span>`)}
+    ${statRow('Buslinien / Straßenbahnlinien',`${state.busLines.filter(l=>l.mode!=='tram').length} / ${state.busLines.filter(l=>l.mode==='tram').length}`)}
+    ${statRow('Einwohner mit Bus-Anschluss',occ(b=>b.bus&&!b.tram))}${statRow('Einwohner mit Straßenbahn-Anschluss',occ(b=>b.tram))}
+    ${statRow('Eigene Bahnstrecken / Gleislänge',`${railLines.length} / ${(ownRailLength()/1000).toFixed(1).replace('.',',')} km`)}${statRow('Einwohner mit Bahnhof in Reichweite',occ(b=>b.cov&8192))}${statRow('Fahrkarten-Einnahmen',fmtMoney(Math.round(state.budget.fares||0))+' / Monat')}`;
+  const top=segs.filter(s=>(s.cong||0)>0.05).sort((a,b)=>(b.cong||0)-(a.cong||0)).slice(0,5);
+  h+=`<h4>Die vollsten Straßen</h4>`;
+  if (!top.length) h+='<p class="snote">Nirgends nennenswerter Verkehr.</p>';
+  else h+=top.map((s,i)=>`<button class="btn sec srow" data-seg="${s.id}"><span>${i+1}. ${CONFIG.ROAD[s.type].label}, ${Math.round(s.len)} m</span><b style="color:${congColor(s.cong||0)}">${Math.round((s.cong||0)*100)} %</b></button>`).join('')
+    +'<p class="snote">Antippen springt zur Straße.</p>';
+  return h;
+}
+function statsFeed(){
   const feed = state.feed.length ? state.feed.map(f=>`<li><b>${f.who}</b><small>${f.date}</small><br>${f.t}</li>`).join('') : '<li>Noch keine Meldungen.</li>';
-  openModal(`<h2>${ico('trend')}Statistik</h2>${scenarioHtml()}
-    <h4>Einwohner</h4><div class="chartBox"><canvas id="chPop" aria-label="Einwohner pro Monat"></canvas><div class="chartTip" id="tpPop"></div></div>
-    <h4>Kontostand</h4><div class="chartBox"><canvas id="chMoney" aria-label="Kontostand pro Monat"></canvas><div class="chartTip" id="tpMoney"></div></div>
-    <h4>Zufriedenheit (Durchschnitt)</h4><div class="chartBox"><canvas id="chHappy" aria-label="Zufriedenheit pro Monat"></canvas><div class="chartTip" id="tpHappy"></div></div>
-    <h4>${ico('radio')}Stadtfunk</h4><ul class="feedList" id="feedList">${feed}</ul>`, true);
+  return `<ul class="feedList" id="feedList">${feed}</ul>`;
+}
+function openStats(tab){
+  if (tab) statsTab=tab;
+  computeStats(); computeUtilities();
+  const body={overview:statsOverview, history:statsHistory, supply:statsSupply, services:statsServices, finance:statsFinance, traffic:statsTraffic, feed:statsFeed}[statsTab]();
+  const tabs=STATS_TABS.map(([k,l])=>`<button class="stTab ${k===statsTab?'on':''}" data-st="${k}">${l}</button>`).join('');
+  openModal(`<h2>${ico('trend')}Statistik</h2><div class="stTabs">${tabs}</div>${body}`, true);
+  for (const b of $('modalC').querySelectorAll('[data-st]')) b.onclick=()=>{ sfx('click'); openStats(b.dataset.st); };
+  for (const b of $('modalC').querySelectorAll('[data-seg]')) b.onclick=()=>{ const s=state.segs.get(+b.dataset.seg); if (!s) return; const m=Math.floor(s.pts.length/4)*2; cam.x=s.pts[m]; cam.y=s.pts[m+1]; updateCam(); closeModal(); showInfo({kind:'seg',id:s.id}); };
+  const H=state.hist, fm={num:v=>Math.round(v).toLocaleString('de-DE'), money:v=>fmtMoney(Math.round(v)), pct:v=>Math.round(v)+' %', mw:v=>Math.round(v)+' MW'};
   requestAnimationFrame(()=>{
-    attachChartHover($('chPop'),$('tpPop'),H.pop,num);
-    attachChartHover($('chMoney'),$('tpMoney'),H.money,money);
-    attachChartHover($('chHappy'),$('tpHappy'),H.happy,pct);
-    if (tab==='feed') $('feedList').scrollIntoView({block:'start'});
+    if (statsTab==='history') for (const [k,,f] of STAT_CHARTS) attachChartHover($('ch_'+k),$('tp_'+k),H[k]||[],fm[f]);
+    if (statsTab==='finance') attachChartHover($('ch_fin'),$('tp_fin'),H.inc||[],fm.money,H.exp||[]);
   });
 }
 /* ---------- Boden, Wasser, Flugzeuge ---------- */
@@ -3775,7 +4260,7 @@ function congColor(c){
 function drawRoadPreview(){
   if (tool.kind!=='road') return;
   const g=roadGeometry(tool.pts, tool.hover);
-  const R=CONFIG.ROAD[tool.roadType];
+  const R=tool.rail ? {width:CONFIG.RAIL.BED} : CONFIG.ROAD[tool.roadType];
   ctx.lineCap='round'; ctx.lineJoin='round';
   if (g){
     const ok = tool.check && tool.check.ok;
@@ -3798,7 +4283,7 @@ function drawRoadPreview(){
   // Punkte
   const all=tool.pts.concat(tool.hover?[tool.hover]:[]);
   for (let i=0;i<all.length;i++){
-    const p=all[i]; const snapped=p.node||p.seg;
+    const p=all[i]; const snapped=snapHit(p);
     ctx.fillStyle = snapped ? '#ffd34d' : '#ffffff';
     ctx.beginPath(); ctx.arc(p.x,p.y,(snapped?3.2:2.4)/Math.max(0.5,cam.zoom)*1.4,0,Math.PI*2); ctx.fill();
   }
@@ -3809,7 +4294,7 @@ function drawPreviewLabel(){
   const g=roadGeometry(tool.pts, tool.hover);
   if (!g || !tool.check) return;
   proj(tool.hover.x, tool.hover.y, 0);
-  const ang = !tool.snapAng ? '' : (tool.snapAng.rel && tool.snapAng.deg===180) ? ' · geradeaus' : ` · ${tool.snapAng.deg}°${tool.snapAng.rel?' zur Straße':''}`;
+  const ang = !tool.snapAng ? '' : (tool.snapAng.rel && tool.snapAng.deg===180) ? ' · geradeaus' : ` · ${tool.snapAng.deg}°${tool.snapAng.rel?(tool.rail?' zum Gleis':' zur Straße'):''}`;
   const txt = tool.check.ok ? `${Math.round(tool.check.len)} m${ang}${tool.check.waterLen>0?` (Brücke ${Math.round(tool.check.waterLen)} m)`:''} · ${fmtMoney(tool.check.cost)}` : tool.check.reason;
   ctx.font='600 12px system-ui,sans-serif';
   const w=ctx.measureText(txt).width+14;
@@ -4570,6 +5055,27 @@ function drawSvcBuilding(b){
         ctx.strokeStyle='#333'; ctx.lineWidth=Math.max(0.6,0.2*z); ctx.beginPath(); ctx.moveTo(PX,PY); ctx.lineTo(PX,PY-1.1*z); ctx.moveTo(PX,PY); ctx.lineTo(PX+0.8*z,PY); ctx.stroke();
       }
     });
+  } else if (b.onRail && (b.type==='station'||b.type==='cargo')){
+    // Bahnhof auf dem Gleis: Gleise laufen mittig durch, Empfangsgebäude zur Straße, Bahnsteige mit Dach
+    const R=CONFIG.RAIL, vT=(R.TRACK+2.6)/b.hd, box=(u,v,hw,hd,h0,h1,col,top)=>drawBoxAt(lotX(b,u,v),lotY(b,u,v),b.tx,b.ty,b.nx,b.ny,hw,hd,h0,h1,faceColors(b,col),top||shade(col,1.1));
+    lotQuad(b,-0.98,-0.98,0.98,-0.5,'#cfc6b4');
+    if (b.type==='station'){
+      for (const v of [-vT,vT]){
+        add(0,v,()=>{ box(0,v,b.hw*0.85,1.2,0,0.8,'#c9c4b8','#dcd7cc');
+          for (const u of [-0.7,-0.25,0.25,0.7]) cyl(lotX(b,u,v),lotY(b,u,v),0.22,0.8,4.4,'#5d6168','#45484e',null);
+          box(0,v,b.hw*0.8,1.7,4.4,4.9,'#577b94','#6d93ad'); });
+      }
+      add(0,-0.75,()=>{ const cx=lotX(b,0,-0.75), cy=lotY(b,0,-0.75), hw=b.hw*0.45, hd=b.hd*0.2, H=b.h;
+        gfxFaces(b,cx,cy,hw,hd,H,c.wall,TILES.flat,null,'#8a4b3a');
+        drawGableRoof({x:cx,y:cy,tx:b.tx,ty:b.ty,nx:b.nx,ny:b.ny,hw,hd},H,3,{faces:c.faces,roofFaces:faceColors(b,S.roof||'#8a4b3a')});
+        const fx=cx-b.nx*(hd+0.05), fy=cy-b.ny*(hd+0.05); proj(fx,fy,H-1.6);
+        ctx.fillStyle='#fdfbf5'; ctx.beginPath(); ctx.arc(PX,PY,Math.max(1.4,1.1*z),0,Math.PI*2); ctx.fill(); });
+    } else {
+      add(0,-0.72,()=>{ const cx=lotX(b,0,-0.72), cy=lotY(b,0,-0.72), hw=b.hw*0.7, hd=b.hd*0.24; gfxFaces(b,cx,cy,hw,hd,8,c.wall,TILES.ind,null); gfxFlatRoof(cx,cy,b,hw,hd,8,c.top); });
+      const ccol=[['#d24b3e','#a9372d'],['#2f6fb3','#245890'],['#e3b23c','#b88f2c'],['#3d9a5a','#2f7a47']];
+      for (let i=0;i<6;i++){ const u=-0.75+i*0.3, k=(b.id+i)%4; add(u,0.7,()=>drawBoxAt(lotX(b,u,0.7),lotY(b,u,0.7),b.tx,b.ty,b.nx,b.ny,3,1.2,0,2.6+(i%2)*2.6,[ccol[k][1],ccol[k][0],ccol[k][1],ccol[k][0]],ccol[k][0])); }
+      add(0.2,0,()=>{ for (const v of [-0.42,0.42]) box(0.2,v,0.5,0.5,0,9,'#e3b23c'); box(0.2,0,0.7,b.hd*0.48,9,10.2,'#e3b23c'); });
+    }
   } else if (b.type==='cargo'){
     lotQuad(b,-0.98,-0.98,0.98,0.98,'#a8a49b');
     ctx.strokeStyle='#5b4a3a'; ctx.lineWidth=Math.max(0.8,0.5*z); ctx.beginPath(); lotLine(b,-0.98,0.35,0.98,0.35); lotLine(b,-0.98,0.6,0.98,0.6); ctx.stroke();
@@ -5218,10 +5724,10 @@ const GROUPS=[
     {label:'Ansichten', icon:'layers', tool:'menu:views'}]},
 ];
 function itemActive(it){
-  if (it.svc) return (tool.kind==='menu:list' || tool.kind==='place') && tool.svcList===it.svc;
+  if (it.svc) return ((tool.kind==='menu:list' || tool.kind==='place') && tool.svcList===it.svc) || (tool.rail && it.svc.includes('station'));
   if (it.tool==='bus') return tool.kind==='bus' && (tool.transit||'bus')===it.transit;
   if (it.tool==='city') return tool.kind==='city' && tool.cityPart===it.part;
-  return tool.kind===it.tool;
+  return tool.kind===it.tool && !(it.tool==='road' && tool.rail);
 }
 function buildToolbar(){
   const bar=$('bar'); bar.innerHTML='';
@@ -5303,7 +5809,19 @@ const LEGEND={
 function buildSubmenu(){
   const sub=$('sub'); sub.innerHTML='';
   const sep=()=>sub.appendChild(Object.assign(document.createElement('div'),{className:'sep'}));
-  if (tool.kind==='road'){
+  if (tool.kind==='road' && tool.rail){
+    sub.appendChild(optButton(`${ico('train')}<span>Gleis bauen</span><small>${CONFIG.RAIL.OWN.COST} ₵/m</small>`, true, ()=>{}));
+    for (const key of ['station','cargo']){ const S=CONFIG.SERVICES[key], locked=!isUnlocked(key);
+      sub.appendChild(optButton(`${ico(S.icon)}<span>${S.label}</span><small>${locked?ico('lock')+unlockText(key):fmtMoney(S.cost)}</small>`, false, ()=>{
+        if (locked){ toast(`${S.label}: freigeschaltet ab ${unlockText(key)}`,'bad'); return; }
+        const grp=tool.group; selectTool('place'); tool.svc=key; tool.svcList=['station','cargo']; tool.group=grp; buildToolbar(); }, locked)); }
+    sep();
+    for (const [mode,ic,lb] of [['straight','straight','Gerade'],['curve','curve','Kurve']]){
+      sub.appendChild(optButton(`${ico(ic)}<span>${lb}</span>`, tool.roadMode===mode, ()=>{ tool.roadMode=mode; tool.pts=[]; tool.pend=false; tool.hover=null; buildSubmenu(); updateHint(); refreshPreview(); }));
+    }
+    sep();
+    sub.appendChild(optButton(`${ico('grid')}<span>Raster ${tool.grid?'an':'aus'}</span><small>8 m · 45°</small>`, tool.grid, ()=>{ tool.grid=!tool.grid; saveSettings(); buildSubmenu(); refreshPreview(); }));
+  } else if (tool.kind==='road'){
     for (const key of ['small','avenue','oneway']){
       const R=CONFIG.ROAD[key], locked=!isUnlocked('road_'+key);
       sub.appendChild(optButton(`${ico(R.icon)}<span>${R.label}</span><small>${locked?ico('lock')+unlockText('road_'+key):R.costPerM+' ₵/m'}</small>`, tool.roadType===key, ()=>{
@@ -5357,6 +5875,8 @@ function buildSubmenu(){
   } else if (tool.kind==='menu:views'){
     for (const [key,ic,lb] of VIEWS) sub.appendChild(optButton(`${ico(ic)}<span>${lb}</span>`, state.overlay===key, ()=>{ state.overlay=key; buildToolbar(); }));
   } else if ((tool.kind==='menu:list' || tool.kind==='place') && tool.svcList){
+    if (tool.svcList.includes('station')){ const lk=!isUnlocked('rail');
+      sub.appendChild(optButton(`${ico(lk?'lock':'train')}<span>Gleis bauen</span><small>${lk?unlockText('rail'):CONFIG.RAIL.OWN.COST+' ₵/m'}</small>`, false, ()=>selectRail(), lk)); }
     svcButtons(sub, null, tool.svcList);
   } else if (tool.kind==='menu:util' || (tool.kind==='place' && CONFIG.SERVICES[tool.svc].cat==='util')){
     svcButtons(sub,'util');
@@ -5372,6 +5892,7 @@ function updateHint(){
   else if (tool.kind==='road'){
     const k=tool.pts.length;
     if (tool.pend) t = 'Punkte ziehen zum Anpassen, dann „Bauen“';
+    else if (tool.rail && k===0) t = 'Gleis: Start an der Bahnstrecke oder an einem eigenen Gleis tippen';
     else if (tool.roadMode==='straight') t = k===0 ? 'Startpunkt tippen' : 'Endpunkt tippen';
     else t = k===0 ? 'Startpunkt tippen' : (k===1 ? 'Kurvenpunkt tippen' : 'Endpunkt tippen');
     if (!tool.pend && lastPointerType!=='mouse') t += ' · Der Punkt sitzt über dem Finger';
@@ -5404,7 +5925,13 @@ function updateHint(){
   $('hintT').innerHTML=t; // nur feste Texte aus dem Spiel, keine Eingaben
   $('hint').classList.toggle('show', !!t);
 }
+/* Gleisbau: Straßenwerkzeug im Gleis-Modus (gleiche Bedienung, eigene Regeln) */
+function selectRail(){
+  if (!isUnlocked('rail')){ toast(`Eigene Gleise: freigeschaltet ab ${unlockText('rail')}`,'bad'); return; }
+  const grp=tool.group; selectTool('road'); tool.rail=true; tool.group=grp; if (tool.roadMode==='upgrade') tool.roadMode='straight'; buildToolbar(); updateHint();
+}
 function selectTool(k){
+  tool.rail=false;
   if (k==='none'){ tool.group=null; tool.svcList=null; } else if (k!=='place') tool.svcList=null;
   tool.kind=k; tool.pts=[]; tool.hover=null; tool.check=null; tool.place=null; tool.zoneHover=null; tool.pend=false; tool.finger=null;
   buildToolbar(); updateRoadOk();
@@ -5599,7 +6126,7 @@ $('menuBtn').onclick=openPause;
 function refreshPreview(){
   if (tool.kind!=='road'){ tool.check=null; tool.pend=false; updateRoadOk(); return; }
   const g=roadGeometry(tool.pts, tool.hover);
-  tool.check = g ? validateRoad(g, tool.roadType) : null;
+  tool.check = g ? (tool.rail ? validateRail(g) : validateRoad(g, tool.roadType)) : null;
   updateRoadOk();
 }
 /* Handy: Leiste „Bauen / Verwerfen“ für die bereitliegende Straße */
@@ -5616,9 +6143,9 @@ function updateRoadOk(){
 function buildPending(){
   if (!tool.pend || !tool.hover) return;
   const g=roadGeometry(tool.pts, tool.hover);
-  const endNode = g ? undoable(()=>buildRoad(g, tool.roadType)) : null;
+  const endNode = g ? undoable(()=>tool.rail ? buildRail(g) : buildRoad(g, tool.roadType)) : null;
   if (!endNode){ refreshPreview(); return; }
-  tool.pts=[{x:endNode.x,y:endNode.y,node:endNode.id}]; // Straße fortsetzen
+  tool.pts=[tool.rail ? {x:endNode.x,y:endNode.y,rnode:endNode.id} : {x:endNode.x,y:endNode.y,node:endNode.id}]; // fortsetzen
   tool.pend=false; tool.hover=null;
   refreshPreview(); updateHint();
 }
@@ -5679,6 +6206,7 @@ const HELP_HTML=`<h2>${ico('book')}Anleitung</h2>
 <b>6. Busse</b> – Ab „Kleinstadt“: Haltestellen antippen und „Fertig“. Die Linie fährt im Kreis, ersetzt Autofahrten und macht Anwohner zufriedener.<br>
 <b>7. Brände</b> – Ab „Dorf“ können Gebäude brennen. Mit Feuerwehr in Reichweite wird gelöscht, sonst brennt das Gebäude ab.<br>
 <b>8. Budget</b> – Steuern anpassen und bei Bedarf Kredite aufnehmen.<br><br>
+<b>Bahn</b> – Ab „Stadt“ unter Verkehr → Bahn: „Gleis bauen“ wie eine Straße, Start an der Bahnstrecke oder an einem eigenen Gleis. Bahnhöfe rasten auf ein Gleis ein. Auf jeder eigenen Strecke pendelt ein Regionalzug.<br>
 <b>Leiste unten:</b> Bauen, Versorgung, Dienste, Freizeit, Verkehr und Werkzeuge öffnen jeweils eine Reihe mit Bereichen. „Zurück“ macht den letzten Bau rückgängig. Budget, Statistik, Einstellungen und Gebäude-Infos öffnen sich rechts am Rand.<br>
 <b>Steuerung:</b> Zwei Finger verschieben und zoomen die Karte. Ohne Werkzeug Gebäude oder Straßen antippen für Infos. Am PC: Maus (rechts ziehen = verschieben), Mausrad, WASD, Leertaste = Pause.
 </p>`;
@@ -6007,9 +6535,9 @@ function onToolTap(sx,sy){
       return;
     } else {
       const g=roadGeometry(tool.pts, sn);
-      const endNode=undoable(()=>buildRoad(g, tool.roadType));
+      const endNode=undoable(()=>tool.rail ? buildRail(g) : buildRoad(g, tool.roadType));
       if (endNode){
-        tool.pts=[{x:endNode.x,y:endNode.y,node:endNode.id}]; // Straße fortsetzen
+        tool.pts=[tool.rail ? {x:endNode.x,y:endNode.y,rnode:endNode.id} : {x:endNode.x,y:endNode.y,node:endNode.id}]; // fortsetzen
       }
     }
     tool.hover = (pointers.size===0 && lastPointerType!=='mouse') ? null : sn;
@@ -6105,13 +6633,15 @@ function serialize(){
     cam: {x:r1(cam.x), y:r1(cam.y), zoom:r1(cam.zoom)},
     nodes: [...state.nodes.values()].map(n=>[n.id, r1(n.x), r1(n.y), n.outside?1:0, n.ctrl||0]),
     segs: [...state.segs.values()].map(s=>[s.id, s.a, s.b, r1(s.cx), r1(s.cy), s.type]),
+    railNodes: [...state.railNodes.values()].map(n=>[n.id, r1(n.x), r1(n.y), n.main?1:0]),
+    railSegs: [...state.railSegs.values()].map(s=>[s.id, s.a, s.b, r1(s.cx), r1(s.cy)]),
     zones: state.cells.filter(c=>c.zone).map(c=>[r1(c.x), r1(c.y), c.zone]),
     hist: state.hist, weather: state.weather, scenario: state.scenario, sandbox: state.sandbox?1:0, everLoan: state.everLoan?1:0, dykes: state.dykes.map(d=>d.slice()), flood: state.flood,
     districts: state.districts.map(d=>({id:d.id, name:d.name, color:d.color, t30:d.t30?1:0, smoke:d.smoke?1:0, hr:d.hr?1:0})),
     dcells: state.cells.filter(c=>c.dist).map(c=>[r1(c.x), r1(c.y), c.dist]),
     busLines: state.busLines.map(l=>({color:l.color, mode:l.mode, stops:l.stops.map(st=>[r1(st.x),r1(st.y)])})),
     buildings: [...state.buildings.values()].map(b=> b.kind==='svc'
-      ? {k:'s', id:b.id, type:b.type, x:r1(b.x), y:r1(b.y), tx:b.tx, ty:b.ty, nx:b.nx, ny:b.ny, hw:b.hw, hd:b.hd, v:b.v, v2:b.v2, fill:r1(b.fill||0)}
+      ? {k:'s', id:b.id, type:b.type, x:r1(b.x), y:r1(b.y), tx:b.tx, ty:b.ty, nx:b.nx, ny:b.ny, hw:b.hw, hd:b.hd, v:b.v, v2:b.v2, fill:r1(b.fill||0), ...(b.onRail?{or:1}:{}), ...(b.rs?{rs:b.rs}:{})}
       : {k:'z', id:b.id, zone:b.zone, x:r1(b.x), y:r1(b.y), tx:b.tx, ty:b.ty, nx:b.nx, ny:b.ny, hw:b.hw, hd:b.hd, n:b.cellsN,
          lvl:b.lvl, built:b.built, occ:r1(b.occ), happy:r1(b.happy), ab:b.abandoned?1:0, abD:b.abDays, hi:b.hiDays, lo:b.loDays,
          v:b.v, v2:b.v2, roof:b.roof, com:r1(b.commute), fi:b.fire||0, tr:b.trash|0, fl:b.flood|0, de:r1(b.dead||0), dd:b.deadDays|0}),
@@ -6186,6 +6716,13 @@ function validateSave(d){
   if (d.policies!==undefined && (typeof d.policies!=='object' || d.policies===null || Object.keys(d.policies).some(k=>!Object.hasOwn(CONFIG.POLICIES,k)))) return 'Verordnungen fehlerhaft';
   if (d.rail!==undefined && d.rail!==null && (typeof d.rail!=='object' || !['x','y'].includes(d.rail.axis) || !num(d.rail.c) || d.rail.c<0 || d.rail.c>S)) return 'Bahnstrecke fehlerhaft';
   if (d.tiles!==undefined && (!Array.isArray(d.tiles) || d.tiles.length!==CONFIG.TILES*CONFIG.TILES || !d.tiles.every(v=>v===0||v===1) || d.tiles[4]!==1)) return 'Gebiete fehlerhaft';
+  if (d.railNodes!==undefined || d.railSegs!==undefined){
+    const rn=d.railNodes, rs=d.railSegs;
+    if (!Array.isArray(rn) || !Array.isArray(rs) || rn.length>4000 || rs.length>4000) return 'Gleise fehlerhaft';
+    const ids=new Set();
+    for (const n of rn){ if (!Array.isArray(n) || !Number.isInteger(n[0]) || !inMap(n[1],n[2]) || ids.has(n[0])) return 'Gleise fehlerhaft'; ids.add(n[0]); }
+    for (const g of rs) if (!Array.isArray(g) || !Number.isInteger(g[0]) || !ids.has(g[1]) || !ids.has(g[2]) || g[1]===g[2] || !inMap(g[3],g[4])) return 'Gleise fehlerhaft';
+  }
   if (d.dykes!==undefined && (!Array.isArray(d.dykes) || d.dykes.length>CONFIG.FLOOD.MAX_DYKES || !d.dykes.every(x=>Array.isArray(x) && (x.length===4 || (x.length===5 && (x[4]===0||x[4]===1))) && inMap(x[0],x[1]) && inMap(x[2],x[3])))) return 'Deiche fehlerhaft';
   if (d.flood!==undefined && (!d.flood || !int(d.flood.warn) || !int(d.flood.active) || d.flood.warn<0 || d.flood.warn>10 || d.flood.active<0 || d.flood.active>10)) return 'Hochwasser fehlerhaft';
   if ((d.sandbox!==undefined && ![0,1].includes(d.sandbox)) || (d.everLoan!==undefined && ![0,1].includes(d.everLoan))) return 'Spielmodus fehlerhaft';
@@ -6194,6 +6731,7 @@ function validateSave(d){
   if (d.hist!==undefined){
     if (!d.hist || typeof d.hist!=='object') return 'Statistik fehlerhaft';
     for (const k of ['pop','money','happy']) if (!Array.isArray(d.hist[k]) || d.hist[k].length>CONFIG.HISTORY_MAX || !d.hist[k].every(num)) return 'Statistik fehlerhaft';
+    for (const k of HIST_EXTRA) if (d.hist[k]!==undefined && (!Array.isArray(d.hist[k]) || d.hist[k].length>CONFIG.HISTORY_MAX || !d.hist[k].every(num))) return 'Statistik fehlerhaft';
   }
   if (d.milestone!==undefined && (!int(d.milestone) || d.milestone<0 || d.milestone>=CONFIG.MILESTONES.length)) return 'Meilenstein fehlerhaft';
   return null;
@@ -6241,6 +6779,8 @@ function shiftSave(d,O){
   for (const l of arr(d.busLines)) if (l && Array.isArray(l.stops)) for (const st of l.stops) if (Array.isArray(st)){ st[0]=sh(st[0]); st[1]=sh(st[1]); }
   for (const b of arr(d.buildings)) if (b && typeof b==='object'){ b.x=sh(b.x); b.y=sh(b.y); }
   for (const k of arr(d.dykes)) if (Array.isArray(k)){ for (let i=0;i<4;i++) k[i]=sh(k[i]); }
+  for (const n of arr(d.railNodes)) if (Array.isArray(n)){ n[1]=sh(n[1]); n[2]=sh(n[2]); }
+  for (const g of arr(d.railSegs)) if (Array.isArray(g)){ g[3]=sh(g[3]); g[4]=sh(g[4]); }
   if (d.cam && typeof d.cam==='object'){ d.cam.x=sh(d.cam.x); d.cam.y=sh(d.cam.y); }
 }
 function migrateSave(d){
@@ -6275,6 +6815,11 @@ function loadGame(d){
   // alte Spielstände: Strecke dort, wo sie am wenigsten Gebäude und Straßen trifft
   state.rail = (d.rail && (d.rail.axis==='x'||d.rail.axis==='y') && typeof d.rail.c==='number') ? {axis:d.rail.axis, c:d.rail.c} : computeRail(d.buildings);
   railClearTrees();
+  // eigene Gleise (ab v1.0; ältere Spielstände haben keine)
+  state.railNodes=new Map(); state.railSegs=new Map();
+  for (const [id,x,y,m] of d.railNodes||[]) state.railNodes.set(id,{id,x,y,main:!!m,segs:[]});
+  for (const [id,a,b,cx,cy] of d.railSegs||[]){ const s={id,a,b,cx,cy}; state.railSegs.set(id,s); railSegGeom(s); state.railNodes.get(a).segs.push(id); state.railNodes.get(b).segs.push(id); }
+  for (const s of state.railSegs.values()) for (const t of state.trees) if (t.alive && t.x>s.minx&&t.x<s.maxx&&t.y>s.miny&&t.y<s.maxy && ownRailNear(t.x,t.y,CONFIG.RAIL.CLEAR)) t.alive=false;
   regenCells();
   // Zonen an gleicher Stelle wiederherstellen
   for (const [x,y,z] of d.zones||[]){
@@ -6293,6 +6838,7 @@ function loadGame(d){
     if (o.k==='s'){
       const S=CONFIG.SERVICES[o.type]; if (!S) continue;
       b={id:o.id, kind:'svc', type:o.type, x:o.x, y:o.y, tx:o.tx, ty:o.ty, nx:o.nx, ny:o.ny, hw:o.hw, hd:o.hd, h:S.h, seg:0, v:o.v, v2:o.v2, fill:o.fill||0};
+      if (o.or) b.onRail=true; if (o.rs && state.railSegs.has(o.rs)) b.rs=o.rs;
     } else {
       b={id:o.id, kind:'zone', zone:o.zone, x:o.x, y:o.y, tx:o.tx, ty:o.ty, nx:o.nx, ny:o.ny, hw:o.hw, hd:o.hd, cellsN:o.n,
         lvl:1, h:0, hTarget:0, built:o.built, occ:o.occ, cap:0, happy:o.happy, hiDays:o.hi||0, loDays:o.lo||0,
@@ -6305,7 +6851,7 @@ function loadGame(d){
     clearTreesIn(b);
   }
   reattachBuildings(true);
-  rebuildCrosswalks(); computeRailCrossings();
+  computeRailLines(); rebuildCrosswalks(); computeRailCrossings();
   bakeGround();
   if (d.cam){ cam.x=d.cam.x; cam.y=d.cam.y; cam.zoom=d.cam.zoom; }
   updateCam();
@@ -6318,7 +6864,7 @@ function loadGame(d){
     if (buildLineRoute(line)) state.busLines.push(line);
   }
   respawnBuses();
-  if (d.hist) state.hist={pop:d.hist.pop.slice(), money:d.hist.money.slice(), happy:d.hist.happy.slice()};
+  if (d.hist){ state.hist={}; for (const k of HIST_KEYS) state.hist[k]=Array.isArray(d.hist[k])?d.hist[k].slice():[]; }
   if (d.weather) state.weather={type:d.weather.type, days:d.weather.days};
   state.sandbox=d.sandbox===1; state.everLoan=d.everLoan===1;
   state.tourTax=d.tourTax||CONFIG.TOURISM.TAX_DEFAULT; state.policies={}; for (const k in d.policies||{}) if (d.policies[k]) state.policies[k]=true;
@@ -6337,7 +6883,7 @@ function loadGame(d){
    Vor jedem Bau-/Abrissschritt wird der Stand gemerkt. „Zurück“ stellt Straßen, Gebäude und Deiche wieder her
    und erstattet das Geld dieses Schritts. Datum, Kredite, Steuern und Verlauf laufen weiter. */
 const undoStack=[];
-function undoSig(){ let c=0; for (const n of state.nodes.values()) c+=n.ctrl||0; return state.money+'|'+state.nextId+'|'+state.segs.size+'|'+state.nodes.size+'|'+state.buildings.size+'|'+state.dykes.length+'|'+c+'|'+netVersion; }
+function undoSig(){ let c=0; for (const n of state.nodes.values()) c+=n.ctrl||0; return state.money+'|'+state.nextId+'|'+state.segs.size+'|'+state.nodes.size+'|'+state.buildings.size+'|'+state.dykes.length+'|'+state.railSegs.size+'|'+state.railNodes.size+'|'+c+'|'+netVersion; }
 function undoable(fn){
   if (bench.on) return fn();
   const sig=undoSig(), snap=serialize(), m0=state.money;
@@ -6562,11 +7108,12 @@ window.addEventListener('resize', ()=>{ resize(); updateCam(); });
 function resetExtras(){
   dayJob=null;   // halb gerechneter Tag gehört zur alten Stadt
   state.tourTax=CONFIG.TOURISM.TAX_DEFAULT; state.policies={}; state.tour={A:0, V:0, stars:1, good:[], bad:[], income:0, origin:{car:1}, over:false, hotels:0, rests:0};
-  state.hist={pop:[],money:[],happy:[]};
+  state.hist={}; for (const k of HIST_KEYS) state.hist[k]=[];
   state.feed=[]; feedDay=0;
   state.districts=[]; districtPaths=null;
   state.weather={type:'clear', days:4}; state.scenario=null; particles.length=0;
   state.sandbox=false; state.everLoan=false;
+  state.railNodes=new Map(); state.railSegs=new Map(); railLines=[];
   state.dykes=[]; state.flood={warn:0, active:0}; floodRisk=null; floodProt=null; floodPaths=null;
 }
 function newGame(seed, type='river', name){
