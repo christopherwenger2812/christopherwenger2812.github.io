@@ -185,7 +185,7 @@ buehne/
 |---|---|
 | 2.3.1 | Cloud-Sync mit Firebase-Projekt verbunden |
 | 2.3.0 | Kreisanzeiger-Wochenausgabe auf der Startseite; Wettbewerb mit laufender Tabelle, Tagesform, Profilen der Konkurrenz und ewiger Bestenliste; JHV als Versammlung (Tagesordnung, Entlastung, Wahlen, Anträge mit Abstimmung); Spielstand-Format 10 |
-| 2.2.0 | Stimmungsverlauf mit Ursachen, Spielerheim-Räume (8), Stammtisch, Dankeschön-Aktionen, Ehrenamts-Koordination; jede Person in genau einer Produktion, Aushilfe an Abenden des anderen Stücks (80 % Kraft); Cloud-Sync per Firebase (siehe FIREBASE.md); Spielstand-Format 9 |
+| 2.2.0 | Stimmungsverlauf mit Ursachen, Spielerheim-Räume (8), Stammtisch, Dankeschön-Aktionen, Ehrenamts-Koordination; jede Person in genau einer Produktion, Aushilfe an Abenden des anderen Stücks (80 % Kraft); Cloud-Sync per Firebase; Spielstand-Format 9 |
 | 2.1.1 | Stress-Aufschlag großer Vereine höchstens ×1,5 (vorher bis ×3,3) |
 | 2.1.0 | Übersichtlicher: Tabs Start, Stücke, Projekte, Verein, Gelände (Karte + Bauen), Bilanz; einklappbare Abschnitte; Bauliste mit Filter „Jetzt möglich“; Tournee-Ensemble bindet seine 16 Leute ab dem Aufstellen; Saisonziel-Geld höchstens 25.000 € je Ziel |
 | 2.0.0 | Neuer Name „Applaus im Grünen“, eigenes Logo und eigener SVG-Icon-Satz statt Emojis, verfeinerter Stil; Vereinsalter ab 0 mit großer Jubiläumssaison alle 25 Jahre, Regencapes, Wetterstation, Kulturförderung; Gastspiel-Ereignis wird Tournee-Anfrage, Merchandising geht im Kiosk auf, „Neue Angebote anfordern“, Kostümverkauf und Weihnachtsmarkt-Stand entfallen; strengere Prüfung aller Aktionen und Importe; Spielstand-Format 8 |

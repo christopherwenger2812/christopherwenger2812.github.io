@@ -1,6 +1,6 @@
 /* Wall & Fachwerk: Offline-Speicher. Das Spiel wird beim ersten Öffnen gespeichert und läuft danach auch ohne Internet
    (der Cloud-Sync braucht natürlich Internet). Bei jedem Update den Cache-Namen hochzählen. */
-const CACHE = 'wallfachwerk-v2';
+const CACHE = 'wallfachwerk-v3';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {

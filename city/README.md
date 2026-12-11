@@ -287,7 +287,7 @@ Mit Rathaus im Budget: **Recyclingpflicht** (30 % weniger Müll, kostet je Einwo
 ## Spielstand
 
 - Es gibt **3 Speicherplätze** (Hauptmenü → Spielstände). „Weiterspielen“ lädt den zuletzt gespielten.
-- Der Spielstand liegt im Browser des Geräts (localStorage), nicht auf GitHub. Mit **Cloud-Sync** (Einstellungen, Konto wie bei Applaus im Grünen) werden alle drei Plätze, Erfolge und Einstellungen zwischen Geräten abgeglichen. Einrichtung: `FIREBASE.md`.
+- Der Spielstand liegt im Browser des Geräts (localStorage), nicht auf GitHub. Mit **Cloud-Sync** (Einstellungen, Konto wie bei Applaus im Grünen) werden alle drei Plätze, Erfolge und Einstellungen zwischen Geräten abgeglichen.
 - Das Spiel speichert alle 30 Spieltage, bei jedem Meilenstein und wenn die App in den Hintergrund geht. Von Hand speicherst du über ☰ und „Speichern“.
 - Der Spielstand trägt eine Formatnummer, damit neue Versionen alte Spielstände übernehmen können.
 - Zurücksetzen geht unter „Einstellungen“, mit Sicherheitsabfrage.
@@ -312,7 +312,6 @@ city/
 ├── index.html             das Spiel
 ├── manifest.webmanifest   App-Angaben für die Installation
 ├── sw.js                  Offline-Speicher
-├── FIREBASE.md            Einrichtung Cloud-Sync
 ├── icon-192.png
 ├── icon-512.png
 └── README.md

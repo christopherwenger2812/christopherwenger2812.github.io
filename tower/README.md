@@ -15,7 +15,6 @@ Tower Defense im Browser: Räuberbanden ziehen auf eine Fachwerkstadt zu. Baue T
 | `sw.js` | Offline-Speicher (Service Worker), network-first |
 | `manifest.webmanifest` | App-Name, Symbol, Querformat |
 | `icon-192.png`, `icon-512.png` | App-Symbole (Wappen mit Fachwerkturm) |
-| `FIREBASE.md` | Einrichtung des Cloud-Sync (einmal Firestore-Regel ergänzen) |
 
 ## Spielinhalt
 
@@ -90,7 +89,7 @@ Strauchdieb, Raufbold, Söldner (Rüstung), Reiter (schnell), Belagerungskarren 
 ## Speichern und Cloud-Sync
 
 - Lokal in `localStorage` unter `wallundfachwerk_save`, **Format-Version 3** (Stände aus 0.1 und 0.2 werden automatisch übernommen).
-- Cloud-Sync über Firebase (Projekt `buehne-6fb88`, gleiche Konten wie „Applaus im Grünen“): Anmelden, Konto anlegen, Passwort vergessen. Sterne, Rekorde und Abzeichen werden zusammengeführt, nie überschrieben; Einstellungen und Stadt-Upgrades kommen vom zuletzt geänderten Gerät. Einrichtung: siehe [FIREBASE.md](FIREBASE.md).
+- Cloud-Sync über Firebase (Projekt `buehne-6fb88`, gleiche Konten wie „Applaus im Grünen“): Anmelden, Konto anlegen, Passwort vergessen. Sterne, Rekorde und Abzeichen werden zusammengeführt, nie überschrieben; Einstellungen und Stadt-Upgrades kommen vom zuletzt geänderten Gerät.
 - Die Firebase-Bibliothek wird von `gstatic.com` geladen, aber erst wenn jemand die Cloud nutzt.
 
 ## Aufbau des Scripts

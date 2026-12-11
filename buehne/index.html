@@ -2,6 +2,7 @@
 <!--
   Applaus im Grünen (bis 1.6: „Bühnenzauber“) – Vereinsleben auf der Freilichtbühne (Idle-/Aufbauspiel, alle Namen erfunden)
   Änderungsprotokoll:
+  v2.3.2 – Hinweise auf FIREBASE.md entfernt (Anleitung liegt nicht mehr im Repo)
   v2.3.1 – Cloud-Sync mit dem Firebase-Projekt „buehne-6fb88“ verbunden
   v2.3.0 – Kreisanzeiger als Wochenausgabe auf der Startseite (blätterbar); Wettbewerb mit laufender Tabelle, Tagesform und Profilen der
            Konkurrenz, Punkte-Aufschlüsselung und ewiger Bestenliste; Jahreshauptversammlung als Versammlung mit Tagesordnung, Entlastung,
@@ -315,7 +316,7 @@
 // ===== 1. CONFIG =====
 const CONFIG = {
   DEBUG: false,                          // true = Tab „Test“ mit Szenarien und Vorspulen
-  VERSION: '2.3.1', SAVE_VERSION: 10, SAVE_SLOTS: 3, SAVE_PREFIX: 'buehnenzauber_slot_', SETTINGS_KEY: 'buehnenzauber_settings',
+  VERSION: '2.3.2', SAVE_VERSION: 10, SAVE_SLOTS: 3, SAVE_PREFIX: 'buehnenzauber_slot_', SETTINGS_KEY: 'buehnenzauber_settings',
   VEREINSALTER_START: -1,                // neuer Verein: im Jahr 1 besteht er seit 0 Jahren (gilt auch für alte Spielstände)
   EHRUNGEN: [25, 50], EHRUNG_STIMMUNG: 2,
   EREIGNIS_CHANCE_SOMMER: 0.1, EREIGNIS_CHANCE_WINTER: 0.12,
@@ -406,7 +407,7 @@ const CONFIG = {
   TOURNEE: { prestige:40, shows:5, gage:3000, gageProPrestige:120, stimmung:12, prestigeGewinn:2, publikum:0.02, bisWoche:4 },
   KRISE: { abJahr:12, chance:0.75 },
   ANSPRUCH_AB_JAHR: 15, ANSPRUCH_PRO_JAHR: 0.02, GENRE_GEDAECHTNIS: 3, // ab Jahr 15: Anspruch steigt jährlich, Genres werden 3 Jahre lang „gemerkt“
-  // Cloud-Sync: hier die Web-Konfiguration aus der Firebase-Konsole eintragen (siehe FIREBASE.md), z. B.
+  // Cloud-Sync: hier die Web-Konfiguration aus der Firebase-Konsole eintragen, z. B.
   // FIREBASE: { apiKey:'…', authDomain:'…firebaseapp.com', projectId:'…', appId:'…' },   null = Cloud-Sync aus
   FIREBASE: { apiKey:'AIzaSyBO3EN23BYiTPUcskWxzRivh97V12PZQs0', authDomain:'buehne-6fb88.firebaseapp.com', projectId:'buehne-6fb88',
     storageBucket:'buehne-6fb88.firebasestorage.app', messagingSenderId:'364427971999', appId:'1:364427971999:web:8b82434ff905d08bdc01aa' },
@@ -4376,7 +4377,7 @@ async function cloudAbmelden() { if (Cloud.fb) await Cloud.fb.U.signOut(Cloud.fb
 async function cloudLoeschen(n) { if (Cloud.user) try { await Cloud.fb.F.deleteDoc(cloudDoc(n)); } catch (e) {} }
 function cloudAnzeige() { const el = $('cloudBox'); if (el) el.innerHTML = cloudHtml(); }
 function cloudHtml() {
-  if (!CONFIG.FIREBASE) return `<div class="klein">Cloud-Sync ist noch nicht eingerichtet. Anleitung: FIREBASE.md im Ordner des Spiels.</div>`;
+  if (!CONFIG.FIREBASE) return `<div class="klein">Cloud-Sync ist noch nicht eingerichtet.</div>`;
   if (Cloud.user) return `<div class="klein">Angemeldet als ${esc(Cloud.user.email || '')}${Cloud.status ? ` · ${esc(Cloud.status)}` : ''}</div>
     <div class="pillen"><button class="pille" onclick="cloudAbgleich()">Jetzt abgleichen</button><button class="pille" onclick="cloudAbmelden()">Abmelden</button></div>`;
   return `<div class="klein">Mit einem Konto werden deine Spielstände zwischen Handy und PC abgeglichen.${Cloud.status ? ' ' + esc(Cloud.status) : ''}</div>
