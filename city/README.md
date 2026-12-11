@@ -8,6 +8,34 @@ Gespielt wird im Querformat. Im Hochformat erscheint ein Hinweis zum Drehen.
 
 In Chrome auf Android lässt sich das Spiel über ⋮ und „App installieren“ auf den Startbildschirm legen. Es startet dann im Vollbild und läuft nach dem ersten Öffnen auch ohne Internet.
 
+## Stadtname und Bedienung
+
+- Bei „Neues Spiel“ gibst du deiner Stadt im Kartenschritt einen Namen (vorgeschlagen ist ein zufälliger, 🎲 würfelt neu, höchstens 24 Zeichen). Umbenennen geht im Pausemenü. Ältere Städte heißen „Horizont City“.
+- Der Name steht oben links, in der Spielstandliste, im Fotomodus und im Stadtfunk.
+- Die Leiste unten hat sechs Gruppen. Jede öffnet eine Reihe mit Bereichen:
+
+| Gruppe | Bereiche |
+|---|---|
+| Bauen | Straßen, Zonen, Gebiete |
+| Versorgung | Strom, Wasser, Abwasser, Müll, Bestattung |
+| Dienste | Sicherheit, Gesundheit, Bildung |
+| Freizeit | Parks, Wahrzeichen, Tourismus |
+| Verkehr | Bus, Straßenbahn, Bahn, Hafen, Flughafen |
+| Werkzeuge | Abriss, Bezirke, Deiche, Ansichten |
+
+- „Zurück“ sitzt fest rechts in der Leiste.
+- Budget, Statistik, Einstellungen und das Info-Fenster eines Gebäudes öffnen sich rechts als Seitenleiste. Die Stadt bleibt daneben sichtbar.
+
+## Tempo
+
+| Stufe | Spieltage pro Sekunde |
+|---|---|
+| ▶ | 0,4 |
+| ▶▶ | 1 |
+| ▶▶▶ | 2 |
+
+Autos fahren je Stufe so schnell wie in früheren Versionen.
+
 ## Karte
 
 - Bei „Neues Spiel“ wählst du nach dem Modus die Karte: **Flusstal**, **Seenplatte**, **Insel** oder **Küste**, dazu ein Seed (Zahl) mit „Würfeln“ und eine Vorschau der ganzen Karte.
@@ -48,14 +76,16 @@ Führt eine Straße über Wasser, wird dieser Teil automatisch zur Brücke.
 
 Strom und Wasser fließen über das Straßennetz. Versorgt ist jedes Gebäude, das am selben Netz hängt wie Kraftwerk und Pumpe.
 
-| Gebäude | Kosten | Leistung |
-|---|---|---|
-| Kraftwerk | 16.000 ₵ | 32 MW, verschmutzt die Umgebung |
-| Windrad | 3.500 ₵ | 3,2 MW, sauber |
-| Wasserpumpe | 6.000 ₵ | 1.400 m³, muss nah am Wasser stehen |
-| Abwasserauslass | 3.000 ₵ | 1.500 m³ Abwasser, muss am Wasser stehen, verschmutzt Gewässer im Umkreis |
-| Kläranlage | 16.000 ₵ | 1.600 m³ Abwasser, sauber |
+| Gebäude | Kosten | Leistung | reicht für ca. |
+|---|---|---|---|
+| Kraftwerk | 16.000 ₵ | 32 MW, verschmutzt die Umgebung | 2.800 Einw. |
+| Windrad | 3.500 ₵ | 3,2 MW, sauber | 300 Einw. |
+| Wasserpumpe | 6.000 ₵ | 1.400 m³, muss nah am Wasser stehen | 3.500 Einw. |
+| Abwasserauslass | 3.000 ₵ | 1.500 m³ Abwasser, muss am Wasser stehen, verschmutzt Gewässer im Umkreis | 3.800 Einw. |
+| Kläranlage | 16.000 ₵ | 1.600 m³ Abwasser, sauber | 4.000 Einw. |
 | Güterbahnhof | 30.000 ₵ | ab „Stadt“, nah am Kartenrand, Industrie-Lkw fahren dorthin statt zur Autobahn |
+
+Die Zahlen „reicht für ca.“ stehen auch im Baumenü. Sie gelten für eine gemischte Stadt mit Arbeitsplätzen.
 
 Ab „Dorf“ brauchen Gebäude auch Abwasser, in derselben Menge wie Wasser. Steht eine Pumpe in verschmutztem Wasser, kommt bei einem Teil der Häuser schmutziges Wasser an. Beides kostet Zufriedenheit.
 
@@ -85,7 +115,7 @@ Gebäude steigen nur auf, wenn sie zufrieden sind. Für Stufe 2 und 3 braucht es
 
 ## Buslinien und Straßenbahn
 
-- Ab „Kleinstadt“. Im Werkzeug „ÖPNV“ setzt du Haltestellen der Reihe nach entlang der Straßen und schließt die Linie ab. Busse fahren die Linie im Kreis.
+- Ab „Kleinstadt“. Unter Verkehr → Bus setzt du Haltestellen der Reihe nach entlang der Straßen und schließt die Linie ab. Busse fahren die Linie im Kreis.
 - Haltestelle 600 ₵, jeder Bus 450 ₵ im Monat. Fahrgäste bringen Fahrkarten-Einnahmen.
 - Gebäude in der Nähe einer Haltestelle sind zufriedener, und je mehr Gebäude angebunden sind, desto weniger Autos fahren.
 - Höchstens 8 Linien mit je 12 Haltestellen.
@@ -96,11 +126,11 @@ Gebäude steigen nur auf, wenn sie zufrieden sind. Für Stufe 2 und 3 braucht es
 - Ab „Dorf“ fällt Müll an. Ohne Abholung sammeln sich Müllsäcke vor den Häusern, nach einigen Tagen sinkt die Zufriedenheit deutlich.
 - Die Mülldeponie (ab „Dorf“) ist günstig, verschmutzt die Umgebung und füllt sich. Eine volle Deponie nimmt nichts mehr an, dann muss eine neue oder eine Müllverbrennung her. Den Füllstand zeigt das Info-Fenster.
 - Die Müllverbrennung (ab „Stadt“) ist teurer, füllt sich nicht und erzeugt 6 MW Strom.
-- Beide wirken über die Wegstrecke im Straßennetz. Müllwagen fahren sichtbar ihre Touren.
+- Beide wirken über die Wegstrecke im Straßennetz: Deponie 1.400 m, Verbrennung 1.800 m. So kann die Anlage ins Industriegebiet. Müllwagen fahren sichtbar ihre Touren.
 
 ## Bezirke, Kreisverkehre und Ampeln
 
-- Werkzeug „Stadt“, ab „Dorf“. Lege bis zu 8 Bezirke an und male sie auf die Zellen neben Straßen.
+- Werkzeuge → Bezirke, ab „Dorf“. Lege bis zu 8 Bezirke an und male sie auf die Zellen neben Straßen.
 - Richtlinien je Bezirk: Tempo 30 (Autos langsamer, Wohnen zufriedener), Rauchverbot (Industrie verschmutzt halb so viel, bringt aber 20 % weniger Steuern), Hochhausverbot (Wohnen und Gewerbe höchstens Stufe 2, Wohnen etwas zufriedener).
 - Kreuzungen mit drei oder mehr Straßen bremsen den Verkehr, weil querende Autos nacheinander fahren. Ein Kreisverkehr (1.800 ₵) lässt sie fast ohne Halt durch. Eine Ampel (900 ₵) gibt gegenüberliegenden Straßen gleichzeitig grün.
 
@@ -132,7 +162,7 @@ Bei „Neues Spiel“ wählst du ein freies Spiel oder eine Herausforderung: Sch
 
 ## Parks
 
-Das Werkzeug „Parks“ hat fünf Arten. Jede Art hat eigene Kosten, Reichweite und Wirkung. Für ein Gebäude zählen die zwei besten verschiedenen Arten in Reichweite. Zwei gleiche Parks bringen also nicht mehr als einer, ein Park und ein Spielplatz schon.
+Freizeit → Parks hat fünf Arten. Jede Art hat eigene Kosten, Reichweite und Wirkung. Für ein Gebäude zählen die zwei besten verschiedenen Arten in Reichweite. Zwei gleiche Parks bringen also nicht mehr als einer, ein Park und ein Spielplatz schon.
 
 | Park | Kosten | Reichweite | Zufriedenheit | Landwert | ab |
 |---|---|---|---|---|---|
@@ -151,7 +181,7 @@ Das Werkzeug „Parks“ hat fünf Arten. Jede Art hat eigene Kosten, Reichweite
 
 - Bei Regen im Frühling oder Herbst kommt manchmal eine Hochwasserwarnung. Drei Tage später tritt das Wasser über die Ufer. Gefährdet sind Landstreifen bis 24 m vom Wasser.
 - Überflutete Gebäude stehen 4 Tage leer und werden nicht zerstört.
-- Die Ansicht „Hochwasser“ zeigt gefährdete Ufer rot und geschützte grün. Deiche baust du im Werkzeug „Stadt“ (9 ₵ pro Meter). Ein Deich schützt Ufer bis 22 m Abstand.
+- Die Ansicht „Hochwasser“ zeigt gefährdete Ufer rot und geschützte grün. Deiche und Schutzmauern baust du unter Werkzeuge → Deiche (Deich 9 ₵ pro Meter). Ein Deich schützt Ufer bis 22 m Abstand. Abreißen geht dort oder mit dem Abriss-Werkzeug.
 
 ## Bürger
 
@@ -165,7 +195,9 @@ Ohne Werkzeug ein Auto antippen: Die Karte zeigt einen erfundenen Namen, Wohnung
 
 ## Info-Ansichten
 
-Das Werkzeug „Ansichten“ färbt die Karte nach Verkehr, Zufriedenheit, Landwert, Hochwassergefahr, Verschmutzung oder Abdeckung der Dienste. Eine Legende erklärt die Farben.
+Werkzeuge → Ansichten färbt die Karte nach Verkehr, Zufriedenheit, Landwert, Hochwassergefahr, Verschmutzung, Abdeckung der Dienste oder Tourismus. Dazu kommen einzelne Abdeckungen für Bildung, Gesundheit, Polizei, Feuerwehr und Müll: grün erreicht, rot nicht erreicht. Eine Legende erklärt die Farben.
+
+Beim Planen von Bus- und Straßenbahnlinien und beim Aufwerten von Straßen werden Gebäude und Bäume durchsichtig, damit du die Straßen dahinter siehst.
 
 ## Bahn
 
@@ -229,7 +261,7 @@ Mit Rathaus im Budget: **Recyclingpflicht** (30 % weniger Müll, kostet je Einwo
 | Karte verschieben | zwei Finger ziehen | rechte Maustaste ziehen, WASD / Pfeiltasten |
 | Zoomen | zwei Finger spreizen | Mausrad |
 | Bauen | antippen (Straßen: der Punkt sitzt über dem Finger, dann Griffe ziehen und „Bauen“) | linke Maustaste |
-| Rückgängig | „Zurück“ unten links (letzte 5 Schritte, bis 3 Tage, Geld zurück) | Strg+Z |
+| Rückgängig | „Zurück“ rechts in der Leiste (letzte 5 Schritte, bis 3 Tage, Geld zurück) | Strg+Z |
 | Info zu Gebäude/Straße | ohne Werkzeug antippen | ohne Werkzeug klicken |
 | Pause | ❚❚ oder ☰ | Leertaste |
 | Geschwindigkeit | ▶ / ▶▶ / ▶▶▶ | 1 / 2 / 3 |
@@ -284,6 +316,7 @@ city/
 
 | Version | Neu |
 |---|---|
+| 1.0.0 | Überarbeitung: Stadtname; neue Leiste mit 6 Gruppen und Seitenleiste rechts; eigene Modelle für Bahnhof, Krematorium, Gymnasium; Wasser mit Wellen und Funkeln, weiche Waldränder, Höhenschattierung; Strom und Wasser halb so viel Verbrauch, „reicht für ca.“ im Baumenü; Ansichten Bildung, Gesundheit, Polizei, Feuerwehr, Müll; Müllabfuhr mit größerer Reichweite; langsamere Uhr und halbes Wachstum (Großstadt nach etwa 4 Stunden); Durchsicht beim Linienplanen; Deiche lassen sich abreißen und rückgängig machen |
 | 0.9.0 | Große Karte mit 3 × 3 kaufbaren Gebieten, Kartenwahl (Flusstal, Seenplatte, Insel, Küste, Seed), 3 Speicherplätze, Cloud-Sync, Straßenbau fürs Handy mit Griffen, Rückgängig; Bahnstrecke mit Personenbahnhof und Schranken, Schiffe, neue Deiche und Schutzmauer; Tutorial; Solarpark, Wasserkraft, Batteriespeicher, Stromausfälle; Friedhof und Krematorium; Flughafen und Hafen; Verordnungen; Tourismus mit Hotels, Sternen und Abgabe; deutlich flüssiger bei mittlerem Zoom (Spielstand-Format 5) |
 | 0.8.1 | Fünf Parkarten im eigenen Werkzeug „Parks“ |
 | 0.8.0 | Raster und 45°/90°-Einrasten beim Straßenbau, Comic-Stil mit Konturen; Sandbox, Fotomodus, Erfolge; Landwert; Löschzüge mit echter Wirkung; Abwasser und Kläranlage; Hochwasser und Deiche; Güterbahnhof; Bürger verfolgen |
