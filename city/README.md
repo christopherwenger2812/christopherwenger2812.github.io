@@ -119,7 +119,8 @@ Gebäude steigen nur auf, wenn sie zufrieden sind. Für Stufe 2 und 3 braucht es
 - Haltestelle 600 ₵, jeder Bus 450 ₵ im Monat. Fahrgäste bringen Fahrkarten-Einnahmen.
 - Gebäude in der Nähe einer Haltestelle sind zufriedener, und je mehr Gebäude angebunden sind, desto weniger Autos fahren.
 - Höchstens 8 Linien mit je 12 Haltestellen.
-- Ab „Großstadt“ gibt es die Straßenbahn. Sie fährt nur über Alleen (Gleise im Mittelstreifen), alle Haltestellen müssen auf Alleen liegen und im Kreis verbunden sein. Haltestelle 1.500 ₵, jede Bahn 900 ₵ im Monat. Sie erreicht mehr Gebäude, ersetzt mehr Autofahrten und bringt mehr Fahrkarten-Einnahmen. Höchstens 4 Linien.
+- Ab „Großstadt“ gibt es die Straßenbahn. Sie fährt nur über Alleen, auf eigenen Gleisen neben dem Mittelstreifen, mit 3 Wagen, und hat an Kreuzungen Vorrang. An jeder Haltestelle steht ein Bahnsteig mit Dach. Haltestelle 1.500 ₵, jede Bahn 900 ₵ im Monat.
+- Linien planen: Haltestellen nacheinander antippen. Der Fahrweg erscheint sofort, gestrichelt der Rückweg zum Start. Eine nicht erreichbare Haltestelle wird gleich abgelehnt. Die erste Haltestelle noch einmal antippen (oder „Fertig“) schließt die Linie. Sie erreicht mehr Gebäude, ersetzt mehr Autofahrten und bringt mehr Fahrkarten-Einnahmen. Höchstens 4 Linien.
 
 ## Müllabfuhr
 
@@ -132,7 +133,7 @@ Gebäude steigen nur auf, wenn sie zufrieden sind. Für Stufe 2 und 3 braucht es
 
 - Werkzeuge → Bezirke, ab „Dorf“. Lege bis zu 8 Bezirke an und male sie auf die Zellen neben Straßen.
 - Richtlinien je Bezirk: Tempo 30 (Autos langsamer, Wohnen zufriedener), Rauchverbot (Industrie verschmutzt halb so viel, bringt aber 20 % weniger Steuern), Hochhausverbot (Wohnen und Gewerbe höchstens Stufe 2, Wohnen etwas zufriedener).
-- Kreuzungen mit drei oder mehr Straßen bremsen den Verkehr, weil querende Autos nacheinander fahren. Ein Kreisverkehr (1.800 ₵) lässt sie fast ohne Halt durch. Eine Ampel (900 ₵) gibt gegenüberliegenden Straßen gleichzeitig grün.
+- Kreuzungen mit drei oder mehr Straßen bremsen den Verkehr, weil querende Autos nacheinander fahren. Ein **Kreisverkehr** (1.800 ₵) hat eine Ringfahrbahn mit grüner Mittelinsel, Fahrbahnteilern und Wartelinien. Autos fahren sichtbar gegen den Uhrzeigersinn im Kreis, wer im Kreis ist, hat Vorfahrt. Eine Ampel (900 ₵) gibt gegenüberliegenden Straßen gleichzeitig grün.
 
 ## Bildung und Wahrzeichen
 
@@ -148,7 +149,7 @@ Gebäude steigen nur auf, wenn sie zufrieden sind. Für Stufe 2 und 3 braucht es
 | Übersicht | Einwohner, Arbeitsplätze, Arbeitslosenquote, Nachfrage, Gebäude je Stufe, verlassene Gebäude, bebaute Zonenfläche, Zufriedenheit, Landwert; Tabelle der Bezirke |
 | Verlauf | Einwohner, Kontostand, Zufriedenheit, Arbeitslosenquote, Strombedarf (ein Wert pro Monat, 10 Jahre; Antippen zeigt den Wert) |
 | Versorgung | Strom, Wasser, Abwasser: Erzeugung gegen Bedarf; Füllstände von Deponien und Friedhöfen; alle Anlagen mit Leistung und Kosten |
-| Dienste | Abdeckung je Dienst in Prozent; was die Bürger am meisten stört |
+| Dienste | Abdeckung je Dienst in Prozent; was die Bürger am meisten stört (inkl. „Keine Arbeit“) |
 | Finanzen | Einnahmen und Ausgaben als Verlauf, Ausgaben nach Bereich, teuerster Gebäudetyp |
 | Verkehr | Autos, gestaute Straßen, Linien, Anschluss an Bus, Straßenbahn und Bahn, Fahrkarten, die 5 vollsten Straßen (Antippen springt hin) |
 | Stadtfunk | alle Bürgermeldungen |
@@ -208,7 +209,7 @@ Ohne Werkzeug ein Auto antippen: Die Karte zeigt einen erfundenen Namen, Wohnung
 
 Werkzeuge → Ansichten färbt die Karte nach Verkehr, Zufriedenheit, Landwert, Hochwassergefahr, Verschmutzung, Abdeckung der Dienste oder Tourismus. Dazu kommen einzelne Abdeckungen für Bildung, Gesundheit, Polizei, Feuerwehr und Müll: grün erreicht, rot nicht erreicht. Eine Legende erklärt die Farben.
 
-Beim Planen von Bus- und Straßenbahnlinien und beim Aufwerten von Straßen werden Gebäude und Bäume durchsichtig, damit du die Straßen dahinter siehst.
+Beim Straßen- und Gleisbau, beim Planen von Bus- und Straßenbahnlinien und beim Setzen von Kreisverkehr oder Ampel werden Gebäude und Bäume durchsichtig, damit du die Straßen dahinter siehst.
 
 ## Bahn
 
@@ -246,7 +247,8 @@ Ab „Dorf“ sterben Einwohner. Ein Friedhof (füllt sich) oder ab „Stadt“ 
 ## Flughafen und Hafen
 
 - **Flughafen** (ab „Großstadt“, einmal pro Stadt): viele Touristen und Einnahmen, aber Fluglärm senkt den Landwert im Umkreis von 420 m. Flugzeuge starten und landen.
-- **Hafen** (ab „Stadt“): braucht tiefes Wasser dahinter. Lkw bringen Güter wie zum Güterbahnhof, ein Frachter legt an und ab.
+- Der Flughafen erzeugt Verkehr: 4 % aller Autofahrten führen zu ihm oder von ihm weg, ein Teil davon sind gelbe Taxis zwischen Flughafen und Hotels. Zu den Bahnhöfen führen 6 % der Fahrten (immer zum nächsten Bahnhof).
+- **Hafen** (ab „Stadt“, Exporthafen): braucht tiefes Wasser dahinter. Die Industrie im verbundenen Straßennetz exportiert über ihn: 0,5 ₵ je Industrie-Arbeitsplatz im Monat (Budget „Hafen-Export“) und +15 Nachfrage nach Industrie. Lkw bringen Güter hin, ein Frachter legt an und ab.
 
 ## Verordnungen
 
@@ -331,6 +333,8 @@ city/
 
 | Version | Neu |
 |---|---|
+| 1.2.0 | Dichte −30 % (ältere Städte schrumpfen über etwa ein Jahr); Kreisverkehre mit Ringfahrbahn und Verkehr im Kreis; Straßenbahn mit Gleisen, Bahnsteigen, 3 Wagen und einfacherer Linienplanung; Exporthafen; Verkehr zu Flughafen und Bahnhöfen mit Taxis; Durchsicht bei allen Bau-Modi |
+| 1.1.2 | Statistik zeigt „Keine Arbeit“ unter den größten Ärgernissen |
 | 1.1.1 | Fix: Gewerbe und Industrie bieten zusammen genug Arbeitsplätze, große Städte wachsen weiter |
 | 1.1.0 | Statistik mit sieben Reitern und neuen Verläufen; Bahnhöfe rasten auf Gleise ein; eigene Gleise mit Weichen, Bahnübergängen und Regionalzügen |
 | 1.0.0 | Überarbeitung: Stadtname; neue Leiste mit 6 Gruppen und Seitenleiste rechts; eigene Modelle für Bahnhof, Krematorium, Gymnasium; Wasser mit Wellen und Funkeln, weiche Waldränder, Höhenschattierung; Strom und Wasser halb so viel Verbrauch, „reicht für ca.“ im Baumenü; Ansichten Bildung, Gesundheit, Polizei, Feuerwehr, Müll; Müllabfuhr mit größerer Reichweite; langsamere Uhr und halbes Wachstum (Großstadt nach etwa 4 Stunden); Durchsicht beim Linienplanen; Deiche lassen sich abreißen und rückgängig machen |
