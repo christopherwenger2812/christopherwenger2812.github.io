@@ -4,6 +4,9 @@
  * signierte Anfragen an und lässt keine Browser anderer Seiten zu – deshalb
  * läuft jeder Abruf über dieses Script.
  *
+ * Dazu gehört gemeinsam.js (Umrechnung, Raumwerte) – „Script-Code kopieren“ in der
+ * App hängt sie automatisch unten an. Ohne sie läuft das Script nicht.
+ *
  * Bereitstellen: Bereitstellen → Neue Bereitstellung → Web-App,
  * Ausführen als „Ich“, Zugriff „Jeder“. Die URL (endet auf /exec) kommt in die App.
  *
@@ -11,7 +14,7 @@
  * Script-Eigenschaften. Zurück an die App gehen sie nie.
  */
 
-var VERSION_ = '2026.12.09-2';
+var VERSION_ = '2026.12.13-2';
 
 function doGet(e) {
   return out_({ ok: true, app: 'heimklima', version: VERSION_ });
@@ -64,16 +67,41 @@ function gleich_(a, b) {
 }
 
 /* Fehlversuche zählen für alle gemeinsam (Google verrät dem Script keine
-   Absender-Adresse). Nach 10 falschen Schlüsseln in 15 Minuten ist für
-   15 Minuten Pause – Raten wird damit praktisch aussichtslos. */
+   Absender-Adresse). Nach 30 falschen Schlüsseln in einer Stunde ist Pause.
+   Damit du dich dabei nicht selbst aussperrst – wer die Script-URL kennt, könnte
+   sonst mit Absicht falsche Schlüssel schicken –, bekommt jedes Gerät nach einer
+   erfolgreichen Anmeldung eine zufällige Gerätemarke. Mit gültiger Marke und
+   richtigem Schlüssel geht es auch während der Pause weiter; ohne Marke kann
+   während der Pause niemand weiterraten. Gespeichert werden nur die SHA-256 der
+   Marken (höchstens 10 Geräte, die ältesten fallen raus). */
+var FEHL_GRENZE_ = 30, FEHL_SEK_ = 3600;
+function sha_(t) { return hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(t), Utilities.Charset.UTF_8)); }
+function markeOk_(marke) {
+  if (!/^[a-f0-9]{48}$/.test(String(marke || ''))) return false;
+  var l = []; try { l = JSON.parse(PropertiesService.getScriptProperties().getProperty('GERAETE_MARKEN') || '[]'); } catch (e) {}
+  var h = sha_(marke);
+  return l.some(function (x) { return gleich_(x, h); });
+}
+function markeNeu_() {
+  var m = '';
+  for (var i = 0; i < 3; i++) m += Utilities.getUuid().replace(/-/g, '').slice(0, 16);
+  var props = PropertiesService.getScriptProperties(), l = [];
+  try { l = JSON.parse(props.getProperty('GERAETE_MARKEN') || '[]'); } catch (e) {}
+  l.push(sha_(m)); props.setProperty('GERAETE_MARKEN', JSON.stringify(l.slice(-10)));
+  return m;
+}
+
+/* Liefert '' bei Erfolg, sonst den Grund. Bei „stat“ ohne gültige Marke legt es
+   eine neue an (p._neueMarke), die handle_ an die Antwort hängt. */
 function zugangOk_(p) {
   var cache = CacheService.getScriptCache();
   var fehl = Number(cache.get('FEHLVERSUCHE') || 0);
-  if (fehl >= 10) return 'Zu viele falsche Anmeldungen. Bitte in 15 Minuten erneut versuchen.';
   var key = String(p.key || '');
   if (!/^[a-f0-9]{64}$/.test(key)) return 'Ungültiger Zugangsschlüssel';
+  var mitMarke = markeOk_(p.marke);
+  if (fehl >= FEHL_GRENZE_ && !mitMarke) return 'Zu viele falsche Anmeldungen. Bitte in einer Stunde erneut versuchen.';
   var props = PropertiesService.getScriptProperties();
-  var ist = hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, key, Utilities.Charset.UTF_8));
+  var ist = sha_(key);
   var soll = props.getProperty('KEY_HASH') || '';
   if (!soll) {
     /* LockService: Zwei Geräte, die sich gleichzeitig zum ersten Mal melden,
@@ -82,17 +110,21 @@ function zugangOk_(p) {
     lock.waitLock(5000);
     try {
       soll = props.getProperty('KEY_HASH') || '';
-      if (!soll) { props.setProperty('KEY_HASH', ist); return ''; }
+      if (!soll) { props.setProperty('KEY_HASH', ist); if (p.action === 'stat') p._neueMarke = markeNeu_(); return ''; }
     } finally { lock.releaseLock(); }
   }
-  if (gleich_(soll, ist)) return '';
-  cache.put('FEHLVERSUCHE', String(fehl + 1), 900);
+  /* Neue Marken nur bei „stat“ (Start und Verbinden der App) – sonst würde jede
+     Anfrage ohne Marke eine anlegen und die Liste ältere Geräte verdrängen */
+  if (gleich_(soll, ist)) { if (!mitMarke && p.action === 'stat') p._neueMarke = markeNeu_(); return ''; }
+  cache.put('FEHLVERSUCHE', String(fehl + 1), FEHL_SEK_);
+  Utilities.sleep(1500);                       // jeder Fehlversuch kostet Zeit – bremst Durchprobieren
   return 'Falsches App-Passwort. Nach einem neuen Passwort im Script-Editor einmal die Funktion zugangZuruecksetzen ausführen.';
 }
 
 /* Im Editor ausführen, wenn du das App-Passwort geändert hast. */
 function zugangZuruecksetzen() {
   PropertiesService.getScriptProperties().deleteProperty('KEY_HASH');
+  PropertiesService.getScriptProperties().deleteProperty('GERAETE_MARKEN');
   CacheService.getScriptCache().remove('FEHLVERSUCHE');
   return 'Zugang zurückgesetzt. Das nächste Gerät, das sich meldet, legt das Passwort neu fest.';
 }
@@ -100,11 +132,20 @@ function zugangZuruecksetzen() {
 function handle_(p) {
   var fehler = zugangOk_(p);
   if (fehler) return out_({ ok: false, error: fehler, zugang: true });
+  var antwort = aktion_(p);
+  /* Neue Gerätemarke mitschicken – die App merkt sie sich */
+  if (p._neueMarke) {
+    try { var o = JSON.parse(antwort.getContent()); o.marke = p._neueMarke; return out_(o); } catch (e) {}
+  }
+  return antwort;
+}
+
+function aktion_(p) {
   switch (String(p.action || '')) {
     case 'stat':          return out_({ ok: true, version: VERSION_, tuya: tuyaStand_() });
     case 'tuyazugang':    return tuyaZugang_(p);
     case 'tuyaloeschen':  return tuyaLoeschen_();
-    case 'geraete':       var gd = geraete_(); gd.abwesend = abwesendStand_(); gd.praesenz = praesenzMerken_(gd); return out_(gd);
+    case 'geraete':       var gd = geraeteGecacht_(p.frisch === true); gd.abwesend = abwesendStand_(); gd.praesenz = praesenzMerken_(gd); return out_(gd);
     case 'befehl':        return befehl_(p);
     case 'szene':         return szene_(p);
     case 'dashlesen':     var dl = dashLesen_(); return out_({ ok: true, dash: dl.dash, stand: dl.stand });
@@ -243,10 +284,17 @@ function geraete_() {
   var kats = {};
   for (var k2 = 0; k2 < geraete.length; k2++) kats[geraete[k2].id] = String(geraete[k2].category || '');
   cache.put('TUYA_KATS', JSON.stringify(kats), 21600);
-  var raeume = null, szenen = [], heim = '';
-  try { raeume = JSON.parse(cache.get('TUYA_RAEUME') || 'null'); szenen = JSON.parse(cache.get('TUYA_SZENEN') || '[]'); heim = cache.get('TUYA_HEIM') || ''; } catch (e4) {}
+  /* Räume als { zu: {geräteId: Raumname}, reihe: [Raumnamen in Tuya-Reihenfolge] }.
+     Ältere Zwischenstände (nur die Zuordnung) gelten als veraltet und werden neu geholt. */
+  var raeume = null, reihe = [], szenen = [], heim = '';
+  try {
+    var rc = JSON.parse(cache.get('TUYA_RAEUME') || 'null');
+    if (rc && rc.zu && Array.isArray(rc.reihe)) { raeume = rc.zu; reihe = rc.reihe; }
+    szenen = JSON.parse(cache.get('TUYA_SZENEN') || '[]'); heim = cache.get('TUYA_HEIM') || '';
+  } catch (e4) {}
   if (!raeume && geraete.length) {
     raeume = {};
+    var geklappt = false;
     try {
       /* Das Zuhause steht als owner_id an den Geräten; nur wenn nicht, über den Nutzer */
       var zaehl = {};
@@ -258,23 +306,49 @@ function geraete_() {
         var rl = tuya_('GET', '/v1.0/homes/' + heim + '/rooms', null) || {};
         var rs = rl.rooms || [];
         for (var x = 0; x < rs.length; x++) {
+          /* Die Raumliste kommt in der Reihenfolge, in der die Räume im Zuhause stehen */
+          var rn = String(rs[x].name || '').slice(0, 40);
+          if (rn && reihe.indexOf(rn) < 0) reihe.push(rn);
           var dv = tuya_('GET', '/v1.0/homes/' + heim + '/rooms/' + rs[x].room_id + '/devices', null) || [];
           for (var y = 0; y < dv.length; y++) raeume[dv[y].id] = rs[x].name;
         }
         var sz = tuya_('GET', '/v1.1/homes/' + heim + '/scenes', null) || [];
         szenen = sz.map(function (z) { return { id: String(z.scene_id), name: String(z.name || '') }; });
+        geklappt = true;
       }
     } catch (e5) { /* ohne Räume geht es auch: dann nach Gerätenamen */ }
-    cache.put('TUYA_RAEUME', JSON.stringify(raeume), 21600);
-    cache.put('TUYA_SZENEN', JSON.stringify(szenen), 21600);
-    cache.put('TUYA_HEIM', heim, 21600);
+    /* Hat der Abruf nicht geklappt, nur 10 Minuten merken statt 6 Stunden –
+       sonst fehlen die Räume nach einem kurzen Tuya-Aussetzer den halben Tag. */
+    var dauer = geklappt ? 21600 : 600;
+    cache.put('TUYA_RAEUME', JSON.stringify({ zu: raeume, reihe: reihe }), dauer);
+    cache.put('TUYA_SZENEN', JSON.stringify(szenen), dauer);
+    cache.put('TUYA_HEIM', heim, dauer);
   }
-  return { ok: true, zeit: Date.now(), szenen: szenen, geraete: geraete.map(function (g) {
+  return { ok: true, zeit: Date.now(), szenen: szenen, raumReihe: reihe, geraete: geraete.map(function (g) {
     return { id: String(g.id), name: String(g.custom_name || g.name || g.product_name || ''), kat: String(g.category || ''),
              online: g.isOnline !== false && g.online !== false,
              raum: (raeume && raeume[g.id]) || '', status: status[g.id] || [], skalen: skalen[g.id] || {} };
   }) };
 }
+
+/* Geräteabruf mit kurzem Zwischenspeicher: App (alle 2 Min.) und Wächter (alle
+   5 Min.) fragen sonst unabhängig voneinander bei Tuya – das kostet doppelt vom
+   Abruf-Kontingent. Ist der letzte Abruf höchstens 2 Minuten alt, bekommt die
+   App ihn ohne neuen Abruf. Nach einem Befehl wird er verworfen, damit der neue
+   Zustand sofort ankommt. Der Wächter holt immer frisch. */
+var GERAETE_SEK_ = 120;
+function geraeteGecacht_(frisch) {
+  var cache = CacheService.getScriptCache();
+  if (!frisch) {
+    var alt = cache.get('GERAETE_STAND');
+    if (alt) { try { var o = JSON.parse(alt); if (Date.now() - o.zeit < GERAETE_SEK_ * 1000) { o.zwischengespeichert = true; return o; } } catch (e) {} }
+  }
+  var d = geraete_();
+  var text = JSON.stringify(d);
+  if (text.length < 95000) cache.put('GERAETE_STAND', text, GERAETE_SEK_);   // ein Cache-Eintrag darf höchstens 100 KB groß sein
+  return d;
+}
+function geraeteVerwerfen_() { CacheService.getScriptCache().remove('GERAETE_STAND'); }
 
 /* Tuya-Zugang aus der App: nur schreiben, nie zurückgeben. Ein neuer Zugang
    ersetzt den alten erst, wenn Tuya ihn annimmt. */
@@ -328,7 +402,7 @@ function tuyaPruefen_() {
 }
 
 function tuyaCacheLeeren_() {
-  CacheService.getScriptCache().removeAll(['TUYA_TOKEN', 'TUYA_SPEZ', 'TUYA_RAEUME', 'TUYA_SZENEN', 'TUYA_HEIM', 'TUYA_KATS']);
+  CacheService.getScriptCache().removeAll(['TUYA_TOKEN', 'TUYA_SPEZ', 'TUYA_RAEUME', 'TUYA_SZENEN', 'TUYA_HEIM', 'TUYA_KATS', 'GERAETE_STAND']);
 }
 
 /* ---------- Steuern ----------
@@ -388,6 +462,7 @@ function befehlAusfuehren_(id, code, wert) {
     if (!s.range || s.range.indexOf(wert) === -1) return 'Diesen Modus kennt das Gerät nicht.';
   } else return 'Diese Einstellung wird nicht unterstützt.';
   tuya_('POST', '/v1.0/devices/' + id + '/commands', { commands: [{ code: code, value: wert }] });
+  geraeteVerwerfen_();
   return '';
 }
 
@@ -532,6 +607,7 @@ function szene_(p) {
   try { bekannt = JSON.parse(cache.get('TUYA_SZENEN') || '[]'); } catch (e) {}
   if (!bekannt.some(function (z) { return z.id === sz; })) return out_({ ok: false, error: 'Szene unbekannt – bitte zuerst aktualisieren.' });
   tuya_('POST', '/v1.0/homes/' + heim + '/scenes/' + sz + '/trigger', null);
+  geraeteVerwerfen_();
   return out_({ ok: true });
 }
 
@@ -546,32 +622,19 @@ function szene_(p) {
 
 /* Messwerte eines Geräts umrechnen. Die Skala sagt, durch wie viel geteilt wird
    (215 mit Skala 1 = 21,5 °C); fehlt sie, gelten Temperaturen über 60 als Zehntel. */
+/* Umrechnung und Raumwerte kommen aus gemeinsam.js (wird beim Kopieren angehängt),
+   damit App und Script garantiert gleich rechnen. Diese Hüllen halten nur die
+   bisherigen Namen im Script. */
 function werte_(g) {
-  var st = {};
-  for (var j = 0; j < g.status.length; j++) st[g.status[j].code] = g.status[j].value;
-  function zahl(c) {
-    if (!(c in st) || st[c] === null || !isFinite(Number(st[c]))) return null;
-    var sk = g.skalen && g.skalen[c] && isFinite(Number(g.skalen[c].scale)) ? Math.pow(10, Number(g.skalen[c].scale)) : null;
-    var v = Number(st[c]); return sk ? v / sk : (v > 60 ? v / 10 : v);
-  }
-  return { st: st, zahl: zahl, therm: g.kat === 'wkf' || g.kat === 'wk' };
+  var st = hkStatus(g);
+  return { st: st, zahl: function (c, grenze) { return hkZahl(g, st, c, grenze); }, therm: hkThermostat(g) };
 }
 
 /* Raumtemperatur wie in der App: bevorzugt vom Sensor, weil der Fühler im
    Thermostat direkt am warmen Heizkörper sitzt; sonst vom Thermostat. */
 function raumTemperaturen_(d) {
-  var sensor = {}, therm = {};
-  for (var i = 0; i < d.geraete.length; i++) {
-    var g = d.geraete[i], raum = g.raum;
-    if (!raum || !g.online) continue;
-    var w = werte_(g);
-    var t = w.zahl('va_temperature'); if (t === null) t = w.zahl('temp_current_external');
-    if (t !== null && !w.therm) { if (!(raum in sensor)) sensor[raum] = t; continue; }
-    if (w.therm) { var tt = t !== null ? t : w.zahl('temp_current'); if (tt !== null && !(raum in therm)) therm[raum] = tt; }
-  }
-  var aus = {};
-  for (var r in therm) aus[r] = therm[r];
-  for (var r2 in sensor) aus[r2] = sensor[r2];
+  var rw = hkRaumWerte(d.geraete), aus = {};
+  for (var r in rw) if (rw[r].temp !== null) aus[r] = rw[r].temp;
   return aus;
 }
 
@@ -722,21 +785,10 @@ function komma_(x) { return String(Math.round(x * 10) / 10).replace('.', ','); }
 
 /* Wo heizt es gerade (Soll über Ist), und wie feucht ist es je Raum */
 function lage_(d) {
-  var heizt = {}, feuchte = {};
-  for (var i = 0; i < d.geraete.length; i++) {
-    var g = d.geraete[i]; if (!g.online || !g.raum) continue;
-    var w = werte_(g);
-    if (w.therm) {
-      var soll = w.zahl('temp_set'), ist = w.zahl('temp_current');
-      if (soll !== null && ist !== null && soll > ist) heizt[g.raum] = { soll: soll, ist: ist };
-    }
-    var h = null;
-    if ('va_humidity' in w.st || 'humidity_value' in w.st) {
-      var roh = Number('va_humidity' in w.st ? w.st.va_humidity : w.st.humidity_value);
-      var sk = g.skalen && (g.skalen.va_humidity || g.skalen.humidity_value);
-      if (isFinite(roh)) h = sk && isFinite(Number(sk.scale)) ? roh / Math.pow(10, Number(sk.scale)) : (roh > 100 ? roh / 10 : roh);
-    }
-    if (h !== null && !(g.raum in feuchte)) feuchte[g.raum] = Math.round(h);
+  var rw = hkRaumWerte(d.geraete), heizt = {}, feuchte = {};
+  for (var r in rw) {
+    if (rw[r].heizt) heizt[r] = rw[r].heizt;
+    if (rw[r].feuchte !== null) feuchte[r] = Math.round(rw[r].feuchte);
   }
   return { heizt: heizt, feuchte: feuchte };
 }
@@ -890,7 +942,7 @@ function waechter() {
     try { fn(); props.deleteProperty(schluessel); } catch (e) { props.setProperty(schluessel, String(e && e.message || e).slice(0, 300)); }
   };
   try {
-    var d = geraete_(), lage = lage_(d);
+    var d = geraeteGecacht_(true), lage = lage_(d);
     if (sammelnAn) merke('SAMMELN_FEHLER', function () { verlaufEintragen_(d); heizdauerZaehlen_(lage); props.setProperty('SAMMELN_ZULETZT', String(Date.now())); });
     var praes = praesenzMerken_(d);
     merke(pushAn ? 'PUSH_FEHLER' : 'SAMMELN_FEHLER', function () {

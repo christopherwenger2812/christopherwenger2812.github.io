@@ -1,0 +1,370 @@
+/* Heimklima – Gestaltung. Gehört zu index.html. */
+/* Schrift liegt im Ordner (kein CDN), damit sie offline und auf jedem Gerät gleich aussieht.
+   Schibsted Grotesk, SIL Open Font License (schrift-LIZENZ.txt). */
+@font-face{font-family:"Schibsted Grotesk";src:url("schrift.woff2") format("woff2");font-weight:400 900;font-display:swap}
+
+/* Farben: kühles Mineralgrau als Grund. Farbe trägt nur die Lage eines Raums:
+   blau zu kalt, grün passt, orange zu warm, rot Fenster offen. Die drei Lagen sind
+   mit validate_palette.js geprüft (hell und dunkel, auch bei Farbschwäche unterscheidbar);
+   das Wort steht trotzdem immer dabei. */
+:root{
+  --grund:#e6ecef; --flaeche:#f7f9fa; --flaeche-2:#eef2f4; --tinte:#172230; --leise:#56636e; --linie:#d3dce1;
+  --kalt:#2f6fb0; --passend:#1f9071; --warm:#c8761a; --alarm:#b83e3e;
+  --kalt-hg:#e3ecf6; --passend-hg:#e0f1eb; --warm-hg:#f7ecdd; --alarm-hg:#f6e3e1;
+  --gut:var(--passend); --mild:#a58a2a; --fokus:#2f6fb0; --licht:#f2b33d; --licht-tinte:#3a2806;
+  --kurve:#2f6fb0; --raster:#dde4e8; --schatten:0 -10px 34px rgba(23,34,48,.2);
+  /* Raumvergleich: geprüfte Kategoriepalette (validate_palette.js), feste Reihenfolge */
+  --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600;
+  --r-gross:18px; --r-klein:12px;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --grund:#121b23; --flaeche:#1c2731; --flaeche-2:#24313c; --tinte:#e8eef2; --leise:#97a6b1; --linie:#2e3c48;
+    --kalt:#5b9be0; --passend:#3fb28c; --warm:#d08628; --alarm:#e06a60;
+    --kalt-hg:#1d2c3d; --passend-hg:#1a3029; --warm-hg:#33281a; --alarm-hg:#3a2222;
+    --mild:#d2b14f; --fokus:#8cc0ee; --licht:#f2b33d; --licht-tinte:#2b1e04;
+    --kurve:#5b9be0; --raster:#263440; --schatten:0 -10px 34px rgba(0,0,0,.55);
+    --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; }
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--grund);color:var(--tinte);min-height:100vh;
+  font-family:"Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15.5px;line-height:1.45;
+  padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+body.mit-nav{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+main{max-width:760px;margin:0 auto}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--fokus);outline-offset:2px}
+[hidden],.versteckt{display:none!important}
+svg{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+
+/* Kopf: Name links, Uhrzeit des Stands und Aktionen rechts */
+.kopf{display:flex;align-items:center;gap:10px;margin:2px 0 12px}
+.kopf h1{font-size:23px;font-weight:700;letter-spacing:-.015em;flex:1}
+.stand-zeit{color:var(--leise);font-size:13.5px}
+.rund{width:44px;height:44px;flex-shrink:0;border-radius:50%;border:1px solid var(--linie);background:var(--flaeche);display:grid;place-items:center;cursor:pointer}
+.rund svg{width:20px;height:20px}
+.rund:disabled{opacity:.5}
+.rund[aria-pressed=true]{background:var(--tinte);color:var(--flaeche);border-color:var(--tinte)}
+.dreht svg{animation:dreh 1s linear infinite}
+@keyframes dreh{to{transform:rotate(360deg)}}
+
+/* Statuszeile: ein Satz, antippen zeigt alles */
+.status-streifen{width:100%;display:flex;align-items:center;gap:12px;text-align:left;padding:12px 14px;min-height:52px;border-radius:14px;border:0;cursor:pointer;
+  background:var(--passend-hg);color:var(--tinte)}
+.status-streifen .punkt{width:10px;height:10px;border-radius:50%;flex-shrink:0;background:var(--passend)}
+.status-streifen .text{flex:1;font-weight:550;overflow-wrap:anywhere}
+.status-streifen .mehr{color:var(--leise);font-size:13px;white-space:nowrap}
+.status-streifen[data-art=alarm]{background:var(--alarm-hg)}
+.status-streifen[data-art=alarm] .punkt{background:var(--alarm)}
+.status-streifen[data-art=hinweis]{background:var(--warm-hg)}
+.status-streifen[data-art=hinweis] .punkt{background:var(--warm)}
+.status-streifen[data-art=ruhig]{background:transparent;border:1px solid var(--linie)}
+.status-streifen[data-art=ruhig] .text{font-weight:450;color:var(--leise)}
+.status-mehr{margin:-4px 0 12px;display:grid;gap:8px}
+#statusZeile{margin-bottom:12px}
+.status-mehr .karte + .karte{margin-top:0}
+.status-mehr .stand{margin:2px 4px 0}
+
+/* Wer ist da: drei Lagen nebeneinander, die aktive gefüllt */
+.modus-wahl{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--flaeche-2);border-radius:14px;padding:4px}
+.modus-wahl button{border:0;background:none;border-radius:10px;min-height:44px;padding:8px 4px;font-weight:550;cursor:pointer}
+.modus-wahl button[aria-pressed=true]{background:var(--tinte);color:var(--flaeche);font-weight:650}
+.modus-text{margin:8px 4px 0}
+.raeume{margin-top:14px}
+#raumAnsicht > .raeume:first-child{margin-top:0}
+
+/* Raumraster: Kacheln tönen sich nach ihrer Lage ein */
+.raeume{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (min-width:560px){ .raeume{grid-template-columns:repeat(3,minmax(0,1fr))} }
+.raum{position:relative;display:flex;flex-direction:column;align-items:stretch;text-align:left;border:1px solid var(--linie);background:var(--flaeche);
+  border-radius:var(--r-gross);padding:13px 14px 12px;min-height:150px;cursor:pointer;min-width:0}
+.raum .raum-name{font-weight:650;font-size:15px;overflow-wrap:anywhere;line-height:1.25}
+.raum .lage{font-size:13px;font-weight:600;color:var(--leise);margin-top:1px}
+.raum .temp{font-size:38px;font-weight:500;letter-spacing:-.02em;line-height:1;margin:10px 0 0}
+.raum .temp small{font-size:17px;font-weight:400;color:var(--leise);margin-left:1px}
+.raum .temp.leer{color:var(--leise)}
+.raum .fuss{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:13px;color:var(--leise);margin-top:auto;padding-top:10px}
+.raum .fuss b{color:var(--tinte);font-weight:650}
+.flamme{width:15px;height:15px;fill:var(--warm);stroke:none}
+.birne{width:15px;height:15px;stroke:var(--leise)}
+.lampen-an{display:inline-flex;align-items:center;gap:2px}
+.raum[data-lage=kalt]{background:linear-gradient(var(--kalt-hg),var(--flaeche) 75%)}
+.raum[data-lage=warm]{background:linear-gradient(var(--warm-hg),var(--flaeche) 75%)}
+.raum[data-lage=offen]{border-color:var(--alarm);box-shadow:inset 0 0 0 1px var(--alarm)}
+.raum[data-lage=kalt] .lage{color:var(--kalt)}
+.raum[data-lage=warm] .lage{color:var(--warm)}
+.raum[data-lage=passend] .lage{color:var(--passend)}
+.raum[data-lage=offen] .lage{color:var(--alarm)}
+
+/* Wunsch-Skala: Band = Wunschbereich, Strich = Raumtemperatur */
+.skala{position:relative;height:6px;border-radius:3px;background:var(--flaeche-2);margin-top:9px}
+.raum .skala{background:color-mix(in srgb,var(--linie) 60%,transparent)}
+.skala .band{position:absolute;top:0;bottom:0;border-radius:3px;background:color-mix(in srgb,var(--passend) 45%,transparent)}
+.skala .ist{position:absolute;top:-4px;width:4px;height:14px;border-radius:2px;background:var(--tinte);transform:translateX(-2px);box-shadow:0 0 0 2px var(--flaeche)}
+.gross-skala{height:8px;margin-top:16px}
+.gross-skala .ist{top:-5px;height:18px}
+.skalen-text{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--leise);margin-top:6px}
+
+h2.abschnitt{margin:22px 2px 10px}
+.szenen{display:flex;flex-wrap:wrap;gap:8px}
+.chip.gross-chip{min-height:44px;padding:8px 16px;font-size:14.5px;background:var(--flaeche)}
+
+/* Navigation unten */
+.unten{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--flaeche);border-top:1px solid var(--linie);
+  display:grid;grid-template-columns:repeat(4,1fr);padding:6px max(8px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+.unten button{border:0;background:none;display:grid;justify-items:center;gap:3px;padding:5px 0;min-height:54px;font-size:12px;color:var(--leise);cursor:pointer}
+.unten .pille{display:grid;place-items:center;padding:3px 18px;border-radius:14px}
+.unten svg{width:22px;height:22px}
+.unten button[aria-current=page]{color:var(--tinte);font-weight:650}
+.unten button[aria-current=page] .pille{background:var(--flaeche-2)}
+@media (min-width:760px){ .unten{left:50%;right:auto;width:560px;transform:translateX(-50%);border:1px solid var(--linie);border-bottom:0;border-radius:18px 18px 0 0} }
+
+/* Raum-Blatt: von unten, auf großen Bildschirmen als Fenster in der Mitte */
+dialog.blatt{margin:auto auto 0;width:100%;max-width:640px;max-height:90vh;border:0;border-radius:22px 22px 0 0;padding:8px 18px calc(22px + env(safe-area-inset-bottom));
+  box-shadow:var(--schatten);overscroll-behavior:contain}
+@media (min-width:760px){ dialog.blatt{margin:auto;border-radius:22px;padding-bottom:22px} }
+dialog.blatt[open]{animation:hoch .22s cubic-bezier(.16,1,.3,1)}
+@keyframes hoch{from{transform:translateY(28px);opacity:.4}}
+.griff{width:40px;height:5px;border-radius:3px;background:var(--linie);margin:4px auto 6px}
+.blatt-zu{position:absolute;top:12px;right:14px;width:40px;height:40px}
+.blatt-zu svg{width:18px;height:18px}
+.blatt h2{font-size:21px;font-weight:700;margin:6px 52px 0 0}
+.blatt .unterzeile{color:var(--leise);font-size:13.5px;margin-top:2px}
+.blatt .unterzeile[data-lage=offen]{color:var(--alarm)}
+.blatt .gross{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 14px;margin:14px 0 0;font-weight:inherit}
+.blatt .gross .temp{font-size:54px;font-weight:500;letter-spacing:-.025em;line-height:1}
+.blatt .gross .temp small{font-size:20px;font-weight:400;color:var(--leise);margin-left:2px}
+.blatt .feuchte{color:var(--leise)}
+.gruppe{border-top:1px solid var(--linie);margin-top:18px;padding-top:14px}
+.gruppe h3{font-size:13.5px;font-weight:650;color:var(--leise);margin-bottom:6px}
+.gruppe > .steuer:first-of-type{border-top:0;margin-top:0;padding-top:4px}
+.blatt .soll{background:var(--flaeche-2);border-radius:30px;gap:0}
+.blatt .soll button{width:52px;height:52px;border:0;background:none;font-size:26px}
+.blatt .soll output{min-width:74px;font-size:22px;font-weight:600}
+.liste-zeile{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:50px}
+.liste-zeile + .liste-zeile{border-top:1px solid var(--linie)}
+.fett{font-weight:650}
+.knopf.breit{width:100%;margin-top:12px}
+
+/* Seiten-Leiste: eigene Dashboards, seitlich wischbar */
+.leiste{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 14px;padding:2px 16px}
+.leiste::-webkit-scrollbar{display:none}
+.reiter{flex-shrink:0;min-height:42px;padding:8px 16px;border-radius:99px;border:1px solid var(--linie);background:transparent;font-weight:600;cursor:pointer;white-space:nowrap}
+.reiter[aria-current=page]{background:var(--tinte);color:var(--flaeche);border-color:var(--tinte)}
+.reiter.neu{color:var(--leise)}
+.stand{color:var(--leise);font-size:13.5px}
+
+/* Flächen */
+.karte{background:var(--flaeche);border:1px solid var(--linie);border-radius:var(--r-gross);padding:16px}
+.karte + .karte{margin-top:12px}
+h2{font-size:17px;font-weight:650;letter-spacing:-.01em}
+.leise{color:var(--leise)}
+.klein{font-size:13.5px}
+p + p{margin-top:8px}
+.karte.leer{text-align:left}
+
+/* Warnung im Status-Bereich: offenes Fenster bei laufender Heizung */
+.warnung{display:flex;gap:12px;align-items:flex-start;border-color:var(--alarm)}
+.warnung svg{width:22px;height:22px;flex-shrink:0;stroke:var(--alarm);stroke-width:2;margin-top:1px}
+.warnung b{display:block}
+
+/* Einstellungen: gruppierte Liste, jede Zeile eine Unterseite */
+.kopfkarte{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.liste .kopfkarte{background:none;border:0;padding:4px 2px 6px;flex-direction:column;align-items:flex-start;gap:4px}
+.liste .kopfkarte h2{font-size:23px;font-weight:700}
+.liste .kopfkarte + *{margin-top:6px}
+.zurueck{order:-1;display:inline-flex;align-items:center;gap:2px;border:0;background:none;color:var(--leise);font-weight:600;min-height:40px;padding:0 6px 0 0;cursor:pointer}
+.zurueck svg{width:20px;height:20px}
+.liste:not(.unterseite) .karte[data-seite]{display:none!important}
+.liste.unterseite .karte[data-seite]:not(.seite-an){display:none!important}
+.liste .karte.seite-an + .karte.seite-an{margin-top:12px}
+.einst-titel{font-size:13.5px;font-weight:650;color:var(--leise);margin:18px 4px 8px}
+.einst-titel:first-child{margin-top:6px}
+.einst-gruppe{background:var(--flaeche);border:1px solid var(--linie);border-radius:var(--r-gross);overflow:hidden}
+.einst-zeile{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;background:none;padding:13px 16px;min-height:62px;cursor:pointer}
+.einst-zeile + .einst-zeile{border-top:1px solid var(--linie)}
+.einst-zeile .name{flex:1;min-width:0}
+.einst-zeile .name b{display:block;font-weight:650}
+.einst-zeile .name span{display:block;font-size:13px;color:var(--leise);overflow-wrap:anywhere}
+.einst-zeile .pfeil{color:var(--leise);font-size:22px;line-height:1}
+.zustand{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.zustand.gut{background:var(--passend)} .zustand.offen{background:var(--warm)} .zustand.aus{background:var(--linie)}
+
+/* Erste Einrichtung: echte Reihenfolge, deshalb nummeriert */
+.schritt{display:grid;grid-template-columns:34px 1fr;gap:12px}
+.nr{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:15px;
+  background:var(--flaeche-2);border:1px solid var(--linie)}
+.schritt.fertig .nr{background:var(--passend);border-color:var(--passend);color:#fff}
+.schritt .inhalt > * + *{margin-top:10px}
+
+label.feld{display:block}
+label.feld span{display:block;font-size:13.5px;font-weight:600;margin-bottom:5px}
+input[type=text],input[type=url],input[type=password],input[type=email],select{width:100%;min-height:48px;padding:10px 14px;border-radius:var(--r-klein);
+  border:1px solid var(--linie);background:var(--grund)}
+.zeile{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+
+.knopf{min-height:46px;padding:10px 18px;border-radius:14px;border:1px solid var(--linie);background:var(--flaeche-2);
+  font-weight:650;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:inherit}
+.knopf.haupt{background:var(--tinte);color:var(--flaeche);border-color:var(--tinte)}
+.knopf.weg{color:var(--alarm)}
+.knopf:disabled{opacity:.5;cursor:default}
+.knopf svg{width:20px;height:20px}
+.meldung{font-size:14px;font-weight:600}
+.meldung.fehler{color:var(--alarm)}
+.meldung.ok{color:var(--passend)}
+dl.status{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px;padding:12px 14px;border-radius:var(--r-klein);background:var(--flaeche-2);border:1px solid var(--linie)}
+dl.status dt{color:var(--leise)}
+dl.status dd{font-weight:600;overflow-wrap:break-word;min-width:0}
+dl.status dd.lang{word-break:break-all}   /* nur die lange Access ID darf mitten im Wort umbrechen */
+
+/* Werte und große Zahlen (auch auf Dashboard-Kacheln) */
+.gross{font-size:48px;font-weight:500;letter-spacing:-.025em;line-height:1;margin:10px 0 4px}
+.gross small{font-size:19px;font-weight:400;letter-spacing:0;margin-left:2px;color:var(--leise)}
+.mittel{font-size:32px;font-weight:500;letter-spacing:-.02em;line-height:1.05}
+.mittel small{font-size:15px;font-weight:400;letter-spacing:0;margin-left:2px;color:var(--leise)}
+.werte{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--leise)}
+.werte b{color:var(--tinte);font-weight:650}
+.offen{color:var(--alarm)!important}
+.pegel{position:relative;overflow:hidden;padding-left:22px}
+.pegel::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--pegel,var(--linie))}
+
+/* Steuerzeilen für Heizkörper und Lampen */
+.steuer{border-top:1px solid var(--linie);margin-top:12px;padding-top:12px;display:grid;gap:10px}
+.steuer-kopf{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.steuer-kopf .name{font-weight:650;min-width:0}
+.steuer-kopf .art{font-size:13px;color:var(--leise);display:block;font-weight:400}
+.aus{color:var(--alarm);font-size:12.5px;font-weight:650}
+.soll{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.soll button{width:48px;height:48px;border-radius:50%;border:1px solid var(--linie);background:var(--flaeche-2);font-size:24px;line-height:1;cursor:pointer}
+.soll output{min-width:80px;text-align:center;font-size:21px;font-weight:550}
+.soll output small{font-size:13px;color:var(--leise);font-weight:400}
+.modi{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:40px;padding:6px 14px;border-radius:99px;border:1px solid var(--linie);background:transparent;font-size:14px;font-weight:600;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--tinte);color:var(--flaeche);border-color:var(--tinte)}
+.blatt .modi .chip{min-height:44px;padding:8px 16px}
+button:disabled{opacity:.45;cursor:default}
+
+/* Schalter: groß genug für den Daumen, an = warmes Licht */
+.schalter{width:56px;height:34px;border-radius:99px;border:0;background:var(--linie);position:relative;cursor:pointer;flex-shrink:0}
+.schalter::after{content:"";position:absolute;top:4px;left:4px;width:26px;height:26px;border-radius:50%;background:var(--flaeche);transition:transform .18s cubic-bezier(.16,1,.3,1);box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.schalter[aria-checked=true]{background:var(--licht)}
+.schalter[aria-checked=true]::after{transform:translateX(22px);background:var(--licht-tinte)}
+.hell{display:flex;align-items:center;gap:12px}
+.hell input{flex:1;accent-color:var(--licht);height:36px}
+.hell output{min-width:46px;text-align:right;font-size:14px;color:var(--leise)}
+
+.geraete{border-top:1px solid var(--linie);margin-top:16px;padding-top:6px}
+.geraete > summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:14px;color:var(--leise);font-weight:600}
+.geraet{padding:8px 0;border-top:1px dashed var(--linie)}
+.geraet:first-of-type{border-top:0}
+.roh{margin-top:6px;font-size:12.5px;display:grid;grid-template-columns:auto 1fr;gap:3px 12px;color:var(--leise);word-break:break-all}
+.roh dt{color:var(--tinte)}
+.protokoll{margin-top:8px;font-size:12.5px;display:grid;gap:3px;color:var(--leise)}
+
+/* Erledigte Schritte der ersten Einrichtung schrumpfen auf eine Zeile mit „Ändern“ */
+.kurz{display:none;align-items:center;justify-content:space-between;gap:10px;font-weight:600}
+.kurz span.nein::before{background:var(--leise)}
+.kurz span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--passend);margin-right:10px;vertical-align:1px}
+.zu > .kurz{display:flex}
+.zu > :not(.kurz){display:none!important}
+.schritt.zu{display:block}
+
+.modus-knopf{min-height:40px;padding:6px 14px;border-radius:99px;border:1px dashed var(--linie);background:transparent;font-size:14px;cursor:pointer;color:var(--leise)}
+.lampe-kopf{all:unset;cursor:pointer;flex:1;min-width:0}
+.lampe-kopf:focus-visible{outline:3px solid var(--fokus);outline-offset:3px;border-radius:6px}
+.frost{display:block;font-size:11px;color:var(--kalt);font-weight:650;letter-spacing:0}
+.nuranzeige{font-size:12px;color:var(--leise)}
+.hinweisliste{list-style:none;display:grid;gap:8px;margin-top:8px;font-size:14px}
+.hinweisliste li{display:flex;gap:10px;align-items:flex-start}
+.hinweisliste li::before{content:"";width:8px;height:8px;border-radius:50%;margin-top:7px;flex-shrink:0;background:var(--leise)}
+.hinweisliste li.warm::before{background:var(--warm)}
+.hinweisliste li.gut::before{background:var(--passend)}
+.zeile-auto{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--linie)}
+.zeile-auto:first-child{border-top:0}
+
+/* Statistik */
+#statistikAnsicht .karte + .karte{margin-top:12px}
+.balken{display:grid;gap:10px;margin-top:12px}
+.balken .b{display:grid;grid-template-columns:minmax(90px,30%) 1fr auto;gap:10px;align-items:center;font-size:14px}
+.balken .spur{position:relative;height:12px;border-radius:0 4px 4px 0;background:var(--flaeche-2);overflow:visible}
+.balken .fill{height:100%;border-radius:0 4px 4px 0;background:var(--warm);min-width:2px}
+.balken .wert{color:var(--leise);min-width:64px;text-align:right}
+.balken .vorher{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--tinte);opacity:.7}
+.luft{padding:10px 0;border-top:1px solid var(--linie);font-size:14px}
+.luft:first-child{border-top:0}
+.luft b{display:block}
+.plan{padding:10px 0;border-top:1px solid var(--linie);font-size:14px}
+.plan:first-child{border-top:0}
+.plan b{display:block}
+.vg{position:relative}
+.vg svg{width:100%;height:220px;display:block;touch-action:pan-y;stroke:none;stroke-width:initial;fill:initial}
+.vg .ylab,.vg .endlab{pointer-events:none}   /* Beschriftungen dürfen das Antippen der Linien nicht abfangen */
+.vg .ylab{position:absolute;left:0;font-size:11.5px;color:var(--leise);transform:translateY(-50%);background:var(--flaeche);padding-right:4px}
+.vg .endlab{position:absolute;right:0;font-size:12px;font-weight:650;transform:translateY(-50%);background:var(--flaeche);padding-left:4px;color:var(--tinte);white-space:nowrap}
+.vg .tip{position:absolute;top:0;transform:translateX(-50%);background:var(--tinte);color:var(--flaeche);font-size:12.5px;padding:6px 9px;border-radius:8px;pointer-events:none;z-index:2;white-space:nowrap;line-height:1.5}
+.vg .achse,.vg.achse{display:flex;justify-content:space-between;font-size:12px;color:var(--leise);margin-top:4px}
+.farbe{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+
+/* Dashboards: Raster aus Kacheln. Klein = 1 Spalte, breit = 2, groß = 2 × 2.
+   „dense“ füllt Lücken, die große Kacheln hinterlassen. */
+.raster{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(150px,auto);grid-auto-flow:dense}
+@media (min-width:700px){ .raster{grid-template-columns:repeat(4,minmax(0,1fr))} }
+.kachel{position:relative;display:flex;flex-direction:column;gap:8px;padding:15px;min-width:0}
+.karte.kachel + .karte.kachel{margin-top:0}
+.kachel.b{grid-column:span 2}
+.kachel.g{grid-column:span 2;grid-row:span 2}
+.kachel h3{font-size:15px;font-weight:650;line-height:1.25;overflow-wrap:break-word;hyphens:auto}
+/* In kleinen Kacheln rutscht der Schalter unter den Namen, statt ihn zu zerquetschen */
+.kachel .steuer-kopf{flex-wrap:wrap}
+.kachel .steuer-kopf > span{min-width:0;flex:1 1 7em}
+.kachel .unter{font-size:13px;color:var(--leise)}
+.kachel .fuss{margin-top:auto}
+.kachel.szene{justify-content:center;align-items:flex-start;cursor:pointer;text-align:left;font:inherit;color:inherit}
+.kachel.szene h3{font-size:18px}
+.kachel.lampe-an{background:color-mix(in srgb,var(--licht) 16%,var(--flaeche));border-color:color-mix(in srgb,var(--licht) 55%,var(--linie))}
+.kachel.fehlt{border-style:dashed}
+.kachel.neu{border-style:dashed;background:transparent;align-items:center;justify-content:center;cursor:pointer;color:var(--leise);font-weight:650;font-size:15px}
+.kachel .soll button{width:42px;height:42px;font-size:22px}
+.kachel .soll output{min-width:66px;font-size:18px}
+
+/* Bearbeiten: Werkzeuge je Kachel, Griff zum Ziehen */
+.werkzeug{display:none;gap:6px;position:absolute;top:8px;right:8px;z-index:2}
+.bearbeiten .werkzeug{display:flex}
+.bearbeiten .kachel{padding-top:58px}
+.bearbeiten .kachel .bedienen{pointer-events:none;opacity:.55}
+.wz{width:42px;height:42px;border-radius:50%;border:1px solid var(--linie);background:var(--flaeche);display:grid;place-items:center;cursor:pointer;font-weight:700;font-size:13px}
+.wz svg{width:18px;height:18px;stroke-width:2}
+.wz.griff{touch-action:none;cursor:grab}
+.kachel.zieht{outline:2px solid var(--fokus);outline-offset:2px;opacity:.6}
+.kachel.ziel{outline:2px dashed var(--fokus);outline-offset:4px}
+.seiten-aktionen{display:none;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.bearbeiten .seiten-aktionen{display:flex}
+
+/* Verlauf: eine Linie, ruhiges Raster, Fadenkreuz beim Berühren */
+.verlauf{position:relative;flex:1;min-height:90px;display:flex;flex-direction:column}
+.verlauf svg{width:100%;flex:1;min-height:80px;display:block;touch-action:pan-y;stroke:none;stroke-width:initial;fill:initial}
+.verlauf .achse{display:flex;justify-content:space-between;font-size:12px;color:var(--leise)}
+.verlauf .tip{position:absolute;top:0;transform:translateX(-50%);background:var(--tinte);color:var(--flaeche);font-size:12.5px;font-weight:600;padding:4px 8px;border-radius:8px;white-space:nowrap;pointer-events:none}
+.verlauf .ylab{position:absolute;left:0;font-size:11.5px;color:var(--leise);transform:translateY(-50%);background:var(--flaeche);padding-right:4px}
+
+/* Dialoge */
+dialog{margin:auto;width:min(480px,calc(100% - 24px));max-height:min(80vh,640px);border:1px solid var(--linie);border-radius:var(--r-gross);background:var(--flaeche);color:var(--tinte);padding:20px;
+  box-shadow:0 24px 70px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(8,14,20,.5)}
+dialog:not(.blatt) h2{margin-bottom:12px}
+.dact{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+.auswahl{display:grid;gap:6px;margin-top:12px;max-height:46vh;overflow:auto}
+.auswahl button{text-align:left;min-height:50px;padding:8px 14px;border-radius:var(--r-klein);border:1px solid var(--linie);background:var(--flaeche-2);cursor:pointer}
+.auswahl button span{display:block;font-size:12.5px;color:var(--leise)}
+.arten{display:flex;gap:6px;flex-wrap:wrap}
+
+/* Hinweis-Leiste: über der Navigation */
+.toast{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);opacity:0;
+  background:var(--tinte);color:var(--flaeche);padding:12px 18px;border-radius:14px;font-size:14.5px;font-weight:600;
+  max-width:calc(100% - 32px);transition:opacity .2s,transform .2s;pointer-events:none;z-index:20}
+.mit-nav .toast{bottom:calc(84px + env(safe-area-inset-bottom))}
+.toast.zeigen{opacity:1;transform:translateX(-50%) translateY(0)}
+@media (prefers-reduced-motion:reduce){ *{transition:none!important;animation:none!important} }
+/* In den Einstellungs-Unterseiten gibt es keine Reihenfolge mehr: ohne Nummern */
+.liste .schritt{display:block}
+.liste .schritt .nr{display:none}

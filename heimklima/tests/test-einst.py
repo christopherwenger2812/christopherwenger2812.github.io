@@ -1,0 +1,52 @@
+import os; os.makedirs('bilder', exist_ok=True)
+import json, asyncio, time
+exec(open('test-fb.py').read().split('\nasync def main')[0])
+T={'tuya':{'hinterlegt':True,'id':'abcd1234efgh5678','idEnde':'5678','secretEnde':'9xyz','region':'eu','pruefung':None},
+   'tg':{'hinterlegt':False,'bot':'','chat':False,'chatName':'','an':False,'zuletzt':0,'fehler':''},'log':[]}
+async def route3(r):
+    b=json.loads(r.request.post_data or '{}'); a=b.get('action'); T['log'].append(a)
+    def antw(o): return r.fulfill(status=200,content_type='application/json',headers={'Access-Control-Allow-Origin':'*'},body=json.dumps(o))
+    if a=='stat': return await antw({'ok':True,'version':'2026.12.07-4','tuya':T['tuya']})
+    if a=='tuyapruefen': T['tuya']['pruefung']={'ok':True,'zeit':int(time.time()*1000),'geraete':14,'mehr':False,'fehler':''}; return await antw({'ok':True,'tuya':T['tuya']})
+    if a=='tgstand': return await antw({'ok':True,'telegram':T['tg']})
+    if a=='tgzugang':
+        T['tokenGesendet']=b['token']; T['tg'].update(hinterlegt=True,bot='heimklima_bot'); return await antw({'ok':True,'telegram':T['tg']})
+    if a=='tgchat': T['tg'].update(chat=True,chatName='Christopher'); return await antw({'ok':True,'telegram':T['tg']})
+    if a=='tgtest': return await antw({'ok':True,'telegram':T['tg']})
+    if a=='pushan': T['tg'].update(an=True,zuletzt=int(time.time()*1000)); return await antw({'ok':True,'telegram':T['tg']})
+    if a=='verlauf': return await antw({'ok':True,'raeume':{},'sammeln':{'an':True,'zuletzt':int(time.time()*1000),'fehler':''}})
+    return await route2(r)
+async def main():
+    async with async_playwright() as p:
+        br=await p.chromium.launch()
+        for scheme in ['light','dark']:
+            ctx=await br.new_context(viewport={'width':390,'height':844},color_scheme=scheme,device_scale_factor=2)
+            await ctx.grant_permissions(['clipboard-read','clipboard-write'],origin='http://localhost:8765')
+            pg=await ctx.new_page(); errs=[]; pg.on('pageerror',lambda e: errs.append(str(e)))
+            await pg.route('https://script.google.com/**',route3)
+            S['key']=None; T['tuya']['pruefung']=None; T['tg'].update(hinterlegt=False,chat=False,an=False)
+            await pg.goto('http://localhost:8765/heimklima/'); await pg.fill('#inUrl',URL); await pg.fill('#inPass','geheim12345'); await pg.click('#btnVerb')
+            # Eingerichtet: Einstellungen als Liste mit Unterseiten
+            await pg.wait_for_selector('#einstUebersicht:not([hidden])'); await pg.wait_for_timeout(800)
+            ok('Einstellungen als Liste', await pg.locator('.einst-zeile').count()>=5 and 'Tagwerk' in await pg.text_content('#einstUebersicht'))
+            ok('Zeile Tuya mit Gerätezahl', '14 Geräte' in await pg.text_content('[data-einst=tuya]'))
+            await pg.screenshot(path=f'bilder/j-einst-liste-{scheme}.png',full_page=True)
+            await pg.click('[data-einst=abgleich]')
+            ok('Abgleich-Seite nennt Tagwerk', await pg.is_visible('#fbKarte') and 'Tagwerk' in await pg.text_content('#fbKarte') and not await pg.is_visible('#s3'))
+            await pg.click('#btnEinstZurueck'); await pg.click('[data-einst=tuya]'); await pg.wait_for_selector('#tuyaStatus:not([hidden])')
+            ok('Unterseite mit Zurück und Titel', await pg.is_visible('#btnEinstZurueck') and await pg.text_content('#einrTitel')=='Tuya')
+            ok('Tuya: volle ID', await pg.text_content('#tsId')=='abcd1234efgh5678')
+            ok('Tuya: Secret maskiert', await pg.text_content('#tsSec')=='•••• 9xyz')
+            ok('Tuya: automatisch geprüft', '14 Geräte' in await pg.text_content('#tsVerb'))
+            await pg.click('#btnEinstZurueck'); await pg.click('[data-einst=telegram]')
+            await pg.fill('#tgToken','123456789:AAH'+'x'*32); await pg.click('#btnTgSpeichern'); await pg.wait_for_selector('#btnTgChat:not([hidden])')
+            ok('TG: Token-Feld geleert', await pg.input_value('#tgToken')=='' )
+            await pg.click('#btnTgChat'); await pg.wait_for_selector('#btnTgAn:not([hidden])')
+            await pg.click('#btnTgTest'); await pg.wait_for_timeout(300); ok('TG: Test', 'Testnachricht verschickt' in await pg.text_content('#mTg'))
+            await pg.click('#btnTgAn'); await pg.wait_for_timeout(300)
+            ok('TG: Warnung an', (await pg.text_content('#tgsAn')).startswith('An') and await pg.text_content('#btnTgAn')=='Warnung ausschalten')
+            await pg.screenshot(path=f'bilder/j-einst-{scheme}.png',full_page=True)
+            await pg.click('#btnEinstZurueck'); ok('Zeile Telegram: Warnungen an', 'Warnungen an' in await pg.text_content('[data-einst=telegram]'))
+            print(scheme,'Fehler:',errs); await ctx.close()
+        await br.close()
+asyncio.run(main())
