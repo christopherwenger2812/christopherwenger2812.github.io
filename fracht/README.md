@@ -3,11 +3,12 @@
 Logistik-Aufbauspiel im Browser: Gründe eine Spedition im erfundenen Bund Lindmark, nimm Aufträge an, liefere pünktlich und baue dein Netz aus Depots, Fahrzeugen und Fahrplänen aus.
 
 - Spielen: <https://christopherwenger2812.github.io/fracht/>
-- Version: **0.4.0** (steht im Hauptmenü)
+- Version: **0.6.0** (steht im Hauptmenü)
 - Hoch- und Querformat, komplett per Touch spielbar, am PC auch mit Maus und Tastatur
 - Echtzeit: Fahrten laufen in echten Minuten weiter, auch wenn das Spiel geschlossen ist
 - Cloud-Sync zwischen Handy und PC (gleiche Konten wie die anderen Spiele)
 - Installierbar als App (läuft danach offline), Benachrichtigungen bei Lieferungen
+- Spielstand exportieren und importieren (Menü)
 
 ## Dateien
 
@@ -125,9 +126,48 @@ Höchstens 2 gleichzeitig, alle 10–25 Minuten ein neues. Sie gelten **nur für
 
 Menü → 🔔 Benachrichtigungen. Gemeldet werden abgeschlossene Lieferungen und Fahrzeuge, die wieder im Depot sind. **Nur solange die App offen oder im Hintergrund ist** (geprüft wird alle 30 Sekunden, Android drosselt das im Hintergrund teils auf einmal pro Minute und friert die App nach einer Weile ein). Ist die App ganz geschlossen, kommt nichts – dafür bräuchte es einen eigenen Push-Server.
 
-### Fahrer-Erfahrung
+### Fahrer-Management (Flotte → Fahrer)
 
-Fahrer steigen mit gefahrenen km auf: ★1 ab 0, ★2 ab 1.000, ★3 ab 3.000, ★4 ab 7.000, ★5 ab 15.000 km. Je Stufe +3 % Tempo, −5 % Lade- und Entladezeit, +15 % Lohn.
+- Fahrer sind eigene Personen. Jedes Fahrzeug kann einen **Stammfahrer** haben; Fahrer ohne Fahrzeug sind **Springer**.
+- **Bewerber:** 3 Stück, neue jede Stunde. Stufe ★1–★4 (seltener je höher), Einstellung 500 € + 400 € je Stufe über 1, Lohnwunsch je nach Erfahrung ±10 %. Ein neuer Fahrer übernimmt automatisch ein Fahrzeug ohne Stammfahrer, sonst wird er Springer.
+- Beim Fahrzeugkauf kann (Standard) direkt ein ★1-Fahrer für 500 € mit eingestellt werden.
+- **Kosten:** Grundgehalt 15 € pro Fahrer und Stunde (auch offline, als „Lohn“ in den Kosten) plus Lohn pro km (0,12 € × Lohnfaktor des Fahrers).
+- **Lenk- und Ruhezeit:** Nach 60 Minuten Fahrzeit (Summe der Fahrten) folgen 20 Minuten Pause. Wer 20 Minuten nicht gefahren ist, startet wieder mit voller Lenkzeit. Ist der Stammfahrer in Pause, fährt automatisch ein freier Springer – auch bei Fahrplänen, Lager und Bahn-Abholungen. Ohne Springer wartet das Fahrzeug.
+- **Erfahrung:** ★1 ab 0, ★2 ab 1.000, ★3 ab 3.000, ★4 ab 7.000, ★5 ab 15.000 km. Je Stufe +3 % Tempo, −5 % Lade- und Entladezeit; beim Aufstieg steigt der Lohnfaktor um 0,15.
+- Zuweisen, zum Springer machen und entlassen (nicht während einer Fahrt) jederzeit möglich.
+
+### Großaufträge aufteilen
+
+- 15 % der Angebote sind **📦 Großaufträge** mit dem 1,4- bis 2,5-fachen der größten passenden Ladung (nie Express).
+- In der Auftragsansicht unter „Auf mehrere Fahrzeuge aufteilen“ freie Fahrzeuge mit passendem Aufbau antippen; das Spiel verteilt die Menge (größte zuerst) und zeigt Ankunft, Kosten und Gewinn.
+- Bezahlt wird erst, wenn das **letzte Teil** ankommt. Pünktlich ist der Auftrag nur, wenn alle Teile vor der Frist da sind. Kosten jeder Teilfahrt werden sofort abgezogen.
+- Geht auch mit normalen Aufträgen, wenn du sie lieber auf kleinere Fahrzeuge verteilst.
+
+### Finanzen (Kontostand antippen oder Statistik → Finanzen)
+
+- Jede Geldbewegung wird gebucht: Einnahmen (Aufträge, Rahmenverträge, Industrie-Verkäufe, Bauprojekte, Boni), laufende Ausgaben (Fahrzeugkosten, Lohn pro km, Grundgehälter, Wartung, Bahngebühren, Zinsen, Zukäufe), Investitionen, Verkäufe, Kredit und Tilgung.
+- Zeiträume Heute / 7 Tage / Gesamt, mit **Betriebsergebnis** (nur laufendes Geschäft) und **Veränderung Konto**.
+- **Kontoverlauf** mit den letzten 50 Buchungen; wiederkehrende Kleinbeträge (Gehälter, Zinsen) werden zu einer Zeile pro Stunde zusammengefasst.
+- Im HUD steht unter dem Kontostand der Gewinn der letzten Stunde (laufendes Geschäft).
+- Erfasst ab Version 0.6.
+
+### Schutz vor dem Minus
+
+Im Minus: 1 % Dispozinsen pro Stunde auf den Minusbetrag (auch offline), rote Warnung. Ab −15.000 € springt automatisch ein Notkredit in 5.000-€-Schritten ein, solange der Kreditrahmen reicht. Käufe sind nur mit genug Geld möglich.
+
+### Börse sortieren und filtern
+
+Sortierung nach Ablauf, Gewinn, Frist oder Entfernung; Filter „nur machbare“ (ein freies Fahrzeug passt oder der Auftrag lässt sich aufteilen). Jede Karte zeigt den Gewinn nach allen Kosten für das beste freie Fahrzeug (grün = pünktlich).
+
+### Fahrzeuge verkaufen und verlegen (Flotte)
+
+- Verkaufen: Restwert 60 % des Kaufpreises bei 100 % Zustand, bei 0 % Zustand 40 % davon. Der Stammfahrer wird Springer.
+- Verlegen: Das Fahrzeug fährt leer ins gewählte Depot (Kosten und Dauer wie eine Fahrt, Verschleiß inklusive) und braucht dort einen freien Platz.
+
+### Spielstand exportieren / importieren (Menü)
+
+- Export als Datei `kurs-und-fracht-JJJJ-MM-TT.json` oder in die Zwischenablage.
+- Import aus Datei oder eingefügtem Text. Der Stand wird geprüft wie ein Cloud-Stand (auch ältere Formate werden übernommen); der bisherige Stand bleibt als Sicherung unter `kursfracht_importbak` im Browser.
 
 ### Güterbahn (ab Level 10)
 
@@ -146,7 +186,7 @@ Fahrer steigen mit gefahrenen km auf: ★1 ab 0, ★2 ab 1.000, ★3 ab 3.000, �
 
 ### Konkurrenz
 
-Drei erfundene Speditionen (Nordlicht Fracht, Kessler & Söhne, Ostwind Logistik). Sie übernehmen nur Angebote, die du verfallen lässt (2 Minuten vorher steht „Konkurrenz wartet“ am Auftrag), und wachsen zusätzlich langsam mit deinem Level. Rangliste nach Umsatz unter Statistik.
+Drei erfundene Speditionen (Nordlicht Fracht, Kessler & Söhne, Ostwind Logistik) mit 40.000 / 80.000 / 120.000 € Umsatz-Vorsprung. Sie übernehmen nur Angebote, die du verfallen lässt (2 Minuten vorher steht „Konkurrenz wartet“ am Auftrag), und wachsen zusätzlich langsam mit deinem Level. Rangliste nach Umsatz unter Statistik.
 
 ### Bank
 
@@ -186,7 +226,7 @@ XP pro Lieferung: 10 + 0,2 je km, Express × 1,5. XP für das nächste Level: 60
 
 ## Speichern
 
-- Lokal in `localStorage` unter `kursfracht_save`, **Format-Version 3** (Stände aus Format 1 und 2 werden automatisch übernommen). Automatisch nach jeder Aktion, jeder Lieferung und alle 15 Sekunden.
+- Lokal in `localStorage` unter `kursfracht_save`, **Format-Version 5** (Stände aus Format 1–4 werden automatisch übernommen). Automatisch nach jeder Aktion, jeder Lieferung und alle 15 Sekunden.
 - Beim Öffnen wird die Zeit seit dem letzten Besuch Ereignis für Ereignis nachgerechnet (Lieferungen, Fahrpläne, Lager). Danach zeigt ein Fenster, was in der Zwischenzeit passiert ist.
 - Ein Stand aus einer neueren Version oder ein beschädigter Stand wird nicht überschrieben.
 
@@ -204,35 +244,37 @@ XP pro Lieferung: 10 + 0,2 je km, Express × 1,5. XP für das nächste Level: 60
 
 ## Aufbau des Scripts
 
-1. `CONFIG` – alle Balancing-Werte, Ladungen, Fahrzeuge, Depots, Stufen, Skills, Verträge; dazu `WORLD` (Umriss, Länder, Städte, Flüsse, Seen) und Firmennamen
-2. Spielzustand – Straßennetz (Spannbaum + nächste Nachbarn), kürzeste Wege, Länder-Raster, Firmen
-3. Logik – Aufträge und Verträge erzeugen, Fahrten planen, Ereignisse in zeitlicher Reihenfolge abarbeiten (auch offline)
-4. Darstellung – Karte, Länder, Gebirge, Fahrzeuge, HUD, Reiter
-5. Eingabe – Touch, Maus, Tastatur
-6. Speichern, Laden, Nachrechnen, Cloud-Sync
-7. Start und Spielschleife
+1. **CONFIG** – alle Balancing-Werte (auch Finanz-Posten), Welt Lindmark, Firmen- und Fahrernamen, Tagesaufgaben, Erfolge
+2. **Spielzustand** – `newState()`, Hilfsfunktionen, Zugriff auf den Zustand, Welt aufbauen (Straßen, kürzeste Wege, Länder-Raster, Firmen)
+3. **Logik**, nach Themen: Finanzen (`book()` – jede Geldbewegung), Fahrten, Fahrzeuge, Fahrer, Aufträge/Verträge/Lager, Depots/Skills, Ereignisse, Industrie, Bauprojekte, Bahn, Wirtschaft (Konkurrenz, Nachfrage, Bank), Tagesaufgaben/Erfolge, Statistik-Daten, Simulation (`nextEvent()` + je Ereignis eine Funktion, `processEvents()`) und `tickWorld()` als einzige Stelle für die Welt-Aktualisierung
+4. **Darstellung** – Karte (`render()` in Ebenen), HUD/Blatt/Fenster, Ansichten je Reiter, Statistik-Seiten (`STAT_PAGES`), Menüs, Ton
+5. **Eingabe** – Karte (ziehen, zoomen, tippen, `PLACE` fürs Platzieren), `ACTIONS` für alle Knöpfe: Aktionen ändern nur den Zustand, gezeichnet wird danach genau einmal
+6. **Speichern/Laden/Cloud** – `migrate()`, Prüfung in Bereichen (`validCore`, `validFleet`, `validOrders`, `validExtras`), Export/Import, Cloud-Sync
+7. **Start** – Rückkehr (`catchUp`), Benachrichtigungen im Hintergrund, Spielschleife
 
 Debug-Modus: Spiel mit `?debug=1` öffnen (oder in `CONFIG` `DEBUG: true`) → FPS-Anzeige und im Menü +10.000 €, +1 Level, +10 Minuten Zeit.
 
 ## Getestet
 
-Im Headless-Chrome (Handygröße): lädt ohne Fehler, Depot gründen, Auftrag annehmen und liefern, Speichern und Neuladen. 8 Stunden Offline-Zeit mit 3 Rahmenverträgen nachgerechnet: alle Touren pünktlich, Verträge sauber beendet. Langzeit-Balancing noch nicht geprüft. Cloud-Sync (0.2.0) mit nachgebautem Firebase getestet: Hochladen, Übernehmen auf neuem Gerät, Auswahl bei zwei Ständen, ungültiger Cloud-Stand wird ignoriert. Mit dem echten Firebase noch nicht getestet. 0.3.0: Übernahme eines 0.2-Spielstands, Industrie-Kette (Kieswerk → Betonwerk → Großmarkt), Verschleiß und Wartung, Ereignisse (40 Fahrten unter Wintereinbruch: keine zu spät), Statistik und Hintergrund-Prüfung im Headless-Chrome getestet. Systembenachrichtigungen, Installation und Offline-Betrieb gehen nur über https und sind auf dem Handy noch nicht getestet. 0.4.0: Übernahme eines 0.3-Spielstands, Kombifahrt über die Bahnlinie Kronstedt–Alpenmünde (pünktlich), Bauprojekt mit Zukauf, Kredit mit Zinsdeckel (200 Std. → genau 30 %), Konkurrenz-Übernahmen, Erfolge, Tagesaufgaben, alle Statistik-Seiten und Cloud-Prüfung des neuen Formats im Headless-Chrome getestet.
+Im Headless-Chrome (Handygröße): lädt ohne Fehler, Depot gründen, Auftrag annehmen und liefern, Speichern und Neuladen. 8 Stunden Offline-Zeit mit 3 Rahmenverträgen nachgerechnet: alle Touren pünktlich, Verträge sauber beendet. Langzeit-Balancing noch nicht geprüft. Cloud-Sync (0.2.0) mit nachgebautem Firebase getestet: Hochladen, Übernehmen auf neuem Gerät, Auswahl bei zwei Ständen, ungültiger Cloud-Stand wird ignoriert. Mit dem echten Firebase noch nicht getestet. 0.3.0: Übernahme eines 0.2-Spielstands, Industrie-Kette (Kieswerk → Betonwerk → Großmarkt), Verschleiß und Wartung, Ereignisse (40 Fahrten unter Wintereinbruch: keine zu spät), Statistik und Hintergrund-Prüfung im Headless-Chrome getestet. Systembenachrichtigungen, Installation und Offline-Betrieb gehen nur über https und sind auf dem Handy noch nicht getestet. 0.4.0: Übernahme eines 0.3-Spielstands, Kombifahrt über die Bahnlinie Kronstedt–Alpenmünde (pünktlich), Bauprojekt mit Zukauf, Kredit mit Zinsdeckel (200 Std. → genau 30 %), Konkurrenz-Übernahmen, Erfolge, Tagesaufgaben, alle Statistik-Seiten und Cloud-Prüfung des neuen Formats im Headless-Chrome getestet. 0.5.0: echter Spielstand (Format 3, Level 2) übernommen, 2 Stunden Spielzeit mit Pausen, Springer übernimmt bei Pause, Großauftrag auf 2 Transporter aufgeteilt und bezahlt, Export als Datei, Import (gültig und ungültig) getestet. 0.6.0: derselbe Spielstand übernommen (Format 3 → 5), 1 Stunde Spielzeit mit Buchungen, Springer wird nicht mehr doppelt verplant, Verlegen, Verkaufen, Dispozinsen und Notkredit, alle Statistik-Seiten inkl. Finanzen, Export/Import und alle früheren Tests erneut ohne Fehler.
 
 ## Update hochladen
 
 1. In `index.html` `CONFIG.VERSION` erhöhen und das Änderungsprotokoll oben ergänzen.
 2. Ändert sich das Speicherformat: `SAVE_VERSION` erhöhen und in `migrate()` eine Übernahme einbauen.
-3. In `sw.js` den Cache-Namen hochzählen (aktuell `kursfracht-v2`).
+3. In `sw.js` den Cache-Namen hochzählen (aktuell `kursfracht-v4`).
 4. Geänderte Dateien in den Ordner `fracht/` des Repos legen und pushen:
 
 ```
 git add fracht
-git commit -m "Feat: Kurs & Fracht 0.4.0"
+git commit -m "Refactor: Kurs & Fracht 0.6.0"
 git push
 ```
 
 ## Versionen
 
+- **0.6.0** (14.12.2026): Überarbeitung – Code nach Themen neu geordnet, zentrale Welt-Aktualisierung, lange Funktionen aufgeteilt, Logik zeichnet nicht mehr selbst, tote Felder entfernt; Fix: Springer doppelt verplant, Bahn überschrieb das Auftragsziel; neu: Finanzen mit Kontoverlauf und Gewinn/Std., Gewinn je Auftrag vorab, Börse sortieren/filtern, Fahrzeuge verkaufen/verlegen, Schutz vor dem Minus; Spielstand-Format 5.
+- **0.5.0** (14.12.2026): Fahrer-Management mit Bewerbern, Springern, Lenk- und Ruhezeiten und Grundgehalt; Großaufträge auf mehrere Fahrzeuge aufteilen; Spielstand exportieren/importieren; Fix: Erfolg „Branchenprimus“ gab es sofort – Konkurrenz startet jetzt mit Vorsprung; Spielstand-Format 4.
 - **0.4.0** (14.12.2026): Stufe 5 mit Bauprojekten, Güterbahn mit Kombiverkehr, Konkurrenz mit Rangliste, Bank, Fahrer-Erfahrung, Tagesaufgaben und Erfolge, Nachfrage je Land, Statistik als eigener Reiter mit sieben Seiten und Heatmap, neuer Reiter „Betrieb“, Spielstand-Format 3.
 - **0.3.0** (14.12.2026): installierbar, Benachrichtigungen, Stufe 4 Industrieller mit Betrieben, Werken und Großmärkten, Fahrer mit Lohn, Verschleiß und Wartung, Ereignisse, Statistik-Seite, Spielstand-Format 2.
 - **0.2.0** (14.12.2026): Cloud-Sync über Firebase mit Auswahl bei zwei verschiedenen Ständen. Fix: „Willkommen zurück“-Fenster wurde beim Start vom Hauptmenü verdeckt.
