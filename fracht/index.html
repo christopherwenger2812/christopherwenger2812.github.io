@@ -11,6 +11,8 @@
 <!--
   Kurs & Fracht – Logistik-Aufbauspiel im erfundenen Land Lindmark
   Änderungsprotokoll
+  v0.6.1 (2026-12-14): Fix: Reiter Flotte öffnete sich nicht, solange ein Fahrzeug unterwegs war (Fahrtanzeige).
+                       Fix: Beim Auslosen eines Hafenstreiks konnte die Spielschleife abbrechen (Zufall pro Vergleich).
   v0.6.0 (2026-12-14): Überarbeitung: Code nach Themen neu geordnet, zentrale Welt-Aktualisierung, lange Funktionen aufgeteilt,
                        Logik zeichnet nicht mehr selbst (jede Aktion zeichnet einmal neu), tote Felder entfernt.
                        Fix: Springer konnte doppelt verplant werden; Bahn überschreibt das Auftragsziel nicht mehr.
@@ -198,7 +200,7 @@ table.tbl th,table.tbl td{text-align:left;padding:5px 4px;border-bottom:1px soli
    1. CONFIG – alle Balancing-Werte und Konstanten an einer Stelle
    ========================================================= */
 const CONFIG = {
-  VERSION: '0.6.0',
+  VERSION: '0.6.1',
   DEBUG: /[?&]debug=1/.test(location.search),
   SAVE_KEY: 'kursfracht_save',
   SAVE_VERSION: 5,
@@ -976,7 +978,7 @@ function refreshEvents(now, live) {
   const d = CONFIG.EVENTS[type], e = { id: nid(), type, start: now, end: now + randInt(d.dur[0], d.dur[1]) * 60000 };
   if (type === 'stau') e.region = rand() < 0.7 && S.licenses.length ? pick(S.licenses) : randInt(0, WORLD.regions.length - 1);
   else if (type === 'winter') e.region = pick(d.regions);
-  else if (type === 'streik') e.city = CITIES.find(c => c.name === pick(d.cities)).i;
+  else if (type === 'streik') { const name = pick(d.cities); e.city = CITIES.find(c => c.name === name).i; }
   else e.city = pick(CITIES.filter(c => c.size === 3)).i;
   if (S.events.some(x => x.type === e.type && x.region === e.region && x.city === e.city)) return changed;
   S.events.push(e);
@@ -1624,8 +1626,13 @@ function viewOrderDetail(o) {
 /* ---------- Ansicht: Flotte und Fahrer ---------- */
 function legText(v, L) {
   const o = v.job.order;
-  const texts = { pickup: `→ Abholung in ${cityName(o.from)}`, load: `Lädt in ${cityName(o.from)}`, deliver: `→ Lieferung nach ${cityName(L.b)}`, unload: `Entlädt in ${cityName(L.c)}`, return: 'Rückfahrt zum Depot' };
-  return texts[L.k];
+  switch (L.k) {   // nur der passende Text wird gebaut: Fahr-Abschnitte haben a/b, Lade-Abschnitte nur c
+    case 'pickup': return `→ Abholung in ${cityName(o.from)}`;
+    case 'load': return `Lädt in ${cityName(L.c)}`;
+    case 'deliver': return `→ Lieferung nach ${cityName(L.b)}`;
+    case 'unload': return `Entlädt in ${cityName(L.c)}`;
+    default: return 'Rückfahrt zum Depot';
+  }
 }
 function viewFleet() {
   if (!S.depots.length) return lockBox('Gründe zuerst dein Depot.');
