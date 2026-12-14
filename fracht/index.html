@@ -11,6 +11,8 @@
 <!--
   Kurs & Fracht – Logistik-Aufbauspiel im erfundenen Land Lindmark
   Änderungsprotokoll
+  v0.6.2 (2026-12-14): Großaufträge richten sich nach deiner Flotte: nur mit mindestens zwei passenden Fahrzeugen und nie mehr,
+                       als diese zusammen laden können.
   v0.6.1 (2026-12-14): Fix: Reiter Flotte öffnete sich nicht, solange ein Fahrzeug unterwegs war (Fahrtanzeige).
                        Fix: Beim Auslosen eines Hafenstreiks konnte die Spielschleife abbrechen (Zufall pro Vergleich).
   v0.6.0 (2026-12-14): Überarbeitung: Code nach Themen neu geordnet, zentrale Welt-Aktualisierung, lange Funktionen aufgeteilt,
@@ -200,7 +202,7 @@ table.tbl th,table.tbl td{text-align:left;padding:5px 4px;border-bottom:1px soli
    1. CONFIG – alle Balancing-Werte und Konstanten an einer Stelle
    ========================================================= */
 const CONFIG = {
-  VERSION: '0.6.1',
+  VERSION: '0.6.2',
   DEBUG: /[?&]debug=1/.test(location.search),
   SAVE_KEY: 'kursfracht_save',
   SAVE_VERSION: 5,
@@ -272,7 +274,7 @@ const CONFIG = {
   DRIVE_LIMIT_MIN: 60,       // Lenkzeit, danach Pause
   REST_MIN: 20,              // Pause; wer so lange nicht gefahren ist, startet mit voller Lenkzeit
   APPLICANTS: 3, APPLICANT_REFRESH_MIN: 60, APPLICANT_LVL_WEIGHTS: [50, 30, 15, 5],
-  BIG_ORDER_CHANCE: 0.15, BIG_ORDER_MULT: [1.4, 2.5],   // Großaufträge zum Aufteilen
+  BIG_ORDER_CHANCE: 0.15,    // Großaufträge zum Aufteilen – nie größer als deine passenden Fahrzeuge zusammen laden können
   EXPORT_MAX_BYTES: 2000000,
   // Fahrzeuge verkaufen / verlegen
   SELL_VALUE: 0.6,            // Restwert bei 100 % Zustand (Anteil vom Kaufpreis)
@@ -800,8 +802,10 @@ function genOrder(now) {
   const tos = CITIES.filter(c => c.i !== from && D(from, c.i) >= 20 && D(from, c.i) <= st.maxKm && !strikeAt(c.i, now)); if (!tos.length) return null;
   const fair = tos.filter(c => messeAt(c.i, now));
   const to = (fair.length && rand() < CONFIG.EVENTS.messe.chance ? pick(fair) : pickW(tos, c => Math.pow(S.demand[c.region], 3))).i;
-  const big = rand() < CONFIG.BIG_ORDER_CHANCE;
-  const amt = big ? Math.round(cap * (CONFIG.BIG_ORDER_MULT[0] + rand() * (CONFIG.BIG_ORDER_MULT[1] - CONFIG.BIG_ORDER_MULT[0]))) : randInt(Math.max(1, Math.ceil(cap * 0.3)), cap);
+  // Großauftrag nur, wenn mindestens zwei eigene Fahrzeuge (ohne Fahrplan) mit diesem Aufbau zusammen mehr laden als das größte allein
+  const caps = S.vehicles.filter(v => v.body === cargo && !v.route).map(v => VEH(v).cap[v.body]), single = Math.max(0, ...caps), total = caps.reduce((a, c) => a + c, 0);
+  const big = caps.length >= 2 && total > single && rand() < CONFIG.BIG_ORDER_CHANCE;
+  const amt = big ? randInt(single + 1, total) : randInt(Math.max(1, Math.ceil(cap * 0.3)), cap);
   const express = !big && rand() < CONFIG.EXPRESS_CHANCE, km = D(from, to), messe = messeAt(from, now) || messeAt(to, now);
   const life = randInt(CONFIG.BOARD_LIFETIME_MIN[0] * 60, CONFIG.BOARD_LIFETIME_MIN[1] * 60) * 1000;
   return { id: nid(), from, to, firm: firmFor(from, cargo), cargo, amt, km, express, messe, big, pay: payFor(cargo, amt, km, express, (messe ? CONFIG.EVENTS.messe.payMult : 1) * S.demand[CITIES[to].region]),
