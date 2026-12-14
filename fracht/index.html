@@ -11,6 +11,8 @@
 <!--
   Kurs & Fracht – Logistik-Aufbauspiel im erfundenen Land Lindmark
   Änderungsprotokoll
+  v0.7.0 (2026-12-14): Ladungen nur noch dort, wo eine passende Firma sitzt. Übersicht über die Umgebung: Liste je Depot,
+                       Ladungs-Symbole und Abholradius auf der Karte, Stadtfenster nach Ladungsarten, Börse nach Ladungsart filtern.
   v0.6.2 (2026-12-14): Großaufträge richten sich nach deiner Flotte: nur mit mindestens zwei passenden Fahrzeugen und nie mehr,
                        als diese zusammen laden können.
   v0.6.1 (2026-12-14): Fix: Reiter Flotte öffnete sich nicht, solange ein Fahrzeug unterwegs war (Fahrtanzeige).
@@ -202,7 +204,7 @@ table.tbl th,table.tbl td{text-align:left;padding:5px 4px;border-bottom:1px soli
    1. CONFIG – alle Balancing-Werte und Konstanten an einer Stelle
    ========================================================= */
 const CONFIG = {
-  VERSION: '0.6.2',
+  VERSION: '0.7.0',
   DEBUG: /[?&]debug=1/.test(location.search),
   SAVE_KEY: 'kursfracht_save',
   SAVE_VERSION: 5,
@@ -565,6 +567,12 @@ function buildWorld() {
   buildMapGeometry();
 }
 function pathOf(a, b) { const p = [a]; let c = a, g = 0; while (c !== b && g++ < 200) { c = NEXT[c * N + b]; p.push(c); } return p; }
+/* Welche Ladungsarten gibt es in einer Stadt? Bestimmt durch die festen Firmen dort. */
+const cityCargos = c => [...new Set(FIRMS[c].map(f => f.cargo))];
+const hasCargo = (c, cargo) => FIRMS[c].some(f => f.cargo === cargo);
+/* Städte im Abholradius eines Depots (Straßen-km, Radius nach Stufe), nach Entfernung sortiert */
+function nearbyCities(depotCity) { const r = stage().pickupKm; return CITIES.filter(c => D(depotCity, c.i) <= r).sort((a, b) => D(depotCity, a.i) - D(depotCity, b.i)); }
+function inPickupRange(c) { return S.depots.some(d => D(d.city, c) <= stage().pickupKm); }
 function firmFor(city, cargo) { const f = FIRMS[city].filter(x => x.cargo === cargo); return f.length ? pick(f).name : `${FIRM_TYPES[cargo][0]} ${cityName(city)}`; }
 function buildMapGeometry() {
   const O = WORLD.outline;
@@ -797,7 +805,7 @@ function genOrder(now) {
     cap = Math.max(0, ...Object.values(CONFIG.VEHICLES).filter(t => t.depotLvl <= maxLvl).map(t => t.cap[cargo] || 0));
     if (!cap) { cargo = 'box'; cap = 6; }
   }
-  const froms = CITIES.filter(c => D(dc, c.i) <= st.pickupKm && !strikeAt(c.i, now)); if (!froms.length) return null;
+  const froms = CITIES.filter(c => D(dc, c.i) <= st.pickupKm && hasCargo(c.i, cargo) && !strikeAt(c.i, now)); if (!froms.length) return null;
   const from = pick(froms).i;
   const tos = CITIES.filter(c => c.i !== from && D(from, c.i) >= 20 && D(from, c.i) <= st.maxKm && !strikeAt(c.i, now)); if (!tos.length) return null;
   const fair = tos.filter(c => messeAt(c.i, now));
@@ -816,7 +824,7 @@ function genContract(now) {
   let cargo, cap; const fleet = S.vehicles;
   if (fleet.length && rand() < 0.7) { const v = pick(fleet); cargo = v.body; cap = VEH(v).cap[v.body]; }
   else { cargo = pick(['box', 'cool', 'bulk', 'tank']); cap = CONFIG.VEHICLES.semi.cap[cargo]; }
-  const froms = CITIES.filter(c => D(dc, c.i) <= st.pickupKm * 0.7 && !strikeAt(c.i, now)); if (!froms.length) return null; const from = pick(froms).i;
+  const froms = CITIES.filter(c => D(dc, c.i) <= st.pickupKm * 0.7 && hasCargo(c.i, cargo) && !strikeAt(c.i, now)); if (!froms.length) return null; const from = pick(froms).i;
   const tos = CITIES.filter(c => c.i !== from && D(from, c.i) >= 30 && D(from, c.i) <= st.maxKm * 0.6 && !strikeAt(c.i, now)); if (!tos.length) return null;
   const to = pick(tos).i, amt = randInt(Math.max(1, Math.ceil(cap * 0.5)), cap), km = D(from, to);
   const cycle = driveMs(D(dc, from) + km + D(to, dc), CONFIG.DEADLINE_SPEED) + 2 * (CONFIG.LOAD_BASE_MIN + amt * CONFIG.LOAD_PER_UNIT_MIN) * 60000;
@@ -1345,6 +1353,7 @@ function render() {
   drawHighlights(cam.s, hl, now);
   drawCities(cam.s / fitS, hl);
   drawMarkers(now, hl);
+  drawCargoDots();
   drawVehicles(now);
 }
 function drawLand(s) {
@@ -1366,6 +1375,10 @@ function drawNetworks(s) {
   if (ui.heat) {   // meistgefahrene Strecken: dicker und dunkler
     const E = S.hist.edges, mx = Math.max(1, ...Object.values(E));
     for (const [k, n] of Object.entries(E)) { const [a, b] = k.split('-').map(Number), f = n / mx; ctx.strokeStyle = `rgba(184,67,40,${0.25 + 0.65 * f})`; ctx.lineWidth = (1.5 + 7 * f) / s; ctx.beginPath(); ctx.moveTo(CITIES[a].x, CITIES[a].y); ctx.lineTo(CITIES[b].x, CITIES[b].y); ctx.stroke(); }
+  }
+  if (ui.cargoMap) {   // Abholradius: Städte, die per Straße erreichbar sind, bekommen einen grünen Hof (ein Kreis wäre bei Umwegen falsch)
+    ctx.fillStyle = 'rgba(31,107,74,.16)';
+    for (const c of CITIES) if (inPickupRange(c.i)) { ctx.beginPath(); ctx.arc(c.x, c.y, 14, 0, Math.PI * 2); ctx.fill(); }
   }
   if (S.lines.length) {   // Bahnlinien
     ctx.setLineDash([7 / s, 4 / s]); ctx.strokeStyle = '#23313a'; ctx.lineWidth = 3 / s;
@@ -1420,6 +1433,16 @@ function drawMarkers(now, hl) {
     ctx.fillStyle = '#23313a'; ctx.fillText(d.icon, x, y + 1);
   }
   if (hl) { pin(hl.from, 'A', '#1f6b4a'); pin(hl.to, 'B', '#c0503a'); }
+}
+/* Ladungsarten als farbige Punkte unter den Städten im Abholradius */
+function drawCargoDots() {
+  if (!ui.cargoMap) return;
+  const keys = Object.keys(CONFIG.CARGO), own = new Set(S.vehicles.map(v => v.body));
+  for (const c of CITIES) {
+    if (!inPickupRange(c.i)) continue;
+    const cs = keys.filter(k => hasCargo(c.i, k)), x0 = sx(c.x) - (cs.length - 1) * 5, y = sy(c.y) + 11;
+    cs.forEach((k, i) => { ctx.beginPath(); ctx.arc(x0 + i * 10, y, 3.6, 0, Math.PI * 2); ctx.fillStyle = CONFIG.CARGO[k].color; ctx.globalAlpha = own.has(k) ? 1 : 0.4; ctx.fill(); ctx.globalAlpha = 1; ctx.lineWidth = 1; ctx.strokeStyle = '#fffdf7'; ctx.stroke(); });
+  }
 }
 function drawVehicles(now) {
   // Fahrzeuge
@@ -1540,10 +1563,13 @@ function viewOrders() {
   if (ui.view && ui.view.type === 'order') { const o = S.board.find(x => x.id === ui.view.id); if (o) return viewOrderDetail(o); ui.view = null; }
   const now = nowT(), free = freeVehicles(), sort = ui.boardSort || 'exp';
   const list = S.board.map(o => Object.assign(Object.create(o), { _best: bestOffer(o, free, now), _split: canSplitOn(o, free) }));
-  const shown = list.filter(o => !ui.boardFit || o._best || o._split).sort((a, b) => BOARD_SORTS[sort][1](a) - BOARD_SORTS[sort][1](b));
+  const shown = list.filter(o => (!ui.boardFit || o._best || o._split) && (!ui.boardCargo || o.cargo === ui.boardCargo)).sort((a, b) => BOARD_SORTS[sort][1](a) - BOARD_SORTS[sort][1](b));
   let h = ordersHeader() + `<h3>Angebote (${shown.length}${shown.length < S.board.length ? ` von ${S.board.length}` : ''})</h3><div class="chips">`;
   for (const [k, [label]] of Object.entries(BOARD_SORTS)) h += `<button class="chip ${sort === k ? 'on' : ''}" data-act="boardSort" data-s="${k}">↕ ${label}</button>`;
-  h += `<button class="chip ${ui.boardFit ? 'on' : ''}" data-act="boardFit">nur machbare</button></div>`;
+  h += `<button class="chip ${ui.boardFit ? 'on' : ''}" data-act="boardFit">nur machbare</button></div><div class="chips">`;
+  h += `<button class="chip ${!ui.boardCargo ? 'on' : ''}" data-act="boardCargo" data-c="">Alle Ladungen</button>`;
+  for (const [k, c] of Object.entries(CONFIG.CARGO)) if (unlockedCargos().includes(k)) h += `<button class="chip ${ui.boardCargo === k ? 'on' : ''}" data-act="boardCargo" data-c="${k}">${c.icon} ${c.name}</button>`;
+  h += `</div>`;
   h += shown.map(o => orderCard(o, now)).join('') || `<p class="small muted">Keine passenden Angebote – Filter ausschalten oder auf neue warten.</p>`;
   return h;
 }
@@ -1744,6 +1770,19 @@ function viewDrivers() {
 }
 
 /* ---------- Ansicht: Depots, Bank, Skills ---------- */
+/* Ladungs-Symbole: hervorgehoben, wenn du ein Fahrzeug mit passendem Aufbau hast */
+function cargoIcons(cs) {
+  const own = new Set(S.vehicles.map(v => v.body)), open = unlockedCargos();
+  return Object.keys(CONFIG.CARGO).filter(k => cs.includes(k)).map(k => `<span title="${CONFIG.CARGO[k].name}" style="opacity:${own.has(k) ? 1 : open.includes(k) ? 0.55 : 0.25}">${CONFIG.CARGO[k].icon}</span>`).join(' ');
+}
+function depotSurroundings(d) {
+  const list = nearbyCities(d.city), cnt = {};
+  for (const c of list) for (const k of cityCargos(c.i)) cnt[k] = (cnt[k] || 0) + 1;
+  const sum = Object.keys(CONFIG.CARGO).map(k => `${CONFIG.CARGO[k].icon} ${cnt[k] || 0}`).join(' · ');
+  return `<details style="margin-top:6px"><summary class="small">📍 Umgebung: ${list.length} Städte bis ${stage().pickupKm} km · ${sum}</summary>
+    <table class="tbl">${list.map(c => `<tr data-act="cityInfo" data-c="${c.i}"><td>${c.name}</td><td class="r muted">${D(d.city, c.i)} km</td><td class="r">${cargoIcons(cityCargos(c.i))}</td></tr>`).join('')}</table>
+    <p class="small muted">Kräftige Symbole: dafür hast du ein Fahrzeug. Blass: noch kein passender Aufbau. Ganz blass: erst ab Spediteur (Level 4).</p></details>`;
+}
 function viewDepots() {
   if (!S.depots.length) return lockBox('Tippe auf der Karte auf eine Stadt, um dein erstes Depot zu gründen.');
   const st = stageIdx(); let h = '';
@@ -1752,9 +1791,11 @@ function viewDepots() {
     h += `<div class="card"><div class="row"><b>🏭 ${c.name}</b><span class="tag">Stufe ${d.lvl}</span></div>
       <div class="small muted">${WORLD.regions[c.region].name} · Fahrzeuge ${depotSlotsUsed(d)}/${CONFIG.DEPOT_SLOTS[d.lvl - 1]}${d.lager ? ` · Lager ${d.lager * CONFIG.LAGER_SLOTS_PER_LVL} Plätze` : ''}</div>`;
     if (d.lvl < 4) h += st >= 1 ? `<button class="btn full sm" data-act="upgrade" data-d="${d.id}" ${S.money < up ? 'disabled' : ''}>Ausbau auf Stufe ${d.lvl + 1} (${fmtMoney(up)}) – ${CONFIG.DEPOT_SLOTS[d.lvl]} Plätze, ${Object.values(CONFIG.VEHICLES).find(t => t.depotLvl === d.lvl + 1).name}</button>` : `<p class="small muted">Ausbau ab Stufe Spediteur (Level 4).</p>`;
+    h += depotSurroundings(d);
     if (st >= 2 && d.lager < CONFIG.LAGER_COST.length) { const lc = CONFIG.LAGER_COST[d.lager]; h += `<button class="btn sec full sm" data-act="lager" data-d="${d.id}" ${S.money < lc ? 'disabled' : ''}>🏬 ${d.lager ? 'Lager erweitern' : 'Lager bauen'} (${fmtMoney(lc)}) +${CONFIG.LAGER_SLOTS_PER_LVL} Plätze</button>`; }
     h += `</div>`;
   }
+  h += `<button class="btn ${ui.cargoMap ? '' : 'sec'} full" data-act="cargoMap">🗺️ Ladungsarten und Abholradius auf der Karte: ${ui.cargoMap ? 'an' : 'aus'}</button>`;
   h += `<h3>Expansion</h3>`;
   if (st < 1) h += `<p class="small muted">Weitere Depots ab Stufe Spediteur (Level 4).</p>`;
   else h += `<p class="small muted">Neues Depot: ${fmtMoney(CONFIG.NEW_DEPOT_COST)}, in einem neuen Land zusätzlich ${fmtMoney(CONFIG.LICENSE_COST)} Lizenz.</p><button class="btn full" data-act="newDepot">＋ Neues Depot auf der Karte wählen</button>`;
@@ -1917,8 +1958,17 @@ function viewCity() {
   if (dep) h += `<div class="card"><b>🏭 Dein Depot</b> · Stufe ${dep.lvl} · ${depotSlotsUsed(dep)} Fahrzeuge</div>`;
   else if (S.depots.length && st >= 1) { const lic = S.licenses.includes(c.region), cost = CONFIG.NEW_DEPOT_COST + (lic ? 0 : CONFIG.LICENSE_COST);
     h += `<button class="btn full" data-act="depotHere" data-c="${c.i}" ${S.money < cost ? 'disabled' : ''}>Depot hier gründen (${fmtMoney(cost)}${lic ? '' : ' inkl. Lizenz'})</button>`; }
-  h += `<h3>Firmen</h3>`;
-  for (const f of FIRMS[c.i]) h += `<div class="small" style="padding:3px 0">${CONFIG.CARGO[f.cargo].icon} ${esc(f.name)}</div>`;
+  const near = S.depots.map(d => ({ d, km: D(d.city, c.i) })).sort((a, b) => a.km - b.km)[0];
+  if (near) h += `<p class="small">${near.km <= stage().pickupKm ? `✅ Im Abholradius: ${near.km} km vom Depot ${cityName(near.d.city)}` : `⚪ Außerhalb deines Abholradius (${stage().pickupKm} km) – nächstes Depot ${cityName(near.d.city)}, ${near.km} km`}</p>`;
+  h += `<h3>Ladungen und Firmen</h3>`;
+  const free = freeVehicles();
+  for (const k of Object.keys(CONFIG.CARGO)) {
+    const firms = FIRMS[c.i].filter(f => f.cargo === k); if (!firms.length) continue;
+    const all = S.vehicles.filter(v => v.body === k).length, fr = free.filter(v => v.body === k).length, locked = !unlockedCargos().includes(k);
+    h += `<div class="card"><div class="row"><b>${CONFIG.CARGO[k].icon} ${CONFIG.CARGO[k].name}</b><span class="small ${all ? '' : 'muted'}">${locked ? 'ab Spediteur' : all ? `${fr} von ${all} Fahrzeug(en) frei` : `kein ${CONFIG.BODIES[k]}`}</span></div>
+      <div class="small muted">${firms.map(f => esc(f.name)).join(' · ')}</div></div>`;
+  }
+  h += `<p class="small muted">Abgeholt wird nur, was eine Firma hier hat. Geliefert werden kann alles in jede Stadt.</p>`;
   const os = S.board.filter(o => o.from === c.i || o.to === c.i);
   if (os.length) { h += `<h3>Aufträge mit ${c.name}</h3>`; for (const o of os) h += `<button class="card" data-act="order" data-id="${o.id}"><div class="row"><b>${esc(o.firm)}</b><span class="pay">${fmtMoney(o.pay.total)}</span></div><div class="small">${cityName(o.from)} → ${cityName(o.to)}</div></button>`; }
   return h;
@@ -2115,6 +2165,7 @@ function showHelp() {
     <li><b>Finanzen:</b> Kontostand oben rechts antippen – Einnahmen und Ausgaben je Posten, Betriebsergebnis und Kontoverlauf. Daneben steht der Gewinn der letzten Stunde.</li>
     <li><b>Minus:</b> Im Minus kostet das Konto ${fmtNum(CONFIG.DISPO_RATE_H * 100, 0)} % Dispozinsen pro Stunde. Ab −${fmtMoney(CONFIG.DISPO_LIMIT)} springt ein Notkredit ein, solange der Kreditrahmen reicht.</li>
     <li><b>Fahrzeuge verkaufen/verlegen:</b> in der Flotte bei Fahrzeugen im Depot. Restwert hängt vom Zustand ab; Verlegen kostet eine Leerfahrt.</li>
+    <li><b>Umgebung:</b> Unter Depots siehst du je Depot alle Städte im Abholradius mit ihren Ladungsarten; auf Wunsch auch als Punkte auf der Karte. Abgeholt wird nur, was eine Firma in der Stadt hat.</li>
     <li><b>Börse:</b> sortieren nach Ablauf, Gewinn, Frist oder Entfernung, Filter „nur machbare“. Jede Karte zeigt den Gewinn nach allen Kosten für das beste freie Fahrzeug.</li>
     <li><b>Wartung:</b> Fahrzeuge verschleißen; unter 50 % Zustand werden sie langsamer – in der Flotte warten lassen.</li>
     <li><b>Ereignisse:</b> Stau, Wintereinbruch, Hafenstreik oder Messe. Sie gelten nur für neue Fahrten, die Frist verlängert sich dann automatisch.</li>
@@ -2244,7 +2295,9 @@ const ACTIONS = {
   sub(d) { ui.sub = d.s; ui.view = null; },
   statSub(d) { ui.statSub = d.s; }, statPeriod(d) { ui.statPeriod = d.p; }, statGood(d) { ui.statGood = d.g; }, finPeriod(d) { ui.finPeriod = d.p; },
   finance() { closeModal(); ui.tab = 'stats'; ui.statSub = 'finance'; ui.view = null; },
-  boardSort(d) { ui.boardSort = d.s; }, boardFit() { ui.boardFit = !ui.boardFit; },
+  boardSort(d) { ui.boardSort = d.s; }, boardFit() { ui.boardFit = !ui.boardFit; }, boardCargo(d) { ui.boardCargo = d.c || null; },
+  cargoMap() { ui.cargoMap = !ui.cargoMap; if (ui.cargoMap) { ui.tab = null; toast('🗺️ Grüner Hof = im Abholradius. Punkte: Blau = Stückgut, Türkis = Kühlgut, Braun = Schüttgut, Lila = Flüssigkeit · blass = kein passendes Fahrzeug'); } },
+  cityInfo(d) { ui.sel = +d.c; ui.tab = 'city'; ui.view = null; const c = CITIES[ui.sel]; centerOn(c.x, c.y); },
   heat() { ui.heat = !ui.heat; if (ui.heat) { ui.tab = null; toast('🗺️ Heatmap an – unter Statistik wieder ausschalten'); } },
   loan(d) { takeLoan(+d.a); }, repay(d) { repayLoan(d.all === '1'); },
   projAccept(d) { acceptProject(+d.p); }, projBuy(d) { buyForProject(+d.p, d.g); },

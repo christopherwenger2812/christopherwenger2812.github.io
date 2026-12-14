@@ -3,7 +3,7 @@
 Logistik-Aufbauspiel im Browser: Gründe eine Spedition im erfundenen Bund Lindmark, nimm Aufträge an, liefere pünktlich und baue dein Netz aus Depots, Fahrzeugen und Fahrplänen aus.
 
 - Spielen: <https://christopherwenger2812.github.io/fracht/>
-- Version: **0.6.2** (steht im Hauptmenü)
+- Version: **0.7.0** (steht im Hauptmenü)
 - Hoch- und Querformat, komplett per Touch spielbar, am PC auch mit Maus und Tastatur
 - Echtzeit: Fahrten laufen in echten Minuten weiter, auch wenn das Spiel geschlossen ist
 - Cloud-Sync zwischen Handy und PC (gleiche Konten wie die anderen Spiele)
@@ -21,7 +21,7 @@ Logistik-Aufbauspiel im Browser: Gründe eine Spedition im erfundenen Bund Lindm
 
 ## Die Welt: Bund Lindmark
 
-Erfundenes Land nach dem Vorbild Deutschland: 12 Länder, 50 Städte, Nordmeer und Bernsteinsee im Norden, Alpen im Süden, die Flüsse Raina, Elva und Dona. Hauptstadt ist Kronstedt, Kalmhafen ist ein Stadtstaat. Jede Stadt hat feste, erfundene Firmen (Stückgut, Kühlgut, Schüttgut, Flüssigkeit). Straßennetz und Entfernungen werden beim Start berechnet.
+Erfundenes Land nach dem Vorbild Deutschland: 12 Länder, 50 Städte, Nordmeer und Bernsteinsee im Norden, Alpen im Süden, die Flüsse Raina, Elva und Dona. Hauptstadt ist Kronstedt, Kalmhafen ist ein Stadtstaat. Jede Stadt hat feste, erfundene Firmen (Stückgut, Kühlgut, Schüttgut, Flüssigkeit). **Abgeholt wird nur, was eine Firma in der Stadt hat** – Stückgut gibt es überall, Kühlgut in 22, Schüttgut in 29 und Flüssigkeit in 27 der 50 Städte. Geliefert werden kann alles in jede Stadt. Straßennetz und Entfernungen werden beim Start berechnet.
 
 | Land | Städte |
 |---|---|
@@ -155,6 +155,13 @@ Menü → 🔔 Benachrichtigungen. Gemeldet werden abgeschlossene Lieferungen un
 
 Im Minus: 1 % Dispozinsen pro Stunde auf den Minusbetrag (auch offline), rote Warnung. Ab −15.000 € springt automatisch ein Notkredit in 5.000-€-Schritten ein, solange der Kreditrahmen reicht. Käufe sind nur mit genug Geld möglich.
 
+### Umgebung und Ladungsarten
+
+- **Depots:** Je Depot „📍 Umgebung“ aufklappen – alle Städte im Abholradius (Straßen-km nach Stufe) mit Entfernung und Ladungs-Symbolen, oben die Zahl der Städte je Ladungsart. Kräftig = du hast ein Fahrzeug mit passendem Aufbau, blass = noch nicht, ganz blass = erst ab Spediteur. Zeile antippen öffnet die Stadt.
+- **Karte:** Schalter unter Depots. Städte im Abholradius bekommen einen grünen Hof und farbige Punkte je Ladungsart (Blau Stückgut, Türkis Kühlgut, Braun Schüttgut, Lila Flüssigkeit).
+- **Stadtfenster:** ob die Stadt im Abholradius liegt (und wie weit das nächste Depot ist), Firmen nach Ladungsart mit „x von y Fahrzeugen frei“.
+- **Börse:** zusätzlich nach Ladungsart filtern.
+
 ### Börse sortieren und filtern
 
 Sortierung nach Ablauf, Gewinn, Frist oder Entfernung; Filter „nur machbare“ (ein freies Fahrzeug passt oder der Auftrag lässt sich aufteilen). Jede Karte zeigt den Gewinn nach allen Kosten für das beste freie Fahrzeug (grün = pünktlich).
@@ -262,17 +269,18 @@ Im Headless-Chrome (Handygröße): lädt ohne Fehler, Depot gründen, Auftrag an
 
 1. In `index.html` `CONFIG.VERSION` erhöhen und das Änderungsprotokoll oben ergänzen.
 2. Ändert sich das Speicherformat: `SAVE_VERSION` erhöhen und in `migrate()` eine Übernahme einbauen.
-3. In `sw.js` den Cache-Namen hochzählen (aktuell `kursfracht-v6`).
+3. In `sw.js` den Cache-Namen hochzählen (aktuell `kursfracht-v7`).
 4. Geänderte Dateien in den Ordner `fracht/` des Repos legen und pushen:
 
 ```
 git add fracht
-git commit -m "Refactor: Kurs & Fracht 0.6.0"
+git commit -m "Feat: Kurs & Fracht 0.7.0"
 git push
 ```
 
 ## Versionen
 
+- **0.7.0** (14.12.2026): Ladungen nur dort, wo eine passende Firma sitzt; Umgebungs-Übersicht je Depot, Ladungsarten und Abholradius auf der Karte, Stadtfenster nach Ladungsarten, Börse nach Ladungsart filtern.
 - **0.6.2** (14.12.2026): Großaufträge richten sich nach deiner Flotte (nur mit zwei passenden Fahrzeugen, nie mehr als sie zusammen laden).
 - **0.6.1** (14.12.2026): Fix: Reiter Flotte öffnete sich nicht, solange ein Fahrzeug unterwegs war; Fix: Auslosen eines Hafenstreiks konnte die Spielschleife abbrechen.
 - **0.6.0** (14.12.2026): Überarbeitung – Code nach Themen neu geordnet, zentrale Welt-Aktualisierung, lange Funktionen aufgeteilt, Logik zeichnet nicht mehr selbst, tote Felder entfernt; Fix: Springer doppelt verplant, Bahn überschrieb das Auftragsziel; neu: Finanzen mit Kontoverlauf und Gewinn/Std., Gewinn je Auftrag vorab, Börse sortieren/filtern, Fahrzeuge verkaufen/verlegen, Schutz vor dem Minus; Spielstand-Format 5.
