@@ -3,7 +3,7 @@
 Logistik-Aufbauspiel im Browser: Gründe eine Spedition im erfundenen Bund Lindmark, nimm Aufträge an, liefere pünktlich und baue dein Netz aus Depots, Fahrzeugen und Fahrplänen aus.
 
 - Spielen: <https://christopherwenger2812.github.io/fracht/>
-- Version: **0.3.0** (steht im Hauptmenü)
+- Version: **0.4.0** (steht im Hauptmenü)
 - Hoch- und Querformat, komplett per Touch spielbar, am PC auch mit Maus und Tastatur
 - Echtzeit: Fahrten laufen in echten Minuten weiter, auch wenn das Spiel geschlossen ist
 - Cloud-Sync zwischen Handy und PC (gleiche Konten wie die anderen Spiele)
@@ -47,6 +47,13 @@ Erfundenes Land nach dem Vorbild Deutschland: 12 Länder, 50 Städte, Nordmeer u
 | Spediteur | 4 | 140 km | 300 km | Depot-Ausbau, größere Fahrzeuge, alle Aufbauten, Aufbau tauschen, weitere Depots mit Lizenz, Skills |
 | Logistiker | 8 | 200 km | 480 km | Rahmenverträge mit Fahrplan, Lager-Warteschlange |
 | Industrieller | 12 | 220 km | 520 km | Eigene Rohstoffbetriebe und Werke, Verkauf an Großmärkte |
+| Bauunternehmer | 16 | 240 km | 560 km | Bauprojekte in Städten |
+
+Die Güterbahn kommt ab Level 10.
+
+### Reiter
+
+Aufträge (mit Tagesaufgaben, Nachfrage, Ereignissen) · Flotte · Depots (mit Bank und Skills) · Betrieb (Verträge, Bahn, Industrie, Bau) · Statistik · Menü.
 
 ### Aufträge
 
@@ -103,13 +110,56 @@ Höchstens 2 gleichzeitig, alle 10–25 Minuten ein neues. Sie gelten **nur für
 - Grundpreise: Kies 40, Getreide 42, Rundholz 45, Milch 48, Beton 240, Mehl 250, Schnittholz 260, Käse 280 € je t bzw. Palette. Sie schwanken um ±25 % in einem 6-Stunden-Takt, jede Ware etwas versetzt. Die Industrie-Seite zeigt den Preis jetzt und in 30 Minuten.
 - Eine Kette auf Stufe 1 bringt rund 40 × 240 € ≈ 9.600 € Umsatz pro Stunde (vor Transportkosten), die 80.000 € Bau sind also nach gut 10 Stunden wieder drin.
 
-### Statistik (Menü oder Depots)
+### Statistik (eigener Reiter)
 
-Lieferungen, Pünktlichkeitsquote, Gewinn gesamt, Flotte; Balken für Gewinn und Pünktlichkeit pro Tag (letzte 14 Tage, Balken antippen für den Wert), profitabelste Strecken und alle Tageswerte als Tabelle. Gespeichert werden die letzten 30 Tage und bis zu 80 Strecken. Die Statistik beginnt mit Version 0.3.0.
+- **Übersicht:** Kennzahlen; Gewinn und Pünktlichkeit als Balken, umschaltbar 14 Tage / 8 Wochen / 6 Monate; Rekorde (bester Tag, längste Fahrt, größter Auftrag, pünktlich in Folge); Heatmap der meistgefahrenen Strecken auf der Karte (an/aus); profitabelste Strecken; alle Werte als Tabelle.
+- **Fahrzeuge:** Rangliste nach Gewinn pro Stunde seit Kauf, mit Fahrten, km, Fahrer-Stufe und Zustand.
+- **Kosten:** gestapelte Balken je Woche (Fahrzeug, Lohn, Wartung, Bahn), Anteile dieser Woche, alle Wochen als Tabelle.
+- **Industrie:** erzeugt / verkauft / Erlös je Betrieb; Großmarkt-Preiskurve ±12 Stunden je Ware.
+- **Ruf:** Verlauf der letzten 150 Lieferungen, Verspätungen rot markiert.
+- **Rangliste:** du gegen die Konkurrenz, zuletzt übernommene Aufträge.
+- **Erfolge:** Tagesaufgaben und alle Erfolge.
+- Gespeichert: 30 Tage, 26 Wochen, 12 Monate, 80 Strecken. Wochen- und Monatswerte, Kosten, Fahrzeug-Statistik, Heatmap und Ruf-Verlauf beginnen mit Version 0.4.0.
 
 ### Benachrichtigungen
 
 Menü → 🔔 Benachrichtigungen. Gemeldet werden abgeschlossene Lieferungen und Fahrzeuge, die wieder im Depot sind. **Nur solange die App offen oder im Hintergrund ist** (geprüft wird alle 30 Sekunden, Android drosselt das im Hintergrund teils auf einmal pro Minute und friert die App nach einer Weile ein). Ist die App ganz geschlossen, kommt nichts – dafür bräuchte es einen eigenen Push-Server.
+
+### Fahrer-Erfahrung
+
+Fahrer steigen mit gefahrenen km auf: ★1 ab 0, ★2 ab 1.000, ★3 ab 3.000, ★4 ab 7.000, ★5 ab 15.000 km. Je Stufe +3 % Tempo, −5 % Lade- und Entladezeit, +15 % Lohn.
+
+### Güterbahn (ab Level 10)
+
+- Linien zwischen zwei Großstädten (mind. 150 km), Kosten 40.000 € + 60 € je Schienen-km.
+- Züge fahren alle 20 Minuten mit 100 Einheiten, doppelt so schnell wie Lkw. Gebühr 0,04 € je Einheit und Schienen-km.
+- Kombiverkehr: Liegt der Start höchstens 150 km vom einen Bahnhof und das Ziel höchstens 150 km vom anderen entfernt (und ist der Umweg kürzer als die Direktfahrt), zeigt der Auftrag 🚆. Ein Lkw bringt die Ladung zum Bahnhof, der Zug fährt, am Zielbahnhof holt das nächste freie passende Fahrzeug automatisch ab (bei Gleichstand das aus dem nächstgelegenen Depot). Bezahlt wird bei Ankunft beim Kunden.
+- Die Auftragsansicht schätzt die Ankunft vorher und zeigt, ob es pünktlich wird.
+
+### Bauprojekte (ab Bauunternehmer, Level 16)
+
+- Zwei Ausschreibungen, neue jede Stunde; höchstens 2 Projekte gleichzeitig.
+- Typen: Neubau Klinikum, Wohnquartier, Stadion-Ausbau, Markthalle, Hafenkai, Großbäckerei – jeweils 2–3 Waren in Mengen von 80–400.
+- Zeit: 12–24 Stunden ab Annahme. Lohn: Warenwert × 1,6, dazu 400 XP und +5 Ruf.
+- Liefern aus eigenen Betrieben (Industrie → Abholen → Ziel Bauprojekt) oder den Rest am Markt zukaufen (Marktpreis +25 %).
+- Nicht rechtzeitig fertig: Ruf −10, gelieferte Waren sind verloren.
+
+### Konkurrenz
+
+Drei erfundene Speditionen (Nordlicht Fracht, Kessler & Söhne, Ostwind Logistik). Sie übernehmen nur Angebote, die du verfallen lässt (2 Minuten vorher steht „Konkurrenz wartet“ am Auftrag), und wachsen zusätzlich langsam mit deinem Level. Rangliste nach Umsatz unter Statistik.
+
+### Bank
+
+Unter Depots. Kreditrahmen 20.000 € + 10.000 € je Level, Beträge 10.000 / 25.000 / 50.000 / 100.000 €. Zinsen 0,2 % pro Stunde (auch offline), aber insgesamt höchstens 30 % des Kredits. Tilgen in 10.000-€-Schritten oder komplett.
+
+### Tagesaufgaben und Erfolge
+
+- 3 Tagesaufgaben pro Kalendertag (z. B. Aufträge liefern, Express, ein bestimmtes Land, km fahren, pünktlich in Folge, Großmarkt-Verkauf). Belohnung 400 € + 150 € je Level und XP.
+- 21 Erfolge mit Geldbonus (Lieferungen, Express, Pünktlichkeit, Fuhrpark, Depots, Lizenzen, Stufen, Betriebe, Bauprojekt, Bahn, Kredit, Meisterfahrer, Platz 1, Millionär).
+
+### Nachfrage
+
+Jedes Land hat eine Nachfrage von 80–130 % (Start 110 %). Jede Lieferung in ein Land senkt sie um 3 Punkte, sie erholt sich mit 5 Punkten pro Stunde (über 110 % langsamer). Die Vergütung neuer Aufträge wird damit multipliziert, und Länder mit hoher Nachfrage werden häufiger Ziel. Ein angenommenes Bauprojekt hebt die Nachfrage im Land um 10 Punkte.
 
 ### Rahmenverträge (ab Logistiker)
 
@@ -132,11 +182,11 @@ XP pro Lieferung: 10 + 0,2 je km, Express × 1,5. XP für das nächste Level: 60
 
 - Karte: ziehen zum Verschieben, zwei Finger oder Mausrad zum Zoomen, Stadt antippen für Firmen und Aufträge.
 - Unten: Aufträge, Flotte, Depots, Verträge, Skills, Menü. Fahrzeug in der Flotte antippen → Karte springt hin und zeigt die Route.
-- PC: `1`–`6` Reiter (Aufträge, Flotte, Depots, Verträge, Industrie, Skills) · `M` Menü · `Esc` schließen.
+- PC: `1`–`5` Reiter (Aufträge, Flotte, Depots, Betrieb, Statistik) · `M` Menü · `Esc` schließen.
 
 ## Speichern
 
-- Lokal in `localStorage` unter `kursfracht_save`, **Format-Version 2** (Stände aus Format 1 werden automatisch übernommen). Automatisch nach jeder Aktion, jeder Lieferung und alle 15 Sekunden.
+- Lokal in `localStorage` unter `kursfracht_save`, **Format-Version 3** (Stände aus Format 1 und 2 werden automatisch übernommen). Automatisch nach jeder Aktion, jeder Lieferung und alle 15 Sekunden.
 - Beim Öffnen wird die Zeit seit dem letzten Besuch Ereignis für Ereignis nachgerechnet (Lieferungen, Fahrpläne, Lager). Danach zeigt ein Fenster, was in der Zwischenzeit passiert ist.
 - Ein Stand aus einer neueren Version oder ein beschädigter Stand wird nicht überschrieben.
 
@@ -166,23 +216,24 @@ Debug-Modus: Spiel mit `?debug=1` öffnen (oder in `CONFIG` `DEBUG: true`) → F
 
 ## Getestet
 
-Im Headless-Chrome (Handygröße): lädt ohne Fehler, Depot gründen, Auftrag annehmen und liefern, Speichern und Neuladen. 8 Stunden Offline-Zeit mit 3 Rahmenverträgen nachgerechnet: alle Touren pünktlich, Verträge sauber beendet. Langzeit-Balancing noch nicht geprüft. Cloud-Sync (0.2.0) mit nachgebautem Firebase getestet: Hochladen, Übernehmen auf neuem Gerät, Auswahl bei zwei Ständen, ungültiger Cloud-Stand wird ignoriert. Mit dem echten Firebase noch nicht getestet. 0.3.0: Übernahme eines 0.2-Spielstands, Industrie-Kette (Kieswerk → Betonwerk → Großmarkt), Verschleiß und Wartung, Ereignisse (40 Fahrten unter Wintereinbruch: keine zu spät), Statistik und Hintergrund-Prüfung im Headless-Chrome getestet. Systembenachrichtigungen, Installation und Offline-Betrieb gehen nur über https und sind auf dem Handy noch nicht getestet.
+Im Headless-Chrome (Handygröße): lädt ohne Fehler, Depot gründen, Auftrag annehmen und liefern, Speichern und Neuladen. 8 Stunden Offline-Zeit mit 3 Rahmenverträgen nachgerechnet: alle Touren pünktlich, Verträge sauber beendet. Langzeit-Balancing noch nicht geprüft. Cloud-Sync (0.2.0) mit nachgebautem Firebase getestet: Hochladen, Übernehmen auf neuem Gerät, Auswahl bei zwei Ständen, ungültiger Cloud-Stand wird ignoriert. Mit dem echten Firebase noch nicht getestet. 0.3.0: Übernahme eines 0.2-Spielstands, Industrie-Kette (Kieswerk → Betonwerk → Großmarkt), Verschleiß und Wartung, Ereignisse (40 Fahrten unter Wintereinbruch: keine zu spät), Statistik und Hintergrund-Prüfung im Headless-Chrome getestet. Systembenachrichtigungen, Installation und Offline-Betrieb gehen nur über https und sind auf dem Handy noch nicht getestet. 0.4.0: Übernahme eines 0.3-Spielstands, Kombifahrt über die Bahnlinie Kronstedt–Alpenmünde (pünktlich), Bauprojekt mit Zukauf, Kredit mit Zinsdeckel (200 Std. → genau 30 %), Konkurrenz-Übernahmen, Erfolge, Tagesaufgaben, alle Statistik-Seiten und Cloud-Prüfung des neuen Formats im Headless-Chrome getestet.
 
 ## Update hochladen
 
 1. In `index.html` `CONFIG.VERSION` erhöhen und das Änderungsprotokoll oben ergänzen.
 2. Ändert sich das Speicherformat: `SAVE_VERSION` erhöhen und in `migrate()` eine Übernahme einbauen.
-3. In `sw.js` den Cache-Namen hochzählen (aktuell `kursfracht-v1`).
+3. In `sw.js` den Cache-Namen hochzählen (aktuell `kursfracht-v2`).
 4. Geänderte Dateien in den Ordner `fracht/` des Repos legen und pushen:
 
 ```
 git add fracht
-git commit -m "Feat: Kurs & Fracht 0.3.0"
+git commit -m "Feat: Kurs & Fracht 0.4.0"
 git push
 ```
 
 ## Versionen
 
+- **0.4.0** (14.12.2026): Stufe 5 mit Bauprojekten, Güterbahn mit Kombiverkehr, Konkurrenz mit Rangliste, Bank, Fahrer-Erfahrung, Tagesaufgaben und Erfolge, Nachfrage je Land, Statistik als eigener Reiter mit sieben Seiten und Heatmap, neuer Reiter „Betrieb“, Spielstand-Format 3.
 - **0.3.0** (14.12.2026): installierbar, Benachrichtigungen, Stufe 4 Industrieller mit Betrieben, Werken und Großmärkten, Fahrer mit Lohn, Verschleiß und Wartung, Ereignisse, Statistik-Seite, Spielstand-Format 2.
 - **0.2.0** (14.12.2026): Cloud-Sync über Firebase mit Auswahl bei zwei verschiedenen Ständen. Fix: „Willkommen zurück“-Fenster wurde beim Start vom Hauptmenü verdeckt.
 - **0.1.0** (13.12.2026): erste Version mit Bund Lindmark (12 Länder, 50 Städte), Stufen Disponent, Spediteur und Logistiker, Echtzeit mit Offline-Fortschritt, Rahmenverträge, Lager, Skills, Ton, Debug-Modus.

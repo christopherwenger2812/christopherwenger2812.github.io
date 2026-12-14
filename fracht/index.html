@@ -11,6 +11,10 @@
 <!--
   Kurs & Fracht – Logistik-Aufbauspiel im erfundenen Land Lindmark
   Änderungsprotokoll
+  v0.4.0 (2026-12-14): Stufe 5 Bauunternehmer mit Bauprojekten, Güterbahn (Kombiverkehr), Konkurrenz-Speditionen mit Rangliste,
+                       Bank/Kredit, Fahrer-Erfahrung (Stufe 1–5), Erfolge und Tagesaufgaben, dynamische Nachfrage je Land.
+                       Statistik als eigener Reiter (Zeiträume, Fahrzeuge, Kosten, Industrie, Ruf, Rangliste, Rekorde, Karten-Heatmap).
+                       Verträge und Industrie im neuen Reiter „Betrieb“, Skills unter Depots. Spielstand-Format 3.
   v0.3.0 (2026-12-14): Installierbar (Manifest, Service Worker, offline), Benachrichtigungen bei Lieferung/Rückkehr,
                        Stufe 4 Industrieller (Rohstoffbetriebe, Werke, Großmärkte mit schwankenden Preisen),
                        Fahrer mit Lohn pro km, Verschleiß und Wartung, Ereignisse (Stau, Wintereinbruch, Hafenstreik,
@@ -163,10 +167,9 @@ table.tbl th,table.tbl td{text-align:left;padding:5px 4px;border-bottom:1px soli
 <nav id="tabs">
   <button data-tab="orders">📋<span>Aufträge</span><em id="bOrders"></em></button>
   <button data-tab="fleet">🚚<span>Flotte</span></button>
-  <button data-tab="depots">🏭<span>Depots</span></button>
-  <button data-tab="contracts" id="tContracts">🔁<span>Verträge</span></button>
-  <button data-tab="industry" id="tIndustry">🏗️<span>Industrie</span></button>
-  <button data-tab="skills" id="tSkills">⭐<span>Skills</span><em id="bSkills"></em></button>
+  <button data-tab="depots">🏭<span>Depots</span><em id="bSkills"></em></button>
+  <button data-tab="betrieb" id="tBetrieb">🏗️<span>Betrieb</span></button>
+  <button data-tab="stats">📊<span>Statistik</span></button>
   <button data-tab="menu">☰<span>Menü</span></button>
 </nav>
 <section id="sheet" class="hidden">
@@ -184,10 +187,10 @@ table.tbl th,table.tbl td{text-align:left;padding:5px 4px;border-bottom:1px soli
    1. CONFIG – alle Balancing-Werte an einer Stelle
    ========================================================= */
 const CONFIG = {
-  VERSION: '0.3.0',
+  VERSION: '0.4.0',
   DEBUG: /[?&]debug=1/.test(location.search),
   SAVE_KEY: 'kursfracht_save',
-  SAVE_VERSION: 2,
+  SAVE_VERSION: 3,
 
   KM_PER_MIN: 40,          // Spiel-km pro echter Minute bei Tempo 1.0
   ROAD_FACTOR: 1.15,       // Straße ist länger als Luftlinie
@@ -232,7 +235,8 @@ const CONFIG = {
     { name: 'Disponent',  lvl: 1, pickupKm: 110, maxKm: 200 },
     { name: 'Spediteur',  lvl: 4, pickupKm: 140, maxKm: 300 },
     { name: 'Logistiker', lvl: 8, pickupKm: 200, maxKm: 480 },
-    { name: 'Industrieller', lvl: 12, pickupKm: 220, maxKm: 520 }
+    { name: 'Industrieller', lvl: 12, pickupKm: 220, maxKm: 520 },
+    { name: 'Bauunternehmer', lvl: 16, pickupKm: 240, maxKm: 560 }
   ],
   XP_BASE: 10, XP_PER_KM: 0.2, XP_EXPRESS_MULT: 1.5, XP_LATE_MULT: 0.5,
   XP_NEED: lvl => Math.round(60 * Math.pow(lvl, 1.45)),
@@ -292,6 +296,39 @@ const CONFIG = {
   PLANT_UPGRADE: [0, 25000, 45000],
   MARKET_SWING: 0.25, MARKET_PERIOD_H: 6, MARKET_MIN_SIZE: 3,
   XP_INDUSTRY: 15,
+
+  // Fahrer-Erfahrung: gefahrene km für Stufe 1–5; je Stufe schneller, kürzere Ladezeit, mehr Lohn
+  DRIVER_LEVEL_KM: [0, 1000, 3000, 7000, 15000], DRIVER_SPEED_PER_LVL: 0.03, DRIVER_LOAD_PER_LVL: 0.05, DRIVER_WAGE_PER_LVL: 0.15,
+  // Bank
+  LOAN_MAX_BASE: 20000, LOAN_MAX_PER_LVL: 10000, LOAN_RATE_H: 0.002, LOAN_INTEREST_CAP: 0.3, LOAN_STEPS: [10000, 25000, 50000, 100000],
+  // Konkurrenz (übernimmt nur verfallende Angebote)
+  RIVALS: [
+    { name: 'Nordlicht Fracht', strength: 0.8 },
+    { name: 'Kessler & Söhne',  strength: 1.0 },
+    { name: 'Ostwind Logistik', strength: 1.2 }
+  ],
+  RIVAL_BASE_H: 1500, RIVAL_LVL_H: 400, RIVAL_WARN_MIN: 2,
+  // Güterbahn (Kombiverkehr zwischen Großstädten)
+  RAIL_FROM_LVL: 10, RAIL_COST_BASE: 40000, RAIL_COST_KM: 60, RAIL_SPEED: 2.0, RAIL_INTERVAL_MIN: 20, RAIL_CAP: 100,
+  RAIL_FEE: 0.04, RAIL_REACH_KM: 150, RAIL_MIN_KM: 150, RAIL_FACTOR: 1.05,
+  // Bauprojekte (Stufe 5)
+  PROJECT_BOARD: 2, PROJECT_MAX_ACTIVE: 2, PROJECT_REFRESH_MIN: 60, PROJECT_HOURS: [12, 24], PROJECT_PAY_MULT: 1.6,
+  PROJECT_FAIL_REP: -10, PROJECT_BUY_MULT: 1.25, PROJECT_XP: 400,
+  PROJECT_TYPES: [
+    { name: 'Neubau Klinikum',  needs: { beton: 300, schnittholz: 120 } },
+    { name: 'Wohnquartier',     needs: { beton: 200, schnittholz: 200 } },
+    { name: 'Stadion-Ausbau',   needs: { beton: 400, kies: 200 } },
+    { name: 'Markthalle',       needs: { schnittholz: 150, mehl: 100, kaese: 80 } },
+    { name: 'Hafenkai',         needs: { beton: 350, holz: 150 } },
+    { name: 'Großbäckerei',     needs: { mehl: 250, beton: 120 } }
+  ],
+  // Tagesaufgaben
+  DAILY_COUNT: 3, DAILY_REWARD_BASE: 400, DAILY_REWARD_LVL: 150, DAILY_XP_BASE: 50, DAILY_XP_LVL: 10,
+  // Nachfrage je Land: viel beliefert → günstiger, lange nicht beliefert → teurer
+  DEMAND_MIN: 0.8, DEMAND_MAX: 1.3, DEMAND_REST: 1.1, DEMAND_HIT: 0.03, DEMAND_RECOVER_H: 0.05, DEMAND_EVENT: 0.1,
+  // Statistik
+  STATS_WEEKS: 26, STATS_MONTHS: 12, STATS_REP_POINTS: 150,
+  COST_COLORS: { veh: '#257de0', wage: '#f47230', maint: '#00b894', rail: '#f2a600' },
 
   NOTIFY_CHECK_SEC: 30,      // Prüfabstand für Benachrichtigungen, solange die App im Hintergrund ist
   STATS_DAYS: 30, STATS_ROUTES: 80,
@@ -367,13 +404,18 @@ const ui = { modal: null, tab: null, view: null, sel: -1, mode: null, focusVeh: 
 let CITIES = [], N = 0, DIST = null, NEXT = null, EDGES = [], FIRMS = [];
 let landPath, coastPath, borderPath, roadPath, mountainPath, riverPaths = [], tintCanvas = null, regionCenters = [];
 
+function newHist() { return { days: {}, weeks: {}, months: {}, routes: {}, edges: {}, rep: [] }; }
 function newState() {
   return {
     v: CONFIG.SAVE_VERSION, created: Date.now(), money: CONFIG.START_MONEY, xp: 0, level: 1, rep: CONFIG.REP_START,
     skillPts: 0, skills: { speed: 0, pay: 0, load: 0, board: 0 }, depots: [], licenses: [], vehicles: [],
     board: [], queue: [], contracts: [], contractBoard: [], contractBoardAt: 0, nextId: 1,
-    stats: { delivered: 0, late: 0, earned: 0 }, actionAt: 0, timeOffset: 0, settings: { sound: true, notify: false }, lastSeen: Date.now(), tutorialDone: false,
-    plants: [], events: [], nextEventAt: 0, hist: { days: {}, routes: {} }
+    stats: { delivered: 0, late: 0, earned: 0, revenue: 0, express: 0, km: 0 }, actionAt: 0, timeOffset: 0, settings: { sound: true, notify: false }, lastSeen: Date.now(), tutorialDone: false,
+    plants: [], events: [], nextEventAt: 0, hist: newHist(),
+    rivals: CONFIG.RIVALS.map(r => ({ rev: 0, jobs: 0 })), rivalT: Date.now(), rivalLog: [], loan: null, loanRepaid: false,
+    lines: [], shipments: [], projects: [], projectBoard: [], projectBoardAt: 0,
+    daily: null, ach: {}, demand: WORLD.regions.map(() => CONFIG.DEMAND_REST), demandT: Date.now(),
+    records: { bestDay: 0, longestKm: 0, biggestPay: 0, streak: 0, bestStreak: 0 }
   };
 }
 
@@ -383,6 +425,7 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const rand = Math.random;
 const randInt = (a, b) => a + Math.floor(rand() * (b - a + 1));
 const pick = arr => arr[Math.floor(rand() * arr.length)];
+function pickW(arr, w) { const ws = arr.map(w), tot = ws.reduce((a, b) => a + b, 0); let r = rand() * tot; for (let i = 0; i < arr.length; i++) if ((r -= ws[i]) < 0) return arr[i]; return arr[arr.length - 1]; }
 const nid = () => S.nextId++;
 const pad = n => (n < 10 ? '0' : '') + n;
 const fmtMoney = (n, dec = 0) => (Math.round(n * 100) / 100).toLocaleString('de-DE', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + ' €';
@@ -478,7 +521,8 @@ function buildMapGeometry() {
    3. LOGIK
    ========================================================= */
 function condFactor(v) { const c = v.cond == null ? 100 : v.cond; return c >= CONFIG.WEAR_SLOW_BELOW ? 1 : CONFIG.WEAR_MIN_SPEED + (1 - CONFIG.WEAR_MIN_SPEED) * c / CONFIG.WEAR_SLOW_BELOW; }
-function vSpeed(v) { return VEH(v).speed * (1 + S.skills.speed * CONFIG.SKILLS.speed.per) * condFactor(v); }
+function drvLvl(v) { let l = 1; CONFIG.DRIVER_LEVEL_KM.forEach((k, i) => { if ((v.dkm || 0) >= k) l = i + 1; }); return l; }
+function vSpeed(v) { return VEH(v).speed * (1 + S.skills.speed * CONFIG.SKILLS.speed.per) * condFactor(v) * (1 + (drvLvl(v) - 1) * CONFIG.DRIVER_SPEED_PER_LVL); }
 function maintCost(v) { return Math.round((100 - v.cond) * VEH(v).price * CONFIG.MAINT_COST_PCT); }
 function maintMs(v) { return (100 - v.cond) * CONFIG.MAINT_MIN_PER_PCT * 60000; }
 
@@ -520,15 +564,31 @@ function updatePlants(t) {
   for (const p of S.plants) {
     const dt = (t - p.t) / 3600000; if (dt <= 0) continue;
     const def = CONFIG.PLANTS[p.type], rate = CONFIG.PLANT_RATE[p.lvl - 1], cap = CONFIG.PLANT_CAP[p.lvl - 1];
+    const before = p.stock;
     if (!def.in) p.stock = Math.min(cap, p.stock + rate * dt);
     else { const conv = Math.max(0, Math.min(p.input, rate * dt, cap - p.stock)); p.input -= conv; p.stock += conv; }
+    p.made = (p.made || 0) + (p.stock - before);
     p.t = t;
   }
 }
-function recordHist(t, o, net, late) {
-  const dt = new Date(t), key = `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`, H = S.hist;
-  const d = H.days[key] || (H.days[key] = { net: 0, n: 0, late: 0 }); d.net += net; d.n++; if (late) d.late++;
-  const ks = Object.keys(H.days).sort(); while (ks.length > CONFIG.STATS_DAYS) delete H.days[ks.shift()];
+function periodKeys(t) {
+  const d = new Date(t), day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const m = new Date(d); m.setDate(d.getDate() - (d.getDay() + 6) % 7);
+  return { day, week: `${m.getFullYear()}-${pad(m.getMonth() + 1)}-${pad(m.getDate())}`, month: `${d.getFullYear()}-${pad(d.getMonth() + 1)}` };
+}
+function histBucket(t) {   // Tag, Woche, Monat – jeweils {net, n, late, cost:{veh,wage,maint,rail}}
+  const H = S.hist, K = periodKeys(t), out = [];
+  for (const [store, key, max] of [[H.days, K.day, CONFIG.STATS_DAYS], [H.weeks, K.week, CONFIG.STATS_WEEKS], [H.months, K.month, CONFIG.STATS_MONTHS]]) {
+    const b = store[key] || (store[key] = { net: 0, n: 0, late: 0, cost: { veh: 0, wage: 0, maint: 0, rail: 0 } }); if (!b.cost) b.cost = { veh: 0, wage: 0, maint: 0, rail: 0 }; out.push(b);
+    const ks = Object.keys(store).sort(); while (ks.length > max) delete store[ks.shift()];
+  }
+  return out;
+}
+function addCost(t, cat, amt) { for (const b of histBucket(t)) b.cost[cat] += amt; }
+function vehStat(v, net, j) { const st = v.st || (v.st = { net: 0, km: 0, trips: 0, since: nowT() }); st.net += net; st.km += j.km; st.trips++; }
+function recordHist(t, o, net, late, j) {
+  const H = S.hist;
+  for (const b of histBucket(t)) { b.net += net; if (!o.internal) { b.n++; if (late) b.late++; } if (j) { b.cost.veh += j.vc || 0; b.cost.wage += j.wage || 0; } }
   const rk = o.from + '-' + o.to, r = H.routes[rk] || (H.routes[rk] = { n: 0, net: 0 }); r.n++; r.net += net;
   const rs = Object.keys(H.routes); if (rs.length > CONFIG.STATS_ROUTES) { rs.sort((a, b) => H.routes[a].n - H.routes[b].n); for (const k of rs.slice(0, rs.length - CONFIG.STATS_ROUTES)) delete H.routes[k]; }
 }
@@ -562,11 +622,11 @@ function genOrder(now) {
   const from = pick(froms).i;
   const tos = CITIES.filter(c => c.i !== from && D(from, c.i) >= 20 && D(from, c.i) <= st.maxKm && !strikeAt(c.i, now)); if (!tos.length) return null;
   const fair = tos.filter(c => messeAt(c.i, now));
-  const to = (fair.length && rand() < CONFIG.EVENTS.messe.chance ? pick(fair) : pick(tos)).i;
+  const to = (fair.length && rand() < CONFIG.EVENTS.messe.chance ? pick(fair) : pickW(tos, c => Math.pow(S.demand[c.region], 3))).i;
   const amt = randInt(Math.max(1, Math.ceil(cap * 0.3)), cap);
   const express = rand() < CONFIG.EXPRESS_CHANCE, km = D(from, to), messe = messeAt(from, now) || messeAt(to, now);
   const life = randInt(CONFIG.BOARD_LIFETIME_MIN[0] * 60, CONFIG.BOARD_LIFETIME_MIN[1] * 60) * 1000;
-  return { id: nid(), from, to, firm: firmFor(from, cargo), cargo, amt, km, express, messe, pay: payFor(cargo, amt, km, express, messe ? CONFIG.EVENTS.messe.payMult : 1),
+  return { id: nid(), from, to, firm: firmFor(from, cargo), cargo, amt, km, express, messe, pay: payFor(cargo, amt, km, express, (messe ? CONFIG.EVENTS.messe.payMult : 1) * S.demand[CITIES[to].region]),
     deadlineDur: deadlineDur(dc, from, to, amt, express), expires: now + life };
 }
 
@@ -588,10 +648,15 @@ function genContract(now) {
 function refreshBoards(now) {
   if (!S.depots.length) return false;
   const before = S.board.map(o => o.id).join();
+  for (const o of S.board) if (o.expires <= now) rivalTake(o);
   S.board = S.board.filter(o => o.expires > now);
   const target = CONFIG.BOARD_BASE + CONFIG.BOARD_PER_DEPOT * (S.depots.length - 1) + S.skills.board;
   for (let g = 0; S.board.length < target && g < 30; g++) { const o = genOrder(now); if (o) S.board.push(o); }
   let changed = before !== S.board.map(o => o.id).join();
+  if (stageIdx() >= 4 && (now - S.projectBoardAt > CONFIG.PROJECT_REFRESH_MIN * 60000 || !S.projectBoard.length)) {
+    S.projectBoard = []; for (let g = 0; g < CONFIG.PROJECT_BOARD; g++) S.projectBoard.push(genProject(now));
+    S.projectBoardAt = now; changed = true;
+  }
   if (stageIdx() >= 2 && (now - S.contractBoardAt > CONFIG.CONTRACT_REFRESH_MIN * 60000 || !S.contractBoard.length)) {
     S.contractBoard = [];
     for (let g = 0; S.contractBoard.length < CONFIG.CONTRACT_BOARD && g < 20; g++) { const c = genContract(now); if (c) S.contractBoard.push(c); }
@@ -605,13 +670,14 @@ function buildJob(v, order, t) {
   let time = t, km = 0, delay = 0;
   // Ereignisse wirken nur auf neue Fahrten: maßgeblich ist die Lage beim Losfahren (t)
   const drive = (a, b, k) => { const dk = D(a, b), path = pathOf(a, b), base = driveMs(dk, spd), dur = base / eventFactor(path, t); delay += dur - base; legs.push({ k, a, b, path, t0: time, t1: time + dur }); time += dur; km += dk; };
-  const stay = (c, k) => { const dur = loadMs(order.amt); legs.push({ k, c, t0: time, t1: time + dur }); time += dur; };
+  const lf = 1 - (drvLvl(v) - 1) * CONFIG.DRIVER_LOAD_PER_LVL;
+  const stay = (c, k) => { const dur = loadMs(order.amt) * lf; legs.push({ k, c, t0: time, t1: time + dur }); time += dur; };
   drive(d, order.from, 'pickup'); stay(order.from, 'load');
   drive(order.from, order.to, 'deliver'); stay(order.to, 'unload');
   const deliverAt = time;
   drive(order.to, d, 'return');
-  const wage = Math.round(km * CONFIG.DRIVER_WAGE_KM * 100) / 100;
-  return { order, legs, deliverAt, endAt: time, km, wage, cost: Math.round((km * VEH(v).costKm + wage) * 100) / 100, delay: Math.round(delay), done: false };
+  const wage = Math.round(km * CONFIG.DRIVER_WAGE_KM * (1 + (drvLvl(v) - 1) * CONFIG.DRIVER_WAGE_PER_LVL) * 100) / 100, vc = Math.round(km * VEH(v).costKm * 100) / 100;
+  return { order, legs, deliverAt, endAt: time, km, wage, vc, cost: Math.round((vc + wage) * 100) / 100, delay: Math.round(delay), done: false };
 }
 
 function addXp(x, sum) {
@@ -632,21 +698,37 @@ function finishIndustry(v, t, sum, live) {
   if (o.internal.dest === 'werk') {
     const w = plantById(o.internal.plantId);
     if (w) { const room = CONFIG.PLANT_CAP[w.lvl - 1] - w.input, put = Math.min(room, o.amt); w.input += put; msg = `${CONFIG.GOODS[g].name} im ${CONFIG.PLANTS[w.type].name} ${cityName(w.city)}${put < o.amt ? ` (${Math.round(o.amt - put)} passten nicht mehr)` : ''}`; }
-  } else { gross = Math.round(o.amt * marketPrice(g, t) * 100) / 100; msg = `${o.amt} ${CONFIG.CARGO[o.cargo].unit} ${CONFIG.GOODS[g].name} verkauft für ${fmtMoney(gross)}`; }
+  } else if (o.internal.dest === 'project') {
+    const pr = S.projects.find(x => x.id === o.internal.plantId);
+    if (pr) { const need = pr.needs[g] - (pr.got[g] || 0), put = Math.max(0, Math.min(need, o.amt)); pr.got[g] = (pr.got[g] || 0) + put; msg = `${put} ${CONFIG.CARGO[o.cargo].unit} ${CONFIG.GOODS[g].name} für ${pr.name} ${cityName(pr.city)}`; checkProject(pr, t, sum, live); }
+    else msg = 'Bauprojekt gibt es nicht mehr – Ladung verfallen';
+  } else {
+    gross = Math.round(o.amt * marketPrice(g, t) * 100) / 100; msg = `${o.amt} ${CONFIG.CARGO[o.cargo].unit} ${CONFIG.GOODS[g].name} verkauft für ${fmtMoney(gross)}`;
+    const src = plantById(o.internal.src); if (src) { src.sold = (src.sold || 0) + o.amt; src.rev = (src.rev || 0) + gross; }
+    dailyProgress('sell', o.amt, t, sum, live);
+  }
   const net = gross - j.cost;
-  S.money += net; S.stats.earned += net; j.done = true; recordHist(t, o, net, false);
+  S.money += net; S.stats.earned += net; S.stats.revenue += gross; j.done = true; recordHist(t, o, net, false, j); vehStat(v, net, j);
   sum.deliveries++; sum.net += net;
   if (live) { toast(`🏗️ ${msg}`, 'good'); sfx('coin'); }
   addXp(Math.round(CONFIG.XP_INDUSTRY + o.km * CONFIG.XP_PER_KM * 0.5), sum);
 }
 function finishDelivery(v, t, sum, live) {
   if (v.job.order.internal) return finishIndustry(v, t, sum, live);
+  if (v.job.order.kombi && v.job.order.kombi.stage === 1) return railHandoff(v, t, sum, live);
   const j = v.job, o = j.order, late = t > o.deadline;
   const gross = late ? o.pay.total * CONFIG.LATE_PAY_MULT : o.pay.total, net = gross - j.cost;
-  S.money += net; S.stats.delivered++; S.stats.earned += net; if (late) S.stats.late++;
+  S.money += net; S.stats.delivered++; S.stats.earned += net; S.stats.revenue += gross; if (late) S.stats.late++; if (o.express) S.stats.express++;
   S.rep = clamp(S.rep + (late ? CONFIG.REP_LATE : CONFIG.REP_ON_TIME), 0, 100);
+  const R = S.records; R.streak = late ? 0 : R.streak + 1; R.bestStreak = Math.max(R.bestStreak, R.streak);
+  R.longestKm = Math.max(R.longestKm, o.km); R.biggestPay = Math.max(R.biggestPay, gross);
+  S.hist.rep.push([t, Math.round(S.rep), late ? 1 : 0]); if (S.hist.rep.length > CONFIG.STATS_REP_POINTS) S.hist.rep.shift();
+  const reg = CITIES[o.to].region; S.demand[reg] = Math.max(CONFIG.DEMAND_MIN, S.demand[reg] - CONFIG.DEMAND_HIT);
+  vehStat(v, net, j);
+  dailyProgress('deliver', 1, t, sum, live); if (o.express) dailyProgress('express', 1, t, sum, live);
+  dailyProgress('region', 1, t, sum, live, reg); if (!late) dailyProgress('ontime', 1, t, sum, live); else dailyReset('ontime');
   const xp = Math.round((CONFIG.XP_BASE + o.km * CONFIG.XP_PER_KM) * (o.express ? CONFIG.XP_EXPRESS_MULT : 1) * (late ? CONFIG.XP_LATE_MULT : 1));
-  j.done = true; recordHist(t, o, net, late);
+  j.done = true; recordHist(t, o, net, late, j);
   sum.deliveries++; sum.net += net; if (late) sum.late++;
   if (o.contractId) {
     const c = contractById(o.contractId);
@@ -666,13 +748,28 @@ function processEvents(now, live) {
       const j = v.job;
       if (j) { const t = j.done ? j.endAt : j.deliverAt; if (t < bt) { bt = t; bv = v; kind = j.done ? 'end' : 'deliver'; } }
       else if (v.route) { const c = contractById(v.route); if (c && c.active && c.started < c.runs) { const t = Math.max(c.nextAt, v.freeAt, v.maintUntil || 0); if (t < bt) { bt = t; bv = v; kind = 'route'; extra = c; } } }
-      else if (S.queue.length) { for (const q of S.queue) if (fits(v, q.order)) { const t = Math.max(q.at, v.freeAt, v.maintUntil || 0); if (t < bt) { bt = t; bv = v; kind = 'queue'; extra = q; } break; } }
+      else if (S.queue.length) { for (const q of S.queue) if (fits(v, q.order)) { const t = Math.max(q.at, v.freeAt, v.maintUntil || 0);
+        // bei Gleichstand das Fahrzeug aus dem nächstgelegenen Depot nehmen
+        if (t < bt || (t === bt && kind === 'queue' && extra === q && D(depotById(v.depot).city, q.order.from) < D(depotById(bv.depot).city, q.order.from))) { bt = t; bv = v; kind = 'queue'; extra = q; } break; } }
+    }
+    for (const sh of S.shipments) if (sh.arrive < bt) { bt = sh.arrive; bv = null; kind = 'rail'; extra = sh; }
+    for (const pr of S.projects) if (pr.deadline < bt) { bt = pr.deadline; bv = null; kind = 'projfail'; extra = pr; }
+    if (kind === 'rail' || kind === 'projfail') {
+      if (bt > now) break;
+      sum.events++; updatePlants(bt);
+      if (kind === 'rail') { S.shipments.splice(S.shipments.indexOf(extra), 1); S.queue.push({ order: extra.order, at: bt, rail: true }); if (live) toast(`🚆 Zug in ${cityName(extra.b)} angekommen – wartet auf Abholung`); }
+      else { S.projects.splice(S.projects.indexOf(extra), 1); S.rep = clamp(S.rep + CONFIG.PROJECT_FAIL_REP, 0, 100); sum.msgs.push(`❌ Bauprojekt ${extra.name} ${cityName(extra.city)} nicht rechtzeitig fertig (Ruf ${CONFIG.PROJECT_FAIL_REP})`); }
+      continue;
     }
     if (!bv || bt > now) break;
     sum.events++; updatePlants(bt);
     if (kind === 'deliver') finishDelivery(bv, bt, sum, live);
     else if (kind === 'end') {
       bv.cond = Math.max(0, (bv.cond == null ? 100 : bv.cond) - bv.job.km * CONFIG.WEAR_PER_KM);
+      const oldL = drvLvl(bv); bv.dkm = (bv.dkm || 0) + bv.job.km; S.stats.km += bv.job.km;
+      if (drvLvl(bv) > oldL) { const m = `👤 ${bv.driver} (${bv.name}) ist jetzt Fahrer-Stufe ${drvLvl(bv)}`; sum.msgs.push(m); }
+      for (const L of bv.job.legs) if (L.path) for (let i = 1; i < L.path.length; i++) { const a = L.path[i - 1], b = L.path[i], k = a < b ? a + '-' + b : b + '-' + a; S.hist.edges[k] = (S.hist.edges[k] || 0) + 1; }
+      dailyProgress('km', bv.job.km, bt, sum, live);
       bv.job = null; bv.freeAt = bt;
       if (bv.route) { const c = contractById(bv.route); if (!c || !c.active) { bv.route = null; if (c) S.contracts.splice(S.contracts.indexOf(c), 1); } }
     } else if (kind === 'route') {
@@ -681,11 +778,188 @@ function processEvents(now, live) {
       bv.job.order.deadline += bv.job.delay;
     } else if (kind === 'queue') {
       S.queue.splice(S.queue.indexOf(extra), 1); bv.job = buildJob(bv, extra.order, bt); extra.order.deadline += bv.job.delay;
-      if (live) toast(`🏬 Aus dem Lager losgeschickt: ${bv.name}`);
+      if (live) toast(extra.rail ? `🚆 ${bv.name} holt Bahn-Ladung in ${cityName(extra.order.from)} ab` : `🏬 Aus dem Lager losgeschickt: ${bv.name}`);
     }
   }
   updatePlants(now);
+  checkAchievements(sum, live);
   return sum;
+}
+
+/* ---------- Konkurrenz, Bank, Nachfrage, Tagesaufgaben, Erfolge ---------- */
+function rivalTake(o) {
+  const i = CONFIG.RIVALS.indexOf(pickW(CONFIG.RIVALS, r => r.strength)), r = S.rivals[i];
+  r.rev += o.pay.total; r.jobs++;
+  S.rivalLog.unshift(`${CONFIG.RIVALS[i].name} übernahm ${o.firm} (${cityName(o.from)} → ${cityName(o.to)}, ${fmtMoney(o.pay.total)})`);
+  if (S.rivalLog.length > 8) S.rivalLog.length = 8;
+}
+function refreshRivals(now) {
+  const dt = (now - (S.rivalT || now)) / 3600000; if (dt <= 0) return; S.rivalT = now;
+  CONFIG.RIVALS.forEach((d, i) => { const r = S.rivals[i]; r.rev += (CONFIG.RIVAL_BASE_H + CONFIG.RIVAL_LVL_H * S.level) * d.strength * dt; r.jobs += dt * 3 * d.strength; });
+}
+function refreshDemand(now) {
+  const dt = (now - (S.demandT || now)) / 3600000; if (dt <= 0) return; S.demandT = now;
+  S.demand = S.demand.map(d => d < CONFIG.DEMAND_REST ? Math.min(CONFIG.DEMAND_REST, d + CONFIG.DEMAND_RECOVER_H * dt) : Math.min(CONFIG.DEMAND_MAX, d + CONFIG.DEMAND_RECOVER_H * 0.3 * dt));
+}
+function loanMax() { return CONFIG.LOAN_MAX_BASE + CONFIG.LOAN_MAX_PER_LVL * S.level; }
+function accrueLoan(now) {
+  const L = S.loan; if (!L) return; const dt = (now - L.t) / 3600000; L.t = now; if (dt <= 0) return;
+  L.interest = Math.min(L.principal * CONFIG.LOAN_INTEREST_CAP, L.interest + L.principal * CONFIG.LOAN_RATE_H * dt);
+}
+const loanDebt = () => S.loan ? S.loan.principal + S.loan.interest : 0;
+function takeLoan(amt) {
+  const now = nowT(); accrueLoan(now);
+  if (loanDebt() + amt > loanMax()) { toast('Kreditrahmen überschritten.', 'bad'); return; }
+  if (!S.loan) S.loan = { principal: 0, interest: 0, t: now };
+  S.loan.principal += amt; S.money += amt; sfx('coin'); toast(`🏦 Kredit über ${fmtMoney(amt)} ausgezahlt`, 'good'); act(); save(); renderAll();
+}
+function repayLoan(all) {
+  const now = nowT(); accrueLoan(now); if (!S.loan) return;
+  const pay = Math.min(all ? loanDebt() : Math.min(10000, loanDebt()), Math.max(0, Math.floor(S.money)));
+  if (pay <= 0) { toast('Kein Geld zum Tilgen.', 'bad'); return; }
+  S.money -= pay; let rest = pay;
+  const i = Math.min(rest, S.loan.interest); S.loan.interest -= i; rest -= i; S.loan.principal -= rest;
+  if (S.loan.principal + S.loan.interest < 0.5) { S.loan = null; S.loanRepaid = true; toast('🏦 Kredit komplett zurückgezahlt', 'good'); }
+  else toast(`🏦 ${fmtMoney(pay)} zurückgezahlt`);
+  sfx('coin'); act(); save(); renderAll();
+}
+const DAILY_TEMPLATES = [
+  { type: 'deliver', n: l => 4 + Math.floor(l / 2), text: n => `Liefere ${n} Aufträge` },
+  { type: 'express', n: l => 2 + Math.floor(l / 6), text: n => `Liefere ${n} Express-Aufträge` },
+  { type: 'region', n: () => 3, text: (n, p) => `Liefere ${n}× ins Land ${WORLD.regions[p].name}` },
+  { type: 'km', n: l => 800 + l * 150, text: n => `Fahre ${n.toLocaleString('de-DE')} km` },
+  { type: 'ontime', n: l => 5 + Math.floor(l / 4), text: n => `${n} pünktliche Lieferungen in Folge` },
+  { type: 'sell', n: () => 100, text: n => `Verkaufe ${n} Einheiten am Großmarkt`, minStage: 3 }
+];
+function ensureDaily(t) {
+  const day = periodKeys(t).day; if (S.daily && S.daily.day === day) return;
+  const pool = DAILY_TEMPLATES.filter(d => !d.minStage || stageIdx() >= d.minStage), tasks = [];
+  while (tasks.length < CONFIG.DAILY_COUNT && pool.length) {
+    const d = pool.splice(Math.floor(rand() * pool.length), 1)[0], n = d.n(S.level);
+    tasks.push({ type: d.type, n, prog: 0, param: d.type === 'region' ? pick(S.licenses.length ? S.licenses : [0]) : null, done: false,
+      reward: CONFIG.DAILY_REWARD_BASE + CONFIG.DAILY_REWARD_LVL * S.level, xp: CONFIG.DAILY_XP_BASE + CONFIG.DAILY_XP_LVL * S.level });
+  }
+  S.daily = { day, tasks };
+}
+function dailyText(task) { return DAILY_TEMPLATES.find(d => d.type === task.type).text(task.n, task.param); }
+function dailyProgress(type, amt, t, sum, live, param) {
+  if (!S.depots.length) return; ensureDaily(t);
+  for (const k of S.daily.tasks) {
+    if (k.done || k.type !== type || (type === 'region' && k.param !== param)) continue;
+    k.prog = Math.min(k.n, k.prog + amt);
+    if (k.prog >= k.n) { k.done = true; S.money += k.reward; addXp(k.xp, sum); const m = `🎯 Tagesaufgabe geschafft: ${dailyText(k)} (+${fmtMoney(k.reward)})`; sum.msgs.push(m); }
+  }
+}
+function dailyReset(type) { if (S.daily) for (const k of S.daily.tasks) if (!k.done && k.type === type) k.prog = 0; }
+const ACHIEVEMENTS = [
+  { id: 'first', name: 'Erste Fahrt', desc: 'Erste Lieferung', ok: () => S.stats.delivered >= 1, reward: 500 },
+  { id: 'd50', name: 'Routiniert', desc: '50 Lieferungen', ok: () => S.stats.delivered >= 50, reward: 2000 },
+  { id: 'd250', name: 'Dauerläufer', desc: '250 Lieferungen', ok: () => S.stats.delivered >= 250, reward: 8000 },
+  { id: 'd1000', name: 'Legende der Landstraße', desc: '1.000 Lieferungen', ok: () => S.stats.delivered >= 1000, reward: 30000 },
+  { id: 'exp25', name: 'Eilbote', desc: '25 Express-Lieferungen', ok: () => S.stats.express >= 25, reward: 4000 },
+  { id: 'streak25', name: 'Uhrwerk', desc: '25 pünktlich in Folge', ok: () => S.records.bestStreak >= 25, reward: 5000 },
+  { id: 'fleet10', name: 'Fuhrpark', desc: '10 Fahrzeuge', ok: () => S.vehicles.length >= 10, reward: 6000 },
+  { id: 'depot5', name: 'Netzwerk', desc: '5 Depots', ok: () => S.depots.length >= 5, reward: 8000 },
+  { id: 'lic12', name: 'Ganz Lindmark', desc: 'Lizenz in allen 12 Ländern', ok: () => S.licenses.length >= 12, reward: 25000 },
+  { id: 'st1', name: 'Spediteur', desc: 'Stufe 2 erreicht', ok: () => stageIdx() >= 1, reward: 1000 },
+  { id: 'st2', name: 'Logistiker', desc: 'Stufe 3 erreicht', ok: () => stageIdx() >= 2, reward: 3000 },
+  { id: 'st3', name: 'Industrieller', desc: 'Stufe 4 erreicht', ok: () => stageIdx() >= 3, reward: 8000 },
+  { id: 'st4', name: 'Bauunternehmer', desc: 'Stufe 5 erreicht', ok: () => stageIdx() >= 4, reward: 15000 },
+  { id: 'plant1', name: 'Fabrikant', desc: 'Erster eigener Betrieb', ok: () => S.plants.length >= 1, reward: 3000 },
+  { id: 'chain', name: 'Volle Kette', desc: 'Rohstoffbetrieb und passendes Werk', ok: () => S.plants.some(w => CONFIG.PLANTS[w.type].in && S.plants.some(r => CONFIG.PLANTS[r.type].out === CONFIG.PLANTS[w.type].in)), reward: 6000 },
+  { id: 'proj1', name: 'Richtfest', desc: 'Erstes Bauprojekt fertig', ok: () => (S.stats.projects || 0) >= 1, reward: 10000 },
+  { id: 'rail1', name: 'Auf Schienen', desc: 'Erste Bahnlinie', ok: () => S.lines.length >= 1, reward: 6000 },
+  { id: 'loan', name: 'Schuldenfrei', desc: 'Einen Kredit komplett zurückgezahlt', ok: () => S.loanRepaid, reward: 2000 },
+  { id: 'driver5', name: 'Meisterfahrer', desc: 'Ein Fahrer erreicht Stufe 5', ok: () => S.vehicles.some(v => drvLvl(v) >= 5), reward: 5000 },
+  { id: 'top1', name: 'Branchenprimus', desc: 'Platz 1 der Rangliste', ok: () => S.stats.revenue > 0 && S.rivals.every(r => r.rev < S.stats.revenue), reward: 20000 },
+  { id: 'million', name: 'Millionär', desc: '1.000.000 € auf dem Konto', ok: () => S.money >= 1e6, reward: 50000 }
+];
+function checkAchievements(sum, live) {
+  if (!S.depots.length) return;
+  for (const a of ACHIEVEMENTS) if (!S.ach[a.id] && a.ok()) {
+    S.ach[a.id] = Date.now(); S.money += a.reward; const m = `🏆 Erfolg „${a.name}“ (+${fmtMoney(a.reward)})`;
+    if (live) { toast(m, 'good'); sfx('level'); } else sum.msgs.push(m);
+  }
+}
+
+/* ---------- Bauprojekte ---------- */
+function genProject(now) {
+  const tp = pick(CONFIG.PROJECT_TYPES), c = pick(CITIES.filter(x => x.size >= 2)), h = randInt(CONFIG.PROJECT_HOURS[0], CONFIG.PROJECT_HOURS[1]);
+  const value = Object.entries(tp.needs).reduce((a, [g, n]) => a + n * CONFIG.GOODS[g].price, 0);
+  return { id: nid(), name: tp.name, city: c.i, needs: { ...tp.needs }, got: {}, hours: h, reward: Math.round(value * CONFIG.PROJECT_PAY_MULT / 100) * 100, deadline: 0 };
+}
+function acceptProject(id) {
+  const pr = S.projectBoard.find(x => x.id === id), now = nowT();
+  if (!pr || S.projects.length >= CONFIG.PROJECT_MAX_ACTIVE) { toast(`Höchstens ${CONFIG.PROJECT_MAX_ACTIVE} Bauprojekte gleichzeitig.`, 'bad'); return; }
+  S.projectBoard.splice(S.projectBoard.indexOf(pr), 1); pr.deadline = now + pr.hours * 3600000; S.projects.push(pr);
+  const reg = CITIES[pr.city].region; S.demand[reg] = Math.min(CONFIG.DEMAND_MAX, S.demand[reg] + CONFIG.DEMAND_EVENT);
+  sfx('go'); toast(`🏗️ Bauprojekt ${pr.name} ${cityName(pr.city)} angenommen`, 'good'); ui.view = null; act(); save(); renderAll();
+}
+function checkProject(pr, t, sum, live) {
+  if (!Object.entries(pr.needs).every(([g, n]) => (pr.got[g] || 0) >= n)) return;
+  S.projects.splice(S.projects.indexOf(pr), 1); S.money += pr.reward; S.stats.revenue += pr.reward; S.stats.earned += pr.reward;
+  S.stats.projects = (S.stats.projects || 0) + 1; for (const b of histBucket(t)) b.net += pr.reward;
+  addXp(CONFIG.PROJECT_XP, sum); S.rep = clamp(S.rep + 5, 0, 100);
+  const m = `🎉 ${pr.name} ${cityName(pr.city)} fertig: +${fmtMoney(pr.reward)}`; if (live) { toast(m, 'good'); sfx('level'); } else sum.msgs.push(m);
+}
+function buyForProject(id, g) {
+  const pr = S.projects.find(x => x.id === id), now = nowT(); if (!pr) return;
+  const rest = pr.needs[g] - (pr.got[g] || 0); if (rest <= 0) return;
+  const cost = Math.round(rest * marketPrice(g, now) * CONFIG.PROJECT_BUY_MULT);
+  if (S.money < cost) { toast('Nicht genug Geld.', 'bad'); return; }
+  S.money -= cost; S.stats.earned -= cost; for (const b of histBucket(now)) b.net -= cost;
+  pr.got[g] = pr.needs[g]; toast(`🛒 ${rest} ${CONFIG.CARGO[CONFIG.GOODS[g].cargo].unit} ${CONFIG.GOODS[g].name} zugekauft (${fmtMoney(cost)})`);
+  const sum = { msgs: [] }; checkProject(pr, now, sum, true); act(); save(); renderAll();
+}
+
+/* ---------- Güterbahn (Kombiverkehr) ---------- */
+const railKm = (a, b) => Math.round(Math.hypot(CITIES[a].x - CITIES[b].x, CITIES[a].y - CITIES[b].y) * CONFIG.RAIL_FACTOR);
+const railMs = km => km / (CONFIG.KM_PER_MIN * CONFIG.RAIL_SPEED) * 60000;
+const lineCost = (a, b) => CONFIG.RAIL_COST_BASE + CONFIG.RAIL_COST_KM * railKm(a, b);
+function buyLine(a, b) {
+  if (S.level < CONFIG.RAIL_FROM_LVL || S.lines.some(l => (l.a === a && l.b === b) || (l.a === b && l.b === a))) return;
+  const c = lineCost(a, b); if (S.money < c) { toast('Nicht genug Geld.', 'bad'); return; }
+  S.money -= c; S.lines.push({ id: nid(), a, b, km: railKm(a, b), bookings: {} });
+  sfx('level'); toast(`🚆 Bahnlinie ${cityName(a)} – ${cityName(b)} eröffnet`, 'good'); act(); save(); renderAll();
+}
+function nextDeparture(line, t, amt) {
+  const iv = CONFIG.RAIL_INTERVAL_MIN * 60000; let dep = Math.ceil(t / iv) * iv;
+  for (const k of Object.keys(line.bookings)) if (+k < t - iv) delete line.bookings[k];
+  while ((line.bookings[dep] || 0) + amt > CONFIG.RAIL_CAP) dep += iv;
+  return dep;
+}
+function kombiOptions(o) {   // sinnvolle Bahnwege für einen Auftrag
+  const out = [];
+  for (const l of S.lines) for (const [A, B] of [[l.a, l.b], [l.b, l.a]]) {
+    if (D(o.from, A) > CONFIG.RAIL_REACH_KM || D(B, o.to) > CONFIG.RAIL_REACH_KM || l.km < CONFIG.RAIL_MIN_KM) continue;
+    if (D(o.from, A) + D(B, o.to) >= D(o.from, o.to)) continue;
+    out.push({ line: l, A, B });
+  }
+  return out;
+}
+function kombiEstimate(v, o, k, now) {   // Ankunft beim Kunden (geschätzt: Abholung in B durch nächstes Depot)
+  const j = buildJob(v, { from: o.from, to: k.A, amt: o.amt }, now), dep = nextDeparture(k.line, j.deliverAt, o.amt), arr = dep + railMs(k.line.km);
+  const dB = nearestDepotCity(k.B), fin = driveMs(D(dB, k.B) + D(k.B, o.to), CONFIG.DEADLINE_SPEED) + 2 * loadMs(o.amt);
+  return { j, dep, arr, eta: arr + fin, fee: Math.round(o.amt * k.line.km * CONFIG.RAIL_FEE * 100) / 100, dB };
+}
+function dispatchKombi(oid, vid, lineId, A) {
+  const o = S.board.find(x => x.id === oid), v = vehById(vid), now = nowT(); if (!o || !v || v.job || v.route || !fits(v, o) || inShop(v, now)) return;
+  const k = kombiOptions(o).find(x => x.line.id === lineId && x.A === A); if (!k) return;
+  S.board.splice(S.board.indexOf(o), 1);
+  o.kombi = { line: lineId, A: k.A, B: k.B, to: o.to, stage: 1 }; const realTo = o.to; o.to = k.A;
+  v.job = buildJob(v, o, now); o.deadline = now + o.deadlineDur + v.job.delay; o.kombi.to = realTo;
+  ui.view = null; ui.focusVeh = v.id; sfx('go'); toast(`🚚🚆 ${v.name} bringt die Ladung zum Bahnhof ${cityName(k.A)}`); act(); save(); refreshBoards(now); renderAll();
+}
+function railHandoff(v, t, sum, live) {
+  const j = v.job, o = j.order, l = S.lines.find(x => x.id === o.kombi.line);
+  j.done = true;
+  if (!l) { o.from = o.kombi.A; o.to = o.kombi.to; o.kombi.stage = 2; S.queue.push({ order: o, at: t, rail: true }); return; }
+  const fee = Math.round(o.amt * l.km * CONFIG.RAIL_FEE * 100) / 100, dep = nextDeparture(l, t, o.amt);
+  l.bookings[dep] = (l.bookings[dep] || 0) + o.amt;
+  S.money -= j.cost + fee; S.stats.earned -= j.cost + fee; addCost(t, 'rail', fee); for (const b of histBucket(t)) { b.net -= j.cost + fee; b.cost.veh += j.vc; b.cost.wage += j.wage; } vehStat(v, -j.cost, j);
+  o.kombi.stage = 2; o.from = o.kombi.B; o.to = o.kombi.to;
+  S.shipments.push({ id: nid(), line: l.id, a: o.kombi.A, b: o.kombi.B, dep, arrive: dep + railMs(l.km), order: o });
+  if (live) toast(`🚆 Ladung in ${cityName(o.kombi.A)} übergeben – Zug ${new Date(dep).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr`);
 }
 
 /* ---------- Spieleraktionen ---------- */
@@ -693,7 +967,7 @@ function processEvents(now, live) {
 function act() { S.actionAt = Date.now(); Cloud.soon(); }
 function vehicleName(type) { const n = S.vehicles.filter(v => v.type === type).length + 1; return `${CONFIG.VEHICLES[type].name} ${n}`; }
 function driverName() { return `${pick(FIRSTNAMES)} ${pick(SURNAMES)}`; }
-function addVehicle(type, body, depotId) { const v = { id: nid(), type, body, depot: depotId, name: vehicleName(type), driver: driverName(), cond: 100, maintUntil: 0, job: null, route: null, freeAt: nowT() }; S.vehicles.push(v); return v; }
+function addVehicle(type, body, depotId) { const v = { id: nid(), type, body, depot: depotId, name: vehicleName(type), driver: driverName(), cond: 100, maintUntil: 0, dkm: 0, st: { net: 0, km: 0, trips: 0, since: nowT() }, job: null, route: null, freeAt: nowT() }; S.vehicles.push(v); return v; }
 function depotSlotsUsed(d) { return S.vehicles.filter(v => v.depot === d.id).length; }
 
 function createDepot(city, first) {
@@ -760,7 +1034,7 @@ function endContract(cid) {
 function maintain(vid) {
   const v = vehById(vid), now = nowT(); if (!v || v.job || inShop(v, now) || v.cond >= 100) return;
   const c = maintCost(v); if (S.money < c) { toast('Nicht genug Geld.', 'bad'); return; }
-  S.money -= c; v.maintUntil = now + maintMs(v); v.cond = 100; v.freeAt = Math.max(v.freeAt || 0, v.maintUntil);
+  S.money -= c; addCost(now, 'maint', c); S.stats.earned -= c; for (const b of histBucket(now)) b.net -= c; v.maintUntil = now + maintMs(v); v.cond = 100; v.freeAt = Math.max(v.freeAt || 0, v.maintUntil);
   sfx('click'); toast(`🔧 ${v.name} in der Werkstatt (${fmtDur(v.maintUntil - now)})`); act(); save(); renderAll();
 }
 function buildPlant(city, type) {
@@ -780,10 +1054,11 @@ function shipGoods(pid, destKind, destId, vid) {
   const amt = Math.floor(Math.min(p.stock, cap)); if (amt < 1) { toast('Nichts zum Abholen da.', 'bad'); return; }
   let to, plantId = null;
   if (destKind === 'werk') { const w = plantById(destId); if (!w || CONFIG.PLANTS[w.type].in !== g) return; to = w.city; plantId = w.id; }
+  else if (destKind === 'project') { const pr = S.projects.find(x => x.id === destId); if (!pr || !pr.needs[g]) return; to = pr.city; plantId = pr.id; }
   else { to = destId; if (!isMarket(to)) return; }
   p.stock -= amt;
   const o = { id: nid(), from: p.city, to, firm: `${CONFIG.PLANTS[p.type].name} ${cityName(p.city)}`, cargo, amt, km: D(p.city, to), express: false,
-    pay: { base: 0, rate: 0, varP: 0, sub: 0, exp: 0, bonus: 1, total: 0 }, deadline: now + 30 * 86400000, internal: { good: g, dest: destKind, plantId } };
+    pay: { base: 0, rate: 0, varP: 0, sub: 0, exp: 0, bonus: 1, total: 0 }, deadline: now + 30 * 86400000, internal: { good: g, dest: destKind, plantId, src: p.id } };
   v.job = buildJob(v, o, now); ui.view = null; ui.focusVeh = v.id; sfx('go');
   toast(`🚚 ${v.name} holt ${amt} ${CONFIG.CARGO[cargo].unit} ${CONFIG.GOODS[g].name}`); act(); save(); renderAll();
 }
@@ -845,6 +1120,15 @@ function render() {
   for (const l of WORLD.lakes) { ctx.beginPath(); ctx.ellipse(l[0], l[1], l[2], l[3], 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
   ctx.strokeStyle = '#2f7f86'; ctx.lineWidth = 1.6 / s; ctx.stroke(coastPath);
   ctx.strokeStyle = 'rgba(150,128,96,.75)'; ctx.lineWidth = Math.max(2 / s, 1.4); ctx.stroke(roadPath);
+  if (ui.heat) {   // meistgefahrene Strecken: dicker und dunkler
+    const E = S.hist.edges, mx = Math.max(1, ...Object.values(E));
+    for (const [k, n] of Object.entries(E)) { const [a, b] = k.split('-').map(Number), f = n / mx; ctx.strokeStyle = `rgba(184,67,40,${0.25 + 0.65 * f})`; ctx.lineWidth = (1.5 + 7 * f) / s; ctx.beginPath(); ctx.moveTo(CITIES[a].x, CITIES[a].y); ctx.lineTo(CITIES[b].x, CITIES[b].y); ctx.stroke(); }
+  }
+  if (S.lines.length) {   // Bahnlinien
+    ctx.setLineDash([7 / s, 4 / s]); ctx.strokeStyle = '#23313a'; ctx.lineWidth = 3 / s;
+    for (const l of S.lines) { ctx.beginPath(); ctx.moveTo(CITIES[l.a].x, CITIES[l.a].y); ctx.lineTo(CITIES[l.b].x, CITIES[l.b].y); ctx.stroke(); }
+    ctx.setLineDash([]);
+  }
   // Hervorhebung: gewählter Auftrag / Vertrag
   const hl = highlightOrder();
   if (hl) {
@@ -875,7 +1159,10 @@ function render() {
     if (showName) { ctx.font = (c.size === 3 ? '700 12px' : '600 11px') + ' system-ui,sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,253,247,.9)'; ctx.strokeText(c.name, x, y - r - 8); ctx.fillStyle = '#23313a'; ctx.fillText(c.name, x, y - r - 8); }
     if (dep) { ctx.fillStyle = '#1f6b4a'; ctx.beginPath(); ctx.moveTo(x - 7, y + 9); ctx.lineTo(x - 7, y + 4); ctx.lineTo(x, y - 1 + 2); ctx.lineTo(x + 7, y + 4); ctx.lineTo(x + 7, y + 9); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#fffdf7'; ctx.lineWidth = 1.2; ctx.stroke(); }
   }
-  // Betriebe und Ereignisse
+  // Züge, Bauprojekte, Betriebe und Ereignisse
+  ctx.font = '14px system-ui,sans-serif';
+  for (const sh of S.shipments) { if (now < sh.dep) continue; const f = clamp((now - sh.dep) / Math.max(1, sh.arrive - sh.dep), 0, 1), A = CITIES[sh.a], B = CITIES[sh.b]; ctx.fillText('🚆', sx(A.x + (B.x - A.x) * f), sy(A.y + (B.y - A.y) * f)); }
+  for (const pr of S.projects) { const c = CITIES[pr.city]; ctx.fillText('🏗️', sx(c.x) - 14, sy(c.y) + 1); }
   ctx.font = '13px system-ui,sans-serif';
   for (const pl of S.plants) { const c = CITIES[pl.city], k = S.plants.filter(q => q.city === pl.city).indexOf(pl); ctx.fillText(CONFIG.PLANTS[pl.type].icon, sx(c.x) + 13 + k * 15, sy(c.y) + 1); }
   ctx.font = '16px system-ui,sans-serif';
@@ -917,20 +1204,22 @@ function renderHud() {
   const fit = S.board.filter(o => freeVehicles().some(v => fits(v, o))).length;
   const bo = $('bOrders'); bo.textContent = fit; bo.classList.toggle('show', fit > 0 && S.depots.length > 0);
   const bs = $('bSkills'); bs.textContent = S.skillPts; bs.classList.toggle('show', S.skillPts > 0);
-  $('tContracts').classList.toggle('locked', stageIdx() < 2); $('tIndustry').classList.toggle('locked', stageIdx() < 3); $('tSkills').classList.toggle('locked', S.level < CONFIG.SKILL_FROM_LVL);
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === ui.tab));
+  $('tBetrieb').classList.toggle('locked', stageIdx() < 2);
+  const tabOf = { contracts: 'betrieb', industry: 'betrieb', skills: 'depots' }[ui.tab] || ui.tab;
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tabOf));
 }
-const TITLES = { orders: 'Auftragsbörse', fleet: 'Flotte', depots: 'Depots', contracts: 'Rahmenverträge', skills: 'Skills', city: 'Stadt', industry: 'Industrie', stats: 'Statistik' };
+const TITLES = { orders: 'Auftragsbörse', fleet: 'Flotte', depots: 'Depots', betrieb: 'Betrieb', skills: 'Skills', city: 'Stadt', stats: 'Statistik' };
 function renderSheet() {
   const sheet = $('sheet');
   if (!ui.tab || ui.tab === 'menu') { sheet.classList.add('hidden'); return; }
+  if (ui.tab === 'contracts' || ui.tab === 'industry') { ui.sub = ui.tab; ui.tab = 'betrieb'; }
   sheet.classList.remove('hidden');
   $('sheetTitle').textContent = ui.tab === 'city' ? cityName(ui.sel) : TITLES[ui.tab];
   const body = $('sheetBody'), key = ui.tab + JSON.stringify(ui.view), st = body.dataset.key === key ? body.scrollTop : 0;
   let h = '';
   if (ui.tab === 'orders') h = viewOrders(); else if (ui.tab === 'fleet') h = viewFleet(); else if (ui.tab === 'depots') h = viewDepots();
-  else if (ui.tab === 'contracts') h = viewContracts(); else if (ui.tab === 'skills') h = viewSkills(); else if (ui.tab === 'city') h = viewCity();
-  else if (ui.tab === 'industry') h = viewIndustry(); else if (ui.tab === 'stats') h = viewStats();
+  else if (ui.tab === 'betrieb') h = viewBetrieb(); else if (ui.tab === 'skills') h = viewSkills(); else if (ui.tab === 'city') h = viewCity();
+  else if (ui.tab === 'stats') h = viewStats();
   body.innerHTML = h; body.dataset.key = key; body.scrollTop = st; updateTimers();
 }
 function renderAll() { renderHud(); renderSheet(); dirty = true; }
@@ -946,6 +1235,10 @@ function viewOrders() {
     if (!S.queue.length) h += `<p class="small muted">Leer. Aufträge ohne freies Fahrzeug kannst du hier einplanen.</p>`;
     for (const q of S.queue) h += `<div class="card"><div class="row"><b>${esc(q.order.firm)}</b><span class="pay">${fmtMoney(q.order.pay.total)}</span></div><div class="small">${cargoLine(q.order)} · ${cityName(q.order.from)} → ${cityName(q.order.to)}</div><div class="small muted">Frist: <span data-t="${q.order.deadline}"></span></div></div>`;
   }
+  ensureDaily(nowT());
+  h += `<h3>Tagesaufgaben</h3>` + S.daily.tasks.map(k => `<div class="small" style="padding:3px 0">${k.done ? '✅' : '🎯'} ${dailyText(k)} · <b>${Math.floor(k.prog).toLocaleString('de-DE')}/${k.n.toLocaleString('de-DE')}</b> <span class="muted">(+${fmtMoney(k.reward)})</span></div>`).join('');
+  const dem = S.demand.map((d, i) => ({ d, i })).sort((a, b) => b.d - a.d);
+  h += `<div class="small muted" style="padding:4px 0">Nachfrage hoch: ${dem.slice(0, 2).map(x => `${WORLD.regions[x.i].name} ${Math.round(x.d * 100)} %`).join(', ')} · niedrig: ${WORLD.regions[dem[dem.length - 1].i].name} ${Math.round(dem[dem.length - 1].d * 100)} %</div>`;
   const evs = activeEvents(nowT());
   if (evs.length) { h += `<h3>Aktuelle Lage</h3>`; for (const e of evs) h += `<div class="small" style="padding:3px 0">${eventLabel(e)} · noch <span data-t="${e.end}"></span>${CONFIG.EVENTS[e.type].factor ? ` · ${Math.round((1 - CONFIG.EVENTS[e.type].factor) * 100)} % langsamer` : e.type === 'messe' ? ` · +${Math.round((CONFIG.EVENTS.messe.payMult - 1) * 100)} % Vergütung` : ' · keine Aufträge'}</div>`; }
   h += `<h3>Angebote (${S.board.length})</h3>`;
@@ -956,7 +1249,7 @@ function viewOrders() {
       <div class="row"><b>${esc(o.firm)}</b>${o.express ? '<span class="tag exp">Express</span>' : ''}${o.messe ? '<span class="tag exp">🎪 Messe</span>' : ''}<span class="pay">${fmtMoney(o.pay.total)}</span></div>
       <div class="small">${cargoLine(o)} · ${cityName(o.from)} → ${cityName(o.to)} · ${o.km} km</div>
       <div class="row small muted" style="margin-top:3px"><span class="tag ${ok ? 'ok' : 'no'}">${ok ? 'Fahrzeug frei' : 'kein Fahrzeug'}</span>
-      <span>Frist ${fmtDur(o.deadlineDur)}</span><span style="margin-left:auto">weg in <span data-t="${o.expires}"></span></span></div></button>`;
+      <span>Frist ${fmtDur(o.deadlineDur)}</span>${o.expires - nowT() < CONFIG.RIVAL_WARN_MIN * 60000 ? '<span class="tag no">Konkurrenz wartet</span>' : ''}${kombiOptions(o).length ? '<span class="tag">🚆</span>' : ''}<span style="margin-left:auto">weg in <span data-t="${o.expires}"></span></span></div></button>`;
   }
   return h;
 }
@@ -983,6 +1276,15 @@ function viewOrderDetail(o) {
       <div class="small muted">Kosten ${fmtMoney(j.cost, 2)} (inkl. Lohn ${fmtMoney(j.wage, 2)}) · Gewinn ≈ <b>${fmtMoney(onTime ? net : p.total * CONFIG.LATE_PAY_MULT - j.cost)}</b></div>
       <button class="btn full" data-act="dispatch" data-o="${o.id}" data-v="${v.id}">Losschicken</button></div>`;
   }
+  const kos = kombiOptions(o);
+  if (kos.length && ok.length) {
+    h += `<h3>🚆 Per Bahn (Kombiverkehr)</h3><p class="small muted">Lkw bringt die Ladung zum Bahnhof, der Zug fährt alle ${CONFIG.RAIL_INTERVAL_MIN} Min., in der Zielstadt holt ein freies Fahrzeug aus dem nächsten Depot ab.</p>`;
+    for (const k of kos) { const v = ok[0], e = kombiEstimate(v, o, k, now), onT = e.eta <= now + o.deadlineDur + e.j.delay;
+      h += `<div class="card"><div class="row"><b>${cityName(k.A)} → ${cityName(k.B)}</b><span class="small muted">${k.line.km} km Schiene</span></div>
+        <div class="small">${esc(v.name)} bis Bahnhof ${fmtDur(e.j.deliverAt - now)} · Zug ${new Date(e.dep).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} · Ankunft Kunde ≈ ${fmtDur(e.eta - now)} <span class="tag ${onT ? 'ok' : 'no'}">${onT ? 'pünktlich' : 'knapp'}</span></div>
+        <div class="small muted">Bahngebühr ${fmtMoney(e.fee)} · Abholung in ${cityName(k.B)} aus Depot ${cityName(e.dB)} (${D(e.dB, k.B)} km)</div>
+        <button class="btn sec full" data-act="kombi" data-o="${o.id}" data-v="${v.id}" data-l="${k.line.id}" data-a="${k.A}">Per Bahn schicken</button></div>`; }
+  }
   if (!ok.length) {
     const busy = S.vehicles.filter(v => (v.job || v.route) && fits(v, o)).length;
     const wrong = free.filter(v => v.body !== o.cargo).length, small = free.filter(v => v.body === o.cargo && !fits(v, o)).length;
@@ -1007,7 +1309,7 @@ function viewFleet() {
   for (const v of S.vehicles) {
     const t = VEH(v), dep = depotById(v.depot);
     h += `<div class="card" data-act="focusVeh" data-v="${v.id}"><div class="row"><b>${esc(v.name)}</b><span class="tag" style="background:${CONFIG.CARGO[v.body].color};color:#fff">${CONFIG.BODIES[v.body]}</span></div>
-      <div class="small muted">${t.cap[v.body]} ${CONFIG.CARGO[v.body].unit} · Depot ${cityName(dep.city)}${v.route ? ' · ↻ Fahrplan' : ''} · 👤 ${esc(v.driver)}</div>
+      <div class="small muted">${t.cap[v.body]} ${CONFIG.CARGO[v.body].unit} · Depot ${cityName(dep.city)}${v.route ? ' · ↻ Fahrplan' : ''} · 👤 ${esc(v.driver)} ${'★'.repeat(drvLvl(v))}</div>
       <div class="cond" title="Zustand"><i style="width:${v.cond}%;background:${v.cond >= CONFIG.WEAR_SLOW_BELOW ? '#1f6b4a' : v.cond >= 25 ? '#b8891e' : '#c0503a'}"></i></div>
       <div class="small muted">Zustand ${Math.round(v.cond)} %${v.cond < CONFIG.WEAR_SLOW_BELOW ? ` · ${Math.round(condFactor(v) * 100)} % Tempo` : ''}</div>`;
     if (inShop(v, now) && !v.job) {
@@ -1016,7 +1318,7 @@ function viewFleet() {
       const L = currentLeg(v.job, now), o = v.job.order;
       h += `<div class="small" style="margin-top:4px">${legText(v, L)} · <span data-t="${L.t1}"></span></div>
         <div class="prog"><i data-p0="${v.job.legs[0].t0}" data-p1="${v.job.endAt}"></i></div>
-        <div class="small muted" style="margin-top:3px">${v.job.done ? 'Geliefert ✓' : o.internal ? `🏗️ ${CONFIG.GOODS[o.internal.good].name} → ${o.internal.dest === 'werk' ? 'Werk' : 'Großmarkt'}` : `Lieferfrist: <span data-t="${o.deadline}" data-late="${v.job.deliverAt > o.deadline ? 1 : 0}"></span>`}</div>`;
+        <div class="small muted" style="margin-top:3px">${v.job.done ? 'Geliefert ✓' : o.internal ? `🏗️ ${CONFIG.GOODS[o.internal.good].name} → ${{ werk: 'Werk', project: 'Bauprojekt', market: 'Großmarkt' }[o.internal.dest]}` : o.kombi && o.kombi.stage === 1 ? `🚆 zum Bahnhof, dann Zug nach ${cityName(o.kombi.B)}` : `Lieferfrist: <span data-t="${o.deadline}" data-late="${v.job.deliverAt > o.deadline ? 1 : 0}"></span>`}</div>`;
     } else if (v.route) {
       const c = contractById(v.route); h += `<div class="small" style="margin-top:4px">${c && c.active ? `Nächste Tour in <span data-t="${Math.max(c.nextAt, v.freeAt)}"></span>` : 'Fahrplan endet'}</div>`;
       if (v.cond < 100) h += `<button class="btn sec sm" style="margin-top:6px" data-act="maintain" data-v="${v.id}" ${S.money < maintCost(v) ? 'disabled' : ''}>🔧 Wartung ${fmtMoney(maintCost(v))} · ${fmtDur(maintMs(v))}</button>`;
@@ -1065,8 +1367,13 @@ function viewDepots() {
   h += `<h3>Expansion</h3>`;
   if (st < 1) h += `<p class="small muted">Weitere Depots ab Stufe Spediteur (Level 4).</p>`;
   else h += `<p class="small muted">Neues Depot: ${fmtMoney(CONFIG.NEW_DEPOT_COST)}, in einem neuen Land zusätzlich ${fmtMoney(CONFIG.LICENSE_COST)} Lizenz.</p><button class="btn full" data-act="newDepot">＋ Neues Depot auf der Karte wählen</button>`;
-  h += `<p class="small muted" style="margin-top:10px">Lizenzen: ${S.licenses.map(r => WORLD.regions[r].name).join(', ')}</p>
-    <button class="btn sec full" data-act="stats">📊 Statistik ansehen</button>`;
+  h += `<p class="small muted" style="margin-top:10px">Lizenzen: ${S.licenses.map(r => WORLD.regions[r].name).join(', ')}</p>`;
+  accrueLoan(nowT());
+  h += `<h3>🏦 Bank</h3><p class="small muted">Kreditrahmen ${fmtMoney(loanMax())} · Zinsen ${fmtNum(CONFIG.LOAN_RATE_H * 100, 1)} % pro Stunde, höchstens ${Math.round(CONFIG.LOAN_INTEREST_CAP * 100)} % des Kredits insgesamt.</p>`;
+  if (S.loan) h += `<div class="card"><div class="row"><b>Offener Kredit</b><span class="pay">${fmtMoney(loanDebt())}</span></div><div class="small muted">davon Zinsen ${fmtMoney(S.loan.interest)} (max. ${fmtMoney(S.loan.principal * CONFIG.LOAN_INTEREST_CAP)})</div>
+    <div class="row" style="gap:6px;margin-top:6px"><button class="btn sm" data-act="repay" data-all="0">10.000 € tilgen</button><button class="btn sec sm" data-act="repay" data-all="1">Alles tilgen</button></div></div>`;
+  h += `<div class="chips">${CONFIG.LOAN_STEPS.map(a => `<button class="chip" data-act="loan" data-a="${a}" ${loanDebt() + a > loanMax() ? 'disabled' : ''}>+ ${fmtMoney(a)}</button>`).join('')}</div>`;
+  h += `<h3>⭐ Skills</h3>` + viewSkills();
   return h;
 }
 function viewContracts() {
@@ -1104,7 +1411,7 @@ function viewContractDetail(c) {
   return h;
 }
 function viewSkills() {
-  if (S.level < CONFIG.SKILL_FROM_LVL) return lockBox(`Skillpunkte ab Level ${CONFIG.SKILL_FROM_LVL} (Spediteur). Danach 1 Punkt pro Level.`);
+  if (S.level < CONFIG.SKILL_FROM_LVL) return `<p class="small muted">🔒 ` + (`Skillpunkte ab Level ${CONFIG.SKILL_FROM_LVL} (Spediteur). Danach 1 Punkt pro Level.`) + '</p>';
   let h = `<p>Verfügbare Punkte: <b>${S.skillPts}</b></p>`;
   for (const [k, sk] of Object.entries(CONFIG.SKILLS)) {
     const lv = S.skills[k];
@@ -1123,6 +1430,51 @@ function viewCity() {
   for (const f of FIRMS[c.i]) h += `<div class="small" style="padding:3px 0">${CONFIG.CARGO[f.cargo].icon} ${esc(f.name)}</div>`;
   const os = S.board.filter(o => o.from === c.i || o.to === c.i);
   if (os.length) { h += `<h3>Aufträge mit ${c.name}</h3>`; for (const o of os) h += `<button class="card" data-act="order" data-id="${o.id}"><div class="row"><b>${esc(o.firm)}</b><span class="pay">${fmtMoney(o.pay.total)}</span></div><div class="small">${cityName(o.from)} → ${cityName(o.to)}</div></button>`; }
+  return h;
+}
+
+function viewBetrieb() {
+  if (stageIdx() < 2) return lockBox(`Betrieb ab Stufe Logistiker (Level ${CONFIG.STAGES[2].lvl}): Rahmenverträge, später Bahn, Industrie und Bauprojekte.`);
+  const subs = [['contracts', '🔁 Verträge', 2], ['rail', '🚆 Bahn', -1], ['industry', '🏭 Industrie', 3], ['build', '🏗️ Bau', 4]];
+  if (!ui.sub) ui.sub = 'contracts';
+  let h = `<div class="chips">${subs.map(([k, l, st]) => { const lock = st >= 0 ? stageIdx() < st : S.level < CONFIG.RAIL_FROM_LVL; return `<button class="chip ${ui.sub === k ? 'on' : ''}" data-act="sub" data-s="${k}">${lock ? '🔒 ' : ''}${l}</button>`; }).join('')}</div>`;
+  if (ui.sub === 'contracts') h += viewContracts(); else if (ui.sub === 'industry') h += viewIndustry(); else if (ui.sub === 'rail') h += viewRail(); else h += viewProjects();
+  return h;
+}
+function viewProjects() {
+  if (stageIdx() < 4) return lockBox(`Bauprojekte ab Stufe Bauunternehmer (Level ${CONFIG.STAGES[4].lvl}): Städte brauchen Beton, Holz, Mehl und Käse in großen Mengen.`);
+  const now = nowT();
+  let h = `<h3>Laufende Projekte (${S.projects.length}/${CONFIG.PROJECT_MAX_ACTIVE})</h3>`;
+  if (!S.projects.length) h += `<p class="small muted">Keine. Liefere aus deinen Werken (Industrie → Abholen → Ziel Bauprojekt) oder kaufe Fehlendes am Markt zu (+${Math.round((CONFIG.PROJECT_BUY_MULT - 1) * 100)} %).</p>`;
+  for (const pr of S.projects) {
+    h += `<div class="card"><div class="row"><b>🏗️ ${pr.name} ${cityName(pr.city)}</b><span class="pay">${fmtMoney(pr.reward)}</span></div><div class="small muted">Frist: <span data-t="${pr.deadline}" data-late="0"></span></div>`;
+    for (const [g, n] of Object.entries(pr.needs)) {
+      const got = pr.got[g] || 0, unit = CONFIG.CARGO[CONFIG.GOODS[g].cargo].unit, cost = Math.round((n - got) * marketPrice(g, now) * CONFIG.PROJECT_BUY_MULT);
+      h += `<div class="small" style="margin-top:6px">${CONFIG.GOODS[g].name}: <b>${Math.floor(got)}/${n}</b> ${unit}</div><div class="prog"><i style="width:${got / n * 100}%"></i></div>`;
+      if (got < n) h += `<button class="btn sec sm" style="margin-top:4px" data-act="projBuy" data-p="${pr.id}" data-g="${g}" ${S.money < cost ? 'disabled' : ''}>Rest zukaufen ${fmtMoney(cost)}</button>`;
+    }
+    h += `</div>`;
+  }
+  h += `<h3>Ausschreibungen</h3><p class="small muted">Neue in <span data-t="${S.projectBoardAt + CONFIG.PROJECT_REFRESH_MIN * 60000}"></span>. Nicht rechtzeitig fertig: Ruf ${CONFIG.PROJECT_FAIL_REP}, gelieferte Waren sind verloren.</p>`;
+  for (const pr of S.projectBoard) h += `<div class="card"><div class="row"><b>🏗️ ${pr.name} ${cityName(pr.city)}</b><span class="pay">${fmtMoney(pr.reward)}</span></div>
+    <div class="small">${Object.entries(pr.needs).map(([g, n]) => `${n} ${CONFIG.CARGO[CONFIG.GOODS[g].cargo].unit} ${CONFIG.GOODS[g].name}`).join(' · ')}</div>
+    <div class="small muted">Zeit: ${pr.hours} Stunden ab Annahme · +${CONFIG.PROJECT_XP} XP</div>
+    <button class="btn full sm" data-act="projAccept" data-p="${pr.id}" ${S.projects.length >= CONFIG.PROJECT_MAX_ACTIVE ? 'disabled' : ''}>Annehmen</button></div>`;
+  return h;
+}
+function viewRail() {
+  if (S.level < CONFIG.RAIL_FROM_LVL) return lockBox(`Güterbahn ab Level ${CONFIG.RAIL_FROM_LVL}: Bahnlinien zwischen Großstädten für lange Strecken.`);
+  const big = CITIES.filter(c => isMarket(c.i)), now = nowT();
+  let h = `<p class="small muted">Züge fahren alle ${CONFIG.RAIL_INTERVAL_MIN} Min. mit ${CONFIG.RAIL_CAP} Einheiten, doppelt so schnell wie Lkw. Gebühr ${fmtNum(CONFIG.RAIL_FEE)} € je Einheit und Schienen-km. Aufträge mit 🚆 lassen sich per Bahn schicken, wenn Start und Ziel höchstens ${CONFIG.RAIL_REACH_KM} km von den Bahnhöfen entfernt sind.</p><h3>Deine Linien (${S.lines.length})</h3>`;
+  for (const l of S.lines) { const n = S.shipments.filter(x => x.line === l.id).length; h += `<div class="card"><b>🚆 ${cityName(l.a)} – ${cityName(l.b)}</b><div class="small muted">${l.km} km · Fahrzeit ${fmtDur(railMs(l.km))} · ${n} Ladung(en) unterwegs</div></div>`; }
+  const rq = S.queue.filter(q => q.rail); if (rq.length) h += `<p class="small">⏳ ${rq.length} Bahn-Ladung(en) warten am Zielbahnhof auf ein freies Fahrzeug.</p>`;
+  h += `<h3>Neue Linie</h3>`;
+  for (let i = 0; i < big.length; i++) for (let k = i + 1; k < big.length; k++) {
+    const a = big[i].i, b = big[k].i; if (S.lines.some(l => (l.a === a && l.b === b) || (l.a === b && l.b === a))) continue;
+    const km = railKm(a, b), c = lineCost(a, b); if (km < CONFIG.RAIL_MIN_KM) continue;
+    h += `<div class="card"><div class="row"><b>${cityName(a)} – ${cityName(b)}</b><span class="pay">${fmtMoney(c)}</span></div><div class="small muted">${km} km · ${fmtDur(railMs(km))} statt ≈ ${fmtDur(driveMs(D(a, b), 0.9))} per Lkw</div>
+      <button class="btn sec sm" data-act="buyLine" data-a="${a}" data-b="${b}" ${S.money < c ? 'disabled' : ''}>Linie bauen</button></div>`;
+  }
   return h;
 }
 
@@ -1160,11 +1512,14 @@ function viewShip(p) {
   let h = `<button class="back" data-act="back">‹ Zurück</button><p class="small">${d.icon} ${d.name} ${cityName(p.city)} · <b>${Math.floor(p.stock)} ${unit} ${gd.name}</b> bereit</p><h3>Ziel</h3><div class="chips">`;
   const dests = [];
   for (const w of S.plants) if (CONFIG.PLANTS[w.type].in === g) dests.push({ key: 'werk:' + w.id, label: `${CONFIG.PLANTS[w.type].icon} ${CONFIG.PLANTS[w.type].name} ${cityName(w.city)} (frei ${Math.floor(CONFIG.PLANT_CAP[w.lvl - 1] - w.input)})` });
+  for (const pr of S.projects) if (pr.needs[g] && (pr.got[g] || 0) < pr.needs[g]) dests.push({ key: 'project:' + pr.id, label: `🏗️ ${pr.name} ${cityName(pr.city)} (fehlt ${pr.needs[g] - (pr.got[g] || 0)})` });
   for (const c of CITIES) if (isMarket(c.i)) dests.push({ key: 'market:' + c.i, label: `🏪 ${c.name} · ${D(p.city, c.i)} km` });
   for (const x of dests) { const [k, id] = x.key.split(':'); h += `<button class="chip ${ui.view.dest === x.key ? 'on' : ''}" data-act="shipDest" data-k="${k}" data-d="${id}">${esc(x.label)}</button>`; }
   h += `</div>`;
   if (!ui.view.dest) return h + `<p class="small muted">${d.in ? 'Produkte verkaufst du an einem Großmarkt.' : 'Rohstoffe bringst du zu deinem Werk – oder verkaufst sie günstig am Großmarkt.'}</p>`;
-  const [k, id] = ui.view.dest.split(':'), to = k === 'werk' ? plantById(+id).city : +id;
+  const [k, id] = ui.view.dest.split(':'), tgt = k === 'werk' ? plantById(+id) : k === 'project' ? S.projects.find(x => x.id === +id) : null;
+  if (k !== 'market' && !tgt) { ui.view.dest = null; return h; }
+  const to = tgt ? tgt.city : +id;
   const ok = freeVehicles().filter(v => v.body === gd.cargo);
   h += `<h3>Fahrzeug (${CONFIG.BODIES[gd.cargo]})</h3>`;
   for (const v of ok) {
@@ -1193,18 +1548,102 @@ function barChart(id, rows, fmt, unitLabel) {
   });
   return s2 + `</svg><div class="cap" id="${id}">Balken antippen für Details</div>`;
 }
+function stackedChart(id, rows, cats) {
+  const W2 = 340, H2 = 160, L = 6, R = 6, T = 14, B = 22, n = rows.length, pw = W2 - L - R, ph = H2 - T - B;
+  const max = Math.max(1, ...rows.map(r => cats.reduce((a, c) => a + r.parts[c], 0))), bw = pw / n;
+  let s2 = `<svg class="chart" viewBox="0 0 ${W2} ${H2}" role="img" aria-label="Kosten je Woche"><line x1="${L}" x2="${W2 - R}" y1="${T + ph}" y2="${T + ph}"/><text x="${L}" y="${T - 4}">${esc(fmtMoney(max))}</text>`;
+  rows.forEach((r, i) => {
+    let y = T + ph; const x = L + i * bw + 2, w = Math.max(1, bw - 4);
+    for (const c of cats) { const hh = r.parts[c] / max * ph; if (hh <= 0) continue; y -= hh; s2 += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(0.5, hh - 2).toFixed(1)}" rx="2" fill="${CONFIG.COST_COLORS[c]}"/>`; }
+    s2 += `<rect class="hit" x="${(L + i * bw).toFixed(1)}" y="${T}" width="${bw.toFixed(1)}" height="${ph}" data-act="barTap" data-cap="${id}" data-txt="${esc(r.tip)}"><title>${esc(r.tip)}</title></rect>`;
+    s2 += `<text x="${(L + i * bw + bw / 2).toFixed(1)}" y="${H2 - 6}" text-anchor="middle">${esc(r.label)}</text>`;
+  });
+  return s2 + `</svg><div class="cap" id="${id}">Balken antippen für Details</div>`;
+}
+function lineChart(id, pts, opt) {
+  // pts: [{x (0..1), y, tip, mark}] – eine Linie, eine Achse
+  const W2 = 340, H2 = 150, L = 30, R = 8, T = 12, B = 22, pw = W2 - L - R, ph = H2 - T - B;
+  const ys = pts.map(p => p.y), min = opt.min != null ? opt.min : Math.min(...ys), max = opt.max != null ? opt.max : Math.max(...ys), span = Math.max(1e-6, max - min);
+  const X = x => L + x * pw, Y = y => T + (max - y) / span * ph;
+  let s2 = `<svg class="chart" viewBox="0 0 ${W2} ${H2}" role="img" aria-label="${esc(opt.label)}">`;
+  s2 += `<line x1="${L}" x2="${W2 - R}" y1="${T + ph}" y2="${T + ph}"/><text x="2" y="${T + 4}">${esc(opt.fmt(max))}</text><text x="2" y="${T + ph}">${esc(opt.fmt(min))}</text>`;
+  (opt.xl || []).forEach(([x, t]) => { s2 += `<text x="${X(x).toFixed(1)}" y="${H2 - 6}" text-anchor="middle">${esc(t)}</text>`; });
+  if (opt.nowX != null) s2 += `<line x1="${X(opt.nowX)}" x2="${X(opt.nowX)}" y1="${T}" y2="${T + ph}" style="stroke:#23313a;stroke-dasharray:3 3"/><text x="${X(opt.nowX) + 3}" y="${T + 8}" style="fill:#23313a">jetzt</text>`;
+  s2 += `<path d="${pts.map((p, i) => (i ? 'L' : 'M') + X(p.x).toFixed(1) + ' ' + Y(p.y).toFixed(1)).join(' ')}" fill="none" stroke="#1f6b4a" stroke-width="2" stroke-linejoin="round"/>`;
+  for (const p of pts) if (p.mark) s2 += `<circle cx="${X(p.x).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="4" fill="#c0503a" stroke="#fffdf7" stroke-width="2"/>`;
+  const step = Math.max(1, Math.floor(pts.length / 40));
+  pts.forEach((p, i) => { if (i % step) return; const w = pw / Math.ceil(pts.length / step); s2 += `<rect class="hit" x="${(X(p.x) - w / 2).toFixed(1)}" y="${T}" width="${w.toFixed(1)}" height="${ph}" data-act="barTap" data-cap="${id}" data-txt="${esc(p.tip)}"><title>${esc(p.tip)}</title></rect>`; });
+  return s2 + `</svg><div class="cap" id="${id}">${opt.hint || 'Antippen für Details'}</div>`;
+}
+const MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+function periodSeries(kind) {
+  const now = new Date(nowT()), H = S.hist, out = [], empty = { net: 0, n: 0, late: 0, cost: { veh: 0, wage: 0, maint: 0, rail: 0 } };
+  if (kind === 'days') for (let i = 13; i >= 0; i--) { const d = new Date(now); d.setDate(d.getDate() - i); const k = periodKeys(d.getTime()).day; out.push({ label: `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.`, ...empty, ...(H.days[k] || {}) }); }
+  if (kind === 'weeks') for (let i = 7; i >= 0; i--) { const d = new Date(now); d.setDate(d.getDate() - i * 7); const k = periodKeys(d.getTime()).week, m = k.split('-'); out.push({ label: `${m[2]}.${m[1]}.`, ...empty, ...(H.weeks[k] || {}) }); }
+  if (kind === 'months') for (let i = 5; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); const k = periodKeys(d.getTime()).month; out.push({ label: `${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`, ...empty, ...(H.months[k] || {}) }); }
+  return out;
+}
 function viewStats() {
-  const H = S.hist, today = new Date(nowT()), days = [];
-  for (let i = 13; i >= 0; i--) { const d = new Date(today); d.setDate(d.getDate() - i); const key = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; days.push({ key, label: `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.`, ...(H.days[key] || { net: 0, n: 0, late: 0 }) }); }
-  const total = S.stats.delivered, onTime = total ? Math.round((total - S.stats.late) / total * 100) : 0;
-  let h = `<div class="kpis"><div class="kpi"><span>Lieferungen</span><b>${total.toLocaleString('de-DE')}</b></div><div class="kpi"><span>Pünktlich</span><b>${total ? onTime + ' %' : '–'}</b></div>
-    <div class="kpi"><span>Gewinn gesamt</span><b>${fmtMoney(S.stats.earned)}</b></div><div class="kpi"><span>Flotte</span><b>${S.vehicles.length} · ${S.depots.length} Depots</b></div></div>`;
-  h += `<h3>Gewinn pro Tag (14 Tage)</h3>` + barChart('capNet', days.map(d => ({ label: d.label, value: Math.round(d.net), tip: `${d.label}: ${fmtMoney(d.net)} aus ${d.n} Fahrt(en)` })), v => fmtMoney(v), 'Gewinn pro Tag');
-  h += `<h3>Pünktlichkeit pro Tag</h3>` + barChart('capPunct', days.map(d => ({ label: d.label, value: d.n ? Math.round((d.n - d.late) / d.n * 100) : 0, tip: d.n ? `${d.label}: ${Math.round((d.n - d.late) / d.n * 100)} % pünktlich (${d.n - d.late} von ${d.n})` : `${d.label}: keine Lieferungen` })), v => v + ' %', 'Pünktlichkeit pro Tag');
-  const routes = Object.entries(H.routes).map(([k, r]) => { const [a, b] = k.split('-').map(Number); return { a, b, ...r }; }).sort((x, y) => y.net - x.net).slice(0, 6);
-  h += `<h3>Profitabelste Strecken</h3>`;
-  h += routes.length ? `<table class="tbl"><tr><th>Strecke</th><th class="r">Fahrten</th><th class="r">Gewinn</th><th class="r">Ø</th></tr>${routes.map(r => `<tr><td>${cityName(r.a)} → ${cityName(r.b)}</td><td class="r">${r.n}</td><td class="r">${fmtMoney(r.net)}</td><td class="r">${fmtMoney(r.net / r.n)}</td></tr>`).join('')}</table>` : `<p class="small muted">Noch keine Daten – sie entstehen ab jetzt mit jeder Lieferung.</p>`;
-  h += `<details style="margin-top:12px"><summary class="small">Tageswerte als Tabelle</summary><table class="tbl"><tr><th>Tag</th><th class="r">Fahrten</th><th class="r">zu spät</th><th class="r">Gewinn</th></tr>${days.slice().reverse().map(d => `<tr><td>${d.label}</td><td class="r">${d.n}</td><td class="r">${d.late}</td><td class="r">${fmtMoney(d.net)}</td></tr>`).join('')}</table></details>`;
+  const subs = [['overview', 'Übersicht'], ['fleet', 'Fahrzeuge'], ['costs', 'Kosten'], ['industry', 'Industrie'], ['rep', 'Ruf'], ['rank', 'Rangliste'], ['ach', 'Erfolge']];
+  if (!ui.statSub) ui.statSub = 'overview';
+  let h = `<div class="chips">${subs.map(([k, l]) => `<button class="chip ${ui.statSub === k ? 'on' : ''}" data-act="statSub" data-s="${k}">${l}</button>`).join('')}</div>`;
+  const per = ui.statPeriod || 'days', perLabel = { days: '14 Tage', weeks: '8 Wochen', months: '6 Monate' }, perChips = `<div class="chips">${Object.entries(perLabel).map(([k, l]) => `<button class="chip ${per === k ? 'on' : ''}" data-act="statPeriod" data-p="${k}">${l}</button>`).join('')}</div>`;
+  const tipLabel = { days: '', weeks: 'Woche ab ', months: '' }[per];
+  if (ui.statSub === 'overview') {
+    const total = S.stats.delivered, onTime = total ? Math.round((total - S.stats.late) / total * 100) : 0, rows = periodSeries(per), R = S.records;
+    const bestDay = Math.max(0, ...Object.values(S.hist.days).map(d => d.net));
+    h += `<div class="kpis"><div class="kpi"><span>Lieferungen</span><b>${total.toLocaleString('de-DE')}</b></div><div class="kpi"><span>Pünktlich</span><b>${total ? onTime + ' %' : '–'}</b></div>
+      <div class="kpi"><span>Gewinn gesamt</span><b>${fmtMoney(S.stats.earned)}</b></div><div class="kpi"><span>Flotte</span><b>${S.vehicles.length} · ${S.depots.length} Depots</b></div></div>` + perChips;
+    h += `<h3>Gewinn je ${per === 'days' ? 'Tag' : per === 'weeks' ? 'Woche' : 'Monat'}</h3>` + barChart('capNet', rows.map(d => ({ label: d.label, value: Math.round(d.net), tip: `${tipLabel}${d.label}: ${fmtMoney(d.net)} aus ${d.n} Lieferung(en)` })), v => fmtMoney(v), 'Gewinn');
+    h += `<h3>Pünktlichkeit</h3>` + barChart('capPunct', rows.map(d => ({ label: d.label, value: d.n ? Math.round((d.n - d.late) / d.n * 100) : 0, tip: d.n ? `${tipLabel}${d.label}: ${Math.round((d.n - d.late) / d.n * 100)} % pünktlich (${d.n - d.late} von ${d.n})` : `${tipLabel}${d.label}: keine Lieferungen` })), v => v + ' %', 'Pünktlichkeit');
+    h += `<h3>Rekorde</h3><div class="kpis"><div class="kpi"><span>Bester Tag</span><b>${fmtMoney(bestDay)}</b></div><div class="kpi"><span>Längste Fahrt</span><b>${R.longestKm} km</b></div>
+      <div class="kpi"><span>Größter Auftrag</span><b>${fmtMoney(R.biggestPay)}</b></div><div class="kpi"><span>Pünktlich in Folge</span><b>${R.streak} (Rekord ${R.bestStreak})</b></div></div>`;
+    h += `<button class="btn ${ui.heat ? '' : 'sec'} full" data-act="heat">🗺️ Meistgefahrene Strecken auf der Karte: ${ui.heat ? 'an' : 'aus'}</button>`;
+    const routes = Object.entries(S.hist.routes).map(([k, r]) => { const [a, b] = k.split('-').map(Number); return { a, b, ...r }; }).sort((x, y) => y.net - x.net).slice(0, 6);
+    h += `<h3>Profitabelste Strecken</h3>` + (routes.length ? `<table class="tbl"><tr><th>Strecke</th><th class="r">Fahrten</th><th class="r">Gewinn</th><th class="r">Ø</th></tr>${routes.map(r => `<tr><td>${cityName(r.a)} → ${cityName(r.b)}</td><td class="r">${r.n}</td><td class="r">${fmtMoney(r.net)}</td><td class="r">${fmtMoney(r.net / r.n)}</td></tr>`).join('')}</table>` : `<p class="small muted">Noch keine Daten.</p>`);
+    h += `<details style="margin-top:12px"><summary class="small">Werte als Tabelle</summary><table class="tbl"><tr><th>Zeitraum</th><th class="r">Lieferungen</th><th class="r">zu spät</th><th class="r">Gewinn</th></tr>${rows.slice().reverse().map(d => `<tr><td>${d.label}</td><td class="r">${d.n}</td><td class="r">${d.late}</td><td class="r">${fmtMoney(d.net)}</td></tr>`).join('')}</table></details>`;
+  } else if (ui.statSub === 'fleet') {
+    const now = nowT(), list = S.vehicles.map(v => { const st = v.st || { net: 0, km: 0, trips: 0, since: now }, hrs = Math.max(0.5, (now - st.since) / 3600000); return { v, st, ph: st.net / hrs }; }).sort((a, b) => b.ph - a.ph);
+    h += `<p class="small muted">Gewinn pro Stunde seit Kauf (bzw. seit Version 0.4). Unten stehende Fahrzeuge lohnen sich am wenigsten.</p><table class="tbl"><tr><th>Fahrzeug</th><th class="r">Fahrten</th><th class="r">km</th><th class="r">Gewinn</th><th class="r">€/Std.</th></tr>`;
+    for (const x of list) h += `<tr><td>${esc(x.v.name)}<br><span class="muted">👤 ${esc(x.v.driver)} ${'★'.repeat(drvLvl(x.v))} · ${Math.round(x.v.cond)} %</span></td><td class="r">${x.st.trips}</td><td class="r">${Math.round(x.st.km).toLocaleString('de-DE')}</td><td class="r">${fmtMoney(x.st.net)}</td><td class="r"><b>${fmtMoney(x.ph)}</b></td></tr>`;
+    h += `</table><h3>Fahrer-Stufen</h3><p class="small muted">${CONFIG.DRIVER_LEVEL_KM.map((k, i) => `★${i + 1}: ab ${k.toLocaleString('de-DE')} km`).join(' · ')}. Je Stufe +${CONFIG.DRIVER_SPEED_PER_LVL * 100} % Tempo, −${CONFIG.DRIVER_LOAD_PER_LVL * 100} % Ladezeit, +${CONFIG.DRIVER_WAGE_PER_LVL * 100} % Lohn.</p>`;
+  } else if (ui.statSub === 'costs') {
+    const rows = periodSeries('weeks'), cats = ['veh', 'wage', 'maint', 'rail'], names = { veh: 'Fahrzeug', wage: 'Lohn', maint: 'Wartung', rail: 'Bahn' };
+    const sumC = r => cats.reduce((a, c) => a + r.cost[c], 0), cur = rows[rows.length - 1], tot = sumC(cur) || 1;
+    h += `<h3>Kosten je Woche (8 Wochen)</h3><div class="row small" style="gap:10px;margin-bottom:6px">${cats.map(c => `<span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${CONFIG.COST_COLORS[c]};vertical-align:-1px"></span> ${names[c]}</span>`).join('')}</div>`;
+    h += stackedChart('capCost', rows.map(r => ({ label: r.label, parts: r.cost, tip: `Woche ab ${r.label}: ${cats.map(c => `${names[c]} ${fmtMoney(r.cost[c])}`).join(', ')}` })), cats);
+    h += `<h3>Diese Woche</h3><table class="tbl"><tr><th>Posten</th><th class="r">Betrag</th><th class="r">Anteil</th></tr>${cats.map(c => `<tr><td>${names[c]}</td><td class="r">${fmtMoney(cur.cost[c])}</td><td class="r">${Math.round(cur.cost[c] / tot * 100)} %</td></tr>`).join('')}<tr><td><b>Summe</b></td><td class="r"><b>${fmtMoney(sumC(cur))}</b></td><td></td></tr></table>`;
+    h += `<details style="margin-top:12px"><summary class="small">Alle Wochen als Tabelle</summary><table class="tbl"><tr><th>Woche ab</th>${cats.map(c => `<th class="r">${names[c]}</th>`).join('')}</tr>${rows.slice().reverse().map(r => `<tr><td>${r.label}</td>${cats.map(c => `<td class="r">${fmtMoney(r.cost[c])}</td>`).join('')}</tr>`).join('')}</table></details>`;
+    if (S.loan) h += `<p class="small muted">Zusätzlich offener Kredit: ${fmtMoney(loanDebt())} (Zinsen ${fmtMoney(S.loan.interest)}).</p>`;
+  } else if (ui.statSub === 'industry') {
+    if (!S.plants.length) h += `<p class="small muted">Noch keine Betriebe (ab Level ${CONFIG.STAGES[3].lvl}). Die Preiskurven unten gelten trotzdem.</p>`;
+    else { h += `<h3>Bilanz je Betrieb</h3><table class="tbl"><tr><th>Betrieb</th><th class="r">erzeugt</th><th class="r">verkauft</th><th class="r">Erlös</th></tr>`;
+      for (const pl of S.plants) h += `<tr><td>${CONFIG.PLANTS[pl.type].icon} ${CONFIG.PLANTS[pl.type].name} ${cityName(pl.city)}</td><td class="r">${Math.round(pl.made || 0)}</td><td class="r">${Math.round(pl.sold || 0)}</td><td class="r">${fmtMoney(pl.rev || 0)}</td></tr>`;
+      h += `</table>`; }
+    const g = ui.statGood || 'beton', now = nowT(), pts = [];
+    for (let i = 0; i <= 48; i++) { const t = now + (i - 24) * 1800000, pr = marketPrice(g, t), d = new Date(t); pts.push({ x: i / 48, y: pr, tip: `${pad(d.getHours())}:${pad(d.getMinutes())} Uhr: ${fmtNum(pr)} €` }); }
+    h += `<h3>Großmarkt-Preis ±12 Stunden</h3><div class="chips">${Object.entries(CONFIG.GOODS).map(([k, d]) => `<button class="chip ${g === k ? 'on' : ''}" data-act="statGood" data-g="${k}">${d.name}</button>`).join('')}</div>`;
+    h += lineChart('capPrice', pts, { label: 'Preisverlauf', fmt: v => fmtNum(v, 0) + ' €', nowX: 0.5, xl: [[0, '−12 h'], [0.25, '−6 h'], [0.75, '+6 h'], [1, '+12 h']], hint: 'Kurve antippen für den Preis zur Uhrzeit' });
+  } else if (ui.statSub === 'rep') {
+    const P = S.hist.rep;
+    if (P.length < 2) h += `<p class="small muted">Noch zu wenig Daten – der Verlauf entsteht ab Version 0.4 mit jeder Lieferung.</p>`;
+    else { const t0 = P[0][0], t1 = P[P.length - 1][0], sp = Math.max(1, t1 - t0);
+      h += `<h3>Ruf-Verlauf (letzte ${P.length} Lieferungen)</h3><div class="small"><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#c0503a"></span> = verspätete Lieferung</div>`;
+      h += lineChart('capRep', P.map(([t, r, l]) => ({ x: (t - t0) / sp, y: r, mark: l, tip: `${new Date(t).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}: Ruf ${r}${l ? ' (zu spät)' : ''}` })), { label: 'Ruf-Verlauf', fmt: v => Math.round(v), min: 0, max: 100, xl: [[0, new Date(t0).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })], [1, 'jetzt']] }); }
+    h += `<p class="small">Aktuell: <b>${Math.round(S.rep)}</b> – Vergütung ${S.rep >= 50 ? '+' : ''}${fmtNum((S.rep - 50) / 50 * CONFIG.REP_PAY_RANGE * 100, 1)} %</p>`;
+  } else if (ui.statSub === 'rank') {
+    refreshRivals(nowT());
+    const list = [{ name: 'Du', rev: S.stats.revenue, jobs: S.stats.delivered, you: true }].concat(CONFIG.RIVALS.map((r, i) => ({ name: r.name, rev: S.rivals[i].rev, jobs: Math.round(S.rivals[i].jobs) }))).sort((a, b) => b.rev - a.rev);
+    const max = Math.max(1, list[0].rev);
+    h += `<h3>Umsatz-Rangliste</h3>`;
+    list.forEach((x, i) => { h += `<div style="margin:6px 0"><div class="row small"><b>${i + 1}. ${esc(x.name)}</b><span>${fmtMoney(x.rev)} · ${x.jobs} Fahrten</span></div><div class="prog" style="height:8px"><i style="width:${x.rev / max * 100}%;background:${x.you ? '#1f6b4a' : '#9aa7ab'}"></i></div></div>`; });
+    h += `<p class="small muted">Die Konkurrenz übernimmt Angebote, die du verfallen lässt, und wächst mit deinem Level.</p><h3>Zuletzt übernommen</h3>` + (S.rivalLog.length ? S.rivalLog.map(t => `<div class="small" style="padding:2px 0">${esc(t)}</div>`).join('') : `<p class="small muted">Noch nichts.</p>`);
+  } else {
+    ensureDaily(nowT());
+    h += `<h3>Tagesaufgaben (${S.daily.day.split('-').reverse().join('.')})</h3>` + S.daily.tasks.map(k => `<div class="card"><div class="row"><b>${k.done ? '✅' : '🎯'} ${dailyText(k)}</b></div><div class="prog"><i style="width:${k.prog / k.n * 100}%"></i></div><div class="small muted">${Math.floor(k.prog).toLocaleString('de-DE')}/${k.n.toLocaleString('de-DE')} · +${fmtMoney(k.reward)}, +${k.xp} XP</div></div>`).join('');
+    const done = ACHIEVEMENTS.filter(a => S.ach[a.id]).length;
+    h += `<h3>Erfolge (${done}/${ACHIEVEMENTS.length})</h3><table class="tbl">${ACHIEVEMENTS.map(a => `<tr style="${S.ach[a.id] ? '' : 'opacity:.55'}"><td>${S.ach[a.id] ? '🏆' : '🔒'} <b>${a.name}</b><br><span class="muted">${a.desc}</span></td><td class="r">${fmtMoney(a.reward)}</td></tr>`).join('')}</table>`;
+  }
   return h;
 }
 
@@ -1277,7 +1716,6 @@ function showMainMenu() {
     <button class="btn sec full" data-act="help">Anleitung</button>
     <button class="btn sec full" data-act="toggleSound">Ton: ${S.settings.sound ? 'an' : 'aus'}</button>
     <button class="btn sec full" data-act="toggleNotify">🔔 Benachrichtigungen: ${S.settings.notify ? 'an' : 'aus'}</button>
-    ${has ? '<button class="btn sec full" data-act="stats">📊 Statistik</button>' : ''}
     <button class="btn sec full" data-act="cloud">☁️ Cloud-Sync${Cloud.user ? ' · angemeldet' : ''}</button>
     ${has ? '<button class="btn sec full" data-act="reset">Spielstand zurücksetzen</button>' : ''}
     ${CONFIG.DEBUG ? `<h3>Debug</h3><div class="row" style="gap:6px"><button class="btn sec sm" data-act="dbgMoney">+10.000 €</button><button class="btn sec sm" data-act="dbgLvl">+1 Level</button><button class="btn sec sm" data-act="dbgTime">+10 Min.</button></div>` : ''}`, 'menu');
@@ -1291,7 +1729,13 @@ function showHelp() {
     <li><b>Spediteur (Level 4):</b> Depots ausbauen, größere Fahrzeuge, Aufbauten für Kühl-, Schütt- und Tankgut, Depots in anderen Ländern, Skills.</li>
     <li><b>Logistiker (Level 8):</b> Rahmenverträge – ein Fahrzeug fährt automatisch nach Fahrplan. Lager: Aufträge einplanen, auch wenn kein Fahrzeug frei ist.</li>
     <li><b>Industrieller (Level 12):</b> Rohstoffbetriebe produzieren laufend. Fahre Rohstoffe zu deinem Werk und die Produkte zu einem Großmarkt (Großstädte). Die Preise schwanken über den Tag.</li>
-    <li><b>Fahrer & Wartung:</b> Jedes Fahrzeug hat einen Fahrer (Lohn pro km). Fahrzeuge verschleißen; unter 50 % Zustand werden sie langsamer – in der Flotte warten lassen.</li>
+    <li><b>Bauunternehmer (Level 16):</b> Bauprojekte unter Betrieb → Bau. Liefere Beton, Holz, Mehl oder Käse aus deinen Werken oder kaufe Fehlendes zu.</li>
+    <li><b>Güterbahn (Level 10):</b> Linien zwischen Großstädten. Aufträge mit 🚆 kannst du per Bahn schicken – ein Lkw bringt zum Bahnhof, ein anderer holt am Ziel ab.</li>
+    <li><b>Konkurrenz:</b> Angebote, die du verfallen lässt, übernehmen andere Speditionen. Rangliste unter Statistik.</li>
+    <li><b>Bank:</b> Unter Depots gibt es Kredite. Zinsen pro Stunde, aber höchstens 30 % des Kredits.</li>
+    <li><b>Tagesaufgaben & Erfolge:</b> oben in der Auftragsbörse bzw. unter Statistik → Erfolge.</li>
+    <li><b>Nachfrage:</b> Länder, die du oft belieferst, zahlen weniger; lange nicht belieferte mehr.</li>
+    <li><b>Fahrer & Wartung:</b> Jedes Fahrzeug hat einen Fahrer (Lohn pro km). Fahrer sammeln Erfahrung (★1–5): schneller, kürzere Ladezeit, etwas mehr Lohn. Fahrzeuge verschleißen; unter 50 % Zustand werden sie langsamer – in der Flotte warten lassen.</li>
     <li><b>Ereignisse:</b> Stau, Wintereinbruch, Hafenstreik oder Messe. Sie gelten nur für neue Fahrten, die Frist verlängert sich dann automatisch.</li>
     <li><b>Benachrichtigungen</b> (Menü) melden Lieferungen und freie Fahrzeuge, solange die App offen oder im Hintergrund ist – nicht, wenn sie ganz geschlossen ist.</li>
     <li><b>Karte:</b> Ziehen zum Verschieben, zwei Finger oder Mausrad zum Zoomen.</li></ul>
@@ -1385,6 +1829,13 @@ const ACTIONS = {
   cloudKeepLocal() { Cloud.resolve(false); }, cloudTakeRemote() { Cloud.resolve(true); },
   confirmYes() { const cb = ui.confirmCb; closeModal(); if (cb) cb(); },
   maintain(d) { maintain(+d.v); },
+  sub(d) { ui.sub = d.s; ui.view = null; },
+  statSub(d) { ui.statSub = d.s; }, statPeriod(d) { ui.statPeriod = d.p; }, statGood(d) { ui.statGood = d.g; },
+  heat() { ui.heat = !ui.heat; if (ui.heat) { ui.tab = null; toast('🗺️ Heatmap an – unter Statistik wieder ausschalten'); } },
+  loan(d) { takeLoan(+d.a); }, repay(d) { repayLoan(d.all === '1'); },
+  projAccept(d) { acceptProject(+d.p); }, projBuy(d) { buyForProject(+d.p, d.g); },
+  buyLine(d) { buyLine(+d.a, +d.b); },
+  kombi(d) { dispatchKombi(+d.o, +d.v, +d.l, +d.a); },
   stats() { closeModal(); ui.tab = 'stats'; ui.view = null; },
   toggleNotify() { toggleNotify(); },
   plantView(d) { ui.view = { type: 'ship', id: +d.p, dest: null }; },
@@ -1403,12 +1854,12 @@ document.addEventListener('click', e => {
   if (tb) { const t = tb.dataset.tab; sfx('click'); if (t === 'menu') { showMainMenu(); return; } if (ui.tab === t && !ui.view) { ui.tab = null; } else { ui.tab = t; ui.view = null; } if (ui.tab !== 'city') ui.sel = -1; renderAll(); return; }
   const el = e.target.closest('[data-act]'); if (!el) return;
   const fn = ACTIONS[el.dataset.act]; if (!fn) return;
-  if (el.dataset.act !== 'focusVeh' || !e.target.closest('button')) { fn(el.dataset); if (!['dispatch', 'queueOrder', 'buy', 'swap', 'upgrade', 'lager', 'acceptContract', 'skill', 'maintain', 'ship', 'plantUp', 'toggleNotify', 'barTap'].includes(el.dataset.act)) renderAll(); else renderHud(); }
+  if (el.dataset.act !== 'focusVeh' || !e.target.closest('button')) { fn(el.dataset); if (!['dispatch', 'queueOrder', 'buy', 'swap', 'upgrade', 'lager', 'acceptContract', 'skill', 'maintain', 'ship', 'plantUp', 'toggleNotify', 'barTap', 'loan', 'repay', 'projAccept', 'projBuy', 'buyLine', 'kombi'].includes(el.dataset.act)) renderAll(); else renderHud(); }
 });
 $('modal').addEventListener('click', e => { if (e.target.id === 'modal' && S.depots.length && !ui.confirmCb && ui.modal !== 'conflict') closeModal(); });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { if (!$('modal').classList.contains('hidden')) { if (S.depots.length && ui.modal !== 'conflict') closeModal(); } else if (ui.mode === 'newDepot') setMode(null); else { ui.tab = null; ui.view = null; renderAll(); } }
-  const map = { '1': 'orders', '2': 'fleet', '3': 'depots', '4': 'contracts', '5': 'industry', '6': 'skills' };
+  const map = { '1': 'orders', '2': 'fleet', '3': 'depots', '4': 'betrieb', '5': 'stats' };
   if (map[e.key] && $('modal').classList.contains('hidden')) { ui.tab = map[e.key]; ui.view = null; renderAll(); }
   if ((e.key === 'm' || e.key === 'M') && $('modal').classList.contains('hidden')) showMainMenu();
 });
@@ -1446,6 +1897,12 @@ function migrate(d) {
     if (d.settings.notify === undefined) d.settings.notify = false;
     d.v = 2;
   }
+  if (d.v === 2) {   // Format 2 → 3: Fahrer-km, Fahrzeug-Statistik, neue Statistik-Speicher, Umsatz
+    for (const v of d.vehicles) { if (v.dkm == null) v.dkm = 0; if (!v.st) v.st = { net: 0, km: 0, trips: 0, since: Date.now() }; }
+    const h = d.hist || {}; for (const k of ['weeks', 'months', 'edges']) if (!h[k]) h[k] = {}; if (!h.rep) h.rep = []; if (!h.routes) h.routes = {}; if (!h.days) h.days = {}; d.hist = h;
+    for (const k of ['revenue', 'express', 'km']) if (d.stats[k] == null) d.stats[k] = k === 'revenue' ? Math.max(0, d.stats.earned) : 0;
+    d.v = 3;
+  }
   return d;
 }
 function load() {
@@ -1461,6 +1918,7 @@ function catchUp(showSummary) {
   const away = Date.now() - (ui.hiddenSince || S.lastSeen || Date.now()), sum = processEvents(nowT(), false);
   const hs = ui.hiddenSum; ui.hiddenSum = null; ui.hiddenSince = 0;
   if (hs) { sum.deliveries += hs.deliveries; sum.late += hs.late; sum.net += hs.net; sum.msgs = hs.msgs.concat(sum.msgs); }
+  refreshRivals(nowT()); refreshDemand(nowT()); accrueLoan(nowT());
   refreshEvents(nowT(), false); refreshBoards(nowT());
   if (showSummary && (sum.deliveries || sum.msgs.length) && away > 30000) {
     openModal(`<h2>Willkommen zurück!</h2><p>Du warst ${fmtAway(away)} weg. In der Zwischenzeit:</p><ul>
@@ -1515,7 +1973,14 @@ function validateState(d) {
   if (!arr(m.plants) || !m.plants.every(p => p && isNum(p.id) && CONFIG.PLANTS[p.type] && city(p.city) && isInt(p.lvl, 1, CONFIG.PLANT_RATE.length) && isNum(p.stock) && isNum(p.input) && isNum(p.t))) return null;
   if (!arr(m.events) || !m.events.every(e => e && CONFIG.EVENTS[e.type] && isNum(e.start) && isNum(e.end) && (e.region == null || isInt(e.region, 0, WORLD.regions.length - 1)) && (e.city == null || city(e.city)))) return null;
   if (!m.hist || typeof m.hist.days !== 'object' || typeof m.hist.routes !== 'object') return null;
-  if (!m.vehicles.every(v => isNum(v.cond) && str(v.driver, 60))) return null;
+  if (!m.vehicles.every(v => isNum(v.cond) && str(v.driver, 60) && isNum(v.dkm))) return null;
+  if (!['lines', 'shipments', 'projects', 'projectBoard', 'rivals', 'rivalLog', 'demand'].every(k => arr(m[k]))) return null;
+  if (!m.lines.every(l => l && isNum(l.id) && city(l.a) && city(l.b) && isNum(l.km) && l.bookings && typeof l.bookings === 'object')) return null;
+  if (!m.shipments.every(x => x && city(x.a) && city(x.b) && isNum(x.dep) && isNum(x.arrive) && order(x.order))) return null;
+  if (!m.projects.concat(m.projectBoard).every(x => x && isNum(x.id) && city(x.city) && str(x.name, 60) && x.needs && Object.keys(x.needs).every(g => CONFIG.GOODS[g] && isNum(x.needs[g])) && x.got && isNum(x.reward))) return null;
+  if (m.demand.length !== WORLD.regions.length || !m.demand.every(isNum) || m.rivals.length !== CONFIG.RIVALS.length || !m.rivals.every(r => r && isNum(r.rev))) return null;
+  if (!m.rivalLog.every(t => str(t, 200))) return null;
+  if (m.loan && !(isNum(m.loan.principal) && isNum(m.loan.interest) && isNum(m.loan.t))) return null;
   return m;
 }
 
@@ -1653,6 +2118,7 @@ function frame(ts) {
   requestAnimationFrame(frame);
   if (ts - lastLogic > 250) {
     lastLogic = ts; const now = nowT();
+    refreshRivals(now); refreshDemand(now); accrueLoan(now); if (S.depots.length) ensureDaily(now);
     const sum = processEvents(now, true), ev = refreshEvents(now, true), ch = refreshBoards(now) || ev;
     if (sum.msgs.length) { sum.msgs.forEach(m => toast(m, 'good')); if (sum.level) sfx('level'); }
     if (sum.events || ch) { save(); renderAll(); }
