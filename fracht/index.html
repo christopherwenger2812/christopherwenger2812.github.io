@@ -1,0 +1,1161 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1f4d3a">
+<title>Kurs & Fracht</title>
+<!--
+  Kurs & Fracht – Logistik-Aufbauspiel im erfundenen Land Lindmark
+  Änderungsprotokoll
+  v0.1.0 (2026-12-13): Erste Version. Land Lindmark (12 Länder, 50 Städte, Flüsse, Seen, Alpen),
+                       Stufen Disponent / Spediteur / Logistiker, Auftragsbörse mit Fristen,
+                       Fahrzeuge + Aufbauten, Depots + Lizenzen, Skills, Rahmenverträge (Fahrpläne),
+                       Lager-Warteschlange, Echtzeit mit Offline-Fortschritt, Ton, Debug-Modus (?debug=1).
+-->
+<style>
+:root{
+  --paper:#f4efe3; --land:#ebe4d0; --water:#a9cfcb; --waterDeep:#2f7f86;
+  --ink:#23313a; --muted:#6b7a80; --accent:#1f6b4a; --accentDark:#174f37;
+  --warn:#c0503a; --gold:#b8891e; --card:#fffdf7; --line:#ddd3bd;
+  --hud:54px; --tabs:62px;
+  --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--water);color:var(--ink);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px;
+  -webkit-user-select:none;user-select:none;overscroll-behavior:none;touch-action:manipulation}
+button{font:inherit;color:inherit;cursor:pointer}
+#map{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+
+/* HUD */
+#hud{position:fixed;top:0;left:0;right:0;height:calc(var(--hud) + var(--sat));padding:var(--sat) 10px 0;
+  display:flex;align-items:center;gap:10px;background:rgba(244,239,227,.94);border-bottom:1px solid var(--line);
+  box-shadow:0 2px 10px rgba(35,49,58,.08);z-index:10}
+.brand{font-family:Georgia,"Times New Roman",serif;font-weight:700;font-size:16px;color:var(--accentDark);white-space:nowrap}
+.stage{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.hud-l{min-width:0}
+.hud-m{flex:1;display:flex;align-items:center;gap:6px;min-width:60px}
+.lvl{width:30px;height:30px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px;flex:none}
+.xpbar{flex:1;height:7px;border-radius:4px;background:#ddd3bd;overflow:hidden}
+.xpbar i{display:block;height:100%;width:0;background:var(--gold);transition:width .3s}
+.hud-r{text-align:right;white-space:nowrap}
+#hMoney{font-weight:700;font-size:16px;font-variant-numeric:tabular-nums}
+.rep{font-size:11px;color:var(--muted)}
+
+/* Tabs */
+#tabs{position:fixed;left:0;right:0;bottom:0;height:calc(var(--tabs) + var(--sab));padding-bottom:var(--sab);
+  display:flex;background:rgba(244,239,227,.97);border-top:1px solid var(--line);z-index:10}
+#tabs button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  font-size:20px;position:relative;padding:0}
+#tabs button span{font-size:10.5px;margin-top:2px;color:var(--muted)}
+#tabs button.on{background:rgba(31,107,74,.1)}
+#tabs button.on span{color:var(--accentDark);font-weight:700}
+#tabs button.locked{opacity:.45}
+#tabs em{position:absolute;top:5px;right:calc(50% - 20px);background:var(--warn);color:#fff;font-style:normal;font-size:10px;
+  min-width:16px;height:16px;border-radius:8px;display:none;place-items:center;padding:0 4px;font-weight:700}
+#tabs em.show{display:grid}
+
+/* Sheet */
+#sheet{position:fixed;left:0;right:0;bottom:calc(var(--tabs) + var(--sab));max-height:58vh;background:var(--paper);
+  border-radius:16px 16px 0 0;box-shadow:0 -6px 24px rgba(35,49,58,.18);z-index:9;display:flex;flex-direction:column;
+  transform:translateY(0);transition:transform .2s}
+#sheet.hidden{transform:translateY(110%);pointer-events:none}
+.sheet-head{display:flex;align-items:center;gap:8px;padding:10px 12px 6px;border-bottom:1px solid var(--line)}
+.sheet-head h2{flex:1;margin:0;font-size:17px;font-family:Georgia,serif;color:var(--accentDark)}
+.xbtn{border:0;background:#e6dcc6;width:34px;height:34px;border-radius:50%;font-size:16px}
+#sheetBody{overflow-y:auto;padding:10px 12px 16px;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+@media (orientation:landscape) and (min-width:700px){
+  #sheet{left:auto;right:0;top:calc(var(--hud) + var(--sat));width:390px;max-height:none;border-radius:16px 0 0 0}
+  #sheet.hidden{transform:translateX(110%)}
+}
+
+/* Cards & controls */
+.card{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:10px 11px;margin:0 0 8px}
+button.card:active{background:#f1ead9}
+.row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.row b{flex:1;min-width:0}
+.small{font-size:12.5px}
+.muted{color:var(--muted)}
+.pay{font-weight:700;color:var(--accentDark);font-variant-numeric:tabular-nums}
+.tag{font-size:10.5px;padding:2px 6px;border-radius:6px;background:#e6dcc6;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.tag.exp{background:#f3d9a6;color:#7a5410}
+.tag.ok{background:#d3e9dc;color:var(--accentDark)}
+.tag.no{background:#f2d6cf;color:#8a2f1f}
+.btn{border:0;border-radius:10px;padding:11px 14px;background:var(--accent);color:#fff;font-weight:700;min-height:44px}
+.btn:active{background:var(--accentDark)}
+.btn.sec{background:#e6dcc6;color:var(--ink)}
+.btn.warn{background:var(--warn)}
+.btn[disabled]{opacity:.45;pointer-events:none}
+.btn.full{width:100%;margin-top:6px}
+.btn.sm{min-height:36px;padding:7px 11px;font-size:13px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:18px;padding:7px 12px;font-size:13px;min-height:36px}
+.chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.chip[disabled]{opacity:.4;pointer-events:none}
+.calc{width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums;margin:4px 0 8px}
+.calc td{padding:4px 0;border-bottom:1px dashed var(--line)}
+.calc td:last-child{text-align:right}
+.calc tr.sum td{font-weight:700;border-bottom:0;border-top:2px solid var(--ink)}
+.prog{height:6px;background:#e6dcc6;border-radius:3px;overflow:hidden;margin-top:6px}
+.prog i{display:block;height:100%;background:var(--accent);width:0}
+h3{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:14px 0 6px}
+h3:first-child{margin-top:2px}
+.lock{padding:18px;text-align:center;color:var(--muted)}
+.lock b{display:block;font-size:30px;margin-bottom:6px}
+.back{border:0;background:none;color:var(--accentDark);font-weight:700;padding:4px 0 8px}
+
+/* Banner, Modal, Toast */
+#banner{position:fixed;left:10px;right:10px;top:calc(var(--hud) + var(--sat) + 8px);z-index:11;background:var(--accentDark);color:#fff;
+  border-radius:12px;padding:10px 12px;display:flex;align-items:center;gap:10px;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+#banner.hidden{display:none}
+#banner span{flex:1;font-size:14px}
+#modal{position:fixed;inset:0;background:rgba(23,40,45,.55);z-index:20;display:grid;place-items:center;padding:16px}
+#modal.hidden{display:none}
+.modal-box{background:var(--paper);border-radius:16px;max-width:420px;width:100%;max-height:86vh;overflow-y:auto;padding:18px;
+  box-shadow:0 10px 40px rgba(0,0,0,.3);touch-action:pan-y}
+.modal-box h2{margin:0 0 8px;font-family:Georgia,serif;color:var(--accentDark)}
+.modal-box p,.modal-box li{line-height:1.45}
+.modal-box ul{padding-left:18px}
+.title-logo{display:flex;flex-direction:column;align-items:center;margin:4px 0 14px}
+.title-logo h1{font-family:Georgia,serif;font-size:32px;margin:8px 0 0;color:var(--accentDark)}
+.title-logo small{color:var(--muted)}
+#toasts{position:fixed;left:0;right:0;top:calc(var(--hud) + var(--sat) + 8px);z-index:15;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
+.toast{background:rgba(35,49,58,.92);color:#fff;padding:8px 14px;border-radius:18px;font-size:13.5px;max-width:92vw;
+  animation:tin .25s ease-out}
+.toast.good{background:rgba(23,79,55,.95)}
+.toast.bad{background:rgba(160,60,40,.95)}
+@keyframes tin{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+#fps{position:fixed;left:6px;bottom:calc(var(--tabs) + var(--sab) + 6px);z-index:12;font:11px monospace;background:rgba(0,0,0,.6);color:#0f0;padding:2px 5px;border-radius:4px;display:none}
+@media (max-width:360px){.brand{font-size:14px}#hMoney{font-size:14px}}
+</style>
+</head>
+<body>
+<canvas id="map"></canvas>
+<header id="hud">
+  <div class="hud-l"><div class="brand">Kurs &amp; Fracht</div><div class="stage" id="hStage">–</div></div>
+  <div class="hud-m"><div class="lvl" id="hLvl">1</div><div class="xpbar"><i id="hXp"></i></div></div>
+  <div class="hud-r"><div id="hMoney">0 €</div><div class="rep">Ruf <b id="hRep">50</b></div></div>
+</header>
+<nav id="tabs">
+  <button data-tab="orders">📋<span>Aufträge</span><em id="bOrders"></em></button>
+  <button data-tab="fleet">🚚<span>Flotte</span></button>
+  <button data-tab="depots">🏭<span>Depots</span></button>
+  <button data-tab="contracts" id="tContracts">🔁<span>Verträge</span></button>
+  <button data-tab="skills" id="tSkills">⭐<span>Skills</span><em id="bSkills"></em></button>
+  <button data-tab="menu">☰<span>Menü</span></button>
+</nav>
+<section id="sheet" class="hidden">
+  <div class="sheet-head"><h2 id="sheetTitle"></h2><button class="xbtn" data-act="closeSheet" aria-label="Schließen">✕</button></div>
+  <div id="sheetBody"></div>
+</section>
+<div id="banner" class="hidden"><span id="bannerText"></span><button class="btn sec sm" data-act="cancelMode" id="bannerCancel">Abbrechen</button></div>
+<div id="modal" class="hidden"><div class="modal-box" id="modalBox"></div></div>
+<div id="toasts"></div>
+<div id="fps"></div>
+
+<script>
+'use strict';
+/* =========================================================
+   1. CONFIG – alle Balancing-Werte an einer Stelle
+   ========================================================= */
+const CONFIG = {
+  VERSION: '0.1.0',
+  DEBUG: /[?&]debug=1/.test(location.search),
+  SAVE_KEY: 'kursfracht_save',
+  SAVE_VERSION: 1,
+
+  KM_PER_MIN: 40,          // Spiel-km pro echter Minute bei Tempo 1.0
+  ROAD_FACTOR: 1.15,       // Straße ist länger als Luftlinie
+  START_MONEY: 2500,
+
+  BASE_PAY: 25,
+  EXPRESS_MULT: 1.5,
+  EXPRESS_CHANCE: 0.25,
+  CARGO: {
+    box:  { name: 'Stückgut',    unit: 'Pal.', rate: 0.30, icon: '📦', color: '#3d6fa8' },
+    cool: { name: 'Kühlgut',     unit: 'Pal.', rate: 0.36, icon: '❄️', color: '#3aa6bd' },
+    bulk: { name: 'Schüttgut',   unit: 't',    rate: 0.42, icon: '⛰️', color: '#a8743d' },
+    tank: { name: 'Flüssigkeit', unit: 't',    rate: 0.44, icon: '🛢️', color: '#7d4fa8' }
+  },
+  BODIES: { box: 'Koffer', cool: 'Kühlkoffer', bulk: 'Kipper', tank: 'Tank' },
+  VEHICLES: {
+    van:  { name: 'Transporter', price: 1500,  cap: { box: 6 },                                   depotLvl: 1, speed: 1.00, costKm: 0.20 },
+    t75:  { name: '7,5-Tonner',  price: 5000,  cap: { box: 12, cool: 10, bulk: 8,  tank: 8 },     depotLvl: 2, speed: 0.95, costKm: 0.35 },
+    t18:  { name: '18-Tonner',   price: 12000, cap: { box: 18, cool: 16, bulk: 14, tank: 14 },    depotLvl: 3, speed: 0.90, costKm: 0.55 },
+    semi: { name: 'Sattelzug',   price: 26000, cap: { box: 33, cool: 30, bulk: 25, tank: 25 },    depotLvl: 4, speed: 0.85, costKm: 0.80 }
+  },
+  BODY_SWAP_COST: 400,
+  DEPOT_UPGRADE: [0, 4000, 10000, 22000],   // Index = Zielstufe-1
+  DEPOT_SLOTS: [2, 4, 7, 12],
+  NEW_DEPOT_COST: 6000,
+  LICENSE_COST: 9000,
+  LAGER_COST: [8000, 8000, 12000],
+  LAGER_SLOTS_PER_LVL: 3,
+
+  LOAD_BASE_MIN: 0.5,
+  LOAD_PER_UNIT_MIN: 0.04,
+  DEADLINE_SPEED: 0.8,
+  DEADLINE_FACTOR: 1.9,
+  EXPRESS_DEADLINE_FACTOR: 1.3,
+  DEADLINE_EXTRA_MIN: 2,
+  LATE_PAY_MULT: 0.5,
+
+  REP_START: 50, REP_ON_TIME: 1, REP_LATE: -3, REP_CONTRACT_CANCEL: -5, REP_PAY_RANGE: 0.10,
+
+  BOARD_BASE: 5, BOARD_PER_DEPOT: 2, BOARD_LIFETIME_MIN: [6, 14], BOARD_FIT_CHANCE: 0.65,
+  STAGES: [
+    { name: 'Disponent',  lvl: 1, pickupKm: 110, maxKm: 200 },
+    { name: 'Spediteur',  lvl: 4, pickupKm: 140, maxKm: 300 },
+    { name: 'Logistiker', lvl: 8, pickupKm: 200, maxKm: 480 }
+  ],
+  XP_BASE: 10, XP_PER_KM: 0.2, XP_EXPRESS_MULT: 1.5, XP_LATE_MULT: 0.5,
+  XP_NEED: lvl => Math.round(60 * Math.pow(lvl, 1.45)),
+
+  SKILL_FROM_LVL: 4, SKILL_MAX: 5,
+  SKILLS: {
+    speed: { name: 'Fahrertraining', desc: '+4 % Tempo je Stufe',                 per: 0.04 },
+    pay:   { name: 'Verhandlung',    desc: '+4 % Vergütung je Stufe',             per: 0.04 },
+    load:  { name: 'Ladeprofis',     desc: '−12 % Lade-/Entladezeit je Stufe',    per: 0.12 },
+    board: { name: 'Kontakte',       desc: '+1 Auftrag auf der Börse je Stufe',   per: 1 }
+  },
+
+  CONTRACT_BOARD: 3, CONTRACT_RUNS: [8, 14], CONTRACT_PAY_MULT: 1.1, CONTRACT_BONUS_RUNS: 2,
+  CONTRACT_INTERVAL_FACTOR: 1.5, CONTRACT_MIN_INTERVAL_MIN: 12, CONTRACT_REFRESH_MIN: 30,
+
+  OFFLINE_MAX_EVENTS: 50000,
+  AUTOSAVE_SEC: 15,
+  ZOOM_MIN: 0.6, ZOOM_MAX: 9,
+  MAX_FPS: 30
+};
+
+/* ---------- Welt: Bund Lindmark (erfunden, Vorbild Deutschland) ---------- */
+const WORLD = {
+  name: 'Bund Lindmark',
+  w: 640, h: 860,
+  outline: [[255,20],[300,10],[320,40],[310,90],[340,110],[400,95],[450,80],[510,95],[560,110],[600,140],[610,200],[625,260],
+    [630,330],[610,400],[590,440],[540,470],[500,500],[520,560],[570,620],[590,680],[560,730],[540,790],[480,800],[420,830],
+    [350,840],[290,830],[230,845],[170,840],[120,830],[100,790],[110,700],[70,650],[40,600],[30,540],[50,480],[20,430],
+    [10,370],[40,310],[30,250],[60,200],[95,160],[130,150],[170,140],[200,120],[240,130],[250,90],[240,50]],
+  regions: [
+    { name: 'Nordmarsch',     color: [150,196,140] },
+    { name: 'Kalmhafen',      color: [214,140,120] },
+    { name: 'Bernsteinküste', color: [222,190,120] },
+    { name: 'Heideland',      color: [180,160,215] },
+    { name: 'Rainland',       color: [130,180,205] },
+    { name: 'Elvtal',         color: [215,155,185] },
+    { name: 'Seenmark',       color: [140,200,175] },
+    { name: 'Mittelwald',     color: [185,200,120] },
+    { name: 'Erzgau',         color: [200,165,130] },
+    { name: 'Pfalzhügel',     color: [160,185,225] },
+    { name: 'Schwarzhöhe',    color: [215,195,140] },
+    { name: 'Alpengau',       color: [150,195,210] }
+  ],
+  // [Name, x, y, Land, Größe 1-3, Gewicht (klein = großes Gebiet), Hauptstadt]
+  cities: [
+    ['Möwenstedt',280,60,0,2],['Fördeholm',300,95,0,2],['Dünenau',258,112,0,1],
+    ['Kalmhafen',282,160,1,3,3.5],
+    ['Salzwiek',380,132,2,2],['Sundhaven',480,118,2,2],['Greifenau',560,155,2,1],['Seelitz',450,210,2,1],
+    ['Haldenburg',180,250,3,3],['Moorbrück',112,200,3,1],['Wiesfurt',250,300,3,2],['Brakenfeld',315,235,3,1],['Heidweiler',82,282,3,1],['Grünhausen',200,182,3,1],
+    ['Rainstadt',95,405,4,3],['Kohlenberg',62,350,4,2],['Eisenhütt',145,362,4,2],['Tannrode',135,452,4,1],['Schmiedebach',52,442,4,1],['Zechenfeld',105,322,4,1],
+    ['Elvburg',380,330,5,2],['Salzmünde',430,292,5,1],['Auenstedt',352,402,5,1],['Ravensbühl',412,372,5,1],
+    ['Kronstedt',540,282,6,3,1,true],['Kiefernau',590,232,6,1],['Seenhain',500,362,6,1],['Grenzwalde',598,352,6,1],
+    ['Mittelburg',300,472,7,2],['Brunnfeld',232,432,7,1],['Lindholm',372,502,7,2],['Eichwald',255,545,7,1],['Dornstadt',200,500,7,1],
+    ['Erzstadt',520,442,8,2],['Silbach',462,488,8,1],['Spindelau',578,418,8,1],
+    ['Weinhausen',120,522,9,2],['Rebenstein',72,582,9,1],['Hügelhof',152,612,9,1],
+    ['Tannstadt',230,662,10,3],['Uhrenbach',152,722,10,1],['Bodenhafen',172,808,10,1],['Hochweiler',272,742,10,2],
+    ['Alpenmünde',470,758,11,3],['Dorstadt',362,622,11,2],['Burgfeld',452,602,11,1],['Felsenberg',540,690,11,1],
+    ['Gamsbach',382,798,11,1],['Ackerhof',340,702,11,1],['Kesselbach',545,632,11,1]
+  ],
+  rivers: [
+    { name: 'Raina', pts: [[172,836],[150,770],[118,700],[112,640],[100,560],[92,480],[80,400],[70,330],[66,250],[80,178]] },
+    { name: 'Elva',  pts: [[505,468],[490,460],[440,420],[395,350],[350,280],[300,200],[270,150],[245,128]] },
+    { name: 'Dona',  pts: [[180,650],[260,630],[330,640],[400,650],[470,670],[540,700],[585,690]] }
+  ],
+  lakes: [[520,318,14,9],[562,200,10,7],[478,232,9,6],[196,826,22,8],[430,786,9,6],[322,776,7,5]]
+};
+const FIRM_TYPES = {
+  box:  ['Möbelhaus','Versandhandel','Elektrogroßhandel','Papierfabrik','Spielwaren'],
+  cool: ['Molkerei','Frischmarkt','Fleischerei','Tiefkühlkost','Obsthof'],
+  bulk: ['Kieswerk','Baustoffe','Agrarhandel','Sandgrube','Zementlager'],
+  tank: ['Ölmühle','Brauerei','Chemiewerk','Mineralbrunnen','Heizölhandel']
+};
+const SURNAMES = ['Brandt','Möller','Hagen','Kessler','Vogt','Lindner','Albers','Reuter','Wendt','Seidel','Krämer','Ostrow',
+  'Falk','Behrens','Thiel','Wagner','Haas','Lorenz','Petersen','Engel','Jansen','Kuhn','Roth','Pohl'];
+
+/* =========================================================
+   2. SPIELZUSTAND
+   ========================================================= */
+let S = null;                      // gespeicherter Zustand
+const ui = { tab: null, view: null, sel: -1, mode: null, focusVeh: null, confirmCb: null, running: false };
+let CITIES = [], N = 0, DIST = null, NEXT = null, EDGES = [], FIRMS = [];
+let landPath, coastPath, borderPath, roadPath, mountainPath, riverPaths = [], tintCanvas = null, regionCenters = [];
+
+function newState() {
+  return {
+    v: CONFIG.SAVE_VERSION, created: Date.now(), money: CONFIG.START_MONEY, xp: 0, level: 1, rep: CONFIG.REP_START,
+    skillPts: 0, skills: { speed: 0, pay: 0, load: 0, board: 0 }, depots: [], licenses: [], vehicles: [],
+    board: [], queue: [], contracts: [], contractBoard: [], contractBoardAt: 0, nextId: 1,
+    stats: { delivered: 0, late: 0, earned: 0 }, timeOffset: 0, settings: { sound: true }, lastSeen: Date.now(), tutorialDone: false
+  };
+}
+
+/* ---------- Hilfsfunktionen ---------- */
+const nowT = () => Date.now() + (S ? S.timeOffset : 0);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const rand = Math.random;
+const randInt = (a, b) => a + Math.floor(rand() * (b - a + 1));
+const pick = arr => arr[Math.floor(rand() * arr.length)];
+const nid = () => S.nextId++;
+const pad = n => (n < 10 ? '0' : '') + n;
+const fmtMoney = (n, dec = 0) => (Math.round(n * 100) / 100).toLocaleString('de-DE', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + ' €';
+const fmtNum = (n, dec = 2) => n.toLocaleString('de-DE', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+function fmtDur(ms) { const s = Math.max(0, Math.ceil(ms / 1000)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h}:${pad(m)}:${pad(x)}` : `${m}:${pad(x)}`; }
+function fmtAway(ms) { const m = Math.round(ms / 60000); if (m < 60) return m + ' Min.'; const h = Math.floor(m / 60); if (h < 48) return h + ' Std. ' + (m % 60) + ' Min.'; return Math.floor(h / 24) + ' Tage'; }
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function pointInPoly(x, y, poly) { let ins = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) ins = !ins; } return ins; }
+const cityName = i => CITIES[i].name;
+const D = (a, b) => DIST[a * N + b];
+const VEH = v => CONFIG.VEHICLES[v.type];
+const depotById = id => S.depots.find(d => d.id === id);
+const depotAtCity = c => S.depots.find(d => d.city === c);
+const contractById = id => S.contracts.find(c => c.id === id);
+const vehById = id => S.vehicles.find(v => v.id === id);
+function stageIdx() { let s = 0; CONFIG.STAGES.forEach((st, i) => { if (S.level >= st.lvl) s = i; }); return s; }
+const stage = () => CONFIG.STAGES[stageIdx()];
+function unlockedCargos() { return stageIdx() >= 1 ? ['box', 'cool', 'bulk', 'tank'] : ['box']; }
+function fits(v, o) { return v.body === o.cargo && (VEH(v).cap[v.body] || 0) >= o.amt; }
+function freeVehicles() { return S.vehicles.filter(v => !v.job && !v.route); }
+function lagerSlots() { return S.depots.reduce((a, d) => a + d.lager * CONFIG.LAGER_SLOTS_PER_LVL, 0); }
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+/* ---------- Welt aufbauen ---------- */
+function buildWorld() {
+  CITIES = WORLD.cities.map((c, i) => ({ i, name: c[0], x: c[1], y: c[2], region: c[3], size: c[4], k: c[5] || 1, capital: !!c[6] }));
+  N = CITIES.length;
+  const eu = (a, b) => Math.hypot(CITIES[a].x - CITIES[b].x, CITIES[a].y - CITIES[b].y);
+  // Straßennetz: minimaler Spannbaum + 2 nächste Nachbarn
+  const has = new Set(), add = (a, b) => { const k = a < b ? a + '-' + b : b + '-' + a; if (!has.has(k)) { has.add(k); EDGES.push([a, b]); } };
+  const inT = new Array(N).fill(false); inT[0] = true;
+  for (let n = 1; n < N; n++) { let best = null, bd = Infinity; for (let a = 0; a < N; a++) if (inT[a]) for (let b = 0; b < N; b++) if (!inT[b]) { const d = eu(a, b); if (d < bd) { bd = d; best = [a, b]; } } inT[best[1]] = true; add(best[0], best[1]); }
+  for (let a = 0; a < N; a++) { const ns = [...Array(N).keys()].filter(b => b !== a).sort((p, q) => eu(a, p) - eu(a, q)); for (let k = 0; k < 3; k++) if (eu(a, ns[k]) < 120) add(a, ns[k]); }
+  // Kürzeste Wege (Floyd-Warshall)
+  DIST = new Float64Array(N * N).fill(Infinity); NEXT = new Int16Array(N * N).fill(-1);
+  for (let a = 0; a < N; a++) { DIST[a * N + a] = 0; NEXT[a * N + a] = a; }
+  for (const [a, b] of EDGES) { const d = Math.round(eu(a, b) * CONFIG.ROAD_FACTOR); DIST[a * N + b] = DIST[b * N + a] = d; NEXT[a * N + b] = b; NEXT[b * N + a] = a; }
+  for (let k = 0; k < N; k++) for (let i = 0; i < N; i++) { const ik = DIST[i * N + k]; if (ik === Infinity) continue; for (let j = 0; j < N; j++) { const nd = ik + DIST[k * N + j]; if (nd < DIST[i * N + j]) { DIST[i * N + j] = nd; NEXT[i * N + j] = NEXT[i * N + k]; } } }
+  // Firmen (fest pro Stadt)
+  FIRMS = CITIES.map((c, i) => {
+    const r = mulberry32(1000 + i * 7919), list = [], types = ['box', 'cool', 'bulk', 'tank'];
+    const n = c.size + 2;
+    for (let f = 0; f < n; f++) {
+      const cargo = f === 0 ? 'box' : types[Math.floor(r() * 4)];
+      const t = FIRM_TYPES[cargo][Math.floor(r() * 5)], s = SURNAMES[Math.floor(r() * SURNAMES.length)];
+      list.push({ cargo, name: r() < 0.5 ? `${t} ${s}` : `${s} ${t}` });
+    }
+    return list;
+  });
+  buildMapGeometry();
+}
+function pathOf(a, b) { const p = [a]; let c = a, g = 0; while (c !== b && g++ < 200) { c = NEXT[c * N + b]; p.push(c); } return p; }
+function firmFor(city, cargo) { const f = FIRMS[city].filter(x => x.cargo === cargo); return f.length ? pick(f).name : `${FIRM_TYPES[cargo][0]} ${cityName(city)}`; }
+
+function buildMapGeometry() {
+  const O = WORLD.outline;
+  landPath = new Path2D(); O.forEach((p, i) => i ? landPath.lineTo(p[0], p[1]) : landPath.moveTo(p[0], p[1])); landPath.closePath();
+  coastPath = landPath;
+  // Länder-Raster (gewichtete Nachbarschaft der Städte)
+  const C = 3, cols = Math.ceil(WORLD.w / C), rows = Math.ceil(WORLD.h / C);
+  const grid = new Int8Array(cols * rows).fill(-1), sums = WORLD.regions.map(() => [0, 0, 0]);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const x = c * C + C / 2, y = r * C + C / 2; if (!pointInPoly(x, y, O)) continue;
+    let best = 0, bd = Infinity; for (const ct of CITIES) { const d = Math.hypot(ct.x - x, ct.y - y) * ct.k; if (d < bd) { bd = d; best = ct.region; } }
+    grid[r * cols + c] = best; const s = sums[best]; s[0] += x; s[1] += y; s[2]++;
+  }
+  regionCenters = sums.map((s, i) => ({ x: s[0] / Math.max(1, s[2]), y: s[1] / Math.max(1, s[2]), name: WORLD.regions[i].name }));
+  tintCanvas = document.createElement('canvas'); tintCanvas.width = cols; tintCanvas.height = rows;
+  const tc = tintCanvas.getContext('2d'), img = tc.createImageData(cols, rows);
+  for (let i = 0; i < grid.length; i++) { const g = grid[i]; if (g < 0) continue; const col = WORLD.regions[g].color; img.data[i * 4] = col[0]; img.data[i * 4 + 1] = col[1]; img.data[i * 4 + 2] = col[2]; img.data[i * 4 + 3] = 70; }
+  tc.putImageData(img, 0, 0);
+  borderPath = new Path2D();
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const g = grid[r * cols + c]; if (g < 0) continue;
+    if (c + 1 < cols) { const h = grid[r * cols + c + 1]; if (h >= 0 && h !== g) { borderPath.moveTo((c + 1) * C, r * C); borderPath.lineTo((c + 1) * C, (r + 1) * C); } }
+    if (r + 1 < rows) { const h = grid[(r + 1) * cols + c]; if (h >= 0 && h !== g) { borderPath.moveTo(c * C, (r + 1) * C); borderPath.lineTo((c + 1) * C, (r + 1) * C); } }
+  }
+  roadPath = new Path2D(); for (const [a, b] of EDGES) { roadPath.moveTo(CITIES[a].x, CITIES[a].y); roadPath.lineTo(CITIES[b].x, CITIES[b].y); }
+  riverPaths = WORLD.rivers.map(rv => { const p = new Path2D(); rv.pts.forEach((q, i) => i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1])); return p; });
+  // Gebirge: Alpen im Süden, Erzgebirge im Südosten, Mittelgebirge
+  mountainPath = new Path2D(); const r = mulberry32(42);
+  const addM = (x, y, s) => { if (!pointInPoly(x, y, O)) return; if (CITIES.some(c => Math.hypot(c.x - x, c.y - y) < 14)) return; mountainPath.moveTo(x - s, y + s * 0.6); mountainPath.lineTo(x, y - s); mountainPath.lineTo(x + s, y + s * 0.6); mountainPath.closePath(); };
+  for (let x = 140; x < 560; x += 16) { addM(x + r() * 8, 812 + r() * 16, 6 + r() * 4); if (r() < 0.6) addM(x + r() * 10, 790 + r() * 10, 4 + r() * 3); }
+  for (let x = 470; x < 600; x += 14) addM(x + r() * 6, 455 + r() * 10 - (x - 470) * 0.15, 4 + r() * 2);
+  for (let i = 0; i < 18; i++) addM(200 + r() * 160, 440 + r() * 120, 3 + r() * 2);
+  for (let i = 0; i < 10; i++) addM(150 + r() * 120, 620 + r() * 120, 3 + r() * 2);
+}
+
+/* =========================================================
+   3. LOGIK
+   ========================================================= */
+function vSpeed(v) { return VEH(v).speed * (1 + S.skills.speed * CONFIG.SKILLS.speed.per); }
+function driveMs(km, spd) { return km / (CONFIG.KM_PER_MIN * spd) * 60000; }
+function loadMs(amt) { return (CONFIG.LOAD_BASE_MIN + amt * CONFIG.LOAD_PER_UNIT_MIN) * (1 - S.skills.load * CONFIG.SKILLS.load.per) * 60000; }
+
+function payFor(cargo, amt, km, express, mult = 1) {
+  const rate = CONFIG.CARGO[cargo].rate, base = CONFIG.BASE_PAY, varP = amt * km * rate, sub = base + varP;
+  const exp = express ? sub * CONFIG.EXPRESS_MULT : sub;
+  const bonus = (1 + S.skills.pay * CONFIG.SKILLS.pay.per) * (1 + (S.rep - 50) / 50 * CONFIG.REP_PAY_RANGE) * mult;
+  return { base, rate, varP, sub, exp, bonus, total: Math.round(exp * bonus * 100) / 100 };
+}
+function deadlineDur(depotCity, from, to, amt, express) {
+  const km = D(depotCity, from) + D(from, to);
+  const t = driveMs(km, CONFIG.DEADLINE_SPEED) + 2 * (CONFIG.LOAD_BASE_MIN + amt * CONFIG.LOAD_PER_UNIT_MIN) * 60000;
+  return Math.round(t * (express ? CONFIG.EXPRESS_DEADLINE_FACTOR : CONFIG.DEADLINE_FACTOR) + CONFIG.DEADLINE_EXTRA_MIN * 60000);
+}
+
+function genOrder(now) {
+  const st = stage(), dep = pick(S.depots), dc = dep.city;
+  let cargo, cap;
+  const fleet = S.vehicles.filter(v => !v.route);
+  if (fleet.length && rand() < CONFIG.BOARD_FIT_CHANCE) { const v = pick(fleet); cargo = v.body; cap = VEH(v).cap[v.body]; }
+  else {
+    const cs = unlockedCargos(); cargo = cs.length > 1 ? pick(['box', 'box', 'cool', 'bulk', 'tank']) : 'box';
+    const maxLvl = stageIdx() >= 1 ? 4 : 1;
+    cap = Math.max(0, ...Object.values(CONFIG.VEHICLES).filter(t => t.depotLvl <= maxLvl).map(t => t.cap[cargo] || 0));
+    if (!cap) { cargo = 'box'; cap = 6; }
+  }
+  const froms = CITIES.filter(c => D(dc, c.i) <= st.pickupKm); if (!froms.length) return null;
+  const from = pick(froms).i;
+  const tos = CITIES.filter(c => c.i !== from && D(from, c.i) >= 20 && D(from, c.i) <= st.maxKm); if (!tos.length) return null;
+  const to = pick(tos).i;
+  const amt = randInt(Math.max(1, Math.ceil(cap * 0.3)), cap);
+  const express = rand() < CONFIG.EXPRESS_CHANCE, km = D(from, to);
+  const life = randInt(CONFIG.BOARD_LIFETIME_MIN[0] * 60, CONFIG.BOARD_LIFETIME_MIN[1] * 60) * 1000;
+  return { id: nid(), from, to, firm: firmFor(from, cargo), cargo, amt, km, express, pay: payFor(cargo, amt, km, express),
+    deadlineDur: deadlineDur(dc, from, to, amt, express), expires: now + life };
+}
+
+function genContract(now) {
+  const st = stage(), dep = pick(S.depots), dc = dep.city;
+  let cargo, cap; const fleet = S.vehicles;
+  if (fleet.length && rand() < 0.7) { const v = pick(fleet); cargo = v.body; cap = VEH(v).cap[v.body]; }
+  else { cargo = pick(['box', 'cool', 'bulk', 'tank']); cap = CONFIG.VEHICLES.semi.cap[cargo]; }
+  const froms = CITIES.filter(c => D(dc, c.i) <= st.pickupKm * 0.7); const from = pick(froms).i;
+  const tos = CITIES.filter(c => c.i !== from && D(from, c.i) >= 30 && D(from, c.i) <= st.maxKm * 0.6); if (!tos.length) return null;
+  const to = pick(tos).i, amt = randInt(Math.max(1, Math.ceil(cap * 0.5)), cap), km = D(from, to);
+  const cycle = driveMs(D(dc, from) + km + D(to, dc), CONFIG.DEADLINE_SPEED) + 2 * (CONFIG.LOAD_BASE_MIN + amt * CONFIG.LOAD_PER_UNIT_MIN) * 60000;
+  const interval = Math.max(CONFIG.CONTRACT_MIN_INTERVAL_MIN * 60000, Math.ceil(cycle * CONFIG.CONTRACT_INTERVAL_FACTOR / 60000) * 60000);
+  const pay = payFor(cargo, amt, km, false, CONFIG.CONTRACT_PAY_MULT);
+  return { id: nid(), from, to, firm: firmFor(from, cargo), cargo, amt, km, interval, runs: randInt(CONFIG.CONTRACT_RUNS[0], CONFIG.CONTRACT_RUNS[1]),
+    pay, payPer: pay.total, active: false, started: 0, done: 0, late: 0, vehId: null, nextAt: 0 };
+}
+
+function refreshBoards(now) {
+  if (!S.depots.length) return false;
+  const before = S.board.map(o => o.id).join();
+  S.board = S.board.filter(o => o.expires > now);
+  const target = CONFIG.BOARD_BASE + CONFIG.BOARD_PER_DEPOT * (S.depots.length - 1) + S.skills.board;
+  for (let g = 0; S.board.length < target && g < 30; g++) { const o = genOrder(now); if (o) S.board.push(o); }
+  let changed = before !== S.board.map(o => o.id).join();
+  if (stageIdx() >= 2 && (now - S.contractBoardAt > CONFIG.CONTRACT_REFRESH_MIN * 60000 || !S.contractBoard.length)) {
+    S.contractBoard = [];
+    for (let g = 0; S.contractBoard.length < CONFIG.CONTRACT_BOARD && g < 20; g++) { const c = genContract(now); if (c) S.contractBoard.push(c); }
+    S.contractBoardAt = now; changed = true;
+  }
+  return changed;
+}
+
+function buildJob(v, order, t) {
+  const d = depotById(v.depot).city, spd = vSpeed(v), legs = [];
+  let time = t, km = 0;
+  const drive = (a, b, k) => { const dk = D(a, b), dur = driveMs(dk, spd); legs.push({ k, a, b, path: pathOf(a, b), t0: time, t1: time + dur }); time += dur; km += dk; };
+  const stay = (c, k) => { const dur = loadMs(order.amt); legs.push({ k, c, t0: time, t1: time + dur }); time += dur; };
+  drive(d, order.from, 'pickup'); stay(order.from, 'load');
+  drive(order.from, order.to, 'deliver'); stay(order.to, 'unload');
+  const deliverAt = time;
+  drive(order.to, d, 'return');
+  return { order, legs, deliverAt, endAt: time, km, cost: Math.round(km * VEH(v).costKm * 100) / 100, done: false };
+}
+
+function addXp(x, sum) {
+  const oldStage = stageIdx();
+  S.xp += x;
+  while (S.xp >= CONFIG.XP_NEED(S.level)) {
+    S.xp -= CONFIG.XP_NEED(S.level); S.level++;
+    if (S.level >= CONFIG.SKILL_FROM_LVL) S.skillPts++;
+    sum.msgs.push(`Level ${S.level} erreicht!`); sum.level = true;
+  }
+  const ns = stageIdx();
+  if (ns > oldStage) { sum.msgs.push(`Neue Stufe: ${CONFIG.STAGES[ns].name}! Neue Funktionen sind frei.`); sum.stage = true; }
+}
+
+function finishDelivery(v, t, sum, live) {
+  const j = v.job, o = j.order, late = t > o.deadline;
+  const gross = late ? o.pay.total * CONFIG.LATE_PAY_MULT : o.pay.total, net = gross - j.cost;
+  S.money += net; S.stats.delivered++; S.stats.earned += net; if (late) S.stats.late++;
+  S.rep = clamp(S.rep + (late ? CONFIG.REP_LATE : CONFIG.REP_ON_TIME), 0, 100);
+  const xp = Math.round((CONFIG.XP_BASE + o.km * CONFIG.XP_PER_KM) * (o.express ? CONFIG.XP_EXPRESS_MULT : 1) * (late ? CONFIG.XP_LATE_MULT : 1));
+  j.done = true;
+  sum.deliveries++; sum.net += net; if (late) sum.late++;
+  if (o.contractId) {
+    const c = contractById(o.contractId);
+    if (c) { c.done++; if (late) c.late++;
+      if (c.done >= c.runs && c.active) { c.active = false; c.finished = true; const bonus = Math.round(c.payPer * CONFIG.CONTRACT_BONUS_RUNS); S.money += bonus; sum.msgs.push(`Rahmenvertrag ${c.firm} erfüllt: +${fmtMoney(bonus)} Bonus`); } }
+  }
+  if (live) { toast(`${late ? '⏰ Verspätet' : '✅ Geliefert'}: ${cityName(o.to)} · ${net >= 0 ? '+' : ''}${fmtMoney(net)}`, late ? 'bad' : 'good'); sfx(late ? 'late' : 'coin'); }
+  addXp(xp, sum);
+}
+
+/* Ereignisse in zeitlicher Reihenfolge abarbeiten – auch für die Offline-Zeit */
+function processEvents(now, live) {
+  const sum = { events: 0, deliveries: 0, late: 0, net: 0, msgs: [] };
+  for (let g = 0; g < CONFIG.OFFLINE_MAX_EVENTS; g++) {
+    let bt = Infinity, bv = null, kind = null, extra = null;
+    for (const v of S.vehicles) {
+      const j = v.job;
+      if (j) { const t = j.done ? j.endAt : j.deliverAt; if (t < bt) { bt = t; bv = v; kind = j.done ? 'end' : 'deliver'; } }
+      else if (v.route) { const c = contractById(v.route); if (c && c.active && c.started < c.runs) { const t = Math.max(c.nextAt, v.freeAt); if (t < bt) { bt = t; bv = v; kind = 'route'; extra = c; } } }
+      else if (S.queue.length) { for (const q of S.queue) if (fits(v, q.order)) { const t = Math.max(q.at, v.freeAt); if (t < bt) { bt = t; bv = v; kind = 'queue'; extra = q; } break; } }
+    }
+    if (!bv || bt > now) break;
+    sum.events++;
+    if (kind === 'deliver') finishDelivery(bv, bt, sum, live);
+    else if (kind === 'end') {
+      bv.job = null; bv.freeAt = bt;
+      if (bv.route) { const c = contractById(bv.route); if (!c || !c.active) { bv.route = null; if (c) S.contracts.splice(S.contracts.indexOf(c), 1); } }
+    } else if (kind === 'route') {
+      const c = extra, slot = c.nextAt; c.nextAt = slot + c.interval; c.started++;
+      bv.job = buildJob(bv, { id: nid(), from: c.from, to: c.to, firm: c.firm, cargo: c.cargo, amt: c.amt, km: c.km, express: false, pay: c.pay, deadline: slot + c.interval, contractId: c.id }, bt);
+    } else if (kind === 'queue') {
+      S.queue.splice(S.queue.indexOf(extra), 1); bv.job = buildJob(bv, extra.order, bt);
+      if (live) toast(`🏬 Aus dem Lager losgeschickt: ${bv.name}`);
+    }
+  }
+  return sum;
+}
+
+/* ---------- Spieleraktionen ---------- */
+function vehicleName(type) { const n = S.vehicles.filter(v => v.type === type).length + 1; return `${CONFIG.VEHICLES[type].name} ${n}`; }
+function addVehicle(type, body, depotId) { const v = { id: nid(), type, body, depot: depotId, name: vehicleName(type), job: null, route: null, freeAt: nowT() }; S.vehicles.push(v); return v; }
+function depotSlotsUsed(d) { return S.vehicles.filter(v => v.depot === d.id).length; }
+
+function createDepot(city, first) {
+  const reg = CITIES[city].region;
+  const cost = first ? 0 : CONFIG.NEW_DEPOT_COST + (S.licenses.includes(reg) ? 0 : CONFIG.LICENSE_COST);
+  if (S.money < cost) { toast('Nicht genug Geld.', 'bad'); return false; }
+  S.money -= cost;
+  if (!S.licenses.includes(reg)) S.licenses.push(reg);
+  const d = { id: nid(), city, lvl: 1, lager: 0 }; S.depots.push(d);
+  if (first) { addVehicle('van', 'box', d.id); S.tutorialDone = false; }
+  refreshBoards(nowT()); save(); sfx('level');
+  toast(`🏭 Depot in ${cityName(city)} gegründet`, 'good');
+  return true;
+}
+function dispatch(oid, vid) {
+  const o = S.board.find(x => x.id === oid), v = vehById(vid), now = nowT();
+  if (!o || !v || v.job || v.route || !fits(v, o)) { toast('Nicht mehr möglich.', 'bad'); return; }
+  o.deadline = now + o.deadlineDur; S.board.splice(S.board.indexOf(o), 1);
+  v.job = buildJob(v, o, now); ui.view = null; ui.focusVeh = v.id; sfx('go');
+  toast(`🚚 ${v.name} fährt los nach ${cityName(o.from)}`); save(); refreshBoards(now); renderAll();
+}
+function queueOrder(oid) {
+  const o = S.board.find(x => x.id === oid), now = nowT();
+  if (!o || S.queue.length >= lagerSlots()) { toast('Lager voll.', 'bad'); return; }
+  o.deadline = now + o.deadlineDur; S.board.splice(S.board.indexOf(o), 1);
+  S.queue.push({ order: o, at: now }); ui.view = null; sfx('go');
+  toast('🏬 Auftrag im Lager eingeplant'); processEvents(now, true); save(); refreshBoards(now); renderAll();
+}
+function buyVehicle(type, body, depotId) {
+  const t = CONFIG.VEHICLES[type], d = depotById(depotId);
+  if (!d || S.money < t.price || d.lvl < t.depotLvl || !t.cap[body] || depotSlotsUsed(d) >= CONFIG.DEPOT_SLOTS[d.lvl - 1]) return;
+  if (body !== 'box' && stageIdx() < 1) return;
+  S.money -= t.price; const v = addVehicle(type, body, depotId); sfx('coin');
+  toast(`Gekauft: ${v.name} (${CONFIG.BODIES[body]})`, 'good'); ui.view = null; save(); renderAll();
+}
+function swapBody(vid, body) {
+  const v = vehById(vid); if (!v || v.job || v.route || !VEH(v).cap[body] || S.money < CONFIG.BODY_SWAP_COST || stageIdx() < 1) return;
+  S.money -= CONFIG.BODY_SWAP_COST; v.body = body; sfx('click'); toast(`${v.name}: Aufbau jetzt ${CONFIG.BODIES[body]}`); ui.view = null; save(); renderAll();
+}
+function upgradeDepot(id) {
+  const d = depotById(id); if (!d || d.lvl >= 4 || stageIdx() < 1) return; const c = CONFIG.DEPOT_UPGRADE[d.lvl];
+  if (S.money < c) return; S.money -= c; d.lvl++; sfx('level'); toast(`Depot ${cityName(d.city)} auf Stufe ${d.lvl}`, 'good'); save(); renderAll();
+}
+function buildLager(id) {
+  const d = depotById(id); if (!d || d.lager >= CONFIG.LAGER_COST.length || stageIdx() < 2) return; const c = CONFIG.LAGER_COST[d.lager];
+  if (S.money < c) return; S.money -= c; d.lager++; sfx('level'); toast(`Lager in ${cityName(d.city)}: ${d.lager * CONFIG.LAGER_SLOTS_PER_LVL} Plätze`, 'good'); save(); renderAll();
+}
+function acceptContract(cid, vid) {
+  const c = S.contractBoard.find(x => x.id === cid), v = vehById(vid), now = nowT();
+  if (!c || !v || v.job || v.route || !fits(v, c)) return;
+  S.contractBoard.splice(S.contractBoard.indexOf(c), 1);
+  c.active = true; c.vehId = v.id; c.nextAt = now; v.route = c.id; S.contracts.push(c);
+  ui.view = null; sfx('go'); toast(`🔁 Fahrplan aktiv: ${v.name} fährt für ${c.firm}`, 'good');
+  processEvents(now, true); save(); renderAll();
+}
+function endContract(cid) {
+  const c = contractById(cid); if (!c) return; const v = vehById(c.vehId);
+  c.active = false; S.rep = clamp(S.rep + CONFIG.REP_CONTRACT_CANCEL, 0, 100);
+  if (v && !v.job) { v.route = null; S.contracts.splice(S.contracts.indexOf(c), 1); }
+  toast('Rahmenvertrag beendet (Ruf −5)', 'bad'); save(); renderAll();
+}
+function learnSkill(k) { if (S.skillPts < 1 || S.skills[k] >= CONFIG.SKILL_MAX) return; S.skillPts--; S.skills[k]++; sfx('level'); save(); renderAll(); }
+
+/* =========================================================
+   4. DARSTELLUNG
+   ========================================================= */
+const canvas = document.getElementById('map'), ctx = canvas.getContext('2d');
+let W = 0, H = 0, DPR = 1, fitS = 0, dirty = true;
+const cam = { x: 0, y: 0, s: 1 };
+const tmpP = { x: 0, y: 0 };
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2.5); W = innerWidth; H = innerHeight;
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+  const top = 60, bottom = 66, avail = H - top - bottom;
+  const newFit = Math.min(W / (WORLD.w + 30), avail / (WORLD.h + 30));
+  if (fitS) cam.s *= newFit / fitS;
+  fitS = newFit; dirty = true;
+}
+function clampCam() {
+  cam.s = clamp(cam.s, fitS * CONFIG.ZOOM_MIN, fitS * CONFIG.ZOOM_MAX);
+  const cx = clamp(cam.x + W / 2 / cam.s, 0, WORLD.w), cy = clamp(cam.y + H / 2 / cam.s, 0, WORLD.h);
+  cam.x = cx - W / 2 / cam.s; cam.y = cy - H / 2 / cam.s;
+}
+const sx = x => (x - cam.x) * cam.s, sy = y => (y - cam.y) * cam.s;
+function centerOn(x, y, s) { if (s) cam.s = s; cam.x = x - W / 2 / cam.s; cam.y = y - (H * 0.36) / cam.s; clampCam(); dirty = true; }
+
+function alongPath(path, f, out) {
+  let total = 0; for (let i = 1; i < path.length; i++) { const a = CITIES[path[i - 1]], b = CITIES[path[i]]; total += Math.hypot(b.x - a.x, b.y - a.y); }
+  let target = f * total;
+  for (let i = 1; i < path.length; i++) { const a = CITIES[path[i - 1]], b = CITIES[path[i]], l = Math.hypot(b.x - a.x, b.y - a.y);
+    if (target <= l || i === path.length - 1) { const t = l ? clamp(target / l, 0, 1) : 1; out.x = a.x + (b.x - a.x) * t; out.y = a.y + (b.y - a.y) * t; return out; } target -= l; }
+  out.x = CITIES[path[0]].x; out.y = CITIES[path[0]].y; return out;
+}
+function currentLeg(j, t) { for (const L of j.legs) if (t < L.t1) return L; return j.legs[j.legs.length - 1]; }
+function vehPos(v, t, out) {
+  const L = currentLeg(v.job, t);
+  if (L.k === 'load' || L.k === 'unload') { out.x = CITIES[L.c].x; out.y = CITIES[L.c].y; return out; }
+  return alongPath(L.path, clamp((t - L.t0) / Math.max(1, L.t1 - L.t0), 0, 1), out);
+}
+function strokePathCities(path) { ctx.beginPath(); path.forEach((c, i) => { const p = CITIES[c]; i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); }); ctx.stroke(); }
+
+function render() {
+  const s = cam.s, z = s / fitS, now = nowT();
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#a9cfcb'; ctx.fillRect(0, 0, W, H);
+  // Welt-Koordinaten
+  ctx.setTransform(DPR * s, 0, 0, DPR * s, -cam.x * s * DPR, -cam.y * s * DPR);
+  ctx.save(); ctx.translate(2 / s, 3 / s); ctx.fillStyle = 'rgba(30,80,85,.18)'; ctx.fill(landPath); ctx.restore();
+  ctx.fillStyle = '#ebe4d0'; ctx.fill(landPath);
+  ctx.save(); ctx.clip(landPath); ctx.imageSmoothingEnabled = true; ctx.drawImage(tintCanvas, 0, 0, tintCanvas.width * 3, tintCanvas.height * 3); ctx.restore();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(35,49,58,.35)'; ctx.lineWidth = 1.1 / s; ctx.setLineDash([3 / s, 3 / s]); ctx.stroke(borderPath); ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(120,110,95,.35)'; ctx.fill(mountainPath); ctx.strokeStyle = 'rgba(90,80,70,.45)'; ctx.lineWidth = 0.8 / s; ctx.stroke(mountainPath);
+  ctx.strokeStyle = '#6fb0b4'; ctx.lineWidth = Math.max(1.6 / s, 1.2); for (const p of riverPaths) ctx.stroke(p);
+  ctx.fillStyle = '#a9cfcb'; ctx.strokeStyle = '#6fb0b4'; ctx.lineWidth = 1 / s;
+  for (const l of WORLD.lakes) { ctx.beginPath(); ctx.ellipse(l[0], l[1], l[2], l[3], 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+  ctx.strokeStyle = '#2f7f86'; ctx.lineWidth = 1.6 / s; ctx.stroke(coastPath);
+  ctx.strokeStyle = 'rgba(150,128,96,.75)'; ctx.lineWidth = Math.max(2 / s, 1.4); ctx.stroke(roadPath);
+  // Hervorhebung: gewählter Auftrag / Vertrag
+  const hl = highlightOrder();
+  if (hl) {
+    const dep = hl.depotCity;
+    if (dep != null && dep !== hl.from) { ctx.strokeStyle = 'rgba(31,107,74,.6)'; ctx.lineWidth = 3 / s; ctx.setLineDash([6 / s, 5 / s]); strokePathCities(pathOf(dep, hl.from)); ctx.setLineDash([]); }
+    ctx.strokeStyle = '#1f6b4a'; ctx.lineWidth = 4.5 / s; strokePathCities(pathOf(hl.from, hl.to));
+  }
+  // Route des fokussierten Fahrzeugs
+  const fv = ui.focusVeh != null ? vehById(ui.focusVeh) : null;
+  if (fv && fv.job) { const L = currentLeg(fv.job, now); if (L.path) { ctx.strokeStyle = 'rgba(184,137,30,.85)'; ctx.lineWidth = 3.5 / s; strokePathCities(L.path); } }
+
+  // Bildschirm-Koordinaten (scharfe Schrift)
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (z < 2.4) {
+    ctx.font = '600 10.5px system-ui,sans-serif'; ctx.fillStyle = 'rgba(35,49,58,.42)';
+    for (const r of regionCenters) ctx.fillText(r.name.toUpperCase(), sx(r.x), sy(r.y) + 14);
+  }
+  if (z < 1.3) { ctx.font = 'italic 700 15px Georgia,serif'; ctx.fillStyle = 'rgba(23,79,55,.55)'; ctx.fillText(WORLD.name, sx(470), sy(30)); ctx.font = 'italic 11px Georgia,serif'; ctx.fillText('Nordmeer', sx(120), sy(90)); ctx.fillText('Bernsteinsee', sx(470), sy(55)); }
+  for (const c of CITIES) {
+    const x = sx(c.x), y = sy(c.y); if (x < -40 || y < -40 || x > W + 40 || y > H + 40) continue;
+    const r = c.size === 3 ? 5.5 : c.size === 2 ? 4.2 : 3.2;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = '#23313a'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#fffdf7'; ctx.stroke();
+    if (c.capital) { ctx.beginPath(); ctx.arc(x, y, r + 3, 0, Math.PI * 2); ctx.strokeStyle = '#23313a'; ctx.lineWidth = 1.2; ctx.stroke(); }
+    if (ui.sel === c.i) { ctx.beginPath(); ctx.arc(x, y, r + 7, 0, Math.PI * 2); ctx.strokeStyle = '#b8891e'; ctx.lineWidth = 2.5; ctx.stroke(); }
+    const dep = depotAtCity(c.i);
+    const showName = dep || ui.sel === c.i || c.size === 3 || (c.size === 2 && z > 1.25) || z > 2.1 || (hl && (hl.from === c.i || hl.to === c.i));
+    if (showName) { ctx.font = (c.size === 3 ? '700 12px' : '600 11px') + ' system-ui,sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,253,247,.9)'; ctx.strokeText(c.name, x, y - r - 8); ctx.fillStyle = '#23313a'; ctx.fillText(c.name, x, y - r - 8); }
+    if (dep) { ctx.fillStyle = '#1f6b4a'; ctx.beginPath(); ctx.moveTo(x - 7, y + 9); ctx.lineTo(x - 7, y + 4); ctx.lineTo(x, y - 1 + 2); ctx.lineTo(x + 7, y + 4); ctx.lineTo(x + 7, y + 9); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#fffdf7'; ctx.lineWidth = 1.2; ctx.stroke(); }
+  }
+  if (hl) { pin(hl.from, 'A', '#1f6b4a'); pin(hl.to, 'B', '#c0503a'); }
+  // Fahrzeuge
+  for (const v of S.vehicles) {
+    if (!v.job) continue;
+    vehPos(v, now, tmpP); const x = sx(tmpP.x), y = sy(tmpP.y); if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
+    const focus = ui.focusVeh === v.id;
+    ctx.beginPath(); ctx.arc(x, y, focus ? 8 : 6, 0, Math.PI * 2); ctx.fillStyle = CONFIG.CARGO[v.body].color; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = focus ? '#b8891e' : '#fffdf7'; ctx.stroke();
+    if (v.route) { ctx.fillStyle = '#fff'; ctx.font = '700 8px system-ui'; ctx.fillText('↻', x, y + 0.5); }
+  }
+}
+function pin(c, label, color) {
+  const x = sx(CITIES[c].x), y = sy(CITIES[c].y) - 16;
+  ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.moveTo(x - 4, y + 6); ctx.lineTo(x, y + 12); ctx.lineTo(x + 4, y + 6); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.font = '700 10px system-ui'; ctx.fillText(label, x, y + 0.5);
+}
+function highlightOrder() {
+  const v = ui.view; if (!v) return null;
+  if (v.type === 'order') { const o = S.board.find(x => x.id === v.id); if (o) return { from: o.from, to: o.to, depotCity: S.depots[0] ? nearestDepotCity(o.from) : null }; }
+  if (v.type === 'contract') { const c = S.contractBoard.find(x => x.id === v.id) || contractById(v.id); if (c) return { from: c.from, to: c.to, depotCity: nearestDepotCity(c.from) }; }
+  return null;
+}
+function nearestDepotCity(c) { let b = null, bd = Infinity; for (const d of S.depots) { const x = D(d.city, c); if (x < bd) { bd = x; b = d.city; } } return b; }
+
+/* ---------- HUD & Panels ---------- */
+const $ = id => document.getElementById(id);
+function renderHud() {
+  $('hMoney').textContent = fmtMoney(S.money); $('hMoney').style.color = S.money < 0 ? '#c0503a' : '';
+  $('hLvl').textContent = S.level; $('hXp').style.width = (S.xp / CONFIG.XP_NEED(S.level) * 100).toFixed(1) + '%';
+  $('hRep').textContent = Math.round(S.rep); $('hStage').textContent = stage().name;
+  const fit = S.board.filter(o => freeVehicles().some(v => fits(v, o))).length;
+  const bo = $('bOrders'); bo.textContent = fit; bo.classList.toggle('show', fit > 0 && S.depots.length > 0);
+  const bs = $('bSkills'); bs.textContent = S.skillPts; bs.classList.toggle('show', S.skillPts > 0);
+  $('tContracts').classList.toggle('locked', stageIdx() < 2); $('tSkills').classList.toggle('locked', S.level < CONFIG.SKILL_FROM_LVL);
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === ui.tab));
+}
+const TITLES = { orders: 'Auftragsbörse', fleet: 'Flotte', depots: 'Depots', contracts: 'Rahmenverträge', skills: 'Skills', city: 'Stadt' };
+function renderSheet() {
+  const sheet = $('sheet');
+  if (!ui.tab || ui.tab === 'menu') { sheet.classList.add('hidden'); return; }
+  sheet.classList.remove('hidden');
+  $('sheetTitle').textContent = ui.tab === 'city' ? cityName(ui.sel) : TITLES[ui.tab];
+  const body = $('sheetBody'), key = ui.tab + JSON.stringify(ui.view), st = body.dataset.key === key ? body.scrollTop : 0;
+  let h = '';
+  if (ui.tab === 'orders') h = viewOrders(); else if (ui.tab === 'fleet') h = viewFleet(); else if (ui.tab === 'depots') h = viewDepots();
+  else if (ui.tab === 'contracts') h = viewContracts(); else if (ui.tab === 'skills') h = viewSkills(); else if (ui.tab === 'city') h = viewCity();
+  body.innerHTML = h; body.dataset.key = key; body.scrollTop = st; updateTimers();
+}
+function renderAll() { renderHud(); renderSheet(); dirty = true; }
+const cargoLine = o => `${CONFIG.CARGO[o.cargo].icon} ${o.amt} ${CONFIG.CARGO[o.cargo].unit} ${CONFIG.CARGO[o.cargo].name}`;
+const lockBox = (txt) => `<div class="lock"><b>🔒</b>${txt}</div>`;
+
+function viewOrders() {
+  if (!S.depots.length) return lockBox('Gründe zuerst dein Depot.');
+  if (ui.view && ui.view.type === 'order') { const o = S.board.find(x => x.id === ui.view.id); if (o) return viewOrderDetail(o); ui.view = null; }
+  let h = '';
+  if (S.queue.length || lagerSlots()) {
+    h += `<h3>Lager-Warteschlange (${S.queue.length}/${lagerSlots()})</h3>`;
+    if (!S.queue.length) h += `<p class="small muted">Leer. Aufträge ohne freies Fahrzeug kannst du hier einplanen.</p>`;
+    for (const q of S.queue) h += `<div class="card"><div class="row"><b>${esc(q.order.firm)}</b><span class="pay">${fmtMoney(q.order.pay.total)}</span></div><div class="small">${cargoLine(q.order)} · ${cityName(q.order.from)} → ${cityName(q.order.to)}</div><div class="small muted">Frist: <span data-t="${q.order.deadline}"></span></div></div>`;
+  }
+  h += `<h3>Angebote (${S.board.length})</h3>`;
+  const free = freeVehicles();
+  for (const o of [...S.board].sort((a, b) => a.expires - b.expires)) {
+    const ok = free.some(v => fits(v, o));
+    h += `<button class="card" data-act="order" data-id="${o.id}">
+      <div class="row"><b>${esc(o.firm)}</b>${o.express ? '<span class="tag exp">Express</span>' : ''}<span class="pay">${fmtMoney(o.pay.total)}</span></div>
+      <div class="small">${cargoLine(o)} · ${cityName(o.from)} → ${cityName(o.to)} · ${o.km} km</div>
+      <div class="row small muted" style="margin-top:3px"><span class="tag ${ok ? 'ok' : 'no'}">${ok ? 'Fahrzeug frei' : 'kein Fahrzeug'}</span>
+      <span>Frist ${fmtDur(o.deadlineDur)}</span><span style="margin-left:auto">weg in <span data-t="${o.expires}"></span></span></div></button>`;
+  }
+  return h;
+}
+function viewOrderDetail(o) {
+  const p = o.pay, cg = CONFIG.CARGO[o.cargo], now = nowT();
+  let h = `<button class="back" data-act="back">‹ Zurück</button>
+    <div class="row"><b style="font-size:16px">${esc(o.firm)}</b>${o.express ? '<span class="tag exp">Express</span>' : ''}</div>
+    <div class="small">${cargoLine(o)}<br>${cityName(o.from)} (${WORLD.regions[CITIES[o.from].region].name}) → ${cityName(o.to)} (${WORLD.regions[CITIES[o.to].region].name})</div>
+    <h3>Vergütung</h3><table class="calc">
+    <tr><td>Grundbetrag</td><td>${fmtMoney(p.base, 2)}</td></tr>
+    <tr><td>${o.amt} ${cg.unit} × ${o.km} km × ${fmtNum(p.rate)} €</td><td>${fmtMoney(p.varP, 2)}</td></tr>
+    <tr><td>Zwischensumme</td><td>${fmtMoney(p.sub, 2)}</td></tr>
+    ${o.express ? `<tr><td>× ${fmtNum(CONFIG.EXPRESS_MULT, 1)} Express</td><td>${fmtMoney(p.exp, 2)}</td></tr>` : ''}
+    <tr><td>Ruf & Skills (${p.bonus >= 1 ? '+' : ''}${fmtNum((p.bonus - 1) * 100, 1)} %)</td><td>${fmtMoney(p.total - p.exp, 2)}</td></tr>
+    <tr class="sum"><td>Gesamt</td><td>${fmtMoney(p.total, 2)}</td></tr></table>
+    <p class="small muted">Frist ab Annahme: <b>${fmtDur(o.deadlineDur)}</b> · Angebot verfällt in <span data-t="${o.expires}"></span></p>
+    <h3>Fahrzeug wählen</h3>`;
+  const free = freeVehicles(), ok = free.filter(v => fits(v, o));
+  for (const v of ok) {
+    const j = buildJob(v, o, now), onTime = j.deliverAt <= now + o.deadlineDur, net = p.total - j.cost;
+    h += `<div class="card"><div class="row"><b>${esc(v.name)}</b><span class="small muted">Depot ${cityName(depotById(v.depot).city)}</span></div>
+      <div class="small">Lieferung in ${fmtDur(j.deliverAt - now)} · <span class="tag ${onTime ? 'ok' : 'no'}">${onTime ? 'pünktlich' : 'zu spät'}</span></div>
+      <div class="small muted">${Math.round(j.km)} km gesamt · Kosten ${fmtMoney(j.cost, 2)} · Gewinn ≈ <b>${fmtMoney(onTime ? net : p.total * CONFIG.LATE_PAY_MULT - j.cost)}</b></div>
+      <button class="btn full" data-act="dispatch" data-o="${o.id}" data-v="${v.id}">Losschicken</button></div>`;
+  }
+  if (!ok.length) {
+    const busy = S.vehicles.filter(v => (v.job || v.route) && fits(v, o)).length;
+    const wrong = free.filter(v => v.body !== o.cargo).length, small = free.filter(v => v.body === o.cargo && !fits(v, o)).length;
+    h += `<p class="small muted">Kein passendes Fahrzeug frei.${busy ? ` ${busy} passende(s) gerade unterwegs.` : ''}${wrong ? ` ${wrong} frei, aber mit falschem Aufbau (${CONFIG.BODIES[o.cargo]} nötig).` : ''}${small ? ` ${small} zu klein.` : ''}</p>`;
+  }
+  if (stageIdx() >= 2) {
+    const slots = lagerSlots();
+    h += slots ? `<button class="btn sec full" data-act="queueOrder" data-o="${o.id}" ${S.queue.length >= slots ? 'disabled' : ''}>🏬 Ins Lager einplanen (${S.queue.length}/${slots}) – Frist läuft sofort</button>`
+      : `<p class="small muted">Tipp: Mit einem Lager (Depots) kannst du Aufträge annehmen, auch wenn gerade kein Fahrzeug frei ist.</p>`;
+  }
+  return h;
+}
+function legText(v, L) {
+  const o = v.job.order;
+  return L.k === 'pickup' ? `→ Abholung in ${cityName(o.from)}` : L.k === 'load' ? `Lädt in ${cityName(o.from)}` : L.k === 'deliver' ? `→ Lieferung nach ${cityName(o.to)}` : L.k === 'unload' ? `Entlädt in ${cityName(o.to)}` : `Rückfahrt zum Depot`;
+}
+function viewFleet() {
+  if (!S.depots.length) return lockBox('Gründe zuerst dein Depot.');
+  if (ui.view && ui.view.type === 'buy') return viewBuy();
+  if (ui.view && ui.view.type === 'swap') { const v = vehById(ui.view.vid); if (v && !v.job && !v.route) return viewSwap(v); ui.view = null; }
+  const now = nowT(); let h = `<button class="btn full" data-act="buyView" style="margin:0 0 10px">＋ Fahrzeug kaufen</button>`;
+  for (const v of S.vehicles) {
+    const t = VEH(v), dep = depotById(v.depot);
+    h += `<div class="card" data-act="focusVeh" data-v="${v.id}"><div class="row"><b>${esc(v.name)}</b><span class="tag" style="background:${CONFIG.CARGO[v.body].color};color:#fff">${CONFIG.BODIES[v.body]}</span></div>
+      <div class="small muted">${t.cap[v.body]} ${CONFIG.CARGO[v.body].unit} · Depot ${cityName(dep.city)}${v.route ? ' · ↻ Fahrplan' : ''}</div>`;
+    if (v.job) {
+      const L = currentLeg(v.job, now), o = v.job.order;
+      h += `<div class="small" style="margin-top:4px">${legText(v, L)} · <span data-t="${L.t1}"></span></div>
+        <div class="prog"><i data-p0="${v.job.legs[0].t0}" data-p1="${v.job.endAt}"></i></div>
+        <div class="small muted" style="margin-top:3px">${v.job.done ? 'Geliefert ✓' : `Lieferfrist: <span data-t="${o.deadline}" data-late="${v.job.deliverAt > o.deadline ? 1 : 0}"></span>`}</div>`;
+    } else if (v.route) {
+      const c = contractById(v.route); h += `<div class="small" style="margin-top:4px">${c && c.active ? `Nächste Tour in <span data-t="${Math.max(c.nextAt, v.freeAt)}"></span>` : 'Fahrplan endet'}</div>`;
+    } else {
+      h += `<div class="small" style="margin-top:4px">🅿️ Im Depot, bereit</div>`;
+      if (stageIdx() >= 1 && Object.keys(t.cap).length > 1) h += `<button class="btn sec sm" style="margin-top:6px" data-act="swapView" data-v="${v.id}">Aufbau tauschen (${fmtMoney(CONFIG.BODY_SWAP_COST)})</button>`;
+    }
+    h += `</div>`;
+  }
+  return h;
+}
+function viewBuy() {
+  const vw = ui.view; if (!depotById(vw.depot)) vw.depot = S.depots[0].id;
+  const d = depotById(vw.depot), slots = CONFIG.DEPOT_SLOTS[d.lvl - 1], used = depotSlotsUsed(d), st = stageIdx();
+  let h = `<button class="back" data-act="back">‹ Zurück</button><h3>Depot</h3><div class="chips">`;
+  for (const x of S.depots) h += `<button class="chip ${x.id === vw.depot ? 'on' : ''}" data-act="buyDepot" data-d="${x.id}">${cityName(x.city)} (${depotSlotsUsed(x)}/${CONFIG.DEPOT_SLOTS[x.lvl - 1]})</button>`;
+  h += `</div><h3>Aufbau</h3><div class="chips">`;
+  for (const b of Object.keys(CONFIG.BODIES)) h += `<button class="chip ${b === vw.body ? 'on' : ''}" data-act="buyBody" data-b="${b}" ${b !== 'box' && st < 1 ? 'disabled' : ''}>${CONFIG.CARGO[b].icon} ${CONFIG.BODIES[b]}</button>`;
+  h += `</div>${st < 1 ? '<p class="small muted">Weitere Aufbauten ab Stufe Spediteur (Level 4).</p>' : ''}<h3>Fahrzeuge</h3>`;
+  for (const [k, t] of Object.entries(CONFIG.VEHICLES)) {
+    const cap = t.cap[vw.body]; let why = '';
+    if (!cap) why = 'Aufbau nicht möglich'; else if (d.lvl < t.depotLvl) why = `Depot-Stufe ${t.depotLvl} nötig`; else if (used >= slots) why = 'Depot voll'; else if (S.money < t.price) why = 'Zu wenig Geld';
+    h += `<div class="card"><div class="row"><b>${t.name}</b><span class="pay">${fmtMoney(t.price)}</span></div>
+      <div class="small muted">${cap ? cap + ' ' + CONFIG.CARGO[vw.body].unit : '–'} · Tempo ${Math.round(t.speed * 100)} % · ${fmtNum(t.costKm)} €/km</div>
+      <button class="btn full" data-act="buy" data-ty="${k}" ${why ? 'disabled' : ''}>${why || 'Kaufen'}</button></div>`;
+  }
+  return h;
+}
+function viewSwap(v) {
+  let h = `<button class="back" data-act="back">‹ Zurück</button><p class="small">${esc(v.name)} – neuer Aufbau für ${fmtMoney(CONFIG.BODY_SWAP_COST)}:</p>`;
+  for (const b of Object.keys(VEH(v).cap)) if (b !== v.body) h += `<button class="btn sec full" data-act="swap" data-v="${v.id}" data-b="${b}" ${S.money < CONFIG.BODY_SWAP_COST ? 'disabled' : ''}>${CONFIG.CARGO[b].icon} ${CONFIG.BODIES[b]} (${VEH(v).cap[b]} ${CONFIG.CARGO[b].unit})</button>`;
+  return h;
+}
+function viewDepots() {
+  if (!S.depots.length) return lockBox('Tippe auf der Karte auf eine Stadt, um dein erstes Depot zu gründen.');
+  const st = stageIdx(); let h = '';
+  for (const d of S.depots) {
+    const c = CITIES[d.city], up = CONFIG.DEPOT_UPGRADE[d.lvl];
+    h += `<div class="card"><div class="row"><b>🏭 ${c.name}</b><span class="tag">Stufe ${d.lvl}</span></div>
+      <div class="small muted">${WORLD.regions[c.region].name} · Fahrzeuge ${depotSlotsUsed(d)}/${CONFIG.DEPOT_SLOTS[d.lvl - 1]}${d.lager ? ` · Lager ${d.lager * CONFIG.LAGER_SLOTS_PER_LVL} Plätze` : ''}</div>`;
+    if (d.lvl < 4) h += st >= 1 ? `<button class="btn full sm" data-act="upgrade" data-d="${d.id}" ${S.money < up ? 'disabled' : ''}>Ausbau auf Stufe ${d.lvl + 1} (${fmtMoney(up)}) – ${CONFIG.DEPOT_SLOTS[d.lvl]} Plätze, ${Object.values(CONFIG.VEHICLES).find(t => t.depotLvl === d.lvl + 1).name}</button>` : `<p class="small muted">Ausbau ab Stufe Spediteur (Level 4).</p>`;
+    if (st >= 2 && d.lager < CONFIG.LAGER_COST.length) { const lc = CONFIG.LAGER_COST[d.lager]; h += `<button class="btn sec full sm" data-act="lager" data-d="${d.id}" ${S.money < lc ? 'disabled' : ''}>🏬 ${d.lager ? 'Lager erweitern' : 'Lager bauen'} (${fmtMoney(lc)}) +${CONFIG.LAGER_SLOTS_PER_LVL} Plätze</button>`; }
+    h += `</div>`;
+  }
+  h += `<h3>Expansion</h3>`;
+  if (st < 1) h += `<p class="small muted">Weitere Depots ab Stufe Spediteur (Level 4).</p>`;
+  else h += `<p class="small muted">Neues Depot: ${fmtMoney(CONFIG.NEW_DEPOT_COST)}, in einem neuen Land zusätzlich ${fmtMoney(CONFIG.LICENSE_COST)} Lizenz.</p><button class="btn full" data-act="newDepot">＋ Neues Depot auf der Karte wählen</button>`;
+  h += `<p class="small muted" style="margin-top:10px">Lizenzen: ${S.licenses.map(r => WORLD.regions[r].name).join(', ')}</p>
+    <h3>Statistik</h3><p class="small">Lieferungen: ${S.stats.delivered} (davon ${S.stats.late} zu spät) · Gewinn gesamt: ${fmtMoney(S.stats.earned)}</p>`;
+  return h;
+}
+function viewContracts() {
+  if (stageIdx() < 2) return lockBox(`Rahmenverträge und Fahrpläne ab Stufe Logistiker (Level ${CONFIG.STAGES[2].lvl}).`);
+  if (ui.view && ui.view.type === 'contract') { const c = S.contractBoard.find(x => x.id === ui.view.id); if (c) return viewContractDetail(c); ui.view = null; }
+  let h = `<h3>Aktive Fahrpläne (${S.contracts.length})</h3>`;
+  if (!S.contracts.length) h += `<p class="small muted">Noch keine. Wähle unten einen Vertrag und weise ein Fahrzeug zu – es fährt dann automatisch, auch offline.</p>`;
+  for (const c of S.contracts) {
+    const v = vehById(c.vehId);
+    h += `<div class="card"><div class="row"><b>${esc(c.firm)}</b><span class="pay">${fmtMoney(c.payPer)}/Tour</span></div>
+      <div class="small">${cargoLine(c)} · ${cityName(c.from)} → ${cityName(c.to)}</div>
+      <div class="small muted">Tour ${c.done}/${c.runs} · alle ${Math.round(c.interval / 60000)} Min. · ${v ? esc(v.name) : '–'}${c.late ? ` · ${c.late}× zu spät` : ''}</div>
+      ${c.active ? `<div class="small">Nächste Tour fällig: <span data-t="${c.nextAt}"></span></div><button class="btn warn sm" style="margin-top:6px" data-act="endContract" data-c="${c.id}">Vertrag beenden (Ruf −5)</button>` : '<div class="small">Läuft aus…</div>'}</div>`;
+  }
+  h += `<h3>Angebote</h3><p class="small muted">Neue Angebote in <span data-t="${S.contractBoardAt + CONFIG.CONTRACT_REFRESH_MIN * 60000}"></span></p>`;
+  for (const c of S.contractBoard) h += `<button class="card" data-act="contract" data-id="${c.id}"><div class="row"><b>${esc(c.firm)}</b><span class="pay">${fmtMoney(c.payPer)}/Tour</span></div>
+    <div class="small">${cargoLine(c)} · ${cityName(c.from)} → ${cityName(c.to)} · ${c.km} km</div>
+    <div class="small muted">${c.runs} Touren · alle ${Math.round(c.interval / 60000)} Min. · Bonus ${fmtMoney(c.payPer * CONFIG.CONTRACT_BONUS_RUNS)}</div></button>`;
+  return h;
+}
+function viewContractDetail(c) {
+  const now = nowT();
+  let h = `<button class="back" data-act="back">‹ Zurück</button><div class="row"><b style="font-size:16px">${esc(c.firm)}</b></div>
+    <div class="small">${cargoLine(c)}<br>${cityName(c.from)} → ${cityName(c.to)} · ${c.km} km</div>
+    <p class="small">${c.runs} Touren, alle ${Math.round(c.interval / 60000)} Min. Jede Tour muss vor der nächsten fälligen geliefert sein.<br>
+    Pro Tour ${fmtMoney(c.payPer, 2)} · Bonus am Ende ${fmtMoney(c.payPer * CONFIG.CONTRACT_BONUS_RUNS)}</p><h3>Fahrzeug fest zuweisen</h3>`;
+  const ok = freeVehicles().filter(v => fits(v, c));
+  for (const v of ok) {
+    const j = buildJob(v, c, now), cyc = j.endAt - now, fine = cyc <= c.interval;
+    h += `<div class="card"><div class="row"><b>${esc(v.name)}</b><span class="small muted">Depot ${cityName(depotById(v.depot).city)}</span></div>
+      <div class="small">Umlauf ${fmtDur(cyc)} · <span class="tag ${fine ? 'ok' : 'no'}">${fine ? 'schafft den Takt' : 'zu langsam'}</span> · Gewinn/Tour ≈ ${fmtMoney(c.payPer - j.cost)}</div>
+      <button class="btn full" data-act="acceptContract" data-c="${c.id}" data-v="${v.id}">Fahrplan starten</button></div>`;
+  }
+  if (!ok.length) h += `<p class="small muted">Kein passendes freies Fahrzeug (${CONFIG.BODIES[c.cargo]}, mind. ${c.amt} ${CONFIG.CARGO[c.cargo].unit}).</p>`;
+  return h;
+}
+function viewSkills() {
+  if (S.level < CONFIG.SKILL_FROM_LVL) return lockBox(`Skillpunkte ab Level ${CONFIG.SKILL_FROM_LVL} (Spediteur). Danach 1 Punkt pro Level.`);
+  let h = `<p>Verfügbare Punkte: <b>${S.skillPts}</b></p>`;
+  for (const [k, sk] of Object.entries(CONFIG.SKILLS)) {
+    const lv = S.skills[k];
+    h += `<div class="card"><div class="row"><b>${sk.name}</b><span class="tag">${lv}/${CONFIG.SKILL_MAX}</span></div><div class="small muted">${sk.desc}</div>
+      <button class="btn full sm" data-act="skill" data-k="${k}" ${S.skillPts < 1 || lv >= CONFIG.SKILL_MAX ? 'disabled' : ''}>${lv >= CONFIG.SKILL_MAX ? 'Maximum' : '+1 Stufe'}</button></div>`;
+  }
+  return h;
+}
+function viewCity() {
+  const c = CITIES[ui.sel], dep = depotAtCity(c.i), st = stageIdx();
+  let h = `<p class="small muted">${WORLD.regions[c.region].name}${c.capital ? ' · Hauptstadt' : ''} · ${['', 'Kleinstadt', 'Mittelstadt', 'Großstadt'][c.size]}</p>`;
+  if (dep) h += `<div class="card"><b>🏭 Dein Depot</b> · Stufe ${dep.lvl} · ${depotSlotsUsed(dep)} Fahrzeuge</div>`;
+  else if (S.depots.length && st >= 1) { const lic = S.licenses.includes(c.region), cost = CONFIG.NEW_DEPOT_COST + (lic ? 0 : CONFIG.LICENSE_COST);
+    h += `<button class="btn full" data-act="depotHere" data-c="${c.i}" ${S.money < cost ? 'disabled' : ''}>Depot hier gründen (${fmtMoney(cost)}${lic ? '' : ' inkl. Lizenz'})</button>`; }
+  h += `<h3>Firmen</h3>`;
+  for (const f of FIRMS[c.i]) h += `<div class="small" style="padding:3px 0">${CONFIG.CARGO[f.cargo].icon} ${esc(f.name)}</div>`;
+  const os = S.board.filter(o => o.from === c.i || o.to === c.i);
+  if (os.length) { h += `<h3>Aufträge mit ${c.name}</h3>`; for (const o of os) h += `<button class="card" data-act="order" data-id="${o.id}"><div class="row"><b>${esc(o.firm)}</b><span class="pay">${fmtMoney(o.pay.total)}</span></div><div class="small">${cityName(o.from)} → ${cityName(o.to)}</div></button>`; }
+  return h;
+}
+
+/* Timer-Anzeigen jede Sekunde aktualisieren, ohne neu zu rendern */
+function updateTimers() {
+  const now = nowT();
+  document.querySelectorAll('[data-t]').forEach(el => {
+    if (el.tagName === 'BUTTON') return;
+    const t = +el.dataset.t, r = t - now;
+    el.textContent = r > 0 ? fmtDur(r) : (el.dataset.late !== undefined ? 'abgelaufen' : '0:00');
+    if (el.dataset.late === '1') el.style.color = '#c0503a';
+  });
+  document.querySelectorAll('[data-p0]').forEach(el => { const a = +el.dataset.p0, b = +el.dataset.p1; el.style.width = clamp((now - a) / Math.max(1, b - a), 0, 1) * 100 + '%'; });
+}
+
+/* Toasts, Modal, Banner */
+function toast(msg, cls = '') {
+  const t = document.createElement('div'); t.className = 'toast ' + cls; t.textContent = msg; const box = $('toasts');
+  box.appendChild(t); while (box.children.length > 3) box.firstChild.remove(); setTimeout(() => t.remove(), 3200);
+}
+function openModal(html) { $('modalBox').innerHTML = html; $('modal').classList.remove('hidden'); }
+function closeModal() { $('modal').classList.add('hidden'); ui.confirmCb = null; }
+function confirmBox(title, text, yes, cb, danger) { ui.confirmCb = cb; openModal(`<h2>${title}</h2><p>${text}</p><div class="row" style="gap:8px;margin-top:12px"><button class="btn sec" style="flex:1" data-act="modalClose">Abbrechen</button><button class="btn ${danger ? 'warn' : ''}" style="flex:1" data-act="confirmYes">${yes}</button></div>`); }
+function setMode(m) {
+  ui.mode = m;
+  $('banner').classList.toggle('hidden', !m);
+  if (m === 'firstDepot') { $('bannerText').textContent = 'Tippe auf eine Stadt, um dein erstes Depot zu gründen.'; $('bannerCancel').style.display = 'none'; }
+  if (m === 'newDepot') { $('bannerText').textContent = 'Tippe auf eine Stadt ohne Depot.'; $('bannerCancel').style.display = ''; }
+}
+const LOGO = `<svg width="84" height="84" viewBox="0 0 84 84"><circle cx="42" cy="42" r="38" fill="#1f6b4a"/><circle cx="42" cy="42" r="30" fill="none" stroke="#f4efe3" stroke-width="2" stroke-dasharray="4 5"/>
+  <path d="M22 54 L36 32 L50 46 L62 26" fill="none" stroke="#b8891e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="22" cy="54" r="5" fill="#f4efe3"/><circle cx="62" cy="26" r="5" fill="#f4efe3"/></svg>`;
+function showMainMenu() {
+  const has = S && S.depots.length;
+  openModal(`<div class="title-logo">${LOGO}<h1>Kurs &amp; Fracht</h1><small>Spedition im ${WORLD.name} · v${CONFIG.VERSION}</small></div>
+    <button class="btn full" data-act="${has ? 'resume' : 'newGame'}">${has ? 'Weiterspielen' : 'Neues Spiel'}</button>
+    <button class="btn sec full" data-act="help">Anleitung</button>
+    <button class="btn sec full" data-act="toggleSound">Ton: ${S.settings.sound ? 'an' : 'aus'}</button>
+    ${has ? '<button class="btn sec full" data-act="reset">Spielstand zurücksetzen</button>' : ''}
+    ${CONFIG.DEBUG ? `<h3>Debug</h3><div class="row" style="gap:6px"><button class="btn sec sm" data-act="dbgMoney">+10.000 €</button><button class="btn sec sm" data-act="dbgLvl">+1 Level</button><button class="btn sec sm" data-act="dbgTime">+10 Min.</button></div>` : ''}`);
+}
+function showHelp() {
+  openModal(`<h2>Anleitung</h2><ul>
+    <li><b>Depot gründen:</b> Tippe auf eine Stadt. Du startest mit einem Transporter.</li>
+    <li><b>Aufträge:</b> In der Börse einen Auftrag wählen, Fahrzeug aussuchen, losschicken. Das Fahrzeug holt die Ware ab, liefert und fährt zurück.</li>
+    <li><b>Frist:</b> Pünktlich gibt Geld, XP und Ruf. Zu spät nur die halbe Zahlung und Rufverlust. Express zahlt ×1,5, ist aber knapper.</li>
+    <li><b>Echtzeit:</b> Fahrten laufen in echten Minuten weiter – auch wenn das Spiel geschlossen ist.</li>
+    <li><b>Spediteur (Level 4):</b> Depots ausbauen, größere Fahrzeuge, Aufbauten für Kühl-, Schütt- und Tankgut, Depots in anderen Ländern, Skills.</li>
+    <li><b>Logistiker (Level 8):</b> Rahmenverträge – ein Fahrzeug fährt automatisch nach Fahrplan. Lager: Aufträge einplanen, auch wenn kein Fahrzeug frei ist.</li>
+    <li><b>Karte:</b> Ziehen zum Verschieben, zwei Finger oder Mausrad zum Zoomen.</li></ul>
+    <button class="btn full" data-act="${S.depots.length ? 'modalClose' : 'menu'}">Verstanden</button>`);
+}
+
+/* =========================================================
+   5. EINGABE
+   ========================================================= */
+const ptrs = new Map(); let pinch = null, panMoved = false, downInfo = null;
+canvas.addEventListener('pointerdown', e => {
+  ensureAudio(); canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (ptrs.size === 1) { panMoved = false; downInfo = { x: e.clientX, y: e.clientY, t: performance.now() }; }
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), s: cam.s, wx: cam.x + (a.x + b.x) / 2 / cam.s, wy: cam.y + (a.y + b.y) / 2 / cam.s }; panMoved = true; }
+});
+canvas.addEventListener('pointermove', e => {
+  const p = ptrs.get(e.pointerId); if (!p) return;
+  if (ptrs.size === 1) {
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    if (downInfo && Math.hypot(e.clientX - downInfo.x, e.clientY - downInfo.y) > 8) panMoved = true;
+    if (panMoved) { cam.x -= dx / cam.s; cam.y -= dy / cam.s; clampCam(); dirty = true; }
+  }
+  p.x = e.clientX; p.y = e.clientY;
+  if (ptrs.size === 2 && pinch) {
+    const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    cam.s = clamp(pinch.s * d / Math.max(1, pinch.d), fitS * CONFIG.ZOOM_MIN, fitS * CONFIG.ZOOM_MAX);
+    cam.x = pinch.wx - mx / cam.s; cam.y = pinch.wy - my / cam.s; clampCam(); dirty = true;
+  }
+});
+function endPtr(e) {
+  if (!ptrs.has(e.pointerId)) return;
+  if (ptrs.size === 1 && !panMoved && downInfo && performance.now() - downInfo.t < 500) tapMap(e.clientX, e.clientY);
+  ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null;
+  if (ptrs.size === 1) { downInfo = null; panMoved = true; }
+}
+canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointercancel', endPtr);
+canvas.addEventListener('wheel', e => {
+  e.preventDefault(); const wx = cam.x + e.clientX / cam.s, wy = cam.y + e.clientY / cam.s;
+  cam.s = clamp(cam.s * (e.deltaY < 0 ? 1.15 : 1 / 1.15), fitS * CONFIG.ZOOM_MIN, fitS * CONFIG.ZOOM_MAX);
+  cam.x = wx - e.clientX / cam.s; cam.y = wy - e.clientY / cam.s; clampCam(); dirty = true;
+}, { passive: false });
+
+function tapMap(x, y) {
+  let best = -1, bd = 24;
+  for (const c of CITIES) { const d = Math.hypot(sx(c.x) - x, sy(c.y) - y); if (d < bd) { bd = d; best = c.i; } }
+  if (best < 0) { if (!ui.mode) { ui.sel = -1; if (ui.tab === 'city') ui.tab = null; ui.focusVeh = null; renderAll(); } return; }
+  sfx('click');
+  const c = CITIES[best];
+  if (ui.mode === 'firstDepot') { confirmBox('Erstes Depot', `Depot in <b>${c.name}</b> (${WORLD.regions[c.region].name}) gründen? Du bekommst einen Transporter dazu.`, 'Gründen', () => { setMode(null); createDepot(best, true); ui.tab = 'orders'; ui.view = null; renderAll(); setTimeout(() => toast('Wähle einen Auftrag mit „Fahrzeug frei“.'), 600); }); return; }
+  if (ui.mode === 'newDepot') {
+    if (depotAtCity(best)) { toast('Hier steht schon ein Depot.'); return; }
+    const lic = S.licenses.includes(c.region), cost = CONFIG.NEW_DEPOT_COST + (lic ? 0 : CONFIG.LICENSE_COST);
+    confirmBox('Neues Depot', `Depot in <b>${c.name}</b> gründen für ${fmtMoney(cost)}${lic ? '' : ` (inkl. Lizenz für ${WORLD.regions[c.region].name})`}?`, 'Gründen', () => { if (createDepot(best, false)) { setMode(null); ui.tab = 'depots'; renderAll(); } }); return;
+  }
+  ui.sel = best; ui.tab = 'city'; ui.view = null; renderAll();
+}
+
+const ACTIONS = {
+  closeSheet() { ui.tab = null; ui.view = null; ui.sel = -1; },
+  back() { ui.view = null; },
+  order(d) { ui.tab = 'orders'; ui.view = { type: 'order', id: +d.id }; const o = S.board.find(x => x.id === +d.id); if (o) { const a = CITIES[o.from], b = CITIES[o.to]; centerOn((a.x + b.x) / 2, (a.y + b.y) / 2); } },
+  dispatch(d) { dispatch(+d.o, +d.v); },
+  queueOrder(d) { queueOrder(+d.o); },
+  buyView() { ui.view = { type: 'buy', depot: S.depots[0].id, body: 'box' }; },
+  buyDepot(d) { ui.view.depot = +d.d; }, buyBody(d) { ui.view.body = d.b; },
+  buy(d) { buyVehicle(d.ty, ui.view.body, ui.view.depot); },
+  swapView(d) { ui.view = { type: 'swap', vid: +d.v }; }, swap(d) { swapBody(+d.v, d.b); },
+  focusVeh(d) { const v = vehById(+d.v); ui.focusVeh = v.id; if (v.job) { vehPos(v, nowT(), tmpP); centerOn(tmpP.x, tmpP.y); } else { const c = CITIES[depotById(v.depot).city]; centerOn(c.x, c.y); } },
+  upgrade(d) { upgradeDepot(+d.d); }, lager(d) { buildLager(+d.d); },
+  newDepot() { ui.tab = null; ui.view = null; setMode('newDepot'); },
+  depotHere(d) { const c = +d.c; ui.mode = 'newDepot'; tapMap(sx(CITIES[c].x), sy(CITIES[c].y)); ui.mode = null; },
+  cancelMode() { setMode(null); },
+  contract(d) { ui.view = { type: 'contract', id: +d.id }; const c = S.contractBoard.find(x => x.id === +d.id); if (c) { const a = CITIES[c.from], b = CITIES[c.to]; centerOn((a.x + b.x) / 2, (a.y + b.y) / 2); } },
+  acceptContract(d) { acceptContract(+d.c, +d.v); },
+  endContract(d) { confirmBox('Vertrag beenden?', 'Die laufende Tour wird noch zu Ende gefahren. Du verlierst 5 Ruf.', 'Beenden', () => endContract(+d.c), true); },
+  skill(d) { learnSkill(d.k); },
+  menu() { showMainMenu(); },
+  resume() { closeModal(); },
+  newGame() { closeModal(); setMode('firstDepot'); fitView(); },
+  help() { showHelp(); },
+  toggleSound() { S.settings.sound = !S.settings.sound; save(); showMainMenu(); },
+  reset() { confirmBox('Spielstand löschen?', 'Dein gesamter Fortschritt geht verloren. Das kann nicht rückgängig gemacht werden.', 'Löschen', () => { try { localStorage.removeItem(CONFIG.SAVE_KEY); } catch (e) { } S = newState(); ui.tab = null; ui.view = null; ui.sel = -1; setMode(null); renderAll(); showMainMenu(); }, true); },
+  modalClose() { closeModal(); },
+  confirmYes() { const cb = ui.confirmCb; closeModal(); if (cb) cb(); },
+  dbgMoney() { S.money += 10000; save(); }, dbgLvl() { addXp(CONFIG.XP_NEED(S.level) - S.xp, { msgs: [] }); refreshBoards(nowT()); save(); },
+  dbgTime() { S.timeOffset += 600000; const s = processEvents(nowT(), false); refreshBoards(nowT()); toast(`+10 Min.: ${s.deliveries} Lieferungen`); save(); }
+};
+document.addEventListener('click', e => {
+  ensureAudio();
+  const tb = e.target.closest('[data-tab]');
+  if (tb) { const t = tb.dataset.tab; sfx('click'); if (t === 'menu') { showMainMenu(); return; } if (ui.tab === t && !ui.view) { ui.tab = null; } else { ui.tab = t; ui.view = null; } if (ui.tab !== 'city') ui.sel = -1; renderAll(); return; }
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  const fn = ACTIONS[el.dataset.act]; if (!fn) return;
+  if (el.dataset.act !== 'focusVeh' || !e.target.closest('button')) { fn(el.dataset); if (!['dispatch', 'queueOrder', 'buy', 'swap', 'upgrade', 'lager', 'acceptContract', 'skill'].includes(el.dataset.act)) renderAll(); else renderHud(); }
+});
+$('modal').addEventListener('click', e => { if (e.target.id === 'modal' && S.depots.length && !ui.confirmCb) closeModal(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if (!$('modal').classList.contains('hidden')) { if (S.depots.length) closeModal(); } else if (ui.mode === 'newDepot') setMode(null); else { ui.tab = null; ui.view = null; renderAll(); } }
+  const map = { '1': 'orders', '2': 'fleet', '3': 'depots', '4': 'contracts', '5': 'skills' };
+  if (map[e.key] && $('modal').classList.contains('hidden')) { ui.tab = map[e.key]; ui.view = null; renderAll(); }
+  if ((e.key === 'm' || e.key === 'M') && $('modal').classList.contains('hidden')) showMainMenu();
+});
+document.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('gesturestart', e => e.preventDefault());
+
+/* ---------- Ton (Web Audio, erst nach Interaktion) ---------- */
+let AC = null;
+function ensureAudio() { try { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); else if (AC.state === 'suspended') AC.resume(); } catch (e) { } }
+function tone(f, d, type = 'sine', vol = 0.07, delay = 0) {
+  const t0 = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.value = f; g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+  o.connect(g).connect(AC.destination); o.start(t0); o.stop(t0 + d + 0.02);
+}
+function sfx(n) {
+  if (!S || !S.settings.sound || !AC || AC.state !== 'running') return;
+  if (n === 'coin') { tone(880, 0.09); tone(1320, 0.14, 'sine', 0.06, 0.07); }
+  else if (n === 'click') tone(620, 0.04, 'triangle', 0.04);
+  else if (n === 'late') tone(196, 0.3, 'sawtooth', 0.04);
+  else if (n === 'go') { tone(330, 0.07, 'square', 0.03); tone(440, 0.09, 'square', 0.03, 0.06); }
+  else if (n === 'level') [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.16, 'triangle', 0.06, i * 0.09));
+}
+
+/* =========================================================
+   6. SPEICHERN / LADEN
+   ========================================================= */
+let saveBlocked = false;
+function save() { if (!S || saveBlocked) return; S.lastSeen = Date.now(); try { localStorage.setItem(CONFIG.SAVE_KEY, JSON.stringify(S)); } catch (e) { } }
+function migrate(d) {
+  if (!d || typeof d !== 'object' || !d.v) return null;
+  // Zukünftige Formatänderungen hier: if (d.v === 1) { …; d.v = 2; }
+  const base = newState();
+  for (const k of Object.keys(base)) if (d[k] === undefined) d[k] = base[k];
+  return d;
+}
+function load() {
+  let raw = null; try { raw = localStorage.getItem(CONFIG.SAVE_KEY); } catch (e) { }
+  if (!raw) return null;
+  try {
+    const d = JSON.parse(raw);
+    if (d.v > CONFIG.SAVE_VERSION) { saveBlocked = true; toast('Spielstand stammt aus einer neueren Version – wird nicht überschrieben.', 'bad'); return null; }
+    return migrate(d);
+  } catch (e) { saveBlocked = true; toast('Spielstand beschädigt – wird nicht überschrieben.', 'bad'); return null; }
+}
+function catchUp(showSummary) {
+  const away = Date.now() - (S.lastSeen || Date.now()), sum = processEvents(nowT(), false); refreshBoards(nowT());
+  if (showSummary && (sum.deliveries || sum.msgs.length) && away > 30000) {
+    openModal(`<h2>Willkommen zurück!</h2><p>Du warst ${fmtAway(away)} weg. In der Zwischenzeit:</p><ul>
+      <li>${sum.deliveries} Lieferung(en)${sum.late ? `, davon ${sum.late} zu spät` : ''}</li><li>Gewinn: <b>${fmtMoney(sum.net)}</b></li>
+      ${sum.msgs.map(m => `<li>${esc(m)}</li>`).join('')}</ul><button class="btn full" data-act="modalClose">Weiter</button>`);
+  }
+  save(); renderAll();
+}
+
+/* =========================================================
+   7. START & SPIELSCHLEIFE
+   ========================================================= */
+let lastFrame = 0, lastLogic = 0, lastTimer = 0, lastSave = 0, fpsC = 0, fpsT = 0;
+function fitView() { cam.s = fitS; cam.x = WORLD.w / 2 - W / 2 / cam.s; cam.y = WORLD.h / 2 - (60 + (H - 126) / 2) / cam.s; dirty = true; }
+function frame(ts) {
+  if (!ui.running) return;
+  requestAnimationFrame(frame);
+  if (ts - lastLogic > 250) {
+    lastLogic = ts; const now = nowT();
+    const sum = processEvents(now, true), ch = refreshBoards(now);
+    if (sum.msgs.length) { sum.msgs.forEach(m => toast(m, 'good')); if (sum.level) sfx('level'); }
+    if (sum.events || ch) { save(); renderAll(); }
+  }
+  if (ts - lastTimer > 1000) { lastTimer = ts; updateTimers(); renderHud(); }
+  if (ts - lastSave > CONFIG.AUTOSAVE_SEC * 1000) { lastSave = ts; save(); }
+  const moving = S.vehicles.some(v => v.job);
+  if ((dirty || moving) && ts - lastFrame >= 1000 / CONFIG.MAX_FPS - 2) {
+    lastFrame = ts; dirty = false; render();
+    if (CONFIG.DEBUG) { fpsC++; if (ts - fpsT > 1000) { $('fps').textContent = fpsC + ' fps'; fpsC = 0; fpsT = ts; } }
+  }
+}
+function startLoop() { if (ui.running) return; ui.running = true; requestAnimationFrame(frame); }
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { save(); ui.running = false; }
+  else { catchUp(true); startLoop(); }
+});
+window.addEventListener('pagehide', save);
+window.addEventListener('resize', () => { resize(); clampCam(); });
+
+function init() {
+  buildWorld();
+  resize(); fitView();
+  if (CONFIG.DEBUG) $('fps').style.display = 'block';
+  S = load() || newState();
+  renderAll();
+  if (S.depots.length) catchUp(true);
+  showMainMenu();
+  startLoop();
+}
+init();
+</script>
+</body>
+</html>
