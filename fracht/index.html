@@ -5,9 +5,19 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#1f4d3a">
 <title>Kurs & Fracht</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <!--
   Kurs & Fracht – Logistik-Aufbauspiel im erfundenen Land Lindmark
   Änderungsprotokoll
+  v0.3.0 (2026-12-14): Installierbar (Manifest, Service Worker, offline), Benachrichtigungen bei Lieferung/Rückkehr,
+                       Stufe 4 Industrieller (Rohstoffbetriebe, Werke, Großmärkte mit schwankenden Preisen),
+                       Fahrer mit Lohn pro km, Verschleiß und Wartung, Ereignisse (Stau, Wintereinbruch, Hafenstreik,
+                       Messe – nur für neue Fahrten), Statistik-Seite. Spielstand-Format 2 (Migration aus Format 1).
+  v0.2.0 (2026-12-14): Cloud-Sync über Firebase (gleiche Konten wie die anderen Spiele): Anmelden, Konto anlegen,
+                       Passwort vergessen, automatischer Abgleich, Auswahl bei zwei verschiedenen Ständen.
+                       Fix: „Willkommen zurück“-Fenster wurde beim Start vom Hauptmenü verdeckt.
   v0.1.0 (2026-12-13): Erste Version. Land Lindmark (12 Länder, 50 Städte, Flüsse, Seen, Alpen),
                        Stufen Disponent / Spediteur / Logistiker, Auftragsbörse mit Fristen,
                        Fahrzeuge + Aufbauten, Depots + Lizenzen, Skills, Rahmenverträge (Fahrpläne),
@@ -48,7 +58,7 @@ button{font:inherit;color:inherit;cursor:pointer}
   display:flex;background:rgba(244,239,227,.97);border-top:1px solid var(--line);z-index:10}
 #tabs button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;
   font-size:20px;position:relative;padding:0}
-#tabs button span{font-size:10.5px;margin-top:2px;color:var(--muted)}
+#tabs button span{font-size:10px;margin-top:2px;color:var(--muted)}
 #tabs button.on{background:rgba(31,107,74,.1)}
 #tabs button.on span{color:var(--accentDark);font-weight:700}
 #tabs button.locked{opacity:.45}
@@ -118,6 +128,18 @@ h3:first-child{margin-top:2px}
 .modal-box h2{margin:0 0 8px;font-family:Georgia,serif;color:var(--accentDark)}
 .modal-box p,.modal-box li{line-height:1.45}
 .modal-box ul{padding-left:18px}
+.inp{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;margin:4px 0;background:#fff;-webkit-user-select:text;user-select:text}
+.cmp{display:flex;gap:8px;margin:10px 0}.cmp .card{flex:1;margin:0}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.kpi b{display:block;font-size:18px;font-variant-numeric:tabular-nums}.kpi span{font-size:11.5px;color:var(--muted)}
+.chart{width:100%;height:auto;display:block;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.chart rect.bar{fill:var(--accent)}.chart rect.bar.neg{fill:var(--warn)}.chart rect.hit{fill:transparent;cursor:pointer}
+.chart text{font:10px system-ui,sans-serif;fill:var(--muted)}.chart line{stroke:#e3dac4;stroke-width:1}
+.cap{font-size:12.5px;min-height:18px;margin:4px 2px 10px;color:var(--ink)}
+table.tbl{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+table.tbl th,table.tbl td{text-align:left;padding:5px 4px;border-bottom:1px solid var(--line)}table.tbl td.r,table.tbl th.r{text-align:right}
+.cond{height:5px;background:#e6dcc6;border-radius:3px;overflow:hidden;margin-top:5px}.cond i{display:block;height:100%}
 .title-logo{display:flex;flex-direction:column;align-items:center;margin:4px 0 14px}
 .title-logo h1{font-family:Georgia,serif;font-size:32px;margin:8px 0 0;color:var(--accentDark)}
 .title-logo small{color:var(--muted)}
@@ -143,6 +165,7 @@ h3:first-child{margin-top:2px}
   <button data-tab="fleet">🚚<span>Flotte</span></button>
   <button data-tab="depots">🏭<span>Depots</span></button>
   <button data-tab="contracts" id="tContracts">🔁<span>Verträge</span></button>
+  <button data-tab="industry" id="tIndustry">🏗️<span>Industrie</span></button>
   <button data-tab="skills" id="tSkills">⭐<span>Skills</span><em id="bSkills"></em></button>
   <button data-tab="menu">☰<span>Menü</span></button>
 </nav>
@@ -161,10 +184,10 @@ h3:first-child{margin-top:2px}
    1. CONFIG – alle Balancing-Werte an einer Stelle
    ========================================================= */
 const CONFIG = {
-  VERSION: '0.1.0',
+  VERSION: '0.3.0',
   DEBUG: /[?&]debug=1/.test(location.search),
   SAVE_KEY: 'kursfracht_save',
-  SAVE_VERSION: 1,
+  SAVE_VERSION: 2,
 
   KM_PER_MIN: 40,          // Spiel-km pro echter Minute bei Tempo 1.0
   ROAD_FACTOR: 1.15,       // Straße ist länger als Luftlinie
@@ -208,7 +231,8 @@ const CONFIG = {
   STAGES: [
     { name: 'Disponent',  lvl: 1, pickupKm: 110, maxKm: 200 },
     { name: 'Spediteur',  lvl: 4, pickupKm: 140, maxKm: 300 },
-    { name: 'Logistiker', lvl: 8, pickupKm: 200, maxKm: 480 }
+    { name: 'Logistiker', lvl: 8, pickupKm: 200, maxKm: 480 },
+    { name: 'Industrieller', lvl: 12, pickupKm: 220, maxKm: 520 }
   ],
   XP_BASE: 10, XP_PER_KM: 0.2, XP_EXPRESS_MULT: 1.5, XP_LATE_MULT: 0.5,
   XP_NEED: lvl => Math.round(60 * Math.pow(lvl, 1.45)),
@@ -224,7 +248,57 @@ const CONFIG = {
   CONTRACT_BOARD: 3, CONTRACT_RUNS: [8, 14], CONTRACT_PAY_MULT: 1.1, CONTRACT_BONUS_RUNS: 2,
   CONTRACT_INTERVAL_FACTOR: 1.5, CONTRACT_MIN_INTERVAL_MIN: 12, CONTRACT_REFRESH_MIN: 30,
 
+  // Fahrer & Verschleiß
+  DRIVER_HIRE: 500,          // Einstellungsgebühr beim Fahrzeugkauf
+  DRIVER_WAGE_KM: 0.12,      // Lohn pro gefahrenem km
+  WEAR_PER_KM: 0.025,        // Zustand in % pro km
+  WEAR_SLOW_BELOW: 50,       // darunter langsamer …
+  WEAR_MIN_SPEED: 0.7,       // … bis auf 70 % Tempo bei 0 % Zustand
+  MAINT_COST_PCT: 0.0015,    // Wartung: Kosten je % = Fahrzeugpreis × Wert
+  MAINT_MIN_PER_PCT: 0.08,   // Wartung: Minuten Werkstatt je %
+
+  // Ereignisse (treffen nur neue Fahrten; Fristen werden verlängert)
+  EVENT_GAP_MIN: [10, 25], EVENT_MAX: 2,
+  EVENTS: {
+    stau:   { name: 'Stau',           icon: '🚧', scope: 'region', factor: 0.75, dur: [15, 35], weight: 35 },
+    winter: { name: 'Wintereinbruch', icon: '❄️', scope: 'region', factor: 0.6,  dur: [25, 60], weight: 20, regions: [8, 10, 11] },
+    streik: { name: 'Hafenstreik',    icon: '🪧', scope: 'city',   dur: [20, 45], weight: 20, cities: ['Kalmhafen', 'Sundhaven', 'Salzwiek', 'Bodenhafen'] },
+    messe:  { name: 'Messe',          icon: '🎪', scope: 'city',   dur: [30, 60], weight: 25, payMult: 1.3, chance: 0.35 }
+  },
+
+  // Industrie (Stufe 4)
+  GOODS: {
+    kies:        { name: 'Kies',          cargo: 'bulk', price: 40 },
+    getreide:    { name: 'Getreide',      cargo: 'bulk', price: 42 },
+    holz:        { name: 'Rundholz',      cargo: 'bulk', price: 45 },
+    milch:       { name: 'Milch',         cargo: 'tank', price: 48 },
+    beton:       { name: 'Beton',         cargo: 'bulk', price: 240 },
+    mehl:        { name: 'Mehl',          cargo: 'box',  price: 250 },
+    schnittholz: { name: 'Schnittholz',   cargo: 'box',  price: 260 },
+    kaese:       { name: 'Käse',          cargo: 'cool', price: 280 }
+  },
+  PLANTS: {
+    kieswerk:  { name: 'Kieswerk',     icon: '⛏️', out: 'kies',        cost: 30000 },
+    hof:       { name: 'Getreidehof',  icon: '🌾', out: 'getreide',    cost: 30000 },
+    forst:     { name: 'Forstbetrieb', icon: '🌲', out: 'holz',        cost: 30000 },
+    milchhof:  { name: 'Milchhof',     icon: '🐄', out: 'milch',       cost: 30000 },
+    betonwerk: { name: 'Betonwerk',    icon: '🏗️', in: 'kies',     out: 'beton',       cost: 50000 },
+    muehle:    { name: 'Mühle',        icon: '🌀', in: 'getreide', out: 'mehl',        cost: 50000 },
+    saegewerk: { name: 'Sägewerk',     icon: '🪚', in: 'holz',     out: 'schnittholz', cost: 50000 },
+    molkerei:  { name: 'Molkerei',     icon: '🧀', in: 'milch',    out: 'kaese',       cost: 50000 }
+  },
+  PLANT_RATE: [40, 70, 100],        // Einheiten pro Stunde je Stufe (Rohstoff: erzeugt, Werk: verarbeitet)
+  PLANT_CAP: [100, 180, 280],       // Lagerplatz je Stufe (Eingang und Ausgang)
+  PLANT_UPGRADE: [0, 25000, 45000],
+  MARKET_SWING: 0.25, MARKET_PERIOD_H: 6, MARKET_MIN_SIZE: 3,
+  XP_INDUSTRY: 15,
+
+  NOTIFY_CHECK_SEC: 30,      // Prüfabstand für Benachrichtigungen, solange die App im Hintergrund ist
+  STATS_DAYS: 30, STATS_ROUTES: 80,
+
   OFFLINE_MAX_EVENTS: 50000,
+  CLOUD_INTERVAL_SEC: 120, // regelmäßiger Abgleich, wenn angemeldet
+  CLOUD_DEBOUNCE_SEC: 4,   // Abgleich kurz nach einer Spieleraktion
   AUTOSAVE_SEC: 15,
   ZOOM_MIN: 0.6, ZOOM_MAX: 9,
   MAX_FPS: 30
@@ -281,6 +355,7 @@ const FIRM_TYPES = {
   bulk: ['Kieswerk','Baustoffe','Agrarhandel','Sandgrube','Zementlager'],
   tank: ['Ölmühle','Brauerei','Chemiewerk','Mineralbrunnen','Heizölhandel']
 };
+const FIRSTNAMES = ['Anke','Bernd','Carla','Dieter','Elif','Frank','Greta','Hannes','Ines','Jonas','Katrin','Lars','Mira','Nils','Olga','Paul','Rieke','Sven','Tanja','Uwe','Vera','Willi','Yusuf','Zoe'];
 const SURNAMES = ['Brandt','Möller','Hagen','Kessler','Vogt','Lindner','Albers','Reuter','Wendt','Seidel','Krämer','Ostrow',
   'Falk','Behrens','Thiel','Wagner','Haas','Lorenz','Petersen','Engel','Jansen','Kuhn','Roth','Pohl'];
 
@@ -288,7 +363,7 @@ const SURNAMES = ['Brandt','Möller','Hagen','Kessler','Vogt','Lindner','Albers'
    2. SPIELZUSTAND
    ========================================================= */
 let S = null;                      // gespeicherter Zustand
-const ui = { tab: null, view: null, sel: -1, mode: null, focusVeh: null, confirmCb: null, running: false };
+const ui = { modal: null, tab: null, view: null, sel: -1, mode: null, focusVeh: null, confirmCb: null, running: false };
 let CITIES = [], N = 0, DIST = null, NEXT = null, EDGES = [], FIRMS = [];
 let landPath, coastPath, borderPath, roadPath, mountainPath, riverPaths = [], tintCanvas = null, regionCenters = [];
 
@@ -297,7 +372,8 @@ function newState() {
     v: CONFIG.SAVE_VERSION, created: Date.now(), money: CONFIG.START_MONEY, xp: 0, level: 1, rep: CONFIG.REP_START,
     skillPts: 0, skills: { speed: 0, pay: 0, load: 0, board: 0 }, depots: [], licenses: [], vehicles: [],
     board: [], queue: [], contracts: [], contractBoard: [], contractBoardAt: 0, nextId: 1,
-    stats: { delivered: 0, late: 0, earned: 0 }, timeOffset: 0, settings: { sound: true }, lastSeen: Date.now(), tutorialDone: false
+    stats: { delivered: 0, late: 0, earned: 0 }, actionAt: 0, timeOffset: 0, settings: { sound: true, notify: false }, lastSeen: Date.now(), tutorialDone: false,
+    plants: [], events: [], nextEventAt: 0, hist: { days: {}, routes: {} }
   };
 }
 
@@ -326,7 +402,10 @@ function stageIdx() { let s = 0; CONFIG.STAGES.forEach((st, i) => { if (S.level 
 const stage = () => CONFIG.STAGES[stageIdx()];
 function unlockedCargos() { return stageIdx() >= 1 ? ['box', 'cool', 'bulk', 'tank'] : ['box']; }
 function fits(v, o) { return v.body === o.cargo && (VEH(v).cap[v.body] || 0) >= o.amt; }
-function freeVehicles() { return S.vehicles.filter(v => !v.job && !v.route); }
+function inShop(v, t) { return (v.maintUntil || 0) > (t || nowT()); }
+function freeVehicles() { const t = nowT(); return S.vehicles.filter(v => !v.job && !v.route && !inShop(v, t)); }
+const plantById = id => S.plants.find(p => p.id === id);
+const isMarket = c => CITIES[c].size >= CONFIG.MARKET_MIN_SIZE;
 function lagerSlots() { return S.depots.reduce((a, d) => a + d.lager * CONFIG.LAGER_SLOTS_PER_LVL, 0); }
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
@@ -398,7 +477,61 @@ function buildMapGeometry() {
 /* =========================================================
    3. LOGIK
    ========================================================= */
-function vSpeed(v) { return VEH(v).speed * (1 + S.skills.speed * CONFIG.SKILLS.speed.per); }
+function condFactor(v) { const c = v.cond == null ? 100 : v.cond; return c >= CONFIG.WEAR_SLOW_BELOW ? 1 : CONFIG.WEAR_MIN_SPEED + (1 - CONFIG.WEAR_MIN_SPEED) * c / CONFIG.WEAR_SLOW_BELOW; }
+function vSpeed(v) { return VEH(v).speed * (1 + S.skills.speed * CONFIG.SKILLS.speed.per) * condFactor(v); }
+function maintCost(v) { return Math.round((100 - v.cond) * VEH(v).price * CONFIG.MAINT_COST_PCT); }
+function maintMs(v) { return (100 - v.cond) * CONFIG.MAINT_MIN_PER_PCT * 60000; }
+
+/* ---------- Ereignisse ---------- */
+function activeEvents(t) { return S.events.filter(e => e.start <= t && e.end > t); }
+function eventFactor(path, t) {
+  let f = 1;
+  for (const e of activeEvents(t)) { const d = CONFIG.EVENTS[e.type]; if (d.factor && path.some(c => CITIES[c].region === e.region)) f = Math.min(f, d.factor); }
+  return f;
+}
+const strikeAt = (c, t) => activeEvents(t).some(e => e.type === 'streik' && e.city === c);
+const messeAt = (c, t) => activeEvents(t).some(e => e.type === 'messe' && e.city === c);
+function eventLabel(e) { const d = CONFIG.EVENTS[e.type]; return `${d.icon} ${d.name} ${d.scope === 'region' ? 'in ' + WORLD.regions[e.region].name : 'in ' + cityName(e.city)}`; }
+function refreshEvents(now, live) {
+  const before = S.events.length;
+  S.events = S.events.filter(e => e.end > now);
+  let changed = before !== S.events.length;
+  if (!S.depots.length || S.events.length >= CONFIG.EVENT_MAX || now < S.nextEventAt) return changed;
+  S.nextEventAt = now + randInt(CONFIG.EVENT_GAP_MIN[0], CONFIG.EVENT_GAP_MIN[1]) * 60000;
+  const types = Object.entries(CONFIG.EVENTS), total = types.reduce((a, [, d]) => a + d.weight, 0);
+  let r = rand() * total, type = types[0][0]; for (const [k, d] of types) { if ((r -= d.weight) < 0) { type = k; break; } }
+  const d = CONFIG.EVENTS[type], e = { id: nid(), type, start: now, end: now + randInt(d.dur[0], d.dur[1]) * 60000 };
+  if (type === 'stau') e.region = rand() < 0.7 && S.licenses.length ? pick(S.licenses) : randInt(0, WORLD.regions.length - 1);
+  else if (type === 'winter') e.region = pick(d.regions);
+  else if (type === 'streik') e.city = CITIES.find(c => c.name === pick(d.cities)).i;
+  else e.city = pick(CITIES.filter(c => c.size === 3)).i;
+  if (S.events.some(x => x.type === e.type && x.region === e.region && x.city === e.city)) return changed;
+  S.events.push(e);
+  if (live) { toast(`${eventLabel(e)} · ${Math.round((e.end - e.start) / 60000)} Min.`); }
+  return true;
+}
+
+/* ---------- Industrie ---------- */
+function marketPrice(g, t) {
+  const keys = Object.keys(CONFIG.GOODS), ph = keys.indexOf(g) * 1.3;
+  return Math.round(CONFIG.GOODS[g].price * (1 + CONFIG.MARKET_SWING * Math.sin(2 * Math.PI * t / (CONFIG.MARKET_PERIOD_H * 3600000) + ph)) * 100) / 100;
+}
+function updatePlants(t) {
+  for (const p of S.plants) {
+    const dt = (t - p.t) / 3600000; if (dt <= 0) continue;
+    const def = CONFIG.PLANTS[p.type], rate = CONFIG.PLANT_RATE[p.lvl - 1], cap = CONFIG.PLANT_CAP[p.lvl - 1];
+    if (!def.in) p.stock = Math.min(cap, p.stock + rate * dt);
+    else { const conv = Math.max(0, Math.min(p.input, rate * dt, cap - p.stock)); p.input -= conv; p.stock += conv; }
+    p.t = t;
+  }
+}
+function recordHist(t, o, net, late) {
+  const dt = new Date(t), key = `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`, H = S.hist;
+  const d = H.days[key] || (H.days[key] = { net: 0, n: 0, late: 0 }); d.net += net; d.n++; if (late) d.late++;
+  const ks = Object.keys(H.days).sort(); while (ks.length > CONFIG.STATS_DAYS) delete H.days[ks.shift()];
+  const rk = o.from + '-' + o.to, r = H.routes[rk] || (H.routes[rk] = { n: 0, net: 0 }); r.n++; r.net += net;
+  const rs = Object.keys(H.routes); if (rs.length > CONFIG.STATS_ROUTES) { rs.sort((a, b) => H.routes[a].n - H.routes[b].n); for (const k of rs.slice(0, rs.length - CONFIG.STATS_ROUTES)) delete H.routes[k]; }
+}
 function driveMs(km, spd) { return km / (CONFIG.KM_PER_MIN * spd) * 60000; }
 function loadMs(amt) { return (CONFIG.LOAD_BASE_MIN + amt * CONFIG.LOAD_PER_UNIT_MIN) * (1 - S.skills.load * CONFIG.SKILLS.load.per) * 60000; }
 
@@ -425,14 +558,15 @@ function genOrder(now) {
     cap = Math.max(0, ...Object.values(CONFIG.VEHICLES).filter(t => t.depotLvl <= maxLvl).map(t => t.cap[cargo] || 0));
     if (!cap) { cargo = 'box'; cap = 6; }
   }
-  const froms = CITIES.filter(c => D(dc, c.i) <= st.pickupKm); if (!froms.length) return null;
+  const froms = CITIES.filter(c => D(dc, c.i) <= st.pickupKm && !strikeAt(c.i, now)); if (!froms.length) return null;
   const from = pick(froms).i;
-  const tos = CITIES.filter(c => c.i !== from && D(from, c.i) >= 20 && D(from, c.i) <= st.maxKm); if (!tos.length) return null;
-  const to = pick(tos).i;
+  const tos = CITIES.filter(c => c.i !== from && D(from, c.i) >= 20 && D(from, c.i) <= st.maxKm && !strikeAt(c.i, now)); if (!tos.length) return null;
+  const fair = tos.filter(c => messeAt(c.i, now));
+  const to = (fair.length && rand() < CONFIG.EVENTS.messe.chance ? pick(fair) : pick(tos)).i;
   const amt = randInt(Math.max(1, Math.ceil(cap * 0.3)), cap);
-  const express = rand() < CONFIG.EXPRESS_CHANCE, km = D(from, to);
+  const express = rand() < CONFIG.EXPRESS_CHANCE, km = D(from, to), messe = messeAt(from, now) || messeAt(to, now);
   const life = randInt(CONFIG.BOARD_LIFETIME_MIN[0] * 60, CONFIG.BOARD_LIFETIME_MIN[1] * 60) * 1000;
-  return { id: nid(), from, to, firm: firmFor(from, cargo), cargo, amt, km, express, pay: payFor(cargo, amt, km, express),
+  return { id: nid(), from, to, firm: firmFor(from, cargo), cargo, amt, km, express, messe, pay: payFor(cargo, amt, km, express, messe ? CONFIG.EVENTS.messe.payMult : 1),
     deadlineDur: deadlineDur(dc, from, to, amt, express), expires: now + life };
 }
 
@@ -441,8 +575,8 @@ function genContract(now) {
   let cargo, cap; const fleet = S.vehicles;
   if (fleet.length && rand() < 0.7) { const v = pick(fleet); cargo = v.body; cap = VEH(v).cap[v.body]; }
   else { cargo = pick(['box', 'cool', 'bulk', 'tank']); cap = CONFIG.VEHICLES.semi.cap[cargo]; }
-  const froms = CITIES.filter(c => D(dc, c.i) <= st.pickupKm * 0.7); const from = pick(froms).i;
-  const tos = CITIES.filter(c => c.i !== from && D(from, c.i) >= 30 && D(from, c.i) <= st.maxKm * 0.6); if (!tos.length) return null;
+  const froms = CITIES.filter(c => D(dc, c.i) <= st.pickupKm * 0.7 && !strikeAt(c.i, now)); if (!froms.length) return null; const from = pick(froms).i;
+  const tos = CITIES.filter(c => c.i !== from && D(from, c.i) >= 30 && D(from, c.i) <= st.maxKm * 0.6 && !strikeAt(c.i, now)); if (!tos.length) return null;
   const to = pick(tos).i, amt = randInt(Math.max(1, Math.ceil(cap * 0.5)), cap), km = D(from, to);
   const cycle = driveMs(D(dc, from) + km + D(to, dc), CONFIG.DEADLINE_SPEED) + 2 * (CONFIG.LOAD_BASE_MIN + amt * CONFIG.LOAD_PER_UNIT_MIN) * 60000;
   const interval = Math.max(CONFIG.CONTRACT_MIN_INTERVAL_MIN * 60000, Math.ceil(cycle * CONFIG.CONTRACT_INTERVAL_FACTOR / 60000) * 60000);
@@ -468,14 +602,16 @@ function refreshBoards(now) {
 
 function buildJob(v, order, t) {
   const d = depotById(v.depot).city, spd = vSpeed(v), legs = [];
-  let time = t, km = 0;
-  const drive = (a, b, k) => { const dk = D(a, b), dur = driveMs(dk, spd); legs.push({ k, a, b, path: pathOf(a, b), t0: time, t1: time + dur }); time += dur; km += dk; };
+  let time = t, km = 0, delay = 0;
+  // Ereignisse wirken nur auf neue Fahrten: maßgeblich ist die Lage beim Losfahren (t)
+  const drive = (a, b, k) => { const dk = D(a, b), path = pathOf(a, b), base = driveMs(dk, spd), dur = base / eventFactor(path, t); delay += dur - base; legs.push({ k, a, b, path, t0: time, t1: time + dur }); time += dur; km += dk; };
   const stay = (c, k) => { const dur = loadMs(order.amt); legs.push({ k, c, t0: time, t1: time + dur }); time += dur; };
   drive(d, order.from, 'pickup'); stay(order.from, 'load');
   drive(order.from, order.to, 'deliver'); stay(order.to, 'unload');
   const deliverAt = time;
   drive(order.to, d, 'return');
-  return { order, legs, deliverAt, endAt: time, km, cost: Math.round(km * VEH(v).costKm * 100) / 100, done: false };
+  const wage = Math.round(km * CONFIG.DRIVER_WAGE_KM * 100) / 100;
+  return { order, legs, deliverAt, endAt: time, km, wage, cost: Math.round((km * VEH(v).costKm + wage) * 100) / 100, delay: Math.round(delay), done: false };
 }
 
 function addXp(x, sum) {
@@ -490,13 +626,27 @@ function addXp(x, sum) {
   if (ns > oldStage) { sum.msgs.push(`Neue Stufe: ${CONFIG.STAGES[ns].name}! Neue Funktionen sind frei.`); sum.stage = true; }
 }
 
+function finishIndustry(v, t, sum, live) {
+  const j = v.job, o = j.order, g = o.internal.good;
+  let gross = 0, msg;
+  if (o.internal.dest === 'werk') {
+    const w = plantById(o.internal.plantId);
+    if (w) { const room = CONFIG.PLANT_CAP[w.lvl - 1] - w.input, put = Math.min(room, o.amt); w.input += put; msg = `${CONFIG.GOODS[g].name} im ${CONFIG.PLANTS[w.type].name} ${cityName(w.city)}${put < o.amt ? ` (${Math.round(o.amt - put)} passten nicht mehr)` : ''}`; }
+  } else { gross = Math.round(o.amt * marketPrice(g, t) * 100) / 100; msg = `${o.amt} ${CONFIG.CARGO[o.cargo].unit} ${CONFIG.GOODS[g].name} verkauft für ${fmtMoney(gross)}`; }
+  const net = gross - j.cost;
+  S.money += net; S.stats.earned += net; j.done = true; recordHist(t, o, net, false);
+  sum.deliveries++; sum.net += net;
+  if (live) { toast(`🏗️ ${msg}`, 'good'); sfx('coin'); }
+  addXp(Math.round(CONFIG.XP_INDUSTRY + o.km * CONFIG.XP_PER_KM * 0.5), sum);
+}
 function finishDelivery(v, t, sum, live) {
+  if (v.job.order.internal) return finishIndustry(v, t, sum, live);
   const j = v.job, o = j.order, late = t > o.deadline;
   const gross = late ? o.pay.total * CONFIG.LATE_PAY_MULT : o.pay.total, net = gross - j.cost;
   S.money += net; S.stats.delivered++; S.stats.earned += net; if (late) S.stats.late++;
   S.rep = clamp(S.rep + (late ? CONFIG.REP_LATE : CONFIG.REP_ON_TIME), 0, 100);
   const xp = Math.round((CONFIG.XP_BASE + o.km * CONFIG.XP_PER_KM) * (o.express ? CONFIG.XP_EXPRESS_MULT : 1) * (late ? CONFIG.XP_LATE_MULT : 1));
-  j.done = true;
+  j.done = true; recordHist(t, o, net, late);
   sum.deliveries++; sum.net += net; if (late) sum.late++;
   if (o.contractId) {
     const c = contractById(o.contractId);
@@ -515,29 +665,35 @@ function processEvents(now, live) {
     for (const v of S.vehicles) {
       const j = v.job;
       if (j) { const t = j.done ? j.endAt : j.deliverAt; if (t < bt) { bt = t; bv = v; kind = j.done ? 'end' : 'deliver'; } }
-      else if (v.route) { const c = contractById(v.route); if (c && c.active && c.started < c.runs) { const t = Math.max(c.nextAt, v.freeAt); if (t < bt) { bt = t; bv = v; kind = 'route'; extra = c; } } }
-      else if (S.queue.length) { for (const q of S.queue) if (fits(v, q.order)) { const t = Math.max(q.at, v.freeAt); if (t < bt) { bt = t; bv = v; kind = 'queue'; extra = q; } break; } }
+      else if (v.route) { const c = contractById(v.route); if (c && c.active && c.started < c.runs) { const t = Math.max(c.nextAt, v.freeAt, v.maintUntil || 0); if (t < bt) { bt = t; bv = v; kind = 'route'; extra = c; } } }
+      else if (S.queue.length) { for (const q of S.queue) if (fits(v, q.order)) { const t = Math.max(q.at, v.freeAt, v.maintUntil || 0); if (t < bt) { bt = t; bv = v; kind = 'queue'; extra = q; } break; } }
     }
     if (!bv || bt > now) break;
-    sum.events++;
+    sum.events++; updatePlants(bt);
     if (kind === 'deliver') finishDelivery(bv, bt, sum, live);
     else if (kind === 'end') {
+      bv.cond = Math.max(0, (bv.cond == null ? 100 : bv.cond) - bv.job.km * CONFIG.WEAR_PER_KM);
       bv.job = null; bv.freeAt = bt;
       if (bv.route) { const c = contractById(bv.route); if (!c || !c.active) { bv.route = null; if (c) S.contracts.splice(S.contracts.indexOf(c), 1); } }
     } else if (kind === 'route') {
       const c = extra, slot = c.nextAt; c.nextAt = slot + c.interval; c.started++;
       bv.job = buildJob(bv, { id: nid(), from: c.from, to: c.to, firm: c.firm, cargo: c.cargo, amt: c.amt, km: c.km, express: false, pay: c.pay, deadline: slot + c.interval, contractId: c.id }, bt);
+      bv.job.order.deadline += bv.job.delay;
     } else if (kind === 'queue') {
-      S.queue.splice(S.queue.indexOf(extra), 1); bv.job = buildJob(bv, extra.order, bt);
+      S.queue.splice(S.queue.indexOf(extra), 1); bv.job = buildJob(bv, extra.order, bt); extra.order.deadline += bv.job.delay;
       if (live) toast(`🏬 Aus dem Lager losgeschickt: ${bv.name}`);
     }
   }
+  updatePlants(now);
   return sum;
 }
 
 /* ---------- Spieleraktionen ---------- */
+/* Jede Spieleraktion merkt sich die Zeit – daran erkennt der Cloud-Abgleich, wo zuletzt gespielt wurde. */
+function act() { S.actionAt = Date.now(); Cloud.soon(); }
 function vehicleName(type) { const n = S.vehicles.filter(v => v.type === type).length + 1; return `${CONFIG.VEHICLES[type].name} ${n}`; }
-function addVehicle(type, body, depotId) { const v = { id: nid(), type, body, depot: depotId, name: vehicleName(type), job: null, route: null, freeAt: nowT() }; S.vehicles.push(v); return v; }
+function driverName() { return `${pick(FIRSTNAMES)} ${pick(SURNAMES)}`; }
+function addVehicle(type, body, depotId) { const v = { id: nid(), type, body, depot: depotId, name: vehicleName(type), driver: driverName(), cond: 100, maintUntil: 0, job: null, route: null, freeAt: nowT() }; S.vehicles.push(v); return v; }
 function depotSlotsUsed(d) { return S.vehicles.filter(v => v.depot === d.id).length; }
 
 function createDepot(city, first) {
@@ -548,42 +704,44 @@ function createDepot(city, first) {
   if (!S.licenses.includes(reg)) S.licenses.push(reg);
   const d = { id: nid(), city, lvl: 1, lager: 0 }; S.depots.push(d);
   if (first) { addVehicle('van', 'box', d.id); S.tutorialDone = false; }
-  refreshBoards(nowT()); save(); sfx('level');
+  refreshBoards(nowT()); act(); save(); sfx('level');
   toast(`🏭 Depot in ${cityName(city)} gegründet`, 'good');
   return true;
 }
 function dispatch(oid, vid) {
   const o = S.board.find(x => x.id === oid), v = vehById(vid), now = nowT();
   if (!o || !v || v.job || v.route || !fits(v, o)) { toast('Nicht mehr möglich.', 'bad'); return; }
-  o.deadline = now + o.deadlineDur; S.board.splice(S.board.indexOf(o), 1);
-  v.job = buildJob(v, o, now); ui.view = null; ui.focusVeh = v.id; sfx('go');
-  toast(`🚚 ${v.name} fährt los nach ${cityName(o.from)}`); save(); refreshBoards(now); renderAll();
+  if (inShop(v, now)) { toast('Fahrzeug ist in der Werkstatt.', 'bad'); return; }
+  S.board.splice(S.board.indexOf(o), 1);
+  v.job = buildJob(v, o, now); o.deadline = now + o.deadlineDur + v.job.delay; ui.view = null; ui.focusVeh = v.id; sfx('go');
+  toast(`🚚 ${v.name} fährt los nach ${cityName(o.from)}`); act(); save(); refreshBoards(now); renderAll();
 }
 function queueOrder(oid) {
   const o = S.board.find(x => x.id === oid), now = nowT();
   if (!o || S.queue.length >= lagerSlots()) { toast('Lager voll.', 'bad'); return; }
   o.deadline = now + o.deadlineDur; S.board.splice(S.board.indexOf(o), 1);
   S.queue.push({ order: o, at: now }); ui.view = null; sfx('go');
-  toast('🏬 Auftrag im Lager eingeplant'); processEvents(now, true); save(); refreshBoards(now); renderAll();
+  toast('🏬 Auftrag im Lager eingeplant'); processEvents(now, true); act(); save(); refreshBoards(now); renderAll();
 }
 function buyVehicle(type, body, depotId) {
   const t = CONFIG.VEHICLES[type], d = depotById(depotId);
-  if (!d || S.money < t.price || d.lvl < t.depotLvl || !t.cap[body] || depotSlotsUsed(d) >= CONFIG.DEPOT_SLOTS[d.lvl - 1]) return;
+  const price = t.price + CONFIG.DRIVER_HIRE;
+  if (!d || S.money < price || d.lvl < t.depotLvl || !t.cap[body] || depotSlotsUsed(d) >= CONFIG.DEPOT_SLOTS[d.lvl - 1]) return;
   if (body !== 'box' && stageIdx() < 1) return;
-  S.money -= t.price; const v = addVehicle(type, body, depotId); sfx('coin');
-  toast(`Gekauft: ${v.name} (${CONFIG.BODIES[body]})`, 'good'); ui.view = null; save(); renderAll();
+  S.money -= price; const v = addVehicle(type, body, depotId); sfx('coin');
+  toast(`Gekauft: ${v.name} (${CONFIG.BODIES[body]}), Fahrer: ${v.driver}`, 'good'); ui.view = null; act(); save(); renderAll();
 }
 function swapBody(vid, body) {
   const v = vehById(vid); if (!v || v.job || v.route || !VEH(v).cap[body] || S.money < CONFIG.BODY_SWAP_COST || stageIdx() < 1) return;
-  S.money -= CONFIG.BODY_SWAP_COST; v.body = body; sfx('click'); toast(`${v.name}: Aufbau jetzt ${CONFIG.BODIES[body]}`); ui.view = null; save(); renderAll();
+  S.money -= CONFIG.BODY_SWAP_COST; v.body = body; sfx('click'); toast(`${v.name}: Aufbau jetzt ${CONFIG.BODIES[body]}`); ui.view = null; act(); save(); renderAll();
 }
 function upgradeDepot(id) {
   const d = depotById(id); if (!d || d.lvl >= 4 || stageIdx() < 1) return; const c = CONFIG.DEPOT_UPGRADE[d.lvl];
-  if (S.money < c) return; S.money -= c; d.lvl++; sfx('level'); toast(`Depot ${cityName(d.city)} auf Stufe ${d.lvl}`, 'good'); save(); renderAll();
+  if (S.money < c) return; S.money -= c; d.lvl++; sfx('level'); toast(`Depot ${cityName(d.city)} auf Stufe ${d.lvl}`, 'good'); act(); save(); renderAll();
 }
 function buildLager(id) {
   const d = depotById(id); if (!d || d.lager >= CONFIG.LAGER_COST.length || stageIdx() < 2) return; const c = CONFIG.LAGER_COST[d.lager];
-  if (S.money < c) return; S.money -= c; d.lager++; sfx('level'); toast(`Lager in ${cityName(d.city)}: ${d.lager * CONFIG.LAGER_SLOTS_PER_LVL} Plätze`, 'good'); save(); renderAll();
+  if (S.money < c) return; S.money -= c; d.lager++; sfx('level'); toast(`Lager in ${cityName(d.city)}: ${d.lager * CONFIG.LAGER_SLOTS_PER_LVL} Plätze`, 'good'); act(); save(); renderAll();
 }
 function acceptContract(cid, vid) {
   const c = S.contractBoard.find(x => x.id === cid), v = vehById(vid), now = nowT();
@@ -591,15 +749,45 @@ function acceptContract(cid, vid) {
   S.contractBoard.splice(S.contractBoard.indexOf(c), 1);
   c.active = true; c.vehId = v.id; c.nextAt = now; v.route = c.id; S.contracts.push(c);
   ui.view = null; sfx('go'); toast(`🔁 Fahrplan aktiv: ${v.name} fährt für ${c.firm}`, 'good');
-  processEvents(now, true); save(); renderAll();
+  processEvents(now, true); act(); save(); renderAll();
 }
 function endContract(cid) {
   const c = contractById(cid); if (!c) return; const v = vehById(c.vehId);
   c.active = false; S.rep = clamp(S.rep + CONFIG.REP_CONTRACT_CANCEL, 0, 100);
   if (v && !v.job) { v.route = null; S.contracts.splice(S.contracts.indexOf(c), 1); }
-  toast('Rahmenvertrag beendet (Ruf −5)', 'bad'); save(); renderAll();
+  toast('Rahmenvertrag beendet (Ruf −5)', 'bad'); act(); save(); renderAll();
 }
-function learnSkill(k) { if (S.skillPts < 1 || S.skills[k] >= CONFIG.SKILL_MAX) return; S.skillPts--; S.skills[k]++; sfx('level'); save(); renderAll(); }
+function maintain(vid) {
+  const v = vehById(vid), now = nowT(); if (!v || v.job || inShop(v, now) || v.cond >= 100) return;
+  const c = maintCost(v); if (S.money < c) { toast('Nicht genug Geld.', 'bad'); return; }
+  S.money -= c; v.maintUntil = now + maintMs(v); v.cond = 100; v.freeAt = Math.max(v.freeAt || 0, v.maintUntil);
+  sfx('click'); toast(`🔧 ${v.name} in der Werkstatt (${fmtDur(v.maintUntil - now)})`); act(); save(); renderAll();
+}
+function buildPlant(city, type) {
+  const def = CONFIG.PLANTS[type]; if (!def || stageIdx() < 3 || S.money < def.cost) { toast('Nicht genug Geld.', 'bad'); return false; }
+  S.money -= def.cost; S.plants.push({ id: nid(), type, city, lvl: 1, stock: 0, input: 0, t: nowT() });
+  sfx('level'); toast(`${def.icon} ${def.name} in ${cityName(city)} gebaut`, 'good'); act(); save(); return true;
+}
+function upgradePlant(id) {
+  const p = plantById(id); if (!p || p.lvl >= CONFIG.PLANT_RATE.length) return; const c = CONFIG.PLANT_UPGRADE[p.lvl];
+  if (S.money < c) return; updatePlants(nowT()); S.money -= c; p.lvl++; sfx('level'); toast(`${CONFIG.PLANTS[p.type].name} auf Stufe ${p.lvl}`, 'good'); act(); save(); renderAll();
+}
+function shipGoods(pid, destKind, destId, vid) {
+  const p = plantById(pid), v = vehById(vid), now = nowT(); updatePlants(now);
+  if (!p || !v || v.job || v.route || inShop(v, now)) return;
+  const g = CONFIG.PLANTS[p.type].out, cargo = CONFIG.GOODS[g].cargo, cap = VEH(v).cap[v.body] || 0;
+  if (v.body !== cargo) return;
+  const amt = Math.floor(Math.min(p.stock, cap)); if (amt < 1) { toast('Nichts zum Abholen da.', 'bad'); return; }
+  let to, plantId = null;
+  if (destKind === 'werk') { const w = plantById(destId); if (!w || CONFIG.PLANTS[w.type].in !== g) return; to = w.city; plantId = w.id; }
+  else { to = destId; if (!isMarket(to)) return; }
+  p.stock -= amt;
+  const o = { id: nid(), from: p.city, to, firm: `${CONFIG.PLANTS[p.type].name} ${cityName(p.city)}`, cargo, amt, km: D(p.city, to), express: false,
+    pay: { base: 0, rate: 0, varP: 0, sub: 0, exp: 0, bonus: 1, total: 0 }, deadline: now + 30 * 86400000, internal: { good: g, dest: destKind, plantId } };
+  v.job = buildJob(v, o, now); ui.view = null; ui.focusVeh = v.id; sfx('go');
+  toast(`🚚 ${v.name} holt ${amt} ${CONFIG.CARGO[cargo].unit} ${CONFIG.GOODS[g].name}`); act(); save(); renderAll();
+}
+function learnSkill(k) { if (S.skillPts < 1 || S.skills[k] >= CONFIG.SKILL_MAX) return; S.skillPts--; S.skills[k]++; sfx('level'); act(); save(); renderAll(); }
 
 /* =========================================================
    4. DARSTELLUNG
@@ -687,6 +875,15 @@ function render() {
     if (showName) { ctx.font = (c.size === 3 ? '700 12px' : '600 11px') + ' system-ui,sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,253,247,.9)'; ctx.strokeText(c.name, x, y - r - 8); ctx.fillStyle = '#23313a'; ctx.fillText(c.name, x, y - r - 8); }
     if (dep) { ctx.fillStyle = '#1f6b4a'; ctx.beginPath(); ctx.moveTo(x - 7, y + 9); ctx.lineTo(x - 7, y + 4); ctx.lineTo(x, y - 1 + 2); ctx.lineTo(x + 7, y + 4); ctx.lineTo(x + 7, y + 9); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#fffdf7'; ctx.lineWidth = 1.2; ctx.stroke(); }
   }
+  // Betriebe und Ereignisse
+  ctx.font = '13px system-ui,sans-serif';
+  for (const pl of S.plants) { const c = CITIES[pl.city], k = S.plants.filter(q => q.city === pl.city).indexOf(pl); ctx.fillText(CONFIG.PLANTS[pl.type].icon, sx(c.x) + 13 + k * 15, sy(c.y) + 1); }
+  ctx.font = '16px system-ui,sans-serif';
+  for (const e of activeEvents(now)) {
+    const d = CONFIG.EVENTS[e.type], at = d.scope === 'region' ? regionCenters[e.region] : CITIES[e.city], x = sx(at.x), y = sy(at.y) - (d.scope === 'region' ? 4 : 24);
+    ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,253,247,.92)'; ctx.fill(); ctx.strokeStyle = '#c0503a'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = '#23313a'; ctx.fillText(d.icon, x, y + 1);
+  }
   if (hl) { pin(hl.from, 'A', '#1f6b4a'); pin(hl.to, 'B', '#c0503a'); }
   // Fahrzeuge
   for (const v of S.vehicles) {
@@ -720,10 +917,10 @@ function renderHud() {
   const fit = S.board.filter(o => freeVehicles().some(v => fits(v, o))).length;
   const bo = $('bOrders'); bo.textContent = fit; bo.classList.toggle('show', fit > 0 && S.depots.length > 0);
   const bs = $('bSkills'); bs.textContent = S.skillPts; bs.classList.toggle('show', S.skillPts > 0);
-  $('tContracts').classList.toggle('locked', stageIdx() < 2); $('tSkills').classList.toggle('locked', S.level < CONFIG.SKILL_FROM_LVL);
+  $('tContracts').classList.toggle('locked', stageIdx() < 2); $('tIndustry').classList.toggle('locked', stageIdx() < 3); $('tSkills').classList.toggle('locked', S.level < CONFIG.SKILL_FROM_LVL);
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === ui.tab));
 }
-const TITLES = { orders: 'Auftragsbörse', fleet: 'Flotte', depots: 'Depots', contracts: 'Rahmenverträge', skills: 'Skills', city: 'Stadt' };
+const TITLES = { orders: 'Auftragsbörse', fleet: 'Flotte', depots: 'Depots', contracts: 'Rahmenverträge', skills: 'Skills', city: 'Stadt', industry: 'Industrie', stats: 'Statistik' };
 function renderSheet() {
   const sheet = $('sheet');
   if (!ui.tab || ui.tab === 'menu') { sheet.classList.add('hidden'); return; }
@@ -733,6 +930,7 @@ function renderSheet() {
   let h = '';
   if (ui.tab === 'orders') h = viewOrders(); else if (ui.tab === 'fleet') h = viewFleet(); else if (ui.tab === 'depots') h = viewDepots();
   else if (ui.tab === 'contracts') h = viewContracts(); else if (ui.tab === 'skills') h = viewSkills(); else if (ui.tab === 'city') h = viewCity();
+  else if (ui.tab === 'industry') h = viewIndustry(); else if (ui.tab === 'stats') h = viewStats();
   body.innerHTML = h; body.dataset.key = key; body.scrollTop = st; updateTimers();
 }
 function renderAll() { renderHud(); renderSheet(); dirty = true; }
@@ -748,12 +946,14 @@ function viewOrders() {
     if (!S.queue.length) h += `<p class="small muted">Leer. Aufträge ohne freies Fahrzeug kannst du hier einplanen.</p>`;
     for (const q of S.queue) h += `<div class="card"><div class="row"><b>${esc(q.order.firm)}</b><span class="pay">${fmtMoney(q.order.pay.total)}</span></div><div class="small">${cargoLine(q.order)} · ${cityName(q.order.from)} → ${cityName(q.order.to)}</div><div class="small muted">Frist: <span data-t="${q.order.deadline}"></span></div></div>`;
   }
+  const evs = activeEvents(nowT());
+  if (evs.length) { h += `<h3>Aktuelle Lage</h3>`; for (const e of evs) h += `<div class="small" style="padding:3px 0">${eventLabel(e)} · noch <span data-t="${e.end}"></span>${CONFIG.EVENTS[e.type].factor ? ` · ${Math.round((1 - CONFIG.EVENTS[e.type].factor) * 100)} % langsamer` : e.type === 'messe' ? ` · +${Math.round((CONFIG.EVENTS.messe.payMult - 1) * 100)} % Vergütung` : ' · keine Aufträge'}</div>`; }
   h += `<h3>Angebote (${S.board.length})</h3>`;
   const free = freeVehicles();
   for (const o of [...S.board].sort((a, b) => a.expires - b.expires)) {
     const ok = free.some(v => fits(v, o));
     h += `<button class="card" data-act="order" data-id="${o.id}">
-      <div class="row"><b>${esc(o.firm)}</b>${o.express ? '<span class="tag exp">Express</span>' : ''}<span class="pay">${fmtMoney(o.pay.total)}</span></div>
+      <div class="row"><b>${esc(o.firm)}</b>${o.express ? '<span class="tag exp">Express</span>' : ''}${o.messe ? '<span class="tag exp">🎪 Messe</span>' : ''}<span class="pay">${fmtMoney(o.pay.total)}</span></div>
       <div class="small">${cargoLine(o)} · ${cityName(o.from)} → ${cityName(o.to)} · ${o.km} km</div>
       <div class="row small muted" style="margin-top:3px"><span class="tag ${ok ? 'ok' : 'no'}">${ok ? 'Fahrzeug frei' : 'kein Fahrzeug'}</span>
       <span>Frist ${fmtDur(o.deadlineDur)}</span><span style="margin-left:auto">weg in <span data-t="${o.expires}"></span></span></div></button>`;
@@ -776,10 +976,11 @@ function viewOrderDetail(o) {
     <h3>Fahrzeug wählen</h3>`;
   const free = freeVehicles(), ok = free.filter(v => fits(v, o));
   for (const v of ok) {
-    const j = buildJob(v, o, now), onTime = j.deliverAt <= now + o.deadlineDur, net = p.total - j.cost;
+    const j = buildJob(v, o, now), onTime = j.deliverAt <= now + o.deadlineDur + j.delay, net = p.total - j.cost;
     h += `<div class="card"><div class="row"><b>${esc(v.name)}</b><span class="small muted">Depot ${cityName(depotById(v.depot).city)}</span></div>
-      <div class="small">Lieferung in ${fmtDur(j.deliverAt - now)} · <span class="tag ${onTime ? 'ok' : 'no'}">${onTime ? 'pünktlich' : 'zu spät'}</span></div>
-      <div class="small muted">${Math.round(j.km)} km gesamt · Kosten ${fmtMoney(j.cost, 2)} · Gewinn ≈ <b>${fmtMoney(onTime ? net : p.total * CONFIG.LATE_PAY_MULT - j.cost)}</b></div>
+      <div class="small">Lieferung in ${fmtDur(j.deliverAt - now)} · <span class="tag ${onTime ? 'ok' : 'no'}">${onTime ? 'pünktlich' : 'zu spät'}</span>${j.delay > 0 ? ` · 🚧 Frist +${fmtDur(j.delay)}` : ''}</div>
+      <div class="small muted">${Math.round(j.km)} km · Fahrer ${esc(v.driver)} · Zustand ${Math.round(v.cond)} %</div>
+      <div class="small muted">Kosten ${fmtMoney(j.cost, 2)} (inkl. Lohn ${fmtMoney(j.wage, 2)}) · Gewinn ≈ <b>${fmtMoney(onTime ? net : p.total * CONFIG.LATE_PAY_MULT - j.cost)}</b></div>
       <button class="btn full" data-act="dispatch" data-o="${o.id}" data-v="${v.id}">Losschicken</button></div>`;
   }
   if (!ok.length) {
@@ -806,16 +1007,22 @@ function viewFleet() {
   for (const v of S.vehicles) {
     const t = VEH(v), dep = depotById(v.depot);
     h += `<div class="card" data-act="focusVeh" data-v="${v.id}"><div class="row"><b>${esc(v.name)}</b><span class="tag" style="background:${CONFIG.CARGO[v.body].color};color:#fff">${CONFIG.BODIES[v.body]}</span></div>
-      <div class="small muted">${t.cap[v.body]} ${CONFIG.CARGO[v.body].unit} · Depot ${cityName(dep.city)}${v.route ? ' · ↻ Fahrplan' : ''}</div>`;
-    if (v.job) {
+      <div class="small muted">${t.cap[v.body]} ${CONFIG.CARGO[v.body].unit} · Depot ${cityName(dep.city)}${v.route ? ' · ↻ Fahrplan' : ''} · 👤 ${esc(v.driver)}</div>
+      <div class="cond" title="Zustand"><i style="width:${v.cond}%;background:${v.cond >= CONFIG.WEAR_SLOW_BELOW ? '#1f6b4a' : v.cond >= 25 ? '#b8891e' : '#c0503a'}"></i></div>
+      <div class="small muted">Zustand ${Math.round(v.cond)} %${v.cond < CONFIG.WEAR_SLOW_BELOW ? ` · ${Math.round(condFactor(v) * 100)} % Tempo` : ''}</div>`;
+    if (inShop(v, now) && !v.job) {
+      h += `<div class="small" style="margin-top:4px">🔧 In der Werkstatt · <span data-t="${v.maintUntil}"></span></div>`;
+    } else if (v.job) {
       const L = currentLeg(v.job, now), o = v.job.order;
       h += `<div class="small" style="margin-top:4px">${legText(v, L)} · <span data-t="${L.t1}"></span></div>
         <div class="prog"><i data-p0="${v.job.legs[0].t0}" data-p1="${v.job.endAt}"></i></div>
-        <div class="small muted" style="margin-top:3px">${v.job.done ? 'Geliefert ✓' : `Lieferfrist: <span data-t="${o.deadline}" data-late="${v.job.deliverAt > o.deadline ? 1 : 0}"></span>`}</div>`;
+        <div class="small muted" style="margin-top:3px">${v.job.done ? 'Geliefert ✓' : o.internal ? `🏗️ ${CONFIG.GOODS[o.internal.good].name} → ${o.internal.dest === 'werk' ? 'Werk' : 'Großmarkt'}` : `Lieferfrist: <span data-t="${o.deadline}" data-late="${v.job.deliverAt > o.deadline ? 1 : 0}"></span>`}</div>`;
     } else if (v.route) {
       const c = contractById(v.route); h += `<div class="small" style="margin-top:4px">${c && c.active ? `Nächste Tour in <span data-t="${Math.max(c.nextAt, v.freeAt)}"></span>` : 'Fahrplan endet'}</div>`;
+      if (v.cond < 100) h += `<button class="btn sec sm" style="margin-top:6px" data-act="maintain" data-v="${v.id}" ${S.money < maintCost(v) ? 'disabled' : ''}>🔧 Wartung ${fmtMoney(maintCost(v))} · ${fmtDur(maintMs(v))}</button>`;
     } else {
       h += `<div class="small" style="margin-top:4px">🅿️ Im Depot, bereit</div>`;
+      if (v.cond < 100) h += `<button class="btn sec sm" style="margin-top:6px;margin-right:6px" data-act="maintain" data-v="${v.id}" ${S.money < maintCost(v) ? 'disabled' : ''}>🔧 Wartung ${fmtMoney(maintCost(v))} · ${fmtDur(maintMs(v))}</button>`;
       if (stageIdx() >= 1 && Object.keys(t.cap).length > 1) h += `<button class="btn sec sm" style="margin-top:6px" data-act="swapView" data-v="${v.id}">Aufbau tauschen (${fmtMoney(CONFIG.BODY_SWAP_COST)})</button>`;
     }
     h += `</div>`;
@@ -832,10 +1039,10 @@ function viewBuy() {
   h += `</div>${st < 1 ? '<p class="small muted">Weitere Aufbauten ab Stufe Spediteur (Level 4).</p>' : ''}<h3>Fahrzeuge</h3>`;
   for (const [k, t] of Object.entries(CONFIG.VEHICLES)) {
     const cap = t.cap[vw.body]; let why = '';
-    if (!cap) why = 'Aufbau nicht möglich'; else if (d.lvl < t.depotLvl) why = `Depot-Stufe ${t.depotLvl} nötig`; else if (used >= slots) why = 'Depot voll'; else if (S.money < t.price) why = 'Zu wenig Geld';
+    if (!cap) why = 'Aufbau nicht möglich'; else if (d.lvl < t.depotLvl) why = `Depot-Stufe ${t.depotLvl} nötig`; else if (used >= slots) why = 'Depot voll'; else if (S.money < t.price + CONFIG.DRIVER_HIRE) why = 'Zu wenig Geld';
     h += `<div class="card"><div class="row"><b>${t.name}</b><span class="pay">${fmtMoney(t.price)}</span></div>
-      <div class="small muted">${cap ? cap + ' ' + CONFIG.CARGO[vw.body].unit : '–'} · Tempo ${Math.round(t.speed * 100)} % · ${fmtNum(t.costKm)} €/km</div>
-      <button class="btn full" data-act="buy" data-ty="${k}" ${why ? 'disabled' : ''}>${why || 'Kaufen'}</button></div>`;
+      <div class="small muted">${cap ? cap + ' ' + CONFIG.CARGO[vw.body].unit : '–'} · Tempo ${Math.round(t.speed * 100)} % · ${fmtNum(t.costKm)} €/km + Lohn ${fmtNum(CONFIG.DRIVER_WAGE_KM)} €/km</div>
+      <button class="btn full" data-act="buy" data-ty="${k}" ${why ? 'disabled' : ''}>${why || `Kaufen + Fahrer einstellen (${fmtMoney(t.price + CONFIG.DRIVER_HIRE)})`}</button></div>`;
   }
   return h;
 }
@@ -859,7 +1066,7 @@ function viewDepots() {
   if (st < 1) h += `<p class="small muted">Weitere Depots ab Stufe Spediteur (Level 4).</p>`;
   else h += `<p class="small muted">Neues Depot: ${fmtMoney(CONFIG.NEW_DEPOT_COST)}, in einem neuen Land zusätzlich ${fmtMoney(CONFIG.LICENSE_COST)} Lizenz.</p><button class="btn full" data-act="newDepot">＋ Neues Depot auf der Karte wählen</button>`;
   h += `<p class="small muted" style="margin-top:10px">Lizenzen: ${S.licenses.map(r => WORLD.regions[r].name).join(', ')}</p>
-    <h3>Statistik</h3><p class="small">Lieferungen: ${S.stats.delivered} (davon ${S.stats.late} zu spät) · Gewinn gesamt: ${fmtMoney(S.stats.earned)}</p>`;
+    <button class="btn sec full" data-act="stats">📊 Statistik ansehen</button>`;
   return h;
 }
 function viewContracts() {
@@ -919,6 +1126,121 @@ function viewCity() {
   return h;
 }
 
+/* ---------- Industrie ---------- */
+function viewIndustry() {
+  if (stageIdx() < 3) return lockBox(`Industrie ab Stufe Industrieller (Level ${CONFIG.STAGES[3].lvl}): eigene Rohstoffbetriebe und Werke, Verkauf an Großmärkte.`);
+  updatePlants(nowT());
+  if (ui.view && ui.view.type === 'ship') { const p = plantById(ui.view.id); if (p) return viewShip(p); ui.view = null; }
+  if (ui.view && ui.view.type === 'buildPlant') {
+    let h = `<button class="back" data-act="back">‹ Zurück</button><p class="small muted">Wähle einen Betrieb und tippe danach auf eine Stadt.</p>`;
+    for (const [k, d] of Object.entries(CONFIG.PLANTS)) h += `<button class="card" data-act="plantType" data-t="${k}" ${S.money < d.cost ? 'disabled style="opacity:.5"' : ''}><div class="row"><b>${d.icon} ${d.name}</b><span class="pay">${fmtMoney(d.cost)}</span></div>
+      <div class="small muted">${d.in ? `${CONFIG.GOODS[d.in].name} → ${CONFIG.GOODS[d.out].name}` : `erzeugt ${CONFIG.GOODS[d.out].name}`} · ${CONFIG.PLANT_RATE[0]} ${CONFIG.CARGO[CONFIG.GOODS[d.out].cargo].unit}/Std.</div></button>`;
+    return h;
+  }
+  const now = nowT(), soon = now + 30 * 60000;
+  let h = `<h3>Großmarkt-Preise</h3><table class="tbl"><tr><th>Ware</th><th class="r">jetzt</th><th class="r">in 30 Min.</th></tr>`;
+  for (const [g, d] of Object.entries(CONFIG.GOODS)) { const a = marketPrice(g, now), b = marketPrice(g, soon); h += `<tr><td>${d.name}</td><td class="r">${fmtNum(a)} €/${CONFIG.CARGO[d.cargo].unit}</td><td class="r">${b > a ? '▲' : '▼'} ${fmtNum(b)} €</td></tr>`; }
+  h += `</table><p class="small muted">Großmärkte: alle Großstädte (${CITIES.filter(c => isMarket(c.i)).map(c => c.name).join(', ')}).</p><h3>Deine Betriebe (${S.plants.length})</h3>`;
+  if (!S.plants.length) h += `<p class="small muted">Noch keine. Starte mit einem Rohstoffbetrieb und dem passenden Werk.</p>`;
+  for (const p of S.plants) {
+    const d = CONFIG.PLANTS[p.type], cap = CONFIG.PLANT_CAP[p.lvl - 1], unit = CONFIG.CARGO[CONFIG.GOODS[d.out].cargo].unit, up = CONFIG.PLANT_UPGRADE[p.lvl];
+    h += `<div class="card"><div class="row"><b>${d.icon} ${d.name}</b><span class="tag">Stufe ${p.lvl}</span></div>
+      <div class="small muted">${cityName(p.city)} · ${CONFIG.PLANT_RATE[p.lvl - 1]} ${unit}/Std.</div>
+      ${d.in ? `<div class="small">Eingang ${CONFIG.GOODS[d.in].name}: ${Math.floor(p.input)}/${cap}</div>` : ''}
+      <div class="small">Lager ${CONFIG.GOODS[d.out].name}: <b>${Math.floor(p.stock)}</b>/${cap} ${unit}</div>
+      <div class="prog"><i style="width:${p.stock / cap * 100}%"></i></div>
+      <div class="row" style="gap:6px;margin-top:6px"><button class="btn sm" data-act="plantView" data-p="${p.id}" ${p.stock < 1 ? 'disabled' : ''}>Abholen</button>
+      ${up ? `<button class="btn sec sm" data-act="plantUp" data-p="${p.id}" ${S.money < up ? 'disabled' : ''}>Ausbau ${fmtMoney(up)}</button>` : ''}</div></div>`;
+  }
+  h += `<button class="btn full" data-act="plantBuildView">＋ Betrieb bauen</button>`;
+  return h;
+}
+function viewShip(p) {
+  const d = CONFIG.PLANTS[p.type], g = d.out, gd = CONFIG.GOODS[g], unit = CONFIG.CARGO[gd.cargo].unit, now = nowT();
+  let h = `<button class="back" data-act="back">‹ Zurück</button><p class="small">${d.icon} ${d.name} ${cityName(p.city)} · <b>${Math.floor(p.stock)} ${unit} ${gd.name}</b> bereit</p><h3>Ziel</h3><div class="chips">`;
+  const dests = [];
+  for (const w of S.plants) if (CONFIG.PLANTS[w.type].in === g) dests.push({ key: 'werk:' + w.id, label: `${CONFIG.PLANTS[w.type].icon} ${CONFIG.PLANTS[w.type].name} ${cityName(w.city)} (frei ${Math.floor(CONFIG.PLANT_CAP[w.lvl - 1] - w.input)})` });
+  for (const c of CITIES) if (isMarket(c.i)) dests.push({ key: 'market:' + c.i, label: `🏪 ${c.name} · ${D(p.city, c.i)} km` });
+  for (const x of dests) { const [k, id] = x.key.split(':'); h += `<button class="chip ${ui.view.dest === x.key ? 'on' : ''}" data-act="shipDest" data-k="${k}" data-d="${id}">${esc(x.label)}</button>`; }
+  h += `</div>`;
+  if (!ui.view.dest) return h + `<p class="small muted">${d.in ? 'Produkte verkaufst du an einem Großmarkt.' : 'Rohstoffe bringst du zu deinem Werk – oder verkaufst sie günstig am Großmarkt.'}</p>`;
+  const [k, id] = ui.view.dest.split(':'), to = k === 'werk' ? plantById(+id).city : +id;
+  const ok = freeVehicles().filter(v => v.body === gd.cargo);
+  h += `<h3>Fahrzeug (${CONFIG.BODIES[gd.cargo]})</h3>`;
+  for (const v of ok) {
+    const amt = Math.floor(Math.min(p.stock, VEH(v).cap[v.body])), j = buildJob(v, { from: p.city, to, amt }, now), rev = k === 'market' ? amt * marketPrice(g, j.deliverAt) : 0;
+    h += `<div class="card"><div class="row"><b>${esc(v.name)}</b><span class="small muted">${amt} ${unit}</span></div>
+      <div class="small">Ankunft in ${fmtDur(j.deliverAt - now)} · Kosten ${fmtMoney(j.cost)}${k === 'market' ? ` · Erlös ≈ <b>${fmtMoney(rev)}</b>` : ''}</div>
+      <button class="btn full" data-act="ship" data-v="${v.id}">Losschicken</button></div>`;
+  }
+  if (!ok.length) h += `<p class="small muted">Kein freies Fahrzeug mit ${CONFIG.BODIES[gd.cargo]}. Kaufe eins oder tausche den Aufbau.</p>`;
+  return h;
+}
+
+/* ---------- Statistik ---------- */
+function barChart(id, rows, fmt, unitLabel) {
+  // rows: [{label, value, tip}] – eine Reihe, eine Achse, Wert beim Antippen
+  const W2 = 340, H2 = 150, L = 6, R = 6, T = 14, B = 22, n = rows.length, pw = W2 - L - R, ph = H2 - T - B;
+  const max = Math.max(1, ...rows.map(r => r.value)), min = Math.min(0, ...rows.map(r => r.value)), span = max - min;
+  const y = v => T + (max - v) / span * ph, bw = pw / n, base = y(0);
+  let s2 = `<svg class="chart" viewBox="0 0 ${W2} ${H2}" role="img" aria-label="${esc(unitLabel)}">`;
+  s2 += `<line x1="${L}" x2="${W2 - R}" y1="${base}" y2="${base}"/><text x="${L}" y="${T - 4}">${esc(fmt(max))}</text>`;
+  rows.forEach((r, i) => {
+    const x = L + i * bw + 1, top = Math.min(y(r.value), base), hh = Math.max(r.value ? 1 : 0, Math.abs(y(r.value) - base));
+    s2 += `<rect class="bar ${r.value < 0 ? 'neg' : ''}" x="${x.toFixed(1)}" y="${top.toFixed(1)}" width="${Math.max(1, bw - 2).toFixed(1)}" height="${hh.toFixed(1)}" rx="2"/>`;
+    s2 += `<rect class="hit" x="${(L + i * bw).toFixed(1)}" y="${T}" width="${bw.toFixed(1)}" height="${ph}" data-act="barTap" data-cap="${id}" data-txt="${esc(r.tip)}"><title>${esc(r.tip)}</title></rect>`;
+    if (i % 2 === (n - 1) % 2) s2 += `<text x="${(L + i * bw + bw / 2).toFixed(1)}" y="${H2 - 6}" text-anchor="middle">${esc(r.label)}</text>`;
+  });
+  return s2 + `</svg><div class="cap" id="${id}">Balken antippen für Details</div>`;
+}
+function viewStats() {
+  const H = S.hist, today = new Date(nowT()), days = [];
+  for (let i = 13; i >= 0; i--) { const d = new Date(today); d.setDate(d.getDate() - i); const key = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; days.push({ key, label: `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.`, ...(H.days[key] || { net: 0, n: 0, late: 0 }) }); }
+  const total = S.stats.delivered, onTime = total ? Math.round((total - S.stats.late) / total * 100) : 0;
+  let h = `<div class="kpis"><div class="kpi"><span>Lieferungen</span><b>${total.toLocaleString('de-DE')}</b></div><div class="kpi"><span>Pünktlich</span><b>${total ? onTime + ' %' : '–'}</b></div>
+    <div class="kpi"><span>Gewinn gesamt</span><b>${fmtMoney(S.stats.earned)}</b></div><div class="kpi"><span>Flotte</span><b>${S.vehicles.length} · ${S.depots.length} Depots</b></div></div>`;
+  h += `<h3>Gewinn pro Tag (14 Tage)</h3>` + barChart('capNet', days.map(d => ({ label: d.label, value: Math.round(d.net), tip: `${d.label}: ${fmtMoney(d.net)} aus ${d.n} Fahrt(en)` })), v => fmtMoney(v), 'Gewinn pro Tag');
+  h += `<h3>Pünktlichkeit pro Tag</h3>` + barChart('capPunct', days.map(d => ({ label: d.label, value: d.n ? Math.round((d.n - d.late) / d.n * 100) : 0, tip: d.n ? `${d.label}: ${Math.round((d.n - d.late) / d.n * 100)} % pünktlich (${d.n - d.late} von ${d.n})` : `${d.label}: keine Lieferungen` })), v => v + ' %', 'Pünktlichkeit pro Tag');
+  const routes = Object.entries(H.routes).map(([k, r]) => { const [a, b] = k.split('-').map(Number); return { a, b, ...r }; }).sort((x, y) => y.net - x.net).slice(0, 6);
+  h += `<h3>Profitabelste Strecken</h3>`;
+  h += routes.length ? `<table class="tbl"><tr><th>Strecke</th><th class="r">Fahrten</th><th class="r">Gewinn</th><th class="r">Ø</th></tr>${routes.map(r => `<tr><td>${cityName(r.a)} → ${cityName(r.b)}</td><td class="r">${r.n}</td><td class="r">${fmtMoney(r.net)}</td><td class="r">${fmtMoney(r.net / r.n)}</td></tr>`).join('')}</table>` : `<p class="small muted">Noch keine Daten – sie entstehen ab jetzt mit jeder Lieferung.</p>`;
+  h += `<details style="margin-top:12px"><summary class="small">Tageswerte als Tabelle</summary><table class="tbl"><tr><th>Tag</th><th class="r">Fahrten</th><th class="r">zu spät</th><th class="r">Gewinn</th></tr>${days.slice().reverse().map(d => `<tr><td>${d.label}</td><td class="r">${d.n}</td><td class="r">${d.late}</td><td class="r">${fmtMoney(d.net)}</td></tr>`).join('')}</table></details>`;
+  return h;
+}
+
+/* ---------- Benachrichtigungen (nur solange die App offen oder im Hintergrund ist) ---------- */
+function toggleNotify() {
+  if (S.settings.notify) { S.settings.notify = false; save(); showMainMenu(); return; }
+  if (!('Notification' in window)) { toast('Dieses Gerät unterstützt keine Benachrichtigungen.', 'bad'); return; }
+  Notification.requestPermission().then(r => {
+    S.settings.notify = r === 'granted'; save(); showMainMenu();
+    toast(r === 'granted' ? '🔔 Benachrichtigungen an' : 'Benachrichtigungen im Browser blockiert', r === 'granted' ? 'good' : 'bad');
+  }).catch(() => toast('Benachrichtigungen nicht möglich', 'bad'));
+}
+function notify(title, body) {
+  if (!S.settings.notify || !('Notification' in window) || Notification.permission !== 'granted') return;
+  const opts = { body, tag: 'kursfracht', renotify: true, icon: 'icon-192.png', badge: 'icon-192.png' };
+  const plain = () => { try { new Notification(title, opts); } catch (e) { } };
+  if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistration().then(r => r ? r.showNotification(title, opts) : plain()).catch(plain);
+  else plain();
+}
+let bgTimer = null;
+function startBackground() {
+  ui.hiddenSince = Date.now(); ui.hiddenSum = { deliveries: 0, late: 0, net: 0, msgs: [] };
+  if (!S || !S.settings.notify) return;
+  clearInterval(bgTimer); bgTimer = setInterval(backgroundCheck, CONFIG.NOTIFY_CHECK_SEC * 1000);
+}
+function stopBackground() { clearInterval(bgTimer); bgTimer = null; }
+function backgroundCheck() {
+  const before = new Set(S.vehicles.filter(v => v.job).map(v => v.id));
+  const sum = processEvents(nowT(), false), hs = ui.hiddenSum;
+  if (hs) { hs.deliveries += sum.deliveries; hs.late += sum.late; hs.net += sum.net; hs.msgs.push(...sum.msgs); }
+  const back = S.vehicles.filter(v => before.has(v.id) && !v.job && !v.route);
+  if (sum.deliveries) notify(`✅ ${sum.deliveries} Lieferung${sum.deliveries > 1 ? 'en' : ''} abgeschlossen`, `${sum.net >= 0 ? '+' : ''}${fmtMoney(sum.net)}${sum.late ? ` · ${sum.late} zu spät` : ''}${sum.msgs.length ? ' · ' + sum.msgs[0] : ''}`);
+  if (back.length) notify('🅿️ Fahrzeug bereit', back.map(v => `${v.name} ist zurück in ${cityName(depotById(v.depot).city)}`).join(', '));
+  if (sum.events) save();
+}
+
 /* Timer-Anzeigen jede Sekunde aktualisieren, ohne neu zu rendern */
 function updateTimers() {
   const now = nowT();
@@ -936,14 +1258,15 @@ function toast(msg, cls = '') {
   const t = document.createElement('div'); t.className = 'toast ' + cls; t.textContent = msg; const box = $('toasts');
   box.appendChild(t); while (box.children.length > 3) box.firstChild.remove(); setTimeout(() => t.remove(), 3200);
 }
-function openModal(html) { $('modalBox').innerHTML = html; $('modal').classList.remove('hidden'); }
-function closeModal() { $('modal').classList.add('hidden'); ui.confirmCb = null; }
+function openModal(html, name) { ui.modal = name || null; $('modalBox').innerHTML = html; $('modal').classList.remove('hidden'); }
+function closeModal() { $('modal').classList.add('hidden'); ui.confirmCb = null; ui.modal = null; }
 function confirmBox(title, text, yes, cb, danger) { ui.confirmCb = cb; openModal(`<h2>${title}</h2><p>${text}</p><div class="row" style="gap:8px;margin-top:12px"><button class="btn sec" style="flex:1" data-act="modalClose">Abbrechen</button><button class="btn ${danger ? 'warn' : ''}" style="flex:1" data-act="confirmYes">${yes}</button></div>`); }
 function setMode(m) {
   ui.mode = m;
   $('banner').classList.toggle('hidden', !m);
   if (m === 'firstDepot') { $('bannerText').textContent = 'Tippe auf eine Stadt, um dein erstes Depot zu gründen.'; $('bannerCancel').style.display = 'none'; }
   if (m === 'newDepot') { $('bannerText').textContent = 'Tippe auf eine Stadt ohne Depot.'; $('bannerCancel').style.display = ''; }
+  if (m === 'newPlant') { $('bannerText').textContent = `Tippe auf eine Stadt für ${CONFIG.PLANTS[ui.plantType].name}.`; $('bannerCancel').style.display = ''; }
 }
 const LOGO = `<svg width="84" height="84" viewBox="0 0 84 84"><circle cx="42" cy="42" r="38" fill="#1f6b4a"/><circle cx="42" cy="42" r="30" fill="none" stroke="#f4efe3" stroke-width="2" stroke-dasharray="4 5"/>
   <path d="M22 54 L36 32 L50 46 L62 26" fill="none" stroke="#b8891e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="22" cy="54" r="5" fill="#f4efe3"/><circle cx="62" cy="26" r="5" fill="#f4efe3"/></svg>`;
@@ -953,8 +1276,11 @@ function showMainMenu() {
     <button class="btn full" data-act="${has ? 'resume' : 'newGame'}">${has ? 'Weiterspielen' : 'Neues Spiel'}</button>
     <button class="btn sec full" data-act="help">Anleitung</button>
     <button class="btn sec full" data-act="toggleSound">Ton: ${S.settings.sound ? 'an' : 'aus'}</button>
+    <button class="btn sec full" data-act="toggleNotify">🔔 Benachrichtigungen: ${S.settings.notify ? 'an' : 'aus'}</button>
+    ${has ? '<button class="btn sec full" data-act="stats">📊 Statistik</button>' : ''}
+    <button class="btn sec full" data-act="cloud">☁️ Cloud-Sync${Cloud.user ? ' · angemeldet' : ''}</button>
     ${has ? '<button class="btn sec full" data-act="reset">Spielstand zurücksetzen</button>' : ''}
-    ${CONFIG.DEBUG ? `<h3>Debug</h3><div class="row" style="gap:6px"><button class="btn sec sm" data-act="dbgMoney">+10.000 €</button><button class="btn sec sm" data-act="dbgLvl">+1 Level</button><button class="btn sec sm" data-act="dbgTime">+10 Min.</button></div>` : ''}`);
+    ${CONFIG.DEBUG ? `<h3>Debug</h3><div class="row" style="gap:6px"><button class="btn sec sm" data-act="dbgMoney">+10.000 €</button><button class="btn sec sm" data-act="dbgLvl">+1 Level</button><button class="btn sec sm" data-act="dbgTime">+10 Min.</button></div>` : ''}`, 'menu');
 }
 function showHelp() {
   openModal(`<h2>Anleitung</h2><ul>
@@ -964,6 +1290,10 @@ function showHelp() {
     <li><b>Echtzeit:</b> Fahrten laufen in echten Minuten weiter – auch wenn das Spiel geschlossen ist.</li>
     <li><b>Spediteur (Level 4):</b> Depots ausbauen, größere Fahrzeuge, Aufbauten für Kühl-, Schütt- und Tankgut, Depots in anderen Ländern, Skills.</li>
     <li><b>Logistiker (Level 8):</b> Rahmenverträge – ein Fahrzeug fährt automatisch nach Fahrplan. Lager: Aufträge einplanen, auch wenn kein Fahrzeug frei ist.</li>
+    <li><b>Industrieller (Level 12):</b> Rohstoffbetriebe produzieren laufend. Fahre Rohstoffe zu deinem Werk und die Produkte zu einem Großmarkt (Großstädte). Die Preise schwanken über den Tag.</li>
+    <li><b>Fahrer & Wartung:</b> Jedes Fahrzeug hat einen Fahrer (Lohn pro km). Fahrzeuge verschleißen; unter 50 % Zustand werden sie langsamer – in der Flotte warten lassen.</li>
+    <li><b>Ereignisse:</b> Stau, Wintereinbruch, Hafenstreik oder Messe. Sie gelten nur für neue Fahrten, die Frist verlängert sich dann automatisch.</li>
+    <li><b>Benachrichtigungen</b> (Menü) melden Lieferungen und freie Fahrzeuge, solange die App offen oder im Hintergrund ist – nicht, wenn sie ganz geschlossen ist.</li>
     <li><b>Karte:</b> Ziehen zum Verschieben, zwei Finger oder Mausrad zum Zoomen.</li></ul>
     <button class="btn full" data-act="${S.depots.length ? 'modalClose' : 'menu'}">Verstanden</button>`);
 }
@@ -1011,6 +1341,10 @@ function tapMap(x, y) {
   sfx('click');
   const c = CITIES[best];
   if (ui.mode === 'firstDepot') { confirmBox('Erstes Depot', `Depot in <b>${c.name}</b> (${WORLD.regions[c.region].name}) gründen? Du bekommst einen Transporter dazu.`, 'Gründen', () => { setMode(null); createDepot(best, true); ui.tab = 'orders'; ui.view = null; renderAll(); setTimeout(() => toast('Wähle einen Auftrag mit „Fahrzeug frei“.'), 600); }); return; }
+  if (ui.mode === 'newPlant') {
+    const def = CONFIG.PLANTS[ui.plantType];
+    confirmBox('Betrieb bauen', `${def.icon} <b>${def.name}</b> in <b>${c.name}</b> bauen für ${fmtMoney(def.cost)}?`, 'Bauen', () => { if (buildPlant(best, ui.plantType)) { setMode(null); ui.tab = 'industry'; ui.view = null; renderAll(); } }); return;
+  }
   if (ui.mode === 'newDepot') {
     if (depotAtCity(best)) { toast('Hier steht schon ein Depot.'); return; }
     const lic = S.licenses.includes(c.region), cost = CONFIG.NEW_DEPOT_COST + (lic ? 0 : CONFIG.LICENSE_COST);
@@ -1043,9 +1377,23 @@ const ACTIONS = {
   newGame() { closeModal(); setMode('firstDepot'); fitView(); },
   help() { showHelp(); },
   toggleSound() { S.settings.sound = !S.settings.sound; save(); showMainMenu(); },
-  reset() { confirmBox('Spielstand löschen?', 'Dein gesamter Fortschritt geht verloren. Das kann nicht rückgängig gemacht werden.', 'Löschen', () => { try { localStorage.removeItem(CONFIG.SAVE_KEY); } catch (e) { } S = newState(); ui.tab = null; ui.view = null; ui.sel = -1; setMode(null); renderAll(); showMainMenu(); }, true); },
+  reset() { confirmBox('Spielstand löschen?', Cloud.user ? 'Der Stand auf diesem Gerät wird gelöscht. Der Stand in der Cloud bleibt erhalten und wird beim nächsten Abgleich wieder geholt.' : 'Dein gesamter Fortschritt geht verloren. Das kann nicht rückgängig gemacht werden.', 'Löschen', () => { try { localStorage.removeItem(CONFIG.SAVE_KEY); } catch (e) { } S = newState(); ui.tab = null; ui.view = null; ui.sel = -1; setMode(null); renderAll(); showMainMenu(); }, true); },
   modalClose() { closeModal(); },
+  cloud() { showCloud(); },
+  cloudLogin() { Cloud.account('login'); }, cloudNew() { Cloud.account('new'); }, cloudReset() { Cloud.account('reset'); },
+  cloudSync() { Cloud.sync(); }, cloudLogout() { Cloud.logout(); },
+  cloudKeepLocal() { Cloud.resolve(false); }, cloudTakeRemote() { Cloud.resolve(true); },
   confirmYes() { const cb = ui.confirmCb; closeModal(); if (cb) cb(); },
+  maintain(d) { maintain(+d.v); },
+  stats() { closeModal(); ui.tab = 'stats'; ui.view = null; },
+  toggleNotify() { toggleNotify(); },
+  plantView(d) { ui.view = { type: 'ship', id: +d.p, dest: null }; },
+  shipDest(d) { ui.view.dest = d.k + ':' + d.d; },
+  ship(d) { const [k, id] = ui.view.dest.split(':'); shipGoods(ui.view.id, k, +id, +d.v); },
+  plantUp(d) { upgradePlant(+d.p); },
+  plantBuildView() { ui.view = { type: 'buildPlant' }; },
+  plantType(d) { ui.plantType = d.t; ui.tab = null; ui.view = null; setMode('newPlant'); },
+  barTap(d) { const el = $(d.cap); if (el) el.textContent = d.txt; },
   dbgMoney() { S.money += 10000; save(); }, dbgLvl() { addXp(CONFIG.XP_NEED(S.level) - S.xp, { msgs: [] }); refreshBoards(nowT()); save(); },
   dbgTime() { S.timeOffset += 600000; const s = processEvents(nowT(), false); refreshBoards(nowT()); toast(`+10 Min.: ${s.deliveries} Lieferungen`); save(); }
 };
@@ -1055,12 +1403,12 @@ document.addEventListener('click', e => {
   if (tb) { const t = tb.dataset.tab; sfx('click'); if (t === 'menu') { showMainMenu(); return; } if (ui.tab === t && !ui.view) { ui.tab = null; } else { ui.tab = t; ui.view = null; } if (ui.tab !== 'city') ui.sel = -1; renderAll(); return; }
   const el = e.target.closest('[data-act]'); if (!el) return;
   const fn = ACTIONS[el.dataset.act]; if (!fn) return;
-  if (el.dataset.act !== 'focusVeh' || !e.target.closest('button')) { fn(el.dataset); if (!['dispatch', 'queueOrder', 'buy', 'swap', 'upgrade', 'lager', 'acceptContract', 'skill'].includes(el.dataset.act)) renderAll(); else renderHud(); }
+  if (el.dataset.act !== 'focusVeh' || !e.target.closest('button')) { fn(el.dataset); if (!['dispatch', 'queueOrder', 'buy', 'swap', 'upgrade', 'lager', 'acceptContract', 'skill', 'maintain', 'ship', 'plantUp', 'toggleNotify', 'barTap'].includes(el.dataset.act)) renderAll(); else renderHud(); }
 });
-$('modal').addEventListener('click', e => { if (e.target.id === 'modal' && S.depots.length && !ui.confirmCb) closeModal(); });
+$('modal').addEventListener('click', e => { if (e.target.id === 'modal' && S.depots.length && !ui.confirmCb && ui.modal !== 'conflict') closeModal(); });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { if (!$('modal').classList.contains('hidden')) { if (S.depots.length) closeModal(); } else if (ui.mode === 'newDepot') setMode(null); else { ui.tab = null; ui.view = null; renderAll(); } }
-  const map = { '1': 'orders', '2': 'fleet', '3': 'depots', '4': 'contracts', '5': 'skills' };
+  if (e.key === 'Escape') { if (!$('modal').classList.contains('hidden')) { if (S.depots.length && ui.modal !== 'conflict') closeModal(); } else if (ui.mode === 'newDepot') setMode(null); else { ui.tab = null; ui.view = null; renderAll(); } }
+  const map = { '1': 'orders', '2': 'fleet', '3': 'depots', '4': 'contracts', '5': 'industry', '6': 'skills' };
   if (map[e.key] && $('modal').classList.contains('hidden')) { ui.tab = map[e.key]; ui.view = null; renderAll(); }
   if ((e.key === 'm' || e.key === 'M') && $('modal').classList.contains('hidden')) showMainMenu();
 });
@@ -1091,9 +1439,13 @@ let saveBlocked = false;
 function save() { if (!S || saveBlocked) return; S.lastSeen = Date.now(); try { localStorage.setItem(CONFIG.SAVE_KEY, JSON.stringify(S)); } catch (e) { } }
 function migrate(d) {
   if (!d || typeof d !== 'object' || !d.v) return null;
-  // Zukünftige Formatänderungen hier: if (d.v === 1) { …; d.v = 2; }
   const base = newState();
   for (const k of Object.keys(base)) if (d[k] === undefined) d[k] = base[k];
+  if (d.v === 1) {   // Format 1 → 2: Fahrer, Zustand, Werkstatt; Benachrichtigungen aus
+    for (const v of d.vehicles) { if (!v.driver) v.driver = driverName(); if (v.cond == null) v.cond = 100; if (v.maintUntil == null) v.maintUntil = 0; }
+    if (d.settings.notify === undefined) d.settings.notify = false;
+    d.v = 2;
+  }
   return d;
 }
 function load() {
@@ -1106,13 +1458,189 @@ function load() {
   } catch (e) { saveBlocked = true; toast('Spielstand beschädigt – wird nicht überschrieben.', 'bad'); return null; }
 }
 function catchUp(showSummary) {
-  const away = Date.now() - (S.lastSeen || Date.now()), sum = processEvents(nowT(), false); refreshBoards(nowT());
+  const away = Date.now() - (ui.hiddenSince || S.lastSeen || Date.now()), sum = processEvents(nowT(), false);
+  const hs = ui.hiddenSum; ui.hiddenSum = null; ui.hiddenSince = 0;
+  if (hs) { sum.deliveries += hs.deliveries; sum.late += hs.late; sum.net += hs.net; sum.msgs = hs.msgs.concat(sum.msgs); }
+  refreshEvents(nowT(), false); refreshBoards(nowT());
   if (showSummary && (sum.deliveries || sum.msgs.length) && away > 30000) {
     openModal(`<h2>Willkommen zurück!</h2><p>Du warst ${fmtAway(away)} weg. In der Zwischenzeit:</p><ul>
       <li>${sum.deliveries} Lieferung(en)${sum.late ? `, davon ${sum.late} zu spät` : ''}</li><li>Gewinn: <b>${fmtMoney(sum.net)}</b></li>
       ${sum.msgs.map(m => `<li>${esc(m)}</li>`).join('')}</ul><button class="btn full" data-act="modalClose">Weiter</button>`);
   }
   save(); renderAll();
+}
+
+/* ---------- Cloud-Sync über Firebase ----------
+   Gleiches Projekt wie die anderen Spiele (buehne-6fb88), eigene Sammlung „kursfracht“ (ein Dokument je Konto).
+   Die Bibliothek wird erst geladen, wenn jemand die Cloud nutzt. Daten aus der Cloud laufen durch validateState().
+   Entscheidung: Wer zuletzt eine Spieleraktion gemacht hat (actionAt), gewinnt. Haben seit dem letzten Abgleich
+   beide Seiten gespielt, wird gefragt. Ein ersetzter lokaler Stand bleibt unter CLOUD_BAK im Browser. */
+const FIREBASE = { apiKey: 'AIzaSyBO3EN23BYiTPUcskWxzRivh97V12PZQs0', authDomain: 'buehne-6fb88.firebaseapp.com', projectId: 'buehne-6fb88',
+  storageBucket: 'buehne-6fb88.firebasestorage.app', messagingSenderId: '364427971999', appId: '1:364427971999:web:8b82434ff905d08bdc01aa' };
+const CLOUD_SDK = 'https://www.gstatic.com/firebasejs/12.6.0/';
+const CLOUD_FLAG = 'kursfracht_cloud', CLOUD_META = 'kursfracht_cloudmeta', CLOUD_BAK = 'kursfracht_cloudbak';
+const CLOUD_MAX = 900000;   // gleiche Grenze wie in den Firestore-Regeln
+const CLOUD_ERR = {
+  'auth/invalid-email': 'Die E-Mail-Adresse ist ungültig', 'auth/missing-email': 'Bitte eine E-Mail-Adresse eingeben',
+  'auth/missing-password': 'Bitte ein Passwort eingeben', 'auth/weak-password': 'Das Passwort braucht mindestens 6 Zeichen',
+  'auth/email-already-in-use': 'Für diese E-Mail gibt es schon ein Konto – bitte anmelden',
+  'auth/invalid-credential': 'E-Mail oder Passwort stimmt nicht', 'auth/user-not-found': 'E-Mail oder Passwort stimmt nicht',
+  'auth/wrong-password': 'E-Mail oder Passwort stimmt nicht', 'auth/too-many-requests': 'Zu viele Versuche – bitte später erneut',
+  'auth/network-request-failed': 'Keine Verbindung zum Internet', 'permission-denied': 'Keine Berechtigung – sind die Firestore-Regeln eingetragen?',
+  'unavailable': 'Cloud gerade nicht erreichbar', 'too-big': 'Spielstand ist zu groß für die Cloud'
+};
+function cloudMeta() { try { return JSON.parse(localStorage.getItem(CLOUD_META)) || { syncAt: 0, lastKey: '' }; } catch (e) { return { syncAt: 0, lastKey: '' }; } }
+function setCloudMeta(m) { try { localStorage.setItem(CLOUD_META, JSON.stringify(m)); } catch (e) { } }
+const progressKey = st => `${st.actionAt || 0}|${st.stats.delivered}|${Math.round(st.money)}|${st.level}`;
+
+/* Prüft einen fremden Stand (aus der Cloud) auf das erwartete Format. Ungültig → null. */
+function validateState(d) {
+  const isNum = x => typeof x === 'number' && isFinite(x), isInt = (x, a, b) => Number.isInteger(x) && x >= a && x <= b;
+  const city = x => isInt(x, 0, N - 1), str = (x, n) => typeof x === 'string' && x.length <= n, arr = x => Array.isArray(x);
+  if (!d || typeof d !== 'object' || !isInt(d.v, 1, CONFIG.SAVE_VERSION)) return null;
+  if (!isNum(d.money) || !isNum(d.xp) || !isInt(d.level, 1, 999) || !isNum(d.rep) || !isInt(d.nextId, 1, 1e12)) return null;
+  if (!['depots', 'vehicles', 'board', 'queue', 'contracts', 'contractBoard', 'licenses'].every(k => arr(d[k]))) return null;
+  if (!d.stats || !isNum(d.stats.delivered) || !d.skills || !d.settings) return null;
+  if (!Object.keys(CONFIG.SKILLS).every(k => isInt(d.skills[k], 0, CONFIG.SKILL_MAX))) return null;
+  if (!d.licenses.every(r => isInt(r, 0, WORLD.regions.length - 1))) return null;
+  if (!d.depots.every(x => x && isNum(x.id) && city(x.city) && isInt(x.lvl, 1, 4) && isInt(x.lager, 0, CONFIG.LAGER_COST.length))) return null;
+  const order = o => o && city(o.from) && city(o.to) && CONFIG.CARGO[o.cargo] && isNum(o.amt) && o.amt > 0 && isNum(o.km) && str(o.firm, 80) && o.pay && isNum(o.pay.total);
+  const leg = L => L && str(L.k, 10) && isNum(L.t0) && isNum(L.t1) && (L.path ? arr(L.path) && L.path.length && L.path.every(city) : city(L.c));
+  const depIds = new Set(d.depots.map(x => x.id));
+  if (!d.vehicles.every(v => v && isNum(v.id) && CONFIG.VEHICLES[v.type] && CONFIG.VEHICLES[v.type].cap[v.body] && depIds.has(v.depot) && str(v.name, 60)
+    && (v.job == null || (order(v.job.order) && arr(v.job.legs) && v.job.legs.length && v.job.legs.every(leg) && isNum(v.job.deliverAt) && isNum(v.job.endAt) && isNum(v.job.cost))))) return null;
+  if (!d.board.every(order) || !d.queue.every(q => q && order(q.order) && isNum(q.at))) return null;
+  if (!d.contracts.concat(d.contractBoard).every(c => order(c) && isNum(c.interval) && c.interval >= 60000 && isInt(c.runs, 1, 100) && isNum(c.payPer))) return null;
+  const m = migrate(d);
+  if (!arr(m.plants) || !m.plants.every(p => p && isNum(p.id) && CONFIG.PLANTS[p.type] && city(p.city) && isInt(p.lvl, 1, CONFIG.PLANT_RATE.length) && isNum(p.stock) && isNum(p.input) && isNum(p.t))) return null;
+  if (!arr(m.events) || !m.events.every(e => e && CONFIG.EVENTS[e.type] && isNum(e.start) && isNum(e.end) && (e.region == null || isInt(e.region, 0, WORLD.regions.length - 1)) && (e.city == null || city(e.city)))) return null;
+  if (!m.hist || typeof m.hist.days !== 'object' || typeof m.hist.routes !== 'object') return null;
+  if (!m.vehicles.every(v => isNum(v.cond) && str(v.driver, 60))) return null;
+  return m;
+}
+
+const Cloud = {
+  fb: null, loading: null, user: null, status: '', busy: false, timer: null, pending: false, conflict: null, lastAuto: 0,
+  start() {
+    if (this.loading) return this.loading;
+    this.loading = Promise.all(['firebase-app.js', 'firebase-auth.js', 'firebase-firestore.js'].map(f => import(CLOUD_SDK + f))).then(([A, U, F]) => {
+      const app = A.initializeApp(FIREBASE);
+      const auth = U.getAuth(app); auth.languageCode = 'de';
+      this.fb = { auth, db: F.getFirestore(app), U, F };
+      U.onAuthStateChanged(auth, u => {
+        this.user = u;
+        try { if (u) localStorage.setItem(CLOUD_FLAG, '1'); else localStorage.removeItem(CLOUD_FLAG); } catch (e) { }
+        if (u) this.sync(); else this.status = '';
+        cloudRender();
+      });
+      return this.fb;
+    }).catch(e => { this.loading = null; this.status = 'Cloud nicht erreichbar (offline?)'; cloudRender(); throw e; });
+    return this.loading;
+  },
+  ref() { return this.fb.F.doc(this.fb.db, 'kursfracht', this.user.uid); },
+  err(e) { return CLOUD_ERR[e && e.code] || 'Das hat nicht geklappt – bitte später erneut versuchen'; },
+  async upload() {
+    S.lastSeen = Date.now();
+    const daten = JSON.stringify(S);
+    if (daten.length >= CLOUD_MAX) throw { code: 'too-big' };
+    await this.fb.F.setDoc(this.ref(), { app: 'kursfracht', v: CONFIG.SAVE_VERSION, version: CONFIG.VERSION, savedAt: Date.now(),
+      actionAt: S.actionAt || 0, level: S.level, money: Math.round(S.money), daten });
+    setCloudMeta({ syncAt: S.actionAt || 0, lastKey: progressKey(S) });
+  },
+  adopt(remote) {
+    try { localStorage.setItem(CLOUD_BAK, JSON.stringify(S)); } catch (e) { }
+    S = remote; saveBlocked = false;
+    processEvents(nowT(), false); refreshBoards(nowT()); save();
+    setCloudMeta({ syncAt: S.actionAt || 0, lastKey: progressKey(S) });
+    ui.view = null; ui.focusVeh = null; ui.sel = -1; setMode(null);
+    if (ui.modal === 'menu') showMainMenu();
+    renderAll(); toast('☁️ Stand aus der Cloud übernommen', 'good');
+  },
+  async sync() {
+    if (!this.user || this.busy || this.conflict || !S) return;
+    this.busy = true; this.pending = false; this.status = 'Gleiche ab …'; cloudRender();
+    try {
+      const snap = await this.fb.F.getDoc(this.ref());
+      let remote = null;
+      if (snap.exists()) {
+        const c = snap.data();
+        if (c && c.app === 'kursfracht' && typeof c.daten === 'string' && c.daten.length < CLOUD_MAX) { try { remote = validateState(JSON.parse(c.daten)); } catch (e) { remote = null; } }
+      }
+      const meta = cloudMeta(), base = meta.syncAt || 0, la = S.actionAt || 0, ra = remote ? remote.actionAt || 0 : 0;
+      const localActed = la > base, remoteActed = !!remote && ra > base;
+      if (remoteActed && localActed && ra !== la) { this.conflict = remote; this.status = 'Zwei verschiedene Stände – bitte wählen'; this.busy = false; showConflict(); return; }
+      if (remoteActed && ra > la) this.adopt(remote);
+      else if (!remote || ra !== la || progressKey(S) !== meta.lastKey) await this.upload();
+      this.status = 'Abgeglichen ' + new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    } catch (e) { this.status = this.err(e); }
+    this.busy = false; cloudRender();
+  },
+  async resolve(takeRemote) {
+    const remote = this.conflict; this.conflict = null; closeModal();
+    if (!remote) return;
+    if (takeRemote) { this.adopt(remote); this.status = 'Cloud-Stand übernommen'; cloudRender(); return; }
+    this.busy = true;
+    try { await this.upload(); this.status = 'Stand dieses Geräts gespeichert'; toast('☁️ Stand dieses Geräts in die Cloud gespeichert', 'good'); }
+    catch (e) { this.status = this.err(e); toast(this.status, 'bad'); }
+    this.busy = false; cloudRender();
+  },
+  soon() {   // nach einer Aktion gebündelt abgleichen
+    if (!this.user) return;
+    this.pending = true; clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.sync(), CONFIG.CLOUD_DEBOUNCE_SEC * 1000);
+  },
+  flush() { if (this.user && this.pending) { clearTimeout(this.timer); this.sync(); } },
+  async account(kind) {
+    const mail = ($('cMail') ? $('cMail').value : '').trim(), pw = $('cPw') ? $('cPw').value : '';
+    try {
+      const fb = await this.start(), U = fb.U;
+      if (kind === 'reset') {
+        if (!mail) { toast('Bitte zuerst die E-Mail-Adresse eingeben'); return; }
+        const opts = location.protocol === 'https:' ? { url: location.origin + location.pathname } : undefined;
+        await U.sendPasswordResetEmail(fb.auth, mail, opts);
+        toast('Falls es ein Konto gibt, ist eine E-Mail zum Zurücksetzen unterwegs');
+        return;
+      }
+      if (kind === 'new') await U.createUserWithEmailAndPassword(fb.auth, mail, pw);
+      else await U.signInWithEmailAndPassword(fb.auth, mail, pw);
+      toast('Angemeldet – Spielstand wird abgeglichen', 'good');
+    } catch (e) {
+      if (kind === 'reset' && e && e.code === 'auth/user-not-found') { toast('Falls es ein Konto gibt, ist eine E-Mail zum Zurücksetzen unterwegs'); return; }
+      toast(this.fb ? this.err(e) : 'Cloud nicht erreichbar – bist du online?', 'bad');
+    }
+  },
+  async logout() {
+    if (this.fb) { if (this.pending) { clearTimeout(this.timer); await this.sync(); } await this.fb.U.signOut(this.fb.auth); }
+    setCloudMeta({ syncAt: 0, lastKey: '' });
+    toast('Abgemeldet – dein Spielstand bleibt auf diesem Gerät');
+  }
+};
+function showCloud() {
+  const mail = $('cMail') ? $('cMail').value : '';
+  let h = `<h2>☁️ Cloud-Sync</h2>`;
+  if (Cloud.user) {
+    h += `<p>Angemeldet als <b>${esc(Cloud.user.email || '')}</b>${Cloud.status ? `<br><span class="small muted">${esc(Cloud.status)}</span>` : ''}</p>
+      <p class="small muted">Abgleich beim Start, kurz nach jeder Aktion, alle ${Math.round(CONFIG.CLOUD_INTERVAL_SEC / 60)} Minuten und beim Verlassen.</p>
+      <button class="btn full" data-act="cloudSync">Jetzt abgleichen</button><button class="btn sec full" data-act="cloudLogout">Abmelden</button>`;
+  } else {
+    h += `<p class="small">Mit einem Konto wird dein Spielstand zwischen Handy und PC abgeglichen. Du kannst dasselbe Konto wie bei deinen anderen Spielen verwenden.${Cloud.status ? ` <b>${esc(Cloud.status)}</b>` : ''}</p>
+      <input class="inp" id="cMail" type="email" autocomplete="username" placeholder="E-Mail" aria-label="E-Mail" value="${esc(mail)}">
+      <input class="inp" id="cPw" type="password" autocomplete="current-password" placeholder="Passwort (mind. 6 Zeichen)" aria-label="Passwort">
+      <div class="row" style="gap:8px"><button class="btn" style="flex:1" data-act="cloudLogin">Anmelden</button><button class="btn sec" style="flex:1" data-act="cloudNew">Konto anlegen</button></div>
+      <button class="back" data-act="cloudReset" style="margin-top:6px">Passwort vergessen</button>`;
+  }
+  h += `<button class="btn sec full" data-act="menu">Zurück</button>`;
+  openModal(h, 'cloud');
+  const pw = $('cPw'); if (pw) pw.addEventListener('keydown', e => { if (e.key === 'Enter') Cloud.account('login'); });
+}
+function cloudRender() { if (ui.modal === 'cloud' && !(Cloud.user === null && $('cPw') && $('cPw').value)) showCloud(); else if (ui.modal === 'menu') showMainMenu(); }
+function showConflict() {
+  const r = Cloud.conflict, card = (t, st) => `<div class="card"><b>${t}</b><div class="small">Level ${st.level} · ${CONFIG.STAGES[CONFIG.STAGES.reduce((a, x, i) => st.level >= x.lvl ? i : a, 0)].name}<br>${fmtMoney(st.money)}<br>
+    ${st.vehicles.length} Fahrzeuge · ${st.depots.length} Depots<br><span class="muted">zuletzt gespielt ${st.actionAt ? new Date(st.actionAt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '–'}</span></div></div>`;
+  openModal(`<h2>Welcher Stand soll bleiben?</h2><p class="small">Seit dem letzten Abgleich wurde auf diesem Gerät <b>und</b> auf einem anderen gespielt.</p>
+    <div class="cmp">${card('Dieses Gerät', S)}${card('Cloud', r)}</div>
+    <p class="small muted">Der andere Stand wird ersetzt. Ein ersetzter Stand dieses Geräts bleibt als Sicherung im Browser.</p>
+    <button class="btn full" data-act="cloudKeepLocal">Dieses Gerät behalten</button><button class="btn sec full" data-act="cloudTakeRemote">Cloud-Stand übernehmen</button>`, 'conflict');
 }
 
 /* =========================================================
@@ -1125,12 +1653,13 @@ function frame(ts) {
   requestAnimationFrame(frame);
   if (ts - lastLogic > 250) {
     lastLogic = ts; const now = nowT();
-    const sum = processEvents(now, true), ch = refreshBoards(now);
+    const sum = processEvents(now, true), ev = refreshEvents(now, true), ch = refreshBoards(now) || ev;
     if (sum.msgs.length) { sum.msgs.forEach(m => toast(m, 'good')); if (sum.level) sfx('level'); }
     if (sum.events || ch) { save(); renderAll(); }
   }
   if (ts - lastTimer > 1000) { lastTimer = ts; updateTimers(); renderHud(); }
   if (ts - lastSave > CONFIG.AUTOSAVE_SEC * 1000) { lastSave = ts; save(); }
+  if (Cloud.user && ts - Cloud.lastAuto > CONFIG.CLOUD_INTERVAL_SEC * 1000) { Cloud.lastAuto = ts; Cloud.sync(); }
   const moving = S.vehicles.some(v => v.job);
   if ((dirty || moving) && ts - lastFrame >= 1000 / CONFIG.MAX_FPS - 2) {
     lastFrame = ts; dirty = false; render();
@@ -1139,8 +1668,8 @@ function frame(ts) {
 }
 function startLoop() { if (ui.running) return; ui.running = true; requestAnimationFrame(frame); }
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { save(); ui.running = false; }
-  else { catchUp(true); startLoop(); }
+  if (document.hidden) { save(); ui.running = false; Cloud.flush(); startBackground(); }
+  else { stopBackground(); catchUp(true); startLoop(); if (Cloud.user) Cloud.sync(); }
 });
 window.addEventListener('pagehide', save);
 window.addEventListener('resize', () => { resize(); clampCam(); });
@@ -1151,8 +1680,10 @@ function init() {
   if (CONFIG.DEBUG) $('fps').style.display = 'block';
   S = load() || newState();
   renderAll();
-  if (S.depots.length) catchUp(true);
   showMainMenu();
+  if (S.depots.length) catchUp(true);
+  try { if (localStorage.getItem(CLOUD_FLAG) === '1') Cloud.start().catch(() => { }); } catch (e) { }
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
   startLoop();
 }
 init();
