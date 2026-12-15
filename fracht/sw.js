@@ -1,6 +1,6 @@
 /* Kurs & Fracht: Offline-Speicher und Benachrichtigungen. Das Spiel wird beim ersten Öffnen gespeichert und läuft danach
    auch ohne Internet (der Cloud-Sync braucht natürlich Internet). Bei jedem Update den Cache-Namen hochzählen. */
-const CACHE = 'kursfracht-v7';
+const CACHE = 'kursfracht-v9';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {

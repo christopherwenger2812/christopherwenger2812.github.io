@@ -3,7 +3,7 @@
 Logistik-Aufbauspiel im Browser: Gründe eine Spedition im erfundenen Bund Lindmark, nimm Aufträge an, liefere pünktlich und baue dein Netz aus Depots, Fahrzeugen und Fahrplänen aus.
 
 - Spielen: <https://christopherwenger2812.github.io/fracht/>
-- Version: **0.7.0** (steht im Hauptmenü)
+- Version: **0.8.1** (steht im Hauptmenü)
 - Hoch- und Querformat, komplett per Touch spielbar, am PC auch mit Maus und Tastatur
 - Echtzeit: Fahrten laufen in echten Minuten weiter, auch wenn das Spiel geschlossen ist
 - Cloud-Sync zwischen Handy und PC (gleiche Konten wie die anderen Spiele)
@@ -164,7 +164,9 @@ Im Minus: 1 % Dispozinsen pro Stunde auf den Minusbetrag (auch offline), rote Wa
 
 ### Börse sortieren und filtern
 
-Sortierung nach Ablauf, Gewinn, Frist oder Entfernung; Filter „nur machbare“ (ein freies Fahrzeug passt oder der Auftrag lässt sich aufteilen). Jede Karte zeigt den Gewinn nach allen Kosten für das beste freie Fahrzeug (grün = pünktlich).
+Sortierung nach Ablauf, Gewinn, Frist oder Entfernung; Filter „nur machbare“ (ein freies Fahrzeug passt oder der Auftrag lässt sich aufteilen). Jede Karte zeigt den Gewinn nach allen Kosten für das beste freie Fahrzeug (grün = pünktlich und im Plus, rot = zu spät oder Minus). Ab zwei Depots ist die Börse in Abschnitte je Depot gegliedert: Ein Auftrag steht beim Depot seines günstigsten freien Fahrzeugs, sonst beim Depot, das der Abholstadt am nächsten ist.
+
+Verlustaufträge werden nicht mehr erzeugt: Jeder neue Auftrag bringt mit dem günstigsten passenden Fahrzeug (eigene Flotte, sonst freigeschaltete Typen vom nächsten Depot; Lohn mit dem teuersten Fahrer gerechnet) mindestens 15 % über den Kosten (`ORDER_MIN_MARGIN`). Ist gerade nur ein größeres, teureres Fahrzeug frei, kann die Karte trotzdem ein Minus zeigen – dann lieber warten.
 
 ### Fahrzeuge verkaufen und verlegen (Flotte)
 
@@ -210,7 +212,7 @@ Jedes Land hat eine Nachfrage von 80–130 % (Start 110 %). Jede Lieferung in ei
 
 ### Rahmenverträge (ab Logistiker)
 
-Ein fest zugewiesenes Fahrzeug fährt dieselbe Strecke automatisch im Takt (mind. 12 Minuten), 8–14 Touren lang. Jede Tour muss vor der nächsten fälligen geliefert sein. Pro Tour 10 % mehr als ein normaler Auftrag, am Ende Bonus von 2 Touren. Vorzeitig beenden kostet 5 Ruf. Neue Angebote alle 30 Minuten.
+Ein oder mehrere fest zugewiesene Fahrzeuge fahren dieselbe Strecke automatisch im Takt (mind. 12 Minuten), 8–14 Touren lang. Fasst ein Fahrzeug die Ladung nicht allein, wird jede Tour auf mehrere aufgeteilt (größte zuerst; bezahlt nach dem letzten Teil, pünktlich nur, wenn alle Teile vor der Frist da sind). Überzählige Fahrzeuge sind Reserve. Unter „🚚 Fahrzeuge“ lassen sich Fahrzeuge jederzeit hinzufügen oder abziehen – abziehen nur, solange die übrigen die Ladung noch fassen; ein Fahrzeug auf Tour wird erst nach der Rückkehr frei. 25 % der Angebote sind größer als ein Fahrzeug (nur mit mindestens zwei freien passenden Fahrzeugen, nie mehr, als diese zusammen laden). Jede Tour muss vor der nächsten fälligen geliefert sein. Pro Tour 10 % mehr als ein normaler Auftrag, am Ende Bonus von 2 Touren. Vorzeitig beenden kostet 5 Ruf. Neue Angebote alle 30 Minuten.
 
 ### Skills (ab Level 4, 1 Punkt pro Level, je max. 5)
 
@@ -233,7 +235,7 @@ XP pro Lieferung: 10 + 0,2 je km, Express × 1,5. XP für das nächste Level: 60
 
 ## Speichern
 
-- Lokal in `localStorage` unter `kursfracht_save`, **Format-Version 5** (Stände aus Format 1–4 werden automatisch übernommen). Automatisch nach jeder Aktion, jeder Lieferung und alle 15 Sekunden.
+- Lokal in `localStorage` unter `kursfracht_save`, **Format-Version 6** (Stände aus Format 1–5 werden automatisch übernommen). Automatisch nach jeder Aktion, jeder Lieferung und alle 15 Sekunden.
 - Beim Öffnen wird die Zeit seit dem letzten Besuch Ereignis für Ereignis nachgerechnet (Lieferungen, Fahrpläne, Lager). Danach zeigt ein Fenster, was in der Zwischenzeit passiert ist.
 - Ein Stand aus einer neueren Version oder ein beschädigter Stand wird nicht überschrieben.
 
@@ -263,7 +265,7 @@ Debug-Modus: Spiel mit `?debug=1` öffnen (oder in `CONFIG` `DEBUG: true`) → F
 
 ## Getestet
 
-Im Headless-Chrome (Handygröße): lädt ohne Fehler, Depot gründen, Auftrag annehmen und liefern, Speichern und Neuladen. 8 Stunden Offline-Zeit mit 3 Rahmenverträgen nachgerechnet: alle Touren pünktlich, Verträge sauber beendet. Langzeit-Balancing noch nicht geprüft. Cloud-Sync (0.2.0) mit nachgebautem Firebase getestet: Hochladen, Übernehmen auf neuem Gerät, Auswahl bei zwei Ständen, ungültiger Cloud-Stand wird ignoriert. Mit dem echten Firebase noch nicht getestet. 0.3.0: Übernahme eines 0.2-Spielstands, Industrie-Kette (Kieswerk → Betonwerk → Großmarkt), Verschleiß und Wartung, Ereignisse (40 Fahrten unter Wintereinbruch: keine zu spät), Statistik und Hintergrund-Prüfung im Headless-Chrome getestet. Systembenachrichtigungen, Installation und Offline-Betrieb gehen nur über https und sind auf dem Handy noch nicht getestet. 0.4.0: Übernahme eines 0.3-Spielstands, Kombifahrt über die Bahnlinie Kronstedt–Alpenmünde (pünktlich), Bauprojekt mit Zukauf, Kredit mit Zinsdeckel (200 Std. → genau 30 %), Konkurrenz-Übernahmen, Erfolge, Tagesaufgaben, alle Statistik-Seiten und Cloud-Prüfung des neuen Formats im Headless-Chrome getestet. 0.5.0: echter Spielstand (Format 3, Level 2) übernommen, 2 Stunden Spielzeit mit Pausen, Springer übernimmt bei Pause, Großauftrag auf 2 Transporter aufgeteilt und bezahlt, Export als Datei, Import (gültig und ungültig) getestet. 0.6.0: derselbe Spielstand übernommen (Format 3 → 5), 1 Stunde Spielzeit mit Buchungen, Springer wird nicht mehr doppelt verplant, Verlegen, Verkaufen, Dispozinsen und Notkredit, alle Statistik-Seiten inkl. Finanzen, Export/Import und alle früheren Tests erneut ohne Fehler.
+Im Headless-Chrome (Handygröße): lädt ohne Fehler, Depot gründen, Auftrag annehmen und liefern, Speichern und Neuladen. 8 Stunden Offline-Zeit mit 3 Rahmenverträgen nachgerechnet: alle Touren pünktlich, Verträge sauber beendet. Langzeit-Balancing noch nicht geprüft. Cloud-Sync (0.2.0) mit nachgebautem Firebase getestet: Hochladen, Übernehmen auf neuem Gerät, Auswahl bei zwei Ständen, ungültiger Cloud-Stand wird ignoriert. Mit dem echten Firebase noch nicht getestet. 0.3.0: Übernahme eines 0.2-Spielstands, Industrie-Kette (Kieswerk → Betonwerk → Großmarkt), Verschleiß und Wartung, Ereignisse (40 Fahrten unter Wintereinbruch: keine zu spät), Statistik und Hintergrund-Prüfung im Headless-Chrome getestet. Systembenachrichtigungen, Installation und Offline-Betrieb gehen nur über https und sind auf dem Handy noch nicht getestet. 0.4.0: Übernahme eines 0.3-Spielstands, Kombifahrt über die Bahnlinie Kronstedt–Alpenmünde (pünktlich), Bauprojekt mit Zukauf, Kredit mit Zinsdeckel (200 Std. → genau 30 %), Konkurrenz-Übernahmen, Erfolge, Tagesaufgaben, alle Statistik-Seiten und Cloud-Prüfung des neuen Formats im Headless-Chrome getestet. 0.5.0: echter Spielstand (Format 3, Level 2) übernommen, 2 Stunden Spielzeit mit Pausen, Springer übernimmt bei Pause, Großauftrag auf 2 Transporter aufgeteilt und bezahlt, Export als Datei, Import (gültig und ungültig) getestet. 0.6.0: derselbe Spielstand übernommen (Format 3 → 5), 1 Stunde Spielzeit mit Buchungen, Springer wird nicht mehr doppelt verplant, Verlegen, Verkaufen, Dispozinsen und Notkredit, alle Statistik-Seiten inkl. Finanzen, Export/Import und alle früheren Tests erneut ohne Fehler. 0.8.0: Fahrpläne mit mehreren Fahrzeugen siehe Versionsliste.
 
 ## Update hochladen
 
@@ -274,12 +276,14 @@ Im Headless-Chrome (Handygröße): lädt ohne Fehler, Depot gründen, Auftrag an
 
 ```
 git add fracht
-git commit -m "Feat: Kurs & Fracht 0.7.0"
+git commit -m "Feat: Kurs & Fracht 0.8.1"
 git push
 ```
 
 ## Versionen
 
+- **0.8.1** (15.12.2026): Börse mit Abschnitt je Depot, keine Verlustaufträge mehr, negatives „netto“ rot.
+- **0.8.0** (14.12.2026): Fahrpläne mit mehreren Fahrzeugen (Ladung je Tour aufgeteilt), Fahrzeuge im laufenden Fahrplan hinzufügen/abziehen, größere Vertragsangebote passend zur Flotte; Spielstand-Format 6.
 - **0.7.0** (14.12.2026): Ladungen nur dort, wo eine passende Firma sitzt; Umgebungs-Übersicht je Depot, Ladungsarten und Abholradius auf der Karte, Stadtfenster nach Ladungsarten, Börse nach Ladungsart filtern.
 - **0.6.2** (14.12.2026): Großaufträge richten sich nach deiner Flotte (nur mit zwei passenden Fahrzeugen, nie mehr als sie zusammen laden).
 - **0.6.1** (14.12.2026): Fix: Reiter Flotte öffnete sich nicht, solange ein Fahrzeug unterwegs war; Fix: Auslosen eines Hafenstreiks konnte die Spielschleife abbrechen.

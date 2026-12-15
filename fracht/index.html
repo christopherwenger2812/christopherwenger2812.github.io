@@ -11,6 +11,11 @@
 <!--
   Kurs & Fracht – Logistik-Aufbauspiel im erfundenen Land Lindmark
   Änderungsprotokoll
+  v0.8.1 (2026-12-15): Börse mit Abschnitt je Depot; keine Verlustaufträge mehr (mind. 15 % über den Kosten mit dem
+                       günstigsten passenden Fahrzeug); negatives „netto“ rot statt grün.
+  v0.8.0 (2026-12-14): Fahrpläne mit mehreren Fahrzeugen: Ladung wird je Tour aufgeteilt (bezahlt nach dem letzten Teil),
+                       Fahrzeuge lassen sich jederzeit hinzufügen oder abziehen. Manche Vertragsangebote sind größer
+                       als ein Fahrzeug – nie mehr, als deine freien passenden Fahrzeuge zusammen laden. Spielstand-Format 6.
   v0.7.0 (2026-12-14): Ladungen nur noch dort, wo eine passende Firma sitzt. Übersicht über die Umgebung: Liste je Depot,
                        Ladungs-Symbole und Abholradius auf der Karte, Stadtfenster nach Ladungsarten, Börse nach Ladungsart filtern.
   v0.6.2 (2026-12-14): Großaufträge richten sich nach deiner Flotte: nur mit mindestens zwei passenden Fahrzeugen und nie mehr,
@@ -204,10 +209,10 @@ table.tbl th,table.tbl td{text-align:left;padding:5px 4px;border-bottom:1px soli
    1. CONFIG – alle Balancing-Werte und Konstanten an einer Stelle
    ========================================================= */
 const CONFIG = {
-  VERSION: '0.7.0',
+  VERSION: '0.8.1',
   DEBUG: /[?&]debug=1/.test(location.search),
   SAVE_KEY: 'kursfracht_save',
-  SAVE_VERSION: 5,
+  SAVE_VERSION: 6,
 
   KM_PER_MIN: 40,          // Spiel-km pro echter Minute bei Tempo 1.0
   ROAD_FACTOR: 1.15,       // Straße ist länger als Luftlinie
@@ -268,6 +273,7 @@ const CONFIG = {
 
   CONTRACT_BOARD: 3, CONTRACT_RUNS: [8, 14], CONTRACT_PAY_MULT: 1.1, CONTRACT_BONUS_RUNS: 2,
   CONTRACT_INTERVAL_FACTOR: 1.5, CONTRACT_MIN_INTERVAL_MIN: 12, CONTRACT_REFRESH_MIN: 30,
+  CONTRACT_BIG_CHANCE: 0.25,  // Fahrpläne mit mehr Ladung, als ein Fahrzeug fasst – nie mehr, als deine passenden freien Fahrzeuge zusammen laden
 
   // Fahrer & Verschleiß
   DRIVER_HIRE: 500,          // Einstellungsgebühr für einen Fahrer der Stufe 1
@@ -276,6 +282,7 @@ const CONFIG = {
   DRIVE_LIMIT_MIN: 60,       // Lenkzeit, danach Pause
   REST_MIN: 20,              // Pause; wer so lange nicht gefahren ist, startet mit voller Lenkzeit
   APPLICANTS: 3, APPLICANT_REFRESH_MIN: 60, APPLICANT_LVL_WEIGHTS: [50, 30, 15, 5],
+  ORDER_MIN_MARGIN: 0.15,   // Börsenaufträge bringen mit dem günstigsten passenden Fahrzeug mindestens 15 % über den Kosten
   BIG_ORDER_CHANCE: 0.15,    // Großaufträge zum Aufteilen – nie größer als deine passenden Fahrzeuge zusammen laden können
   EXPORT_MAX_BYTES: 2000000,
   // Fahrzeuge verkaufen / verlegen
@@ -794,6 +801,23 @@ function deadlineDur(depotCity, from, to, amt, express) {
   const t = driveMs(km, CONFIG.DEADLINE_SPEED) + 2 * (CONFIG.LOAD_BASE_MIN + amt * CONFIG.LOAD_PER_UNIT_MIN) * 60000;
   return Math.round(t * (express ? CONFIG.EXPRESS_DEADLINE_FACTOR : CONFIG.DEADLINE_FACTOR) + CONFIG.DEADLINE_EXTRA_MIN * 60000);
 }
+/* Geschätzte Kosten eines Auftrags mit dem günstigsten passenden Fahrzeug (eigene Flotte, sonst freigeschaltete Typen
+   vom nächsten Depot). Lohn mit dem teuersten Fahrer gerechnet, damit die Schätzung eher zu hoch als zu niedrig ist. */
+function estOrderCost(o) {
+  const wage = CONFIG.DRIVER_WAGE_KM * Math.max(1, ...S.drivers.map(d => d.wageMult || 1));
+  const tripKm = dc => D(dc, o.from) + o.km + D(o.to, dc);
+  const own = S.vehicles.filter(v => v.body === o.cargo && !v.route);
+  if (o.big) {   // aufgeteilt: größte zuerst, jede Teilfahrt kostet die volle Strecke
+    let rest = o.amt, cost = 0;
+    for (const v of own.slice().sort((a, b) => VEH(b).cap[b.body] - VEH(a).cap[a.body])) { if (rest <= 0) break; rest -= VEH(v).cap[v.body]; cost += tripKm(depotById(v.depot).city) * (VEH(v).costKm + wage); }
+    return cost;
+  }
+  const fit = own.filter(v => (VEH(v).cap[v.body] || 0) >= o.amt).map(v => tripKm(depotById(v.depot).city) * (VEH(v).costKm + wage));
+  if (fit.length) return Math.min(...fit);
+  const maxLvl = stageIdx() >= 1 ? 4 : 1, dc = nearestDepotCity(o.from);
+  const types = Object.values(CONFIG.VEHICLES).filter(t => t.depotLvl <= maxLvl && (t.cap[o.cargo] || 0) >= o.amt);
+  return types.length ? Math.min(...types.map(t => tripKm(dc) * (t.costKm + wage))) : 0;
+}
 function genOrder(now) {
   const st = stage(), dep = pick(S.depots), dc = dep.city;
   let cargo, cap;
@@ -816,8 +840,9 @@ function genOrder(now) {
   const amt = big ? randInt(single + 1, total) : randInt(Math.max(1, Math.ceil(cap * 0.3)), cap);
   const express = !big && rand() < CONFIG.EXPRESS_CHANCE, km = D(from, to), messe = messeAt(from, now) || messeAt(to, now);
   const life = randInt(CONFIG.BOARD_LIFETIME_MIN[0] * 60, CONFIG.BOARD_LIFETIME_MIN[1] * 60) * 1000;
-  return { id: nid(), from, to, firm: firmFor(from, cargo), cargo, amt, km, express, messe, big, pay: payFor(cargo, amt, km, express, (messe ? CONFIG.EVENTS.messe.payMult : 1) * S.demand[CITIES[to].region]),
+  const o = { id: nid(), from, to, firm: firmFor(from, cargo), cargo, amt, km, express, messe, big, pay: payFor(cargo, amt, km, express, (messe ? CONFIG.EVENTS.messe.payMult : 1) * S.demand[CITIES[to].region]),
     deadlineDur: deadlineDur(dc, from, to, amt, express), expires: now + life };
+  return o.pay.total >= estOrderCost(o) * (1 + CONFIG.ORDER_MIN_MARGIN) ? o : null;   // keine Verlustaufträge
 }
 function genContract(now) {
   const st = stage(), dep = pick(S.depots), dc = dep.city;
@@ -826,12 +851,15 @@ function genContract(now) {
   else { cargo = pick(['box', 'cool', 'bulk', 'tank']); cap = CONFIG.VEHICLES.semi.cap[cargo]; }
   const froms = CITIES.filter(c => D(dc, c.i) <= st.pickupKm * 0.7 && hasCargo(c.i, cargo) && !strikeAt(c.i, now)); if (!froms.length) return null; const from = pick(froms).i;
   const tos = CITIES.filter(c => c.i !== from && D(from, c.i) >= 30 && D(from, c.i) <= st.maxKm * 0.6 && !strikeAt(c.i, now)); if (!tos.length) return null;
-  const to = pick(tos).i, amt = randInt(Math.max(1, Math.ceil(cap * 0.5)), cap), km = D(from, to);
-  const cycle = driveMs(D(dc, from) + km + D(to, dc), CONFIG.DEADLINE_SPEED) + 2 * (CONFIG.LOAD_BASE_MIN + amt * CONFIG.LOAD_PER_UNIT_MIN) * 60000;
+  const caps = fleet.filter(v => v.body === cargo && !v.route).map(v => VEH(v).cap[v.body]), single = Math.max(0, ...caps), total = caps.reduce((a, c) => a + c, 0);
+  const big = caps.length >= 2 && total > single && rand() < CONFIG.CONTRACT_BIG_CHANCE;
+  const to = pick(tos).i, amt = big ? randInt(single + 1, total) : randInt(Math.max(1, Math.ceil(cap * 0.5)), cap), km = D(from, to);
+  const loadAmt = big ? single : amt;   // aufgeteilt lädt jedes Fahrzeug nur seinen Teil
+  const cycle = driveMs(D(dc, from) + km + D(to, dc), CONFIG.DEADLINE_SPEED) + 2 * (CONFIG.LOAD_BASE_MIN + loadAmt * CONFIG.LOAD_PER_UNIT_MIN) * 60000;
   const interval = Math.max(CONFIG.CONTRACT_MIN_INTERVAL_MIN * 60000, Math.ceil(cycle * CONFIG.CONTRACT_INTERVAL_FACTOR / 60000) * 60000);
   const pay = payFor(cargo, amt, km, false, CONFIG.CONTRACT_PAY_MULT);
   return { id: nid(), from, to, firm: firmFor(from, cargo), cargo, amt, km, interval, runs: randInt(CONFIG.CONTRACT_RUNS[0], CONFIG.CONTRACT_RUNS[1]),
-    pay, payPer: pay.total, active: false, started: 0, done: 0, late: 0, vehId: null, nextAt: 0 };
+    pay, payPer: pay.total, big, active: false, started: 0, done: 0, late: 0, vehIds: [], nextAt: 0 };
 }
 function refreshBoards(now) {
   if (!S.depots.length) return false;
@@ -839,7 +867,7 @@ function refreshBoards(now) {
   for (const o of S.board) if (o.expires <= now) rivalTake(o);
   S.board = S.board.filter(o => o.expires > now);
   const target = CONFIG.BOARD_BASE + CONFIG.BOARD_PER_DEPOT * (S.depots.length - 1) + S.skills.board;
-  for (let g = 0; S.board.length < target && g < 30; g++) { const o = genOrder(now); if (o) S.board.push(o); }
+  for (let g = 0; S.board.length < target && g < 80; g++) { const o = genOrder(now); if (o) S.board.push(o); }
   let changed = before !== S.board.map(o => o.id).join();
   if (stageIdx() >= 4 && (now - S.projectBoardAt > CONFIG.PROJECT_REFRESH_MIN * 60000 || !S.projectBoard.length)) {
     S.projectBoard = []; for (let g = 0; g < CONFIG.PROJECT_BOARD; g++) S.projectBoard.push(genProject(now));
@@ -884,19 +912,62 @@ function queueOrder(oid) {
   S.queue.push({ order: o, at: now }); ui.view = null; sfx('go');
   toast('🏬 Auftrag im Lager eingeplant'); processEvents(now, true); act(); save(); refreshBoards(now);
 }
-function acceptContract(cid, vid) {
-  const c = S.contractBoard.find(x => x.id === cid), v = vehById(vid), now = nowT();
-  if (!c || !v || v.job || v.route || !fits(v, c)) return;
+/* Fahrpläne: ein oder mehrere feste Fahrzeuge. Passt die Ladung nicht auf eines, wird jede Tour aufgeteilt. */
+const capOf = v => VEH(v).cap[v.body] || 0;
+const contractVehs = c => c.vehIds.map(vehById).filter(Boolean);
+const contractCap = (c, vs) => (vs || contractVehs(c)).reduce((a, v) => a + capOf(v), 0);
+function canJoinContract(v, c) { return v.body === c.cargo && !v.job && !v.route; }
+function acceptContract(cid, vids) {
+  const c = S.contractBoard.find(x => x.id === cid), now = nowT(); if (!c) return;
+  const vs = vids.map(vehById).filter(v => v && canJoinContract(v, c));
+  if (!vs.length || contractCap(c, vs) < c.amt) { toast('Die gewählten Fahrzeuge fassen die Ladung nicht.', 'bad'); return; }
   S.contractBoard.splice(S.contractBoard.indexOf(c), 1);
-  c.active = true; c.vehId = v.id; c.nextAt = now; v.route = c.id; S.contracts.push(c);
-  ui.view = null; sfx('go'); toast(`🔁 Fahrplan aktiv: ${v.name} fährt für ${c.firm}`, 'good');
+  c.active = true; c.vehIds = vs.map(v => v.id); c.nextAt = now; for (const v of vs) v.route = c.id; S.contracts.push(c);
+  ui.view = null; sfx('go'); toast(`🔁 Fahrplan aktiv: ${vs.map(v => v.name).join(', ')} fährt für ${c.firm}`, 'good');
   processEvents(now, true); act(); save();
 }
+function addContractVeh(cid, vid) {
+  const c = contractById(cid), v = vehById(vid); if (!c || !c.active || !v || !canJoinContract(v, c)) return;
+  c.vehIds.push(v.id); v.route = c.id; toast(`${v.name} fährt jetzt für ${c.firm}`, 'good'); processEvents(nowT(), true); act(); save();
+}
+/* Abziehen geht nur, wenn die übrigen Fahrzeuge die Ladung noch fassen. Ist es unterwegs, wird es nach der Rückkehr frei. */
+function canLeaveContract(c, v) { return contractCap(c, contractVehs(c).filter(x => x !== v)) >= c.amt; }
+function removeContractVeh(cid, vid) {
+  const c = contractById(cid), v = vehById(vid); if (!c || !v || !c.vehIds.includes(v.id) || !canLeaveContract(c, v)) return;
+  c.vehIds.splice(c.vehIds.indexOf(v.id), 1);
+  if (!v.job) v.route = null;
+  toast(v.job ? `${v.name} wird nach der laufenden Tour frei` : `${v.name} ist wieder frei`); act(); save();
+}
 function endContract(cid) {
-  const c = contractById(cid); if (!c) return; const v = vehById(c.vehId);
+  const c = contractById(cid); if (!c) return;
   c.active = false; S.rep = clamp(S.rep + CONFIG.REP_CONTRACT_CANCEL, 0, 100);
-  if (v && !v.job) { v.route = null; S.contracts.splice(S.contracts.indexOf(c), 1); }
+  for (const v of contractVehs(c)) if (!v.job) v.route = null;
+  if (!contractVehs(c).some(v => v.job)) S.contracts.splice(S.contracts.indexOf(c), 1);
   toast('Rahmenvertrag beendet (Ruf −5)', 'bad'); act(); save();
+}
+/* Welche Fahrzeuge können zum Zeitpunkt t gemeinsam eine Tour fahren? Größte zuerst, bis die Menge verteilt ist.
+   Springer werden dabei nur einmal verplant (kurz als belegt markiert und danach zurückgesetzt). */
+function contractCrew(c, t) {
+  const vs = contractVehs(c).filter(v => !v.job && v.route === c.id && unavailUntil(v) <= t).sort((a, b) => capOf(b) - capOf(a));
+  const held = [], parts = []; let rest = c.amt;
+  for (const v of vs) {
+    if (rest <= 0) break; const f = driverFor(v, t); if (!f || f.at > t) continue;
+    held.push([f.d, f.d.busyUntil]); f.d.busyUntil = Infinity;
+    const a = Math.min(rest, capOf(v)); parts.push({ v, amt: a }); rest -= a;
+  }
+  for (const [d, b] of held) d.busyUntil = b;
+  return rest > 0 ? null : parts;
+}
+/* Frühester Zeitpunkt, an dem genug Fahrzeuge bereit sind (Infinity, wenn die Ladung nie passt). */
+function contractReadyAt(c) {
+  if (!c.active || c.started >= c.runs) return Infinity;
+  // Mögliche Zeitpunkte: wann ein Fahrzeug frei wird oder ein Fahrer (Stamm oder Springer) bereit ist
+  const vs = contractVehs(c).filter(v => !v.job && v.route === c.id); if (!vs.length) return Infinity;
+  const ts = new Set([c.nextAt]);
+  for (const v of vs) ts.add(Math.max(c.nextAt, v.freeAt, unavailUntil(v)));
+  for (const d of S.drivers) ts.add(Math.max(c.nextAt, drvReadyAt(d)));
+  for (const t of [...ts].sort((a, b) => a - b)) if (isFinite(t) && contractCrew(c, t)) return t;
+  return Infinity;
 }
 function finishDelivery(v, t, sum, live) {
   if (v.job.order.internal) return finishIndustry(v, t, sum, live);
@@ -904,10 +975,10 @@ function finishDelivery(v, t, sum, live) {
   const j = v.job; let o = j.order, late;
   if (o.splitOf) {   // Teillieferung: bezahlt wird erst, wenn alle Teile da sind
     const P = S.splits.find(x => x.id === o.splitOf);
-    if (!P) { bookTrip(t, j, 0, 'orders', `Teillieferung ${cityName(o.to)}`); j.done = true; return; }
+    if (!P) { bookTrip(t, j, 0, o.contractId ? 'contracts' : 'orders', `Teillieferung ${cityName(o.to)}`); j.done = true; return; }
     P.split.done++; P.split.last = Math.max(P.split.last, t);
     if (P.split.done < P.split.parts) {
-      bookTrip(t, j, 0, 'orders', `Teillieferung ${P.split.done}/${P.split.parts} ${cityName(o.from)} → ${cityName(o.to)}`); S.stats.earned -= j.cost; recordHist(t, o, -j.cost, false, j); vehStat(v, -j.cost, j); j.done = true; sum.net -= j.cost;
+      bookTrip(t, j, 0, o.contractId ? 'contracts' : 'orders', `Teillieferung ${P.split.done}/${P.split.parts} ${cityName(o.from)} → ${cityName(o.to)}`); S.stats.earned -= j.cost; recordHist(t, o, -j.cost, false, j); vehStat(v, -j.cost, j); j.done = true; sum.net -= j.cost;
       if (live) toast(`📦 Teillieferung ${P.split.done}/${P.split.parts} in ${cityName(o.to)}`);
       return;
     }
@@ -1242,13 +1313,14 @@ function nextEvent() {
   for (const v of S.vehicles) {
     const j = v.job;
     if (j) { take(j.done ? j.endAt : j.deliverAt, j.done ? 'end' : 'deliver', v); continue; }
-    if (v.route) { const c = contractById(v.route); if (c && c.active && c.started < c.runs) take(Math.max(c.nextAt, v.freeAt, unavailUntil(v), driverReadyTime(v)), 'route', v, c); continue; }
+    if (v.route) continue;
     const q = S.queue.find(x => fits(v, x.order)); if (!q) continue;
     const t = Math.max(q.at, v.freeAt, unavailUntil(v), driverReadyTime(v));
     // bei Gleichstand das Fahrzeug aus dem nächstgelegenen Depot nehmen
     if (t === e.t && e.kind === 'queue' && e.x === q && D(depotById(v.depot).city, q.order.from) < D(depotById(e.v.depot).city, q.order.from)) e.v = v;
     else take(t, 'queue', v, q);
   }
+  for (const c of S.contracts) take(contractReadyAt(c), 'route', null, c);
   for (const sh of S.shipments) take(sh.arrive, 'rail', null, sh);
   for (const pr of S.projects) take(pr.deadline, 'projfail', null, pr);
   return e;
@@ -1260,12 +1332,21 @@ function jobEnded(v, t, sum, live) {
   for (const L of j.legs) if (L.path) for (let i = 1; i < L.path.length; i++) { const a = L.path[i - 1], b = L.path[i], k = a < b ? a + '-' + b : b + '-' + a; S.hist.edges[k] = (S.hist.edges[k] || 0) + 1; }
   dailyProgress('km', j.km, t, sum, live);
   v.job = null; v.freeAt = t;
-  if (v.route) { const c = contractById(v.route); if (!c || !c.active) { v.route = null; if (c) S.contracts.splice(S.contracts.indexOf(c), 1); } }
+  if (v.route) {
+    const c = contractById(v.route);
+    if (!c || !c.active) { v.route = null; if (c && !contractVehs(c).some(x => x.job)) S.contracts.splice(S.contracts.indexOf(c), 1); }
+    else if (!c.vehIds.includes(v.id)) v.route = null;   // wurde während der Tour abgezogen
+  }
 }
-function startRouteRun(v, c, t) {
-  const slot = c.nextAt; c.nextAt = slot + c.interval; c.started++;
-  startJob(v, buildJob(v, { id: nid(), from: c.from, to: c.to, firm: c.firm, cargo: c.cargo, amt: c.amt, km: c.km, express: false, pay: c.pay, deadline: slot + c.interval, contractId: c.id }, t));
-  v.job.order.deadline += v.job.delay;
+function startRouteRun(c, t) {
+  const crew = contractCrew(c, t); if (!crew) return;
+  const slot = c.nextAt, due = slot + c.interval; c.nextAt = due; c.started++;
+  const base = { from: c.from, to: c.to, firm: c.firm, cargo: c.cargo, km: c.km, express: false, pay: c.pay, contractId: c.id };
+  if (crew.length === 1) { const v = crew[0].v; startJob(v, buildJob(v, Object.assign({ id: nid(), amt: c.amt, deadline: due }, base), t)); v.job.order.deadline += v.job.delay; return; }
+  const P = Object.assign({ id: nid(), amt: c.amt, deadline: 0, split: { parts: crew.length, done: 0, last: 0 } }, base);
+  const jobs = crew.map(({ v, amt }) => { const j = buildJob(v, Object.assign({ id: nid(), amt, splitOf: P.id, deadline: 0 }, base), t); startJob(v, j); return j; });
+  P.deadline = due + Math.max(...jobs.map(j => j.delay)); for (const j of jobs) j.order.deadline = P.deadline;
+  S.splits.push(P);
 }
 function startQueued(v, q, t, live) {
   S.queue.splice(S.queue.indexOf(q), 1); startJob(v, buildJob(v, q.order, t)); q.order.deadline += v.job.delay;
@@ -1287,7 +1368,7 @@ function processEvents(now, live) {
     sum.events++; updatePlants(e.t);
     if (e.kind === 'deliver') finishDelivery(e.v, e.t, sum, live);
     else if (e.kind === 'end') jobEnded(e.v, e.t, sum, live);
-    else if (e.kind === 'route') startRouteRun(e.v, e.x, e.t);
+    else if (e.kind === 'route') startRouteRun(e.x, e.t);
     else if (e.kind === 'queue') startQueued(e.v, e.x, e.t, live);
     else if (e.kind === 'rail') trainArrived(e.x, e.t, live);
     else projectFailed(e.x, sum);
@@ -1551,7 +1632,7 @@ function ordersHeader() {
 }
 function orderCard(o, now) {
   const b = o._best, canSplit = o._split;
-  const status = b ? `<span class="tag ${b.onTime ? 'ok' : 'no'}">≈ ${b.net >= 0 ? '+' : ''}${fmtMoney(b.net)} netto</span>` : canSplit ? '<span class="tag ok">aufteilbar</span>' : '<span class="tag no">kein Fahrzeug</span>';
+  const status = b ? `<span class="tag ${b.onTime && b.net >= 0 ? 'ok' : 'no'}">≈ ${b.net >= 0 ? '+' : ''}${fmtMoney(b.net)} netto</span>` : canSplit ? '<span class="tag ok">aufteilbar</span>' : '<span class="tag no">kein Fahrzeug</span>';
   return `<button class="card" data-act="order" data-id="${o.id}">
     <div class="row"><b>${esc(o.firm)}</b>${o.express ? '<span class="tag exp">Express</span>' : ''}${o.messe ? '<span class="tag exp">🎪 Messe</span>' : ''}${o.big ? '<span class="tag">📦 Groß</span>' : ''}<span class="pay">${fmtMoney(o.pay.total)}</span></div>
     <div class="small">${cargoLine(o)} · ${cityName(o.from)} → ${cityName(o.to)} · ${o.km} km</div>
@@ -1570,7 +1651,14 @@ function viewOrders() {
   h += `<button class="chip ${!ui.boardCargo ? 'on' : ''}" data-act="boardCargo" data-c="">Alle Ladungen</button>`;
   for (const [k, c] of Object.entries(CONFIG.CARGO)) if (unlockedCargos().includes(k)) h += `<button class="chip ${ui.boardCargo === k ? 'on' : ''}" data-act="boardCargo" data-c="${k}">${c.icon} ${c.name}</button>`;
   h += `</div>`;
-  h += shown.map(o => orderCard(o, now)).join('') || `<p class="small muted">Keine passenden Angebote – Filter ausschalten oder auf neue warten.</p>`;
+  if (!shown.length) return h + `<p class="small muted">Keine passenden Angebote – Filter ausschalten oder auf neue warten.</p>`;
+  if (S.depots.length < 2) return h + shown.map(o => orderCard(o, now)).join('');
+  // Abschnitt je Depot: beim Depot des günstigsten freien Fahrzeugs, sonst beim nächsten Depot zur Abholstadt
+  const depOf = o => o._best ? o._best.v.depot : S.depots.find(d => d.city === nearestDepotCity(o.from)).id;
+  for (const d of S.depots) {
+    const mine = shown.filter(o => depOf(o) === d.id); if (!mine.length) continue;
+    h += `<h3>📍 Depot ${cityName(d.city)} (${mine.length})</h3>` + mine.map(o => orderCard(o, now)).join('');
+  }
   return h;
 }
 function orderPayTable(o) {
@@ -1831,35 +1919,81 @@ function viewBetrieb() {
 function viewContracts() {
   if (stageIdx() < 2) return lockBox(`Rahmenverträge und Fahrpläne ab Stufe Logistiker (Level ${CONFIG.STAGES[2].lvl}).`);
   if (ui.view && ui.view.type === 'contract') { const c = S.contractBoard.find(x => x.id === ui.view.id); if (c) return viewContractDetail(c); ui.view = null; }
+  if (ui.view && ui.view.type === 'contractVehs') { const c = contractById(ui.view.id); if (c && c.active) return viewContractVehs(c); ui.view = null; }
   let h = `<h3>Aktive Fahrpläne (${S.contracts.length})</h3>`;
-  if (!S.contracts.length) h += `<p class="small muted">Noch keine. Wähle unten einen Vertrag und weise ein Fahrzeug zu – es fährt dann automatisch, auch offline.</p>`;
+  if (!S.contracts.length) h += `<p class="small muted">Noch keine. Wähle unten einen Vertrag und weise ein oder mehrere Fahrzeuge zu – sie fahren dann automatisch, auch offline.</p>`;
   for (const c of S.contracts) {
-    const v = vehById(c.vehId);
+    const vs = contractVehs(c), stuck = c.active && contractCap(c, vs) < c.amt;
     h += `<div class="card"><div class="row"><b>${esc(c.firm)}</b><span class="pay">${fmtMoney(c.payPer)}/Tour</span></div>
       <div class="small">${cargoLine(c)} · ${cityName(c.from)} → ${cityName(c.to)}</div>
-      <div class="small muted">Tour ${c.done}/${c.runs} · alle ${Math.round(c.interval / 60000)} Min. · ${v ? esc(v.name) : '–'}${c.late ? ` · ${c.late}× zu spät` : ''}</div>
-      ${c.active ? `<div class="small">Nächste Tour fällig: <span data-t="${c.nextAt}"></span></div><button class="btn warn sm" style="margin-top:6px" data-act="endContract" data-c="${c.id}">Vertrag beenden (Ruf −5)</button>` : '<div class="small">Läuft aus…</div>'}</div>`;
+      <div class="small muted">Tour ${c.done}/${c.runs} · alle ${Math.round(c.interval / 60000)} Min. · ${vs.length ? vs.map(v => esc(v.name)).join(', ') : '–'}${c.late ? ` · ${c.late}× zu spät` : ''}</div>
+      ${vs.length > 1 ? `<div class="small muted">📦 Ladung wird je Tour auf ${vs.length} Fahrzeuge verteilt (${contractCap(c, vs)} ${CONFIG.CARGO[c.cargo].unit} Platz)</div>` : ''}
+      ${stuck ? `<div class="small" style="color:#c0503a">Zu wenig Platz für ${c.amt} ${CONFIG.CARGO[c.cargo].unit} – Fahrzeug hinzufügen.</div>` : ''}
+      ${c.active ? `<div class="small">Nächste Tour fällig: <span data-t="${c.nextAt}"></span></div>
+        <div class="chips" style="margin-top:6px"><button class="btn sm" data-act="contractVehs" data-c="${c.id}">🚚 Fahrzeuge</button><button class="btn warn sm" data-act="endContract" data-c="${c.id}">Vertrag beenden (Ruf −5)</button></div>` : '<div class="small">Läuft aus…</div>'}</div>`;
   }
   h += `<h3>Angebote</h3><p class="small muted">Neue Angebote in <span data-t="${S.contractBoardAt + CONFIG.CONTRACT_REFRESH_MIN * 60000}"></span></p>`;
   for (const c of S.contractBoard) h += `<button class="card" data-act="contract" data-id="${c.id}"><div class="row"><b>${esc(c.firm)}</b><span class="pay">${fmtMoney(c.payPer)}/Tour</span></div>
     <div class="small">${cargoLine(c)} · ${cityName(c.from)} → ${cityName(c.to)} · ${c.km} km</div>
-    <div class="small muted">${c.runs} Touren · alle ${Math.round(c.interval / 60000)} Min. · Bonus ${fmtMoney(c.payPer * CONFIG.CONTRACT_BONUS_RUNS)}</div></button>`;
+    <div class="small muted">${c.runs} Touren · alle ${Math.round(c.interval / 60000)} Min. · Bonus ${fmtMoney(c.payPer * CONFIG.CONTRACT_BONUS_RUNS)}</div>
+    ${c.big ? '<div class="small"><span class="tag">🚚× mehrere Fahrzeuge nötig</span></div>' : ''}</button>`;
   return h;
 }
+/* Vorschau einer Tour mit den gewählten Fahrzeugen: Umlauf des langsamsten, Kosten aller Teile */
+function contractPreview(c, vs, now) {
+  const plan = []; let rest = c.amt;
+  for (const v of vs.slice().sort((a, b) => capOf(b) - capOf(a))) { if (rest <= 0) break; const a = Math.min(rest, capOf(v)); plan.push({ v, amt: a }); rest -= a; }
+  if (rest > 0) return null;
+  const js = plan.map(x => buildJob(x.v, { from: c.from, to: c.to, amt: x.amt }, now));
+  return { parts: plan.length, cyc: Math.max(...js.map(j => j.endAt)) - now, cost: js.reduce((a, j) => a + j.cost, 0), unused: vs.length - plan.length };
+}
+function contractPreviewText(c, pv) {
+  const fine = pv.cyc <= c.interval;
+  return `<div class="small">Umlauf ${fmtDur(pv.cyc)} · <span class="tag ${fine ? 'ok' : 'no'}">${fine ? 'schafft den Takt' : 'zu langsam'}</span> · Kosten/Tour ≈ ${fmtMoney(pv.cost)} · Gewinn/Tour ≈ <b>${fmtMoney(c.payPer - pv.cost)}</b></div>
+    ${pv.parts > 1 ? `<div class="small muted">Jede Tour wird auf ${pv.parts} Fahrzeuge aufgeteilt. Bezahlt wird, wenn das letzte Teil ankommt.</div>` : ''}
+    ${pv.unused ? `<div class="small muted">${pv.unused} Fahrzeug(e) wären nur Reserve und fahren, wenn ein anderes nicht bereit ist.</div>` : ''}`;
+}
 function viewContractDetail(c) {
-  const now = nowT();
+  const now = nowT(), unit = CONFIG.CARGO[c.cargo].unit;
   let h = `<button class="back" data-act="back">‹ Zurück</button><div class="row"><b style="font-size:16px">${esc(c.firm)}</b></div>
     <div class="small">${cargoLine(c)}<br>${cityName(c.from)} → ${cityName(c.to)} · ${c.km} km</div>
     <p class="small">${c.runs} Touren, alle ${Math.round(c.interval / 60000)} Min. Jede Tour muss vor der nächsten fälligen geliefert sein.<br>
-    Pro Tour ${fmtMoney(c.payPer, 2)} · Bonus am Ende ${fmtMoney(c.payPer * CONFIG.CONTRACT_BONUS_RUNS)}</p><h3>Fahrzeug fest zuweisen</h3>`;
-  const ok = freeVehicles().filter(v => fits(v, c));
-  for (const v of ok) {
-    const j = buildJob(v, c, now), cyc = j.endAt - now, fine = cyc <= c.interval;
-    h += `<div class="card"><div class="row"><b>${esc(v.name)}</b><span class="small muted">Depot ${cityName(depotById(v.depot).city)}</span></div>
-      <div class="small">Umlauf ${fmtDur(cyc)} · <span class="tag ${fine ? 'ok' : 'no'}">${fine ? 'schafft den Takt' : 'zu langsam'}</span> · Gewinn/Tour ≈ ${fmtMoney(c.payPer - j.cost)}</div>
-      <button class="btn full" data-act="acceptContract" data-c="${c.id}" data-v="${v.id}">Fahrplan starten</button></div>`;
+    Pro Tour ${fmtMoney(c.payPer, 2)} · Bonus am Ende ${fmtMoney(c.payPer * CONFIG.CONTRACT_BONUS_RUNS)}</p><h3>Fahrzeuge fest zuweisen</h3>`;
+  const cand = S.vehicles.filter(v => canJoinContract(v, c));
+  if (!cand.length) return h + `<p class="small muted">Kein freies Fahrzeug mit ${CONFIG.BODIES[c.cargo]}.</p>`;
+  if (!ui.view.sel) {   // Vorauswahl: das kleinste Fahrzeug, das allein reicht – sonst die größten, bis die Menge passt
+    const one = cand.filter(v => capOf(v) >= c.amt).sort((a, b) => capOf(a) - capOf(b))[0];
+    if (one) ui.view.sel = [one.id];
+    else { ui.view.sel = []; let r = c.amt; for (const v of cand.slice().sort((a, b) => capOf(b) - capOf(a))) { if (r <= 0) break; ui.view.sel.push(v.id); r -= capOf(v); } }
   }
-  if (!ok.length) h += `<p class="small muted">Kein passendes freies Fahrzeug (${CONFIG.BODIES[c.cargo]}, mind. ${c.amt} ${CONFIG.CARGO[c.cargo].unit}).</p>`;
+  ui.view.sel = ui.view.sel.filter(id => cand.some(v => v.id === id));
+  const sel = cand.filter(v => ui.view.sel.includes(v.id)), cap = contractCap(c, sel);
+  h += `<p class="small muted">Tippe Fahrzeuge an. Fasst eines die Ladung nicht allein, wird jede Tour aufgeteilt.</p><div class="chips">`;
+  for (const v of cand) h += `<button class="chip ${ui.view.sel.includes(v.id) ? 'on' : ''}" data-act="contractSel" data-v="${v.id}">${esc(v.name)} · ${capOf(v)}</button>`;
+  h += `</div><p class="small">Gewählt: <b>${cap}</b> von ${c.amt} ${unit}</p>`;
+  const pv = sel.length && cap >= c.amt ? contractPreview(c, sel, now) : null;
+  if (pv) h += `<div class="card">${contractPreviewText(c, pv)}<button class="btn full" style="margin-top:6px" data-act="acceptContract" data-c="${c.id}">Fahrplan starten (${sel.length} Fahrzeug${sel.length > 1 ? 'e' : ''})</button></div>`;
+  else h += `<p class="small muted">Noch zu wenig Platz – wähle weitere Fahrzeuge.</p>`;
+  return h;
+}
+function viewContractVehs(c) {
+  const now = nowT(), unit = CONFIG.CARGO[c.cargo].unit, vs = contractVehs(c);
+  let h = `<button class="back" data-act="back">‹ Zurück</button><div class="row"><b style="font-size:16px">${esc(c.firm)}</b></div>
+    <div class="small">${cargoLine(c)} · ${cityName(c.from)} → ${cityName(c.to)} · alle ${Math.round(c.interval / 60000)} Min.</div>
+    <p class="small">Platz: <b>${contractCap(c, vs)}</b> von ${c.amt} ${unit}</p><h3>Im Fahrplan</h3>`;
+  for (const v of vs) {
+    const ok = canLeaveContract(c, v);
+    h += `<div class="card"><div class="row"><b>${esc(v.name)}</b><span class="small muted">${capOf(v)} ${unit}${v.job ? ' · unterwegs' : ''}</span></div>
+      ${ok ? `<button class="btn sm" data-act="removeContractVeh" data-c="${c.id}" data-v="${v.id}">Abziehen${v.job ? ' (nach der Tour)' : ''}</button>` : `<div class="small muted">Nicht abziehbar – sonst reicht der Platz nicht.</div>`}</div>`;
+  }
+  const cand = S.vehicles.filter(v => canJoinContract(v, c));
+  h += `<h3>Hinzufügen</h3>`;
+  if (!cand.length) h += `<p class="small muted">Kein freies Fahrzeug mit ${CONFIG.BODIES[c.cargo]}.</p>`;
+  for (const v of cand) {
+    const pv = contractPreview(c, vs.concat(v), now);
+    h += `<div class="card"><div class="row"><b>${esc(v.name)}</b><span class="small muted">${capOf(v)} ${unit} · Depot ${cityName(depotById(v.depot).city)}</span></div>
+      ${pv ? contractPreviewText(c, pv) : ''}<button class="btn sm" style="margin-top:6px" data-act="addContractVeh" data-c="${c.id}" data-v="${v.id}">Hinzufügen</button></div>`;
+  }
   return h;
 }
 function viewRail() {
@@ -2274,8 +2408,12 @@ const ACTIONS = {
   depotHere(d) { PLACE.newDepot(CITIES[+d.c]); return false; },
   cancelMode() { setMode(null); },
   contract(d) { ui.view = { type: 'contract', id: +d.id }; const c = S.contractBoard.find(x => x.id === +d.id); if (c) { const a = CITIES[c.from], b = CITIES[c.to]; centerOn((a.x + b.x) / 2, (a.y + b.y) / 2); } },
-  acceptContract(d) { acceptContract(+d.c, +d.v); },
-  endContract(d) { confirmBox('Vertrag beenden?', 'Die laufende Tour wird noch zu Ende gefahren. Du verlierst 5 Ruf.', 'Beenden', () => endContract(+d.c), true); },
+  acceptContract(d) { acceptContract(+d.c, (ui.view && ui.view.sel) || []); },
+  contractSel(d) { const id = +d.v, a = ui.view.sel || (ui.view.sel = []); const i = a.indexOf(id); if (i >= 0) a.splice(i, 1); else a.push(id); },
+  contractVehs(d) { ui.view = { type: 'contractVehs', id: +d.c }; },
+  addContractVeh(d) { addContractVeh(+d.c, +d.v); },
+  removeContractVeh(d) { removeContractVeh(+d.c, +d.v); },
+  endContract(d) { confirmBox('Vertrag beenden?', 'Laufende Touren werden noch zu Ende gefahren. Du verlierst 5 Ruf.', 'Beenden', () => endContract(+d.c), true); },
   skill(d) { learnSkill(d.k); },
   menu() { showMainMenu(); },
   resume() { closeModal(); },
@@ -2376,6 +2514,10 @@ function migrate(d) {
     for (const c of d.contracts || []) delete c.finished;
     for (const v of d.vehicles) if (v.moveUntil == null) v.moveUntil = 0;
     d.v = 5;
+  }
+  if (d.v === 5) {   // Format 5 → 6: Fahrpläne mit mehreren Fahrzeugen
+    for (const c of (d.contracts || []).concat(d.contractBoard || [])) { c.vehIds = c.vehId != null ? [c.vehId] : []; delete c.vehId; }
+    d.v = 6;
   }
   return d;
 }
