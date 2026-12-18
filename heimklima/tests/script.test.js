@@ -1,14 +1,25 @@
 const crypto=require('crypto'), fs=require('fs'), vm=require('vm');
-var PRAES='presence', TEMP=212, THSOLL=200, FENSTER=true, BATT=80, ONLINE=true, FEUCHTE=55, AUTO_AN=true;
+var LAMPE=false, AUTOS={}, AUTO_RECHT=true, LOGS_OFFEN=false, PRAES='presence', TEMP=212, THSOLL=200, FENSTER=true, BATT=80, ONLINE=true, FEUCHTE=55, AUTO_AN=true;
 const SECRET='abcdefghijklmnop1234', ID='tuyaid12345678';
 globalThis.TTL={};
 const props={}, cache={}; let fetches=[], lastCmd=null;
 const sha=t=>crypto.createHash('sha256').update(t,'utf8').digest('hex');
+const WETTER={temp:3.4,feuchte:88,aus:false,abrufe:0};
+function wetterServer(url){
+  WETTER.abrufe++;
+  if(WETTER.aus) return {code:500,body:{}};
+  if(url.startsWith('https://geocoding-api.open-meteo.com/')) return {code:200,body:/name=Siegen/.test(url)?{results:[{name:'Siegen',admin1:'Nordrhein-Westfalen',latitude:50.8748,longitude:8.0243}]}:{}};
+  WETTER.urls=(WETTER.urls||[]).concat([url]);
+  if(url.startsWith('https://archive-api.open-meteo.com/')){ const u=new URL(url), a=u.searchParams.get('start_date'), b=u.searchParams.get('end_date'), time=[], m=[];
+    for(let d=new Date(a+'T12:00:00Z');d<=new Date(b+'T12:00:00Z');d=new Date(d.getTime()+86400000)){ time.push(d.toISOString().slice(0,10)); m.push(4); } return {code:200,body:{daily:{time,temperature_2m_mean:m}}}; }
+  if(/past_days=/.test(url)){ const time=[], m=[]; for(let i=14;i>=0;i--){ time.push(new Date(Date.now()-i*86400000).toISOString().slice(0,10)); m.push(6); } return {code:200,body:{daily:{time,temperature_2m_mean:m}}}; }
+  return {code:200,body:{current:{temperature_2m:WETTER.temp,relative_humidity_2m:WETTER.feuchte},daily:{time:['x'],temperature_2m_mean:[2.5]}}};
+}
 const TG={tok:'123456789:AAH'+'x'.repeat(32),gesendet:[],updates:[],kaputt:false};
 function tgServer(url,opt){
   const m=url.match(/bot([^/]+)\/(\w+)$/); if(!m||m[1]!==TG.tok) return {ok:false,description:'Unauthorized'};
   if(m[2]==='getMe') return {ok:true,result:{username:'heimklima_bot'}};
-  if(m[2]==='getUpdates') return {ok:true,result:TG.updates};
+  if(m[2]==='getUpdates'){ const off=opt&&opt.payload?Number(JSON.parse(opt.payload).offset||0):0; return {ok:true,result:TG.updates.filter(x=>!off||Number(x.update_id)>=off)}; }
   if(m[2]==='sendMessage'){ if(TG.kaputt) return {ok:false,description:'Bad Request'}; TG.gesendet.push(JSON.parse(opt.payload)); return {ok:true}; }
   return {ok:false};
 }
@@ -28,7 +39,7 @@ function tuyaServer(url,opt){
     {id:'th1abc',name:'Thermostat WZ',category:'wkf',owner_id:'H1',status:[{code:'temp_current',value:205},{code:'temp_set',value:THSOLL},{code:'window_check',value:false}]},
     {id:'fs1abc',name:'Fenster WZ',category:'mcs',owner_id:'H1',status:[{code:'doorcontact_state',value:FENSTER},{code:'battery_percentage',value:BATT}]},
     {id:'se1abc',name:'Klima WZ',category:'wsdcg',owner_id:'H1',status:[{code:'va_temperature',value:TEMP},{code:'va_humidity',value:FEUCHTE}]},
-    {id:'la1abc',name:'Lampe WZ',category:'dj',owner_id:'H1',status:[{code:'switch_led',value:false},{code:'bright_value_v2',value:500}]},
+    {id:'la1abc',name:'Lampe WZ',category:'dj',owner_id:'H1',status:[{code:'switch_led',value:LAMPE},{code:'bright_value_v2',value:500}]},
     {id:'off1abc',name:'Steckdose Flur',category:'cz',owner_id:'H1',online:ONLINE,status:[]},
     {id:'pr1abc',name:'Präsenz WZ',category:'hps',owner_id:'H1',status:[{code:'presence_state',value:PRAES}]}]}};
   if(u.pathname==='/v1.0/devices/la1abc/specifications') return {success:true,result:{functions:[{code:'switch_led',type:'Boolean',values:'{}'},{code:'bright_value_v2',type:'Integer',values:JSON.stringify({min:10,max:1000,scale:0})},{code:'work_mode',type:'Enum',values:JSON.stringify({range:['white','colour']})}],status:[]}};
@@ -40,7 +51,10 @@ function tuyaServer(url,opt){
   if(u.pathname==='/v1.0/devices/th1abc') return {success:true,result:{category:'wkf'}};
   if(u.pathname==='/v1.0/devices/fs1abc') return {success:true,result:{category:'mcs'}};
   if(u.pathname==='/v1.0/devices/la1abc') return {success:true,result:{category:'dj'}};
-  if(/\/v1.0\/devices\/\w+\/commands$/.test(u.pathname)){ lastCmd=JSON.parse(body); if(u.pathname.includes('th1abc')&&lastCmd.commands[0].code==='temp_set') THSOLL=lastCmd.commands[0].value; return {success:true,result:true}; }
+  if(u.pathname==='/v1.0/homes/H1/automations'&&opt.method.toUpperCase()==='POST'){ if(!AUTO_RECHT) return {success:false,code:1106,msg:'permission deny'}; const id='AUTO'+(Object.keys(AUTOS).length+1); AUTOS[id]=JSON.parse(body); return {success:true,result:id}; }
+  if(/^\/v1.0\/homes\/H1\/automations\/AUTO\d+$/.test(u.pathname)&&opt.method.toUpperCase()==='DELETE'){ delete AUTOS[u.pathname.split('/').pop()]; return {success:true,result:true}; }
+  if(u.pathname==='/v1.0/devices/fs1abc/logs'&&u.searchParams.get('codes')==='doorcontact_state') return {success:true,result:{logs:LOGS_OFFEN?[{code:'doorcontact_state',value:true,event_time:Date.now()-120000},{code:'doorcontact_state',value:false,event_time:Date.now()-60000}]:[]}};
+  if(/\/v1.0\/devices\/\w+\/commands$/.test(u.pathname)){ lastCmd=JSON.parse(body); if(u.pathname.includes('la1abc')&&lastCmd.commands[0].code==='switch_led') LAMPE=lastCmd.commands[0].value; if(u.pathname.includes('th1abc')&&lastCmd.commands[0].code==='temp_set') THSOLL=lastCmd.commands[0].value; return {success:true,result:true}; }
   if(u.pathname==='/v1.0/homes/H1/scenes/S1/trigger') return {success:true,result:true};
   if(u.pathname==='/v1.0/homes/H1/automations/A1') return {success:true,result:{name:'Heizen morgens',enabled:true,conditions:[{entity_type:6,expr:{loops:'0111110',time:'06:30'}}],actions:[{entity_id:'th1abc',executor_property:{temp_set:200}}]}};
   if(u.pathname==='/v1.0/homes/H1/automations/A2') return {success:true,result:{name:'Nacht',enabled:false,conditions:[{entity_type:1,expr:{}}],actions:[{entity_id:'la1abc',executor_property:{switch_led:false}}]}};
@@ -54,10 +68,11 @@ const ctx={
   CacheService:{getScriptCache:()=>({get:k=>cache[k]??null,put:(k,v,t)=>{cache[k]=String(v);globalThis.TTL[k]=t},remove:k=>{delete cache[k]},removeAll:a=>a.forEach(k=>delete cache[k])})},
   LockService:{getScriptLock:()=>({waitLock(){},tryLock(){return true},releaseLock(){}})},
   Utilities:{DigestAlgorithm:{SHA_256:1},Charset:{UTF_8:1},
-    formatDate:(d,tz,f)=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'}).formatToParts(d).map(x=>[x.type,x.value])); return f==='H'?String(Number(p.hour)):`${p.year}-${p.month}-${p.day}`;},
+    formatDate:(d,tz,f)=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'}).formatToParts(d).map(x=>[x.type,x.value])); const mi=new Intl.DateTimeFormat('en-CA',{timeZone:tz,minute:'2-digit'}).format(d).padStart(2,'0'); if(f==='HH:mm') return p.hour+':'+mi; if(f==='dd.MM. HH:mm') return p.day+'.'+p.month+'. '+p.hour+':'+mi; if(f==='u'){ const w=new Intl.DateTimeFormat('en-US',{timeZone:tz,weekday:'short'}).format(d); return String(['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].indexOf(w)+1); } return f==='H'?String(Number(p.hour)):`${p.year}-${p.month}-${p.day}`;},
     sleep:()=>{}, getUuid:()=>require('crypto').randomUUID(), computeDigest:(a,t)=>[...crypto.createHash('sha256').update(t,'utf8').digest()].map(b=>b>127?b-256:b),
     computeHmacSha256Signature:(t,k)=>[...crypto.createHmac('sha256',k).update(t,'utf8').digest()].map(b=>b>127?b-256:b)},
-  UrlFetchApp:{fetch:(url,opt)=>({getContentText:()=>JSON.stringify(url.startsWith('https://api.telegram.org/')?tgServer(url,opt):tuyaServer(url,opt)),getResponseCode:()=>200})},
+  UrlFetchApp:{fetch:(url,opt)=>{ if(/open-meteo\.com\//.test(url)){ const w=wetterServer(url); return {getContentText:()=>JSON.stringify(w.body),getResponseCode:()=>w.code}; }
+    return {getContentText:()=>JSON.stringify(url.startsWith('https://api.telegram.org/')?tgServer(url,opt):tuyaServer(url,opt)),getResponseCode:()=>200}; }},
   ContentService:{MimeType:{JSON:1},createTextOutput:t=>({setMimeType(){const o=JSON.parse(t); Object.defineProperty(o,'getContent',{value:()=>t}); return o;}})},
   ScriptApp:{_t:[],getProjectTriggers(){return this._t},deleteTrigger(t){this._t=this._t.filter(x=>x!==t)},newTrigger(f){const self=this;return{timeBased(){return{everyMinutes(m){return{create(){self._t.push({getHandlerFunction:()=>f,m})}}}}}}}},
   Logger:{log(){}}, Date: (()=>{class D extends Date{constructor(...a){a.length?super(...a):super(Date.now()+D.off)} static now(){return Date.now()+D.off}} D.off=0; return D})(), JSON, Math, String, Number, Array, Object, isFinite
@@ -157,7 +172,8 @@ ctx.Date.off=17*60000; TG.kaputt=true; ctx.waechter(); check('Senden fehlgeschla
 TG.kaputt=false; ctx.Date.off=22*60000; ctx.waechter(); check('Nächster Lauf holt Nachricht nach',TG.gesendet.length===2&&!props.PUSH_FEHLER);
 r=call({action:'verlauf',key:K1}); check('Wächter schreibt auch Verlauf',r.sammeln.an&&r.raeume.Wohnzimmer.length>=1);
 r=call({action:'pushaus',key:K1}); check('Push aus, Auslöser bleibt für Verlauf',ctx.ScriptApp._t.length===1);
-r=call({action:'sammelnaus',key:K1}); check('Beides aus: kein Auslöser',ctx.ScriptApp._t.length===0);
+r=call({action:'sammelnaus',key:K1}); check('Beides aus, Chat verbunden: Auslöser bleibt für Befehle',ctx.ScriptApp._t.length===1);
+r=call({action:'tgloeschen',key:K1}); check('Telegram gelöscht: kein Auslöser mehr',ctx.ScriptApp._t.length===0&&!props.TG_OFFSET);
 // Alter Auslöser der Vorversion wird übernommen
 ctx.ScriptApp._t=[{getHandlerFunction:()=>'sammeln'}]; delete props.SAMMELN_AN;
 r=call({action:'verlauf',key:K1}); check('Alter sammeln-Auslöser -> waechter',r.sammeln.an&&ctx.ScriptApp._t.length===1&&ctx.ScriptApp._t[0].getHandlerFunction()==='waechter');
@@ -250,6 +266,145 @@ TEMP=125; TG.gesendet=[]; ctx.Date.off=mittag-Date.now()+40*60000; ctx.waechter(
 check('Frost unter 14 °C gemeldet',TG.gesendet.some(m=>/Frostgefahr: Wohnzimmer hat nur noch 12,5 °C/.test(m.text)));
 const nF=TG.gesendet.length; ctx.Date.off=mittag-Date.now()+50*60000; ctx.waechter(); check('Frost nur einmal am Tag',TG.gesendet.filter(m=>/Frost/.test(m.text)).length===0||TG.gesendet.length===nF);
 TEMP=212; PRAES='presence'; THSOLL=200; ctx.Date.off=0; call({action:'tgloeschen',key:K1}); call({action:'sammelnaus',key:K1});
+// ---------- Außentemperatur ----------
+TG.updates=[{update_id:400,message:{chat:{id:42,type:'private',first_name:'Christopher'}}}]; call({action:'tgzugang',key:K1,token:TG.tok}); call({action:'sammelnan',key:K1}); call({action:'pushan',key:K1});
+check('Chat verbunden: alte Nachrichten übersprungen', props.TG_CHAT==='42'&&props.TG_OFFSET==='401');
+ctx.Date.off=0; delete cache.WETTER; WETTER.abrufe=0;
+r=call({action:'geraete',key:K1,frisch:true}); check('Außentemperatur bei den Geräten', r.aussen&&r.aussen.temp===3.4&&r.aussen.feuchte===88&&r.aussen.ort==='Freudenberg');
+call({action:'geraete',key:K1,frisch:true}); check('Wetter 30 Min. zwischengespeichert', WETTER.abrufe===1&&TTL.WETTER===1800);
+r=call({action:'wetterort',key:K1,ort:'Nirgendwo'}); check('Unbekannter Ort abgelehnt, alter bleibt', !r.ok&&!props.WETTER_ORT);
+r=call({action:'wetterort',key:K1,ort:'Siegen'}); check('Ort Siegen übernommen', r.ok&&/^Siegen/.test(r.klima.ort)&&JSON.parse(props.WETTER_ORT).lat===50.8748);
+WETTER.aus=true; delete cache.WETTER; r=call({action:'geraete',key:K1,frisch:true}); check('Wetter weg: Geräte trotzdem da', r.ok&&r.aussen===null&&r.geraete.length===6);
+WETTER.aus=false; delete cache.WETTER;
+r=call({action:'verlauf',key:K1}); check('Draußen im Verlauf', Array.isArray(r.raeume['Draußen']));
+// ---------- Schimmel ----------
+r=call({action:'schimmelgrenze',key:K1,grenze:95}); check('Grenze außerhalb abgelehnt', !r.ok);
+r=call({action:'schimmelgrenze',key:K1,grenze:65}); check('Grenze 65 gesetzt', r.ok&&r.klima.grenze===65);
+TG.gesendet=[]; FEUCHTE=72; FENSTER=false; delete cache.GERAETE_STAND; props.SCHIMMEL_STAND='{}';
+const s0=Date.now(); ctx.Date.off=0; ctx.waechter();
+ctx.Date.off=2*3600000; ctx.waechter(); check('Schimmel: nach 2 Std. noch nichts', !TG.gesendet.some(m=>/Schimmelgefahr/.test(m.text)));
+r=call({action:'geraete',key:K1}); check('App: unter 3 Std. kein Schimmel-Raum', r.schimmel&&!Object.keys(r.schimmel.raeume).length);
+ctx.Date.off=3*3600000+60000; ctx.waechter(); check('Schimmel: nach 3 Std. Telegram', TG.gesendet.filter(m=>/Schimmelgefahr im Wohnzimmer/.test(m.text)).length===1);
+ctx.Date.off=3*3600000+10*60000; ctx.waechter(); check('Schimmel: nur einmal am Tag', TG.gesendet.filter(m=>/Schimmelgefahr/.test(m.text)).length===1);
+r=call({action:'geraete',key:K1}); check('App: Schimmel-Raum mit Beginn', r.schimmel.raeume.Wohnzimmer>0);
+FEUCHTE=55; ctx.Date.off=3*3600000+20*60000; ctx.waechter(); check('Feuchte unter Grenze: Stand weg', props.SCHIMMEL_STAND==='{}');
+// ---------- Telegram-Befehle ----------
+ctx.Date.off=0; TG.gesendet=[]; THSOLL=200; delete cache.GERAETE_STAND;
+const jetztS=Math.floor(Date.now()/1000);
+TG.updates=[{update_id:500,message:{chat:{id:42,type:'private'},date:jetztS,text:'/status'}},
+            {update_id:501,message:{chat:{id:99,type:'private'},date:jetztS,text:'/abwesend'}},
+            {update_id:502,message:{chat:{id:42,type:'private'},date:jetztS-3600,text:'/abwesend'}},
+            {update_id:503,message:{chat:{id:42,type:'private'},date:jetztS,text:'/warm wohn 22,5'}}];
+props.TG_OFFSET='500'; ctx.waechter();
+check('Befehl /status beantwortet', TG.gesendet.some(m=>/Draußen: 3,4 °C/.test(m.text)&&/Wohnzimmer: /.test(m.text)));
+check('Fremder Chat und alter Befehl ignoriert', props.ABWESEND_AN!=='1');
+check('/warm wohn 22,5 → Thermostat 225', THSOLL===225&&TG.gesendet.some(m=>/Wohnzimmer: Thermostat WZ auf 22,5 °C/.test(m.text)));
+check('Lesestand weitergezählt', props.TG_OFFSET==='504');
+TG.gesendet=[]; ctx.waechter(); check('Kein Befehl doppelt', TG.gesendet.length===0||!TG.gesendet.some(m=>/Thermostat WZ auf/.test(m.text)));
+TG.updates.push({update_id:504,message:{chat:{id:42,type:'private'},date:jetztS,text:'/warm Bad 22'}},{update_id:505,message:{chat:{id:42,type:'private'},date:jetztS,text:'/warm wohn 40'}},
+                {update_id:506,message:{chat:{id:42,type:'private'},date:jetztS,text:'/szene nac'}},{update_id:507,message:{chat:{id:42,type:'private'},date:jetztS,text:'/quatsch'}});
+TG.gesendet=[]; ctx.waechter();
+check('/warm unbekannter Raum', TG.gesendet.some(m=>/Keinen Raum mit Heizkörper gefunden/.test(m.text)));
+check('/warm außerhalb 5–30', TG.gesendet.some(m=>/zwischen 5 und 30/.test(m.text))&&THSOLL===225);
+check('/szene nac → Nacht', TG.gesendet.some(m=>/Szene „Nacht“ ausgelöst/.test(m.text)));
+check('Unbekannt → Hilfe', TG.gesendet.some(m=>/Das kann ich/.test(m.text)));
+TG.updates.push({update_id:508,message:{chat:{id:42,type:'private'},date:jetztS,text:'/homeoffice'}});
+TG.gesendet=[]; ctx.waechter(); check('/homeoffice', props.ABWESEND_AN==='1'&&props.ABWESEND_GRUND==='homeoffice'&&THSOLL===160);
+TG.updates.push({update_id:509,message:{chat:{id:42,type:'private'},date:jetztS,text:'/zuhause'}});
+TG.gesendet=[]; ctx.waechter(); check('/zuhause stellt zurück', props.ABWESEND_AN==='0'&&THSOLL===225);
+// ---------- Gerätezustand ----------
+r=call({action:'tuyaablauf',key:K1,datum:'2026-02-30x'}); check('Ungültiges Ablaufdatum abgelehnt', !r.ok);
+const in10=new Date(Date.now()+10*86400000).toISOString().slice(0,10);
+r=call({action:'tuyaablauf',key:K1,datum:in10}); check('Ablaufdatum gespeichert', r.ok&&props.TUYA_ABLAUF===in10);
+TG.gesendet=[]; ctx.waechter(); check('Erinnerung 14 Tage vorher', TG.gesendet.filter(m=>/Tuya-Testzeitraum endet in 10 Tagen/.test(m.text)).length===1);
+TG.gesendet=[]; ctx.waechter(); check('Erinnerung nur einmal je Stufe', !TG.gesendet.some(m=>/Testzeitraum/.test(m.text)));
+const z0=JSON.parse(ctx.speicherLesen_ ? JSON.stringify(ctx.speicherLesen_('ZUSTAND',{})) : '{}');
+ctx.speicherSchreiben_('ZUSTAND',{batt:{fs1abc:[['2026-11-01',60],['2026-11-21',40]]},off:{off1abc:[Date.now()-86400000,Date.now()-3600000]}});
+r=call({action:'zustand',key:K1}); check('Batterie-Prognose (1 %/Tag → 40 Tage)', r.batterie.fs1abc.prozent===40&&r.batterie.fs1abc.tage===40);
+check('Offline gezählt', r.offline.off1abc.anzahl===2&&r.ablauf===in10);
+ONLINE=true; delete cache.GERAETE_STAND; props.GESUND_STAND='{}'; ctx.waechter(); ONLINE=false; delete cache.GERAETE_STAND; ctx.waechter();
+r=call({action:'zustand',key:K1}); check('Neuer Offline-Wechsel kommt dazu', r.offline.off1abc.anzahl===3);
+check('Batteriewert von heute eingetragen', r.batterie.fs1abc.prozent===BATT);
+ONLINE=true;
+// ---------- Wochenbericht ----------
+r=call({action:'berichtan',key:K1}); check('Wochenbericht an', r.ok&&r.telegram.bericht===true);
+const txt=ctx.wochenbericht_(Date.now()); if(process.env.ZEIGEN) console.log(txt); check('Bericht: Heizdauer und Draußen', /Wochenbericht/.test(txt)&&/(Heizdauer diese Woche|Keine Heizdauer)/.test(txt)&&/Draußen im Mittel/.test(txt));
+const so=(()=>{ const d=new Date(); for(let i=0;i<8;i++){ const x=new Date(d.getTime()+i*86400000); const t=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',weekday:'short'}).format(x); if(t==='Sun') return x; } })();
+const so18=new Date(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin'}).format(so)+'T18:30:00+01:00').getTime();
+TG.gesendet=[]; ctx.Date.off=so18-3*3600000-Date.now(); ctx.waechter(); check('Sonntag 15:30: noch kein Bericht', !TG.gesendet.some(m=>/Wochenbericht/.test(m.text)));
+ctx.Date.off=so18-Date.now(); ctx.waechter(); check('Sonntag 18:30: Bericht', TG.gesendet.filter(m=>/Wochenbericht/.test(m.text)).length===1);
+ctx.Date.off=so18+20*60000-Date.now(); ctx.waechter(); check('Bericht nur einmal', TG.gesendet.filter(m=>/Wochenbericht/.test(m.text)).length===1);
+ctx.Date.off=0;
+// ========== Runde 17.12. (2): Befehle, Boost, Urlaub, Stumm, Fenster-Automation, Nacht, Gradtage ==========
+ctx.Date.off=0; delete cache.WETTER; delete cache.GERAETE_STAND;
+r=call({action:'geraete',key:K1,frisch:true}); check('Tagesmittel beim Wetter', r.aussen&&r.aussen.tagesmittel===2.5);
+let uid=600; const tgNeu=t=>{ TG.updates.push({update_id:uid++,message:{chat:{id:42,type:'private'},date:Math.floor(Date.now()/1000),text:t}}); };
+const tgLauf=t=>{ TG.gesendet=[]; tgNeu(t); delete cache.GERAETE_STAND; ctx.waechter(); return TG.gesendet.map(m=>m.text).join('\n'); };
+let a=tgLauf('/hilfe'); check('Hilfe nennt neue Befehle', /\/boost Raum Grad Minuten/.test(a)&&/\/urlaub/.test(a)&&/\/stumm/.test(a));
+check('Antwort mit Knopfleiste', TG.gesendet.some(m=>m.reply_markup&&m.reply_markup.keyboard&&m.reply_markup.keyboard[0][0].text==='/status'));
+LAMPE=false; a=tgLauf('/aus'); check('/aus: keine Lampe an', /keine Lampe an/.test(a));
+a=tgLauf('/licht wohn an'); check('/licht wohn an', LAMPE===true&&/An: Lampe WZ/.test(a));
+a=tgLauf('/aus'); check('/aus schaltet aus', LAMPE===false&&/Aus: Lampe WZ/.test(a));
+a=tgLauf('/licht bad an'); check('/licht unbekannter Raum', /Keinen Raum mit Lampe/.test(a));
+FENSTER=true; a=tgLauf('/fenster'); check('/fenster listet offene', /Offen:\n• Fenster WZ \(Wohnzimmer\)/.test(a)); FENSTER=false;
+// Boost
+THSOLL=200; a=tgLauf('/boost wohn 23 30'); check('/boost setzt 23 °C', THSOLL===230&&/für 30 Min\. auf 23 °C/.test(a)&&JSON.parse(props.BOOST).length===1);
+a=tgLauf('/boost wohn 23'); check('/boost ohne Minuten: Anleitung', /So geht es: \/boost/.test(a));
+a=tgLauf('/boost wohn 23 500'); check('/boost Minuten außerhalb', /zwischen 5 und 240/.test(a));
+ctx.Date.off=20*60000; TG.gesendet=[]; delete cache.GERAETE_STAND; ctx.waechter(); check('Boost läuft noch', THSOLL===230);
+ctx.Date.off=31*60000; TG.gesendet=[]; delete cache.GERAETE_STAND; ctx.waechter();
+check('Boost vorbei: zurück auf 20', THSOLL===200&&TG.gesendet.some(m=>/Boost vorbei, wieder 20 °C/.test(m.text))&&JSON.parse(props.BOOST).length===0);
+ctx.Date.off=0;
+// Urlaub
+const in3=new Date(Date.now()+3*86400000); const dd=String(in3.getUTCDate()).padStart(2,'0')+'.'+String(in3.getUTCMonth()+1).padStart(2,'0')+'.';
+a=tgLauf('/urlaub '+dd+' 18:00'); check('/urlaub: Abwesend mit Rückkehr', props.ABWESEND_AN==='1'&&Number(props.ABWESEND_BIS)>Date.now()&&THSOLL===160&&/heizt Heimklima wieder vor/.test(a));
+r=call({action:'geraete',key:K1}); check('Rückkehr im Abwesend-Stand', r.abwesend.bis===Number(props.ABWESEND_BIS)&&r.abwesend.vorheizen===2);
+const bisU=Number(props.ABWESEND_BIS);
+ctx.Date.off=bisU-2*3600000-5*60000-Date.now(); TG.gesendet=[]; delete cache.GERAETE_STAND; ctx.waechter(); check('Vor dem Vorheizen: noch abwesend', props.ABWESEND_AN==='1');
+ctx.Date.off=bisU-2*3600000+60000-Date.now(); TG.gesendet=[]; delete cache.GERAETE_STAND; ctx.waechter();
+check('2 Std. vorher: zurück und Nachricht', props.ABWESEND_AN==='0'&&THSOLL===200&&!props.ABWESEND_BIS&&TG.gesendet.some(m=>/Willkommen zurück/.test(m.text)));
+ctx.Date.off=0;
+r=call({action:'rueckkehr',key:K1,bis:Date.now()+86400000}); check('Rückkehr ohne Abwesend abgelehnt', !r.ok);
+call({action:'abwesend',key:K1,an:true}); r=call({action:'rueckkehr',key:K1,bis:Date.now()+86400000}); check('Rückkehr aus der App', r.ok&&r.abwesend.bis>0);
+r=call({action:'rueckkehr',key:K1,bis:Date.now()+90*86400000}); check('Rückkehr > 60 Tage abgelehnt', !r.ok);
+call({action:'abwesend',key:K1,an:false}); check('Zuhause löscht Rückkehr', !props.ABWESEND_BIS);
+// Stumm
+a=tgLauf('/stumm 1h'); check('/stumm 1h', Number(props.STUMM_BIS)>Date.now()+3500000&&/pausiert bis/.test(a));
+props.FENSTER_STAND='{}'; THSOLL=230; FENSTER=true; ctx.Date.off=0; delete cache.GERAETE_STAND; ctx.waechter();
+ctx.Date.off=7*60000; TG.gesendet=[]; delete cache.GERAETE_STAND; ctx.waechter(); check('Stumm: keine Fenster-Warnung', !TG.gesendet.some(m=>/Fenster offen/.test(m.text)));
+a=tgLauf('/laut'); check('/laut beendet die Pause und Warnung kommt', !props.STUMM_BIS&&TG.gesendet.some(m=>/Fenster offen/.test(m.text)));
+FENSTER=false; THSOLL=200; ctx.Date.off=0; delete cache.GERAETE_STAND; ctx.waechter();
+a=tgLauf('/geraete'); check('/geraete', /Fenster WZ: Batterie/.test(a)&&/Tuya-Testzeitraum endet/.test(a));
+a=tgLauf('/bericht'); check('/bericht', /Wochenbericht/.test(a));
+// Fenster-Automation
+r=call({action:'fensterautos',key:K1}); check('Fenster-Automation: Raum angeboten', r.ok&&r.raeume.length===1&&r.raeume[0].raum==='Wohnzimmer'&&!r.raeume[0].an);
+AUTO_RECHT=false; r=call({action:'fensterauto',key:K1,raum:'Wohnzimmer',an:true}); check('Ohne Tuya-Recht: verständlicher Hinweis', !r.ok&&/Smart Home Scene Linkage/.test(r.error)&&!props.FENSTER_AUTOS.includes('Wohnzimmer'));
+AUTO_RECHT=true; THSOLL=210; delete cache.GERAETE_STAND;
+r=call({action:'fensterauto',key:K1,raum:'Wohnzimmer',an:true}); const au=AUTOS.AUTO1;
+check('Automation angelegt', r.ok&&r.raeume[0].an&&au&&au.conditions[0].display.code==='doorcontact_state'&&au.conditions[0].display.value===true&&au.actions[0].executor_property.temp_set===50&&au.actions[0].action_executor==='dpIssue');
+check('Ausgangswert gemerkt', JSON.parse(props.SOLL_LETZT).th1abc===210);
+check('Auslöser für die Rückstellung', ctx.ScriptApp._t.length===1);
+FENSTER=true; THSOLL=50; delete cache.GERAETE_STAND; ctx.Date.off=60000; ctx.waechter(); check('Fenster auf (Automation hat gesenkt): nichts zurückgestellt', THSOLL===50);
+FENSTER=false; delete cache.GERAETE_STAND; ctx.Date.off=6*60000; TG.gesendet=[]; ctx.waechter(); check('Fenster zu: zurück auf 21 °C', THSOLL===210&&TG.gesendet.some(m=>/Thermostat WZ wieder auf 21 °C/.test(m.text)));
+// kurz gelüftet zwischen zwei Läufen
+THSOLL=50; LOGS_OFFEN=true; delete cache.GERAETE_STAND; ctx.Date.off=11*60000; ctx.waechter(); check('Kurz gelüftet (Protokoll): zurückgestellt', THSOLL===210);
+// gewollt auf 5 °C, kein Öffnen im Protokoll
+THSOLL=50; LOGS_OFFEN=false; delete cache.GERAETE_STAND; ctx.Date.off=16*60000; ctx.waechter(); check('Ohne Öffnen: 5 °C bleibt', THSOLL===50&&JSON.parse(props.SOLL_LETZT).th1abc===50);
+delete cache.GERAETE_STAND; ctx.Date.off=21*60000; ctx.waechter(); check('Danach kein weiteres Zurückstellen', THSOLL===50);
+r=call({action:'fensterauto',key:K1,raum:'Wohnzimmer',an:false}); check('Automation entfernt', r.ok&&!r.raeume[0].an&&!AUTOS.AUTO1&&props.FENSTER_AUTOS==='{}');
+THSOLL=200; ctx.Date.off=0;
+// Nachtheizung
+const heute0=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin'}).format(new Date());
+const um23=new Date(heute0+'T23:10:00+01:00').getTime();
+THSOLL=240; props.HEIZ_ZULETZT=String(um23-5*60000); ctx.Date.off=um23-Date.now(); delete cache.GERAETE_STAND; ctx.waechter();
+r=call({action:'statistik',key:K1}); check('Nachtheizung gezählt', r.heiznacht&&r.heiznacht[heute0]&&r.heiznacht[heute0].Wohnzimmer>0);
+THSOLL=200; ctx.Date.off=0;
+// Gradtage
+WETTER.urls=[]; const v30=new Date(Date.now()-30*86400000).toISOString().slice(0,10), g1=new Date(Date.now()-86400000).toISOString().slice(0,10);
+r=call({action:'gradtage',key:K1,von:v30,bis:g1}); check('Gradtage aus Archiv und Vorhersage', r.ok&&Object.keys(r.tage).length>=29&&Object.values(r.tage).some(x=>x===4)&&Object.values(r.tage).some(x=>x===6));
+check('Zwei Abrufe (Archiv + jüngste Tage)', WETTER.urls.filter(u=>/archive|past_days/.test(u)).length===2);
+WETTER.urls=[]; r=call({action:'gradtage',key:K1,von:v30,bis:g1}); check('Zweites Mal aus dem Speicher', WETTER.urls.length===0&&Object.keys(r.tage).length>=29);
+r=call({action:'gradtage',key:K1,von:'x',bis:g1}); check('Ungültiger Zeitraum abgelehnt', !r.ok);
 globalThis.RAUM_FEHLER=true; delete cache.TUYA_RAEUME; delete cache.GERAETE_STAND; TTL={};
 r=call({action:'geraete',key:K1,frisch:true}); check('Raumabruf fehlgeschlagen: Geräte trotzdem da, nur 10 Min. gemerkt', r.ok&&r.geraete.length===6&&TTL.TUYA_RAEUME===600);
 globalThis.RAUM_FEHLER=false;

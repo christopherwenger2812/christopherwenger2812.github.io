@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="app-version" content="2026.12.13-2">
+<meta name="app-version" content="2026.12.17-2">
 <!-- Nur das Google-Script (leitet auf googleusercontent weiter) und Firebase (Anmeldung, Token, Datenbank) dürfen angesprochen werden.
      script-src ohne 'unsafe-inline': Code kommt nur aus den eigenen Dateien, eingeschleustes Inline-Script läuft nicht.
      style-src braucht 'unsafe-inline' weiter für style-Attribute im Markup (harmlos, kein Code). -->
@@ -23,6 +23,7 @@
 <main>
   <header class="kopf">
     <h1>Heimklima</h1>
+    <span class="aussen" id="aussen" hidden></span>
     <span class="stand-zeit" id="standZeit" aria-hidden="true"></span>
     <button class="rund" id="btnBearb" type="button" aria-label="Seite bearbeiten" aria-pressed="false" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg></button>
@@ -123,6 +124,11 @@
           <dt>Verbindung</dt><dd id="tsVerb"></dd>
         </dl>
         <div class="zeile" id="tuyaPruefZeile" hidden><button class="knopf" type="button" id="btnTuyaPruefen">Verbindung prüfen</button></div>
+        <div id="ablaufZeile" hidden>
+          <label class="feld"><span>Testzeitraum endet am</span><input type="date" id="inAblauf"></label>
+          <p class="leise klein" style="margin-top:6px">Steht auf iot.tuya.com unter Cloud → Cloud Services → IoT Core. Tuya liefert das Datum nicht an Heimklima, deshalb hier eintragen. Mit Telegram-Warnung erinnert das Script 14 und 3 Tage vorher.</p>
+          <div class="zeile" style="margin-top:8px"><button class="knopf" type="button" id="btnAblauf">Datum speichern</button></div>
+        </div>
         <p class="leise klein" id="tuyaNeuHinweis" hidden>Zum Ändern einfach neue Werte eintragen.</p>
         <label class="feld"><span>Access ID</span>
           <input type="text" id="inTid" maxlength="64" spellcheck="false" autocapitalize="off" autocomplete="off"></label>
@@ -176,6 +182,7 @@
         <dt>Chat</dt><dd id="tgsChat"></dd>
         <dt>Warnung</dt><dd id="tgsAn"></dd>
         <dt>Morgen</dt><dd id="tgsMorgen"></dd>
+        <dt>Wochenbericht</dt><dd id="tgsBericht"></dd>
       </dl>
       <form id="tgForm" autocomplete="off" style="display:grid;gap:10px;margin-top:10px">
         <ol class="leise klein" style="padding-left:20px;display:grid;gap:4px">
@@ -191,9 +198,53 @@
         <button class="knopf" type="button" id="btnTgTest" hidden>Testnachricht</button>
         <button class="knopf haupt" type="button" id="btnTgAn" hidden></button>
         <button class="knopf" type="button" id="btnTgMorgen" hidden></button>
+        <button class="knopf" type="button" id="btnTgBericht" hidden></button>
+        <button class="knopf" type="button" id="btnTgBerichtJetzt" hidden>Bericht jetzt schicken</button>
         <button class="knopf weg" type="button" id="btnTgWeg" hidden>Bot entfernen</button>
       </div>
       <p class="meldung" id="mTg" role="status" style="margin-top:8px"></p>
+      <details class="geraete" id="tgBefehle" hidden>
+        <summary>Befehle an den Bot</summary>
+        <p class="leise klein">Schick dem Bot eine dieser Nachrichten oder tipp auf die Knöpfe unter dem Eingabefeld. Das Script schaut alle 5 Minuten nach und antwortet dann. Es nimmt nur Befehle aus deinem verbundenen Chat an.</p>
+        <dl class="roh" style="margin-top:8px">
+          <dt>/status</dt><dd>Räume, Fenster, Draußen, Hinweise</dd>
+          <dt>/abwesend</dt><dd>Alle Heizkörper auf 16 °C</dd>
+          <dt>/homeoffice</dt><dd>Wie Abwesend, als Homeoffice</dd>
+          <dt>/zuhause</dt><dd>Vorherige Werte zurück</dd>
+          <dt>/urlaub 03.01. 18:00</dt><dd>Abwesend bis dahin, 2 Std. vorher wird vorgeheizt</dd>
+          <dt>/warm Bad 22</dt><dd>Soll-Temperatur eines Raums (5–30 °C, Raumanfang reicht)</dd>
+          <dt>/boost Bad 23 45</dt><dd>45 Minuten auf 23 °C, danach zurück</dd>
+          <dt>/fenster</dt><dd>Welche Fenster offen sind, seit wann</dd>
+          <dt>/aus</dt><dd>Alle Lampen aus</dd>
+          <dt>/licht Küche an</dt><dd>Lampen eines Raums an oder aus</dd>
+          <dt>/szene Nacht</dt><dd>Eine Tuya-Szene auslösen</dd>
+          <dt>/stumm 2h</dt><dd>Warnungen pausieren (Frost kommt trotzdem), /laut beendet das</dd>
+          <dt>/bericht</dt><dd>Wochenbericht jetzt</dd>
+          <dt>/geraete</dt><dd>Batterien, Aussetzer, Tuya-Ablauf</dd>
+        </dl>
+      </details>
+    </div>
+
+    <div class="karte" id="klimaKarte" data-seite="klima" hidden>
+      <h2>Wetter und Raumklima</h2>
+      <p class="leise klein" style="margin-top:4px">Die Außentemperatur kommt von Open-Meteo, einem kostenlosen Wetterdienst, ohne Tuya-Abruf. Sie läuft als „Draußen“ im Temperaturverlauf mit und entscheidet, ob Lüften gerade gegen Feuchte hilft.</p>
+      <p class="klein" id="klAussen" style="margin-top:10px"></p>
+      <form id="klForm" autocomplete="off" style="display:grid;gap:10px;margin-top:10px">
+        <label class="feld"><span>Ort</span><input type="text" id="klOrt" maxlength="60" spellcheck="false" placeholder="z. B. Freudenberg"></label>
+        <div class="zeile"><button class="knopf" type="submit" id="btnKlOrt">Ort übernehmen</button></div>
+      </form>
+      <div class="steuer" style="margin-top:14px">
+        <div class="steuer-kopf"><span class="name">Schimmel-Warnung ab<span class="art">Luftfeuchte, die 3 Stunden am Stück überschritten wird</span></span>
+          <span class="soll"><button type="button" id="klWeniger" aria-label="Grenze senken">−</button><output id="klGrenze">65 %</output><button type="button" id="klMehr" aria-label="Grenze erhöhen">+</button></span></div>
+      </div>
+      <p class="meldung" id="mKl" role="status" style="margin-top:8px"></p>
+    </div>
+
+    <div class="karte" id="fensterAutoKarte" data-seite="fensterauto" hidden>
+      <h2>Fenster-Automation</h2>
+      <p class="leise klein" style="margin-top:4px">Heimklima legt dafür in deinem Tuya-Zuhause je Raum eine Automation an: Geht ein Fenster auf, gehen die Heizkörper im Raum sofort auf 5 °C. Sie läuft in der Tuya-Cloud und kostet keine Abrufe. Sind alle Fenster wieder zu, stellt das Script den Wert von vorher ein (bis 5 Minuten später). Stellst du selbst 5 °C ein, bleibt das so.</p>
+      <div id="fensterAutoListe" style="margin-top:6px"></div>
+      <p class="meldung" id="mFa" role="status" style="margin-top:8px"></p>
     </div>
 
     <div class="karte" id="autoKarte" data-seite="auto" hidden>
@@ -233,8 +284,22 @@
           <button type="button" id="btnAbwesend" aria-pressed="false">Abwesend</button>
         </div>
         <p class="leise klein modus-text" id="abwText"></p>
+        <div class="zeile modus-aktionen" id="abwAktionen" hidden>
+          <button class="chip" type="button" id="btnRueckkehr">Rückkehr eintragen</button>
+          <button class="chip" type="button" id="btnRueckWeg" hidden>Rückkehr löschen</button>
+        </div>
+      </div>
+      <div class="raum-wahl" id="raumWahl" role="group" aria-label="Darstellung der Räume">
+        <button type="button" data-rs="kacheln" aria-pressed="true">Kacheln</button>
+        <button type="button" data-rs="plan" aria-pressed="false">Grundriss</button>
       </div>
       <div class="raeume" id="raeume"></div>
+      <div id="plan" hidden>
+        <div class="plan-werkzeug" id="planWerkzeug" hidden></div>
+        <div class="plan" id="planFlaeche"></div>
+        <div id="planRest" class="plan-rest"></div>
+        <div class="zeile" style="margin-top:10px"><button class="knopf" type="button" id="btnPlanBearb">Plan bearbeiten</button></div>
+      </div>
       <div id="szenenKarte" hidden>
         <h2 class="abschnitt">Szenen</h2>
         <div class="szenen" id="szenen"></div>
@@ -254,7 +319,11 @@
       <div class="karte" id="statPlan"><h2>Heizplan</h2><p class="leise klein" style="margin-top:4px">Aus den Automationen der Tuya-App mit Uhrzeit. Ändern kannst du ihn dort.</p><div id="planListe"></div></div>
       <div class="karte" id="statHeiz"><h2>Heizdauer</h2><p class="leise klein" id="heizText" style="margin-top:4px"></p><div class="balken" id="heizBalken"></div></div>
       <div class="karte" id="statLuft"><h2>Lüften, letzte 14 Tage</h2><p class="leise klein" style="margin-top:4px">Gemessen alle 5 Minuten, Zeiten sind deshalb auf etwa 5 Minuten genau.</p><div id="luftListe"></div></div>
-      <div class="karte" id="statGesund"><h2>Geräte</h2><p class="leise klein" style="margin-top:4px">Batterie und Erreichbarkeit</p><div id="gesundListe"></div></div>
+      <div class="karte" id="statNacht" hidden><h2>Nachts geheizt</h2><p class="leise klein" style="margin-top:4px">Letzte 7 Nächte, 22 bis 6 Uhr</p><div id="nachtListe"></div></div>
+      <div class="karte" id="statGas"><h2>Gasverbrauch je Heizgradtag</h2>
+        <p class="leise klein" style="margin-top:4px">Aus deinen Gaszählerständen in Tagwerk, verrechnet mit der Außentemperatur. Ein Heizgradtag zählt, wie kalt ein Tag war (20 °C minus Tagesmittel, nur Tage unter 15 °C). So vergleichst du kalte und milde Zeiträume fair.</p>
+        <div id="gasInhalt"></div></div>
+      <div class="karte" id="statGesund"><h2>Gerätezustand</h2><p class="leise klein" style="margin-top:4px">Batterie mit grober Prognose, Aussetzer der letzten 14 Tage, Tuya-Testzeitraum</p><div id="ablaufInfo"></div><div id="gesundListe"></div></div>
     </div>
 
     <div id="seitenAnsicht" hidden>
@@ -287,6 +356,18 @@
   <div class="griff" aria-hidden="true"></div>
   <button class="rund blatt-zu" type="button" id="blattZu" aria-label="Schließen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   <div id="blattInhalt"></div>
+</dialog>
+
+<!-- Rückkehr aus dem Urlaub -->
+<dialog id="dlgRueck" aria-labelledby="drTitel">
+  <h2 id="drTitel">Wann kommst du zurück?</h2>
+  <p class="leise klein">Zwei Stunden vorher stellt Heimklima die Heizkörper auf die Werte von vorher, dann ist es warm, wenn du ankommst.</p>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px">
+    <label class="feld"><span>Tag</span><input type="date" id="drTag"></label>
+    <label class="feld"><span>Uhrzeit</span><input type="time" id="drZeit" value="18:00"></label>
+  </div>
+  <p class="meldung" id="mDr" role="status" style="margin-top:8px"></p>
+  <div class="dact"><button class="knopf" type="button" id="drAbbr">Abbrechen</button><button class="knopf haupt" type="button" id="drOk">Speichern</button></div>
 </dialog>
 
 <!-- Kachel hinzufügen -->
@@ -328,6 +409,7 @@
 <script src="js/einrichtung.js"></script>
 <script src="js/geraete.js"></script>
 <script src="js/raeume.js"></script>
+<script src="js/grundriss.js"></script>
 <script src="js/statistik.js"></script>
 <script src="js/seiten.js"></script>
 <script src="js/dienste.js"></script>

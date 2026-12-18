@@ -21,6 +21,8 @@ function standZeigen() {
   $('stand').textContent = (offen ? (offen === 1 ? '1 Fenster offen' : offen + ' Fenster offen') : 'Alle Fenster zu') +
     (an ? ', ' + (an === 1 ? '1 Lampe an' : an + ' Lampen an') : '') + (daten.gespeichert ? '. Gespeicherter Stand von ' + uhr + ' Uhr, aktualisiere …' : '. Stand ' + uhr + ' Uhr.');
   $('standZeit').textContent = daten.gespeichert ? uhr + ', lädt …' : uhr;
+  $('aussen').hidden = !aussen;
+  if (aussen) { $('aussen').textContent = grad(aussen.temp) + '° draußen'; $('aussen').title = 'Draußen in ' + aussen.ort + (aussen.feuchte !== null ? ', ' + aussen.feuchte + ' % Luftfeuchte' : ''); }
 }
 
 /* Warnung: Fenster offen, und im selben Raum soll die Heizung wärmer machen */
@@ -68,15 +70,19 @@ function teilZeichnen(r) {
   if (!daten || !r || ziehen) return zeichnen();
   if (sicht !== 'raeume' && blattRaum !== r.name) return zeichnen();
   const alt = document.getElementById('raum-' + encodeURIComponent(r.name));
-  if (alt) alt.replaceWith(raumKachel(r));
+  if (alt) alt.replaceWith(raumSicht === 'plan' && alt.classList.contains('plan-raum') ? planKachel(r) : raumKachel(r));
   else if (sicht !== 'raeume') seiteZeichnen();
   blattZeichnen();
   standZeigen(); hinweiseZeigen(); statusZeigen();
 }
 
 function raeumeZeichnen() {
+  /* Kacheln oder Grundriss (js/grundriss.js); ohne Räume immer der Hinweis in der Kachelfläche */
+  document.querySelectorAll('#raumWahl [data-rs]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.rs === raumSicht)));
+  const imPlan = raumSicht === 'plan' && daten.raeume.length > 0;
+  $('raeume').hidden = imPlan; $('plan').hidden = !imPlan;
   const box = $('raeume'); box.replaceChildren();
-  for (const r of daten.raeume) box.append(raumKachel(r));
+  if (imPlan) grundrissZeichnen(); else for (const r of daten.raeume) box.append(raumKachel(r));
   if (!daten.raeume.length) box.append(h('div', { class: 'karte leer' }, h('p', {}, 'Tuya meldet keine Geräte.'),
     h('p', { class: 'leise klein' }, 'Ist dein Tuya-App-Konto im Cloud-Projekt unter „Devices → Link App Account“ verknüpft?')));
   $('szenenKarte').hidden = !daten.szenen.length;
@@ -300,9 +306,41 @@ function abwesendZeigen() {
   $('btnZuhause').setAttribute('aria-pressed', String(!an));
   $('btnHomeoffice').setAttribute('aria-pressed', String(ho));
   $('btnAbwesend').setAttribute('aria-pressed', String(an && !ho));
-  $('abwText').textContent = an ? 'Alle Heizkörper auf ' + (abwesend.grad || 16) + ' °C' + (abwesend.seit ? ' seit ' + uhrzeit(abwesend.seit) + ' Uhr' : '') + '. „Zuhause“ stellt die vorherigen Werte wieder her.' : '';
+  const bis = an && Number(abwesend.bis) > Date.now() ? Number(abwesend.bis) : 0, vh = Number(abwesend && abwesend.vorheizen) || 2;
+  const tagUhr = ms => new Date(ms).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' }) + ', ' + uhrzeit(ms) + ' Uhr';
+  $('abwText').textContent = !an ? '' : 'Alle Heizkörper auf ' + (abwesend.grad || 16) + ' °C' + (abwesend.seit ? ' seit ' + uhrzeit(abwesend.seit) + ' Uhr' : '') + '. ' +
+    (bis ? 'Rückkehr ' + tagUhr(bis) + ', ab ' + uhrzeit(bis - vh * 3600000) + ' Uhr wird vorgeheizt.' : '„Zuhause“ stellt die vorherigen Werte wieder her.');
   $('abwText').hidden = !an;
+  /* Rückkehr nur bei „Abwesend“; Homeoffice endet ohnehin am selben Tag */
+  $('abwAktionen').hidden = !an || ho;
+  $('btnRueckkehr').textContent = bis ? 'Rückkehr ändern' : 'Rückkehr eintragen';
+  $('btnRueckWeg').hidden = !bis;
 }
+/* Rückkehr aus dem Urlaub: Datum und Uhrzeit, Vorgabe morgen 18 Uhr */
+function rueckkehrDialog() {
+  const d = $('dlgRueck'), alt = abwesend && Number(abwesend.bis) > Date.now() ? new Date(Number(abwesend.bis)) : new Date(Date.now() + 86400000);
+  const zwei = n => String(n).padStart(2, '0');
+  $('drTag').value = alt.getFullYear() + '-' + zwei(alt.getMonth() + 1) + '-' + zwei(alt.getDate());
+  $('drTag').min = new Date().toISOString().slice(0, 10);
+  $('drZeit').value = abwesend && abwesend.bis ? zwei(alt.getHours()) + ':' + zwei(alt.getMinutes()) : '18:00';
+  meldung('mDr', ''); d.showModal();
+}
+async function rueckkehrSetzen(bis) {
+  try { const d = await rufen({ action: 'rueckkehr', bis }); abwesend = d.abwesend || abwesend; abwesendZeigen(); toast(bis ? 'Rückkehr gespeichert' : 'Rückkehr gelöscht'); return true; }
+  catch (e) { if ($('dlgRueck').open) meldung('mDr', e.message, 'fehler'); else toast(e.message); return false; }
+}
+$('btnRueckkehr').addEventListener('click', rueckkehrDialog);
+$('btnRueckWeg').addEventListener('click', () => rueckkehrSetzen(0));
+$('drAbbr').addEventListener('click', () => $('dlgRueck').close());
+$('drOk').addEventListener('click', async () => {
+  const ms = new Date($('drTag').value + 'T' + ($('drZeit').value || '18:00')).getTime();
+  if (!Number.isFinite(ms)) return meldung('mDr', 'Bitte Tag und Uhrzeit angeben.', 'fehler');
+  if (ms < Date.now() + 10 * 60000) return meldung('mDr', 'Die Rückkehr muss in der Zukunft liegen.', 'fehler');
+  $('drOk').disabled = true;
+  if (await rueckkehrSetzen(ms)) $('dlgRueck').close();
+  $('drOk').disabled = false;
+});
+
 let abwesendLaeuft = false;
 async function abwesendSchalten(an, grund) {
   if (abwesendLaeuft) return;
@@ -388,13 +426,32 @@ function wunschFuer(raum) {
 /* ---------- Hinweise ----------
    Batterie, offline, hohe Luftfeuchte und das Ergebnis des letzten Lüftens.
    Die Warnung „Fenster offen bei laufender Heizung“ hat ihre eigene Karte oben. */
+/* Absolute Feuchte in g Wasser je m³ (Magnus-Formel). Entscheidend fürs Lüften:
+   Kalte Außenluft mit 90 % trägt oft weniger Wasser als warme Raumluft mit 60 %. */
+const HEIZGRENZE = 15, HITZE = 25;           // Heizgrenze: Entscheidung Christopher (Tagesmittel)
+function wasserGehalt(t, rf) { return 6.112 * Math.exp(17.67 * t / (t + 243.5)) * rf * 2.1674 / (273.15 + t); }
+function lueftRat(r) {
+  if (!aussen || aussen.feuchte === null || r.temp === null || r.feuchte === null) return null;
+  const innen = wasserGehalt(r.temp, r.feuchte), draussen = wasserGehalt(aussen.temp, aussen.feuchte);
+  const z = x => String(Math.round(x * 10) / 10).replace('.', ',');
+  if (draussen < innen - 1) return { lohnt: true, text: 'Jetzt lüften lohnt sich: Die Luft draußen trägt weniger Wasser (' + z(draussen) + ' statt ' + z(innen) + ' g je m³).' };
+  return { lohnt: false, text: 'Lüften bringt gerade wenig, die Luft draußen ist ähnlich feucht (' + z(draussen) + ' statt ' + z(innen) + ' g je m³). Später noch einmal versuchen.' };
+}
+
 function hinweiseZeigen() {
   const li = [];
   for (const g of daten.geraete) {
     if (g.batterie && g.batterie.schwach) li.push(['warm', 'Batterie schwach: ' + g.name + (g.raum ? ' (' + g.raum + ')' : '') + (g.batterie.prozent != null ? ', ' + g.batterie.prozent + ' %' : '')]);
     if (!g.online) li.push(['warm', 'Offline: ' + g.name + (g.raum ? ' (' + g.raum + ')' : '')]);
   }
-  for (const r of daten.raeume) if (r.feucht && !r.offen.length) li.push(['warm', 'Hohe Luftfeuchte im ' + r.name + ' (' + Math.round(r.feuchte) + ' %). Kurz lüften hilft gegen Schimmel.']);
+  for (const r of daten.raeume) {
+    const seit = schimmel.raeume[r.name];
+    if (seit) { li.push(['warm', 'Schimmelgefahr im ' + r.name + ': seit ' + Math.max(3, Math.floor((Date.now() - seit) / 3600000)) + ' Stunden über ' + schimmel.grenze + ' % Luftfeuchte. Stoßlüften und den Raum nicht auskühlen lassen.']); continue; }
+    if (!r.feucht || r.offen.length) continue;
+    const rat = lueftRat(r);
+    li.push(rat ? [rat.lohnt ? 'gut' : 'warm', 'Hohe Luftfeuchte im ' + r.name + ' (' + Math.round(r.feuchte) + ' %). ' + rat.text]
+      : ['warm', 'Hohe Luftfeuchte im ' + r.name + ' (' + Math.round(r.feuchte) + ' %). Kurz lüften hilft gegen Schimmel.']);
+  }
   const abw = !!(abwesend && abwesend.an);
   for (const r of daten.raeume) {
     if (r.temp === null || r.name === 'Ohne Raum') continue;
@@ -406,6 +463,16 @@ function hinweiseZeigen() {
       li.push(['warm', 'Wärmer als nötig im ' + r.name + ': ' + grad(r.temp) + ' °C, Wunsch bis ' + grad(w.max) + ' °C. Soll senken spart Gas.']);
     else if (r.temp < w.min - 0.5 && !abw && !r.offen.length)
       li.push(['', 'Kälter als gewünscht im ' + r.name + ': ' + grad(r.temp) + ' °C, Wunsch ab ' + grad(w.min) + ' °C.']);
+  }
+  /* Über der Heizgrenze (Tagesmittel ab 15 °C) läuft die Heizung noch */
+  const heizende = daten.raeume.filter(r => r.heizt && r.name !== 'Ohne Raum');
+  if (aussen && aussen.tagesmittel !== null && aussen.tagesmittel >= HEIZGRENZE && heizende.length && !abw)
+    li.push(['warm', 'Heute im Mittel ' + grad(aussen.tagesmittel) + ' °C draußen, über der Heizgrenze von ' + HEIZGRENZE + ' °C. Trotzdem heizt es im ' + heizende.map(r => r.name).join(', ') + '. Die Heizung kann aus.']);
+  /* Hitze: wärmer als 25 °C im Raum – Fenster zu, wenn es draußen heißer ist, sonst lüften */
+  if (aussen) for (const r of daten.raeume) {
+    if (r.temp === null || r.temp < HITZE || r.name === 'Ohne Raum') continue;
+    if (aussen.temp > r.temp && r.offen.length) li.push(['warm', 'Draußen ist es wärmer als im ' + r.name + ' (' + grad(aussen.temp) + ' gegen ' + grad(r.temp) + ' °C). Fenster schließen hält die Hitze draußen.']);
+    else if (aussen.temp <= r.temp - 3 && !r.offen.length) li.push(['gut', 'Jetzt lüften kühlt das ' + r.name + ': draußen ' + grad(aussen.temp) + ' °C, drinnen ' + grad(r.temp) + ' °C.']);
   }
   /* Niemand da, Heizung läuft: Vorschlag mit Knopf */
   if (praesenz && praesenz.sensor && !praesenz.da && praesenz.zuletzt && Date.now() - praesenz.zuletzt >= NIEMAND_STD * 3600000 && !abw && daten.raeume.some(r => r.heizt))

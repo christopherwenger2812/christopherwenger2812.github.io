@@ -6,7 +6,7 @@ fehler=0
 echo "== Script (Node)"; node script.test.js | tail -1 | grep -q " 0 Fehler" || fehler=1
 python3 -m http.server 8765 --directory ../.. >/dev/null 2>&1 & server=$!
 sleep 1
-for t in test-app2.py test-ausbau.py test-einst.py test-fb.py test-ziehen.py test-v6.py test-v7.py test-teil.py; do
+for t in test-app2.py test-ausbau.py test-einst.py test-fb.py test-ziehen.py test-v6.py test-v7.py test-v8.py test-v9.py test-teil.py; do
   echo "== $t"
   ausgabe=$(python3 "$t" 2>&1)
   echo "$ausgabe" | grep -E "FEHLER|Traceback|Error" && fehler=1

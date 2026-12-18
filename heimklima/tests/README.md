@@ -18,7 +18,7 @@ sh alle.sh
 
 ## Einzeln
 
-- **Script:** `node script.test.js` lädt `heimklima-script.gs` und `gemeinsam.js` in einen Nachbau von Apps Script, mit einem nachgebauten Tuya und Telegram. Geprüft werden unter anderem die Signatur, die Raumreihenfolge aus Tuya, der Zugang mit Gerätemarken, der 2-Minuten-Zwischenspeicher, der Wächter und die Automationen.
+- **Script:** `node script.test.js` lädt `heimklima-script.gs` und `gemeinsam.js` in einen Nachbau von Apps Script, mit einem nachgebauten Tuya und Telegram. Geprüft werden unter anderem die Signatur, die Raumreihenfolge aus Tuya, Außentemperatur, Schimmel, Wochenbericht, Telegram-Befehle (inkl. /boost, /urlaub, /stumm, /licht), Fenster-Automation mit Rückstellung, Nachtheizung, Gradtage, Gerätezustand, der Zugang mit Gerätemarken, der 2-Minuten-Zwischenspeicher, der Wächter und die Automationen.
 - **App im Browser:** Erst `python3 -m http.server 8765` im Repo-Hauptordner starten, dann zum Beispiel `python3 test-fb.py` aus diesem Ordner aufrufen. Script, Firebase und Telegram sind in den Tests nachgebaut, es geht nichts ins Netz.
 
 | Datei | Prüft |
@@ -30,6 +30,8 @@ sh alle.sh
 | test-ziehen.py | Kacheln per Ziehen umsortieren |
 | test-v6.py | Raumkacheln, Soll-Spannen, Tuya-Kontingent, neues Passwort in Tagwerk |
 | test-v7.py | Hinweise zu warm/kalt/Frost, Niemand da, Lampen per Szene, Homeoffice, Raumvergleich |
+| test-v8.py | Außentemperatur, Lüft-Empfehlung, Schimmel, Wetter-Einstellungen, Wochenbericht, Telegram-Befehle, Tuya-Ablaufdatum, Gerätezustand, Grundriss |
+| test-v9.py | Urlaub mit Rückkehr, Heizgrenze und Hitze, Fenster-Automation, Nachts geheizt, Gas je Heizgradtag (Tagwerk-Zähler), Raumkachel auf eigenen Seiten |
 | test-teil.py | Beim Tippen wird nur die betroffene Raumkachel neu gebaut, Fokus und Escape im Blatt, Raumreihenfolge |
 
 Die Browser-Tests bauen aufeinander auf (`exec` der Hilfen aus test-app2.py usw.). Deshalb immer aus diesem Ordner starten.

@@ -16,9 +16,11 @@ async function statistikLaden(erzwingen) {
   if (!erzwingen && Date.now() - statZeit < 300000) { if (sicht === 'statistik') statistikZeichnen(); return; }
   statZeit = Date.now();
   try {
+    zustandLaden();
     const d = await rufen({ action: 'statistik' });
     stat = { heute: String(d.heute || ''), heizdauer: d.heizdauer && typeof d.heizdauer === 'object' ? d.heizdauer : {},
-      lueften: (Array.isArray(d.lueften) ? d.lueften : []).filter(e => e && Number.isFinite(e.von) && Number.isFinite(e.bis)).slice(-800) };
+      lueften: (Array.isArray(d.lueften) ? d.lueften : []).filter(e => e && Number.isFinite(e.von) && Number.isFinite(e.bis)).slice(-800),
+      heiznacht: d.heiznacht && typeof d.heiznacht === 'object' ? d.heiznacht : {} };
   } catch (e) { /* älteres Script oder offline */ }
   if (daten) { hinweiseZeigen(); if (sicht === 'statistik') statistikZeichnen(); }
 }
@@ -180,17 +182,35 @@ function statistikZeichnen() {
       h('span', { class: 'leise' }, satz('Zuletzt ' + tag + ' ' + uhrzeit(letzt.bis) + ' Uhr, ' + dauer((letzt.bis - letzt.von) / 60000) +
         (letzt.fVor != null && letzt.fNach != null ? ', Feuchte ' + letzt.fVor + ' % → ' + letzt.fNach + ' %' : ''))));
   }));
-  /* Geräte: Batterie und Erreichbarkeit, Probleme zuerst */
-  const ger = daten.geraete.filter(g => g.batterie || !g.online)
-    .sort((a, b) => ((b.batterie && b.batterie.schwach) || !b.online) - ((a.batterie && a.batterie.schwach) || !a.online) || a.name.localeCompare(b.name, 'de'));
-  $('statGesund').hidden = !ger.length;
-  const problem = g => !g.online || (g.batterie && g.batterie.schwach);
-  const zeile = g => h('div', { class: 'luft' }, h('b', { class: problem(g) ? 'offen' : '' }, mitRaum(g.name, g.raum)),
-    h('span', { class: 'leise' }, (g.online ? 'Online' : 'Offline') + (g.batterie ? ', Batterie ' + battText(g.batterie) + (g.batterie.schwach ? ' – bald wechseln' : '') : '')));
+  nachtZeichnen();
+  gasZeichnen();
+  /* Gerätezustand: Batterie mit Prognose, Aussetzer der letzten 14 Tage, Probleme zuerst.
+     „Bald“ heißt: schwach, oder laut Prognose in höchstens 30 Tagen leer. */
+  const zb = id => zustand && zustand.batterie[id], zo = id => zustand && zustand.offline[id];
+  const ger = daten.geraete.filter(g => g.batterie || !g.online || zo(g.id));
+  const bald = g => !!(g.batterie && (g.batterie.schwach || (zb(g.id) && zb(g.id).tage !== null && zb(g.id).tage <= 30)));
+  const wackelt = g => !!(zo(g.id) && zo(g.id).anzahl >= 3);
+  const problem = g => !g.online || bald(g) || wackelt(g);
+  const prognose = t => t === null ? '' : t <= 1 ? ', fast leer' : t < 14 ? ', reicht noch etwa ' + t + ' Tage' : t < 70 ? ', reicht noch etwa ' + Math.round(t / 7) + ' Wochen' : ', reicht noch etwa ' + Math.round(t / 30) + ' Monate';
+  const zeile = g => {
+    const b = zb(g.id), o = zo(g.id);
+    return h('div', { class: 'luft' }, h('b', { class: problem(g) ? 'offen' : '' }, mitRaum(g.name, g.raum)),
+      h('span', { class: 'leise' }, (g.online ? 'Online' : 'Offline') +
+        (g.batterie ? ', Batterie ' + battText(g.batterie) + (b ? prognose(b.tage) : '') + (g.batterie.schwach ? ', bald wechseln' : '') : '') +
+        (o ? ', ' + (o.anzahl === 1 ? '1× offline' : o.anzahl + '× offline') + ' in 14 Tagen' : '') + '.'));
+  };
+  ger.sort((a, b) => problem(b) - problem(a) || a.name.localeCompare(b.name, 'de'));
   const schlecht = ger.filter(problem), gut = ger.filter(g => !problem(g));
+  /* Tuya-Testzeitraum: ohne ihn ruft Heimklima nichts mehr ab */
+  const ab = zustand && zustand.ablauf, rest = ab ? tageBis(ab) : null;
+  $('ablaufInfo').replaceChildren(...(ab ? [h('div', { class: 'luft' }, h('b', { class: rest <= 14 ? 'offen' : '' }, 'Tuya-Testzeitraum'),
+    h('span', { class: 'leise' }, rest < 0 ? 'Abgelaufen am ' + ab.split('-').reverse().join('.') + '. Auf iot.tuya.com verlängern.'
+      : 'Endet am ' + ab.split('-').reverse().join('.') + (rest === 0 ? ', also heute.' : ', in ' + rest + (rest === 1 ? ' Tag.' : ' Tagen.')) + (rest <= 14 ? ' Jetzt auf iot.tuya.com verlängern.' : '')))]
+    : [h('div', { class: 'luft' }, h('b', {}, 'Tuya-Testzeitraum'), h('span', { class: 'leise' }, 'Ende unbekannt. Trag es unter Einstellungen → Tuya ein, dann erinnert dich Heimklima rechtzeitig.'))]));
+  $('statGesund').hidden = false;
   /* Nur Probleme offen zeigen, der Rest steht zugeklappt darunter */
   $('gesundListe').replaceChildren(...[
-    ...(schlecht.length ? schlecht.map(zeile) : [h('p', { class: 'klein', style: 'margin-top:8px' }, 'Alle Geräte erreichbar, keine Batterie schwach.')]),
+    ...(schlecht.length ? schlecht.map(zeile) : [h('p', { class: 'klein', style: 'margin-top:8px' }, 'Alle Geräte erreichbar, keine Batterie bald leer.')]),
     gut.length ? h('details', { class: 'geraete' }, h('summary', {}, 'Alle anderen Geräte (' + gut.length + '), alles in Ordnung'), ...gut.map(zeile)) : null].filter(Boolean));
 }
 /* Raum in Klammern nur, wenn er nicht schon im Gerätenamen steckt („Fenster Badezimmer“) */
@@ -217,4 +237,88 @@ async function aktionAusAdresse() {
     if (!z) return toast('Keine Szene mit „Nacht“ im Namen gefunden.');
     if (await frage('Szene „' + z.name + '“ auslösen?', 'Die Szene aus der Tuya-App wird ausgeführt.', 'Auslösen')) szene(z);
   }
+}
+
+/* ---------- Nachts geheizt ----------
+   Räume, in denen in den letzten 7 Nächten im Schnitt mindestens eine Stunde
+   geheizt wurde. Dazu die mittlere Nachttemperatur aus dem Verlauf. */
+function nachtZeichnen() {
+  const hn = (stat && stat.heiznacht) || {}, naechte = Object.keys(hn).sort().slice(-7);
+  const je = {};
+  for (const t of naechte) for (const [r, m] of Object.entries(hn[t] || {})) if (r !== '-' && Number.isFinite(m)) je[r] = (je[r] || 0) + m;
+  const v = verlaufHolen(), nachtMittel = raum => {
+    const w = (v[raum] || []).filter(p => { const s = new Date(p[0] * 600000).getHours(); return (s >= 22 || s < 6) && p[0] > Date.now() / 600000 - 7 * 144; }).map(p => p[1]);
+    return w.length ? w.reduce((a, b) => a + b, 0) / w.length : null;
+  };
+  const zeilen = Object.entries(je).map(([r, m]) => [r, m / naechte.length]).filter(([, m]) => m >= 60).sort((a, b) => b[1] - a[1]);
+  $('statNacht').hidden = !naechte.length;
+  $('nachtListe').replaceChildren(...(zeilen.length ? zeilen.map(([r, m]) => {
+    const t = nachtMittel(r);
+    return h('div', { class: 'luft' }, h('b', {}, r), h('span', { class: 'leise' }, 'Im Schnitt ' + dauer(m) + ' je Nacht geheizt' + (t !== null ? ', nachts ' + grad(t) + ' °C' : '') +
+      '. Eine Nachtabsenkung, etwa 17 °C von 22 bis 6 Uhr als Tuya-Automation mit Uhrzeit, spart hier Gas.'));
+  }) : [h('p', { class: 'klein', style: 'margin-top:8px' }, 'Nachts wurde kaum geheizt, hier gibt es nichts abzusenken.')]));
+}
+
+/* ---------- Gasverbrauch je Heizgradtag ----------
+   Zählerstände kommen aus Tagwerk (gleiche Adresse, organizer_meters/organizer_readings,
+   nur lesen). Heimklima rechnet je Ableseabstand: kWh = m³ × Umrechnungsfaktor aus
+   Tagwerk, Heizgradtage nach VDI 3807 (20 °C minus Tagesmittel, nur Tage unter 15 °C). */
+let gasGrad = null, gasGradHolt = false;
+function tagwerkGas() {
+  let meters = [], readings = [];
+  try { meters = JSON.parse(localStorage.getItem('organizer_meters') || '[]'); readings = JSON.parse(localStorage.getItem('organizer_readings') || '[]'); } catch (e) { return null; }
+  const m = (Array.isArray(meters) ? meters : []).find(x => x && x.kind === 'gas' && x.id != null);
+  if (!m) return null;
+  const re = /^\d{4}-\d{2}-\d{2}$/;
+  const st = (Array.isArray(readings) ? readings : []).filter(r => r && String(r.meter) === String(m.id) && re.test(r.date) && Number.isFinite(Number(r.value)))
+    .map(r => ({ tag: r.date, wert: Number(r.value) })).sort((a, b) => a.tag < b.tag ? -1 : 1);
+  return { name: String(m.name || 'Gas').slice(0, 40), faktor: Number(m.factor) > 0 ? Number(m.factor) : 10, staende: st };
+}
+const tagPlus = (t, n) => new Date(new Date(t + 'T12:00:00Z').getTime() + n * 86400000).toISOString().slice(0, 10);
+async function gasGradHolen(von, bis) {
+  if (gasGradHolt) return;
+  gasGradHolt = true;
+  try { const d = await rufen({ action: 'gradtage', von, bis }); gasGrad = { von, bis, tage: d.tage || {}, ort: String(d.ort || '') }; }
+  catch (e) { gasGrad = { von, bis, tage: {}, fehler: e.message }; }
+  finally { gasGradHolt = false; if (sicht === 'statistik') gasZeichnen(); }
+}
+function gasZeichnen() {
+  const box = $('gasInhalt'), g = tagwerkGas();
+  if (!g || g.staende.length < 2) {
+    box.replaceChildren(h('p', { class: 'klein', style: 'margin-top:8px' }, !g ? 'Auf diesem Gerät gibt es in Tagwerk keinen Gaszähler. Leg ihn in Tagwerk unter Zähler an und trag Ablesungen ein, dann rechnet Heimklima hier mit.'
+      : 'In Tagwerk steht erst ' + (g.staende.length ? 'eine Ablesung' : 'keine Ablesung') + ' für „' + g.name + '“. Ab zwei Ablesungen geht es los.'));
+    return;
+  }
+  /* Höchstens 3 Jahre zurück, so weit reicht der Speicher der Gradtage */
+  const grenze = tagPlus(new Date().toISOString().slice(0, 10), -1095);
+  const st = g.staende.filter(x => x.tag >= grenze);
+  if (st.length < 2) { box.replaceChildren(h('p', { class: 'klein' }, 'Die Ablesungen sind älter als 3 Jahre.')); return; }
+  const von = st[0].tag, bis = st[st.length - 1].tag;
+  if (!gasGrad || gasGrad.von !== von || gasGrad.bis !== bis) { box.replaceChildren(h('p', { class: 'leise klein', style: 'margin-top:8px' }, 'Hole Außentemperaturen …')); gasGradHolen(von, bis); return; }
+  if (gasGrad.fehler) { box.replaceChildren(h('p', { class: 'klein offen', style: 'margin-top:8px' }, gasGrad.fehler)); return; }
+  const zeitraeume = [];
+  for (let i = 1; i < st.length; i++) {
+    const a = st[i - 1], b = st[i], tage = Math.round((new Date(b.tag) - new Date(a.tag)) / 86400000);
+    if (tage < 3 || b.wert < a.wert) continue;
+    let gt = 0, fehlt = 0;
+    for (let t = a.tag; t < b.tag; t = tagPlus(t, 1)) { const m = gasGrad.tage[t]; if (!Number.isFinite(m)) { fehlt++; continue; } if (m < 15) gt += 20 - m; }
+    const m3 = b.wert - a.wert, kwh = m3 * g.faktor;
+    zeitraeume.push({ von: a.tag, bis: b.tag, tage, m3, kwh, gt, fehlt, jeGt: gt >= 20 && fehlt <= tage / 5 ? kwh / gt : null });
+  }
+  if (!zeitraeume.length) { box.replaceChildren(h('p', { class: 'klein' }, 'Die Ablesungen liegen zu dicht beieinander (mindestens 3 Tage Abstand).')); return; }
+  const datum = t => t.split('-').reverse().join('.').replace(/^(\d\d\.\d\d\.)\d\d(\d\d)$/, '$1$2');
+  const zahl = (x, n) => x.toLocaleString('de-DE', { maximumFractionDigits: n || 0 });
+  /* Vergleich: letzter Zeitraum mit Heizbedarf gegen den Schnitt der Zeiträume davor */
+  const mit = zeitraeume.filter(z => z.jeGt !== null), letzt = mit[mit.length - 1], davor = mit.slice(0, -1);
+  const schnitt = davor.length ? davor.reduce((s, z) => s + z.kwh, 0) / davor.reduce((s, z) => s + z.gt, 0) : null;
+  const diff = letzt && schnitt ? Math.round((letzt.jeGt - schnitt) / schnitt * 100) : null;
+  const max = Math.max(...mit.map(z => z.jeGt), 1);
+  box.replaceChildren(
+    letzt ? h('p', { class: 'klein', style: 'margin-top:10px' }, h('b', {}, zahl(letzt.jeGt, 1) + ' kWh je Heizgradtag'), ' vom ' + datum(letzt.von) + ' bis ' + datum(letzt.bis) +
+      (diff !== null ? ', ' + (diff === 0 ? 'gleich wie' : Math.abs(diff) + ' % ' + (diff < 0 ? 'weniger als' : 'mehr als')) + ' im Schnitt davor.' : '.')) : null,
+    h('div', { class: 'balken' }, ...zeitraeume.slice(-8).map(z => h('div', { class: 'b' },
+      h('span', {}, datum(z.von) + '–' + datum(z.bis)),
+      z.jeGt !== null ? h('div', { class: 'spur', role: 'img', 'aria-label': zahl(z.jeGt, 1) + ' kWh je Heizgradtag' }, h('div', { class: 'fill', style: 'width:' + Math.max(1, z.jeGt / max * 100).toFixed(1) + '%' })) : h('span', { class: 'leise klein' }, z.gt < 20 ? 'kaum Heizbedarf' : 'Wetterdaten fehlen'),
+      h('span', { class: 'wert' }, z.jeGt !== null ? zahl(z.jeGt, 1) : '–', h('span', { style: 'display:block;font-size:11.5px' }, zahl(z.m3, 1) + ' m³, ' + zahl(z.gt) + ' Gt'))))),
+    h('p', { class: 'leise klein', style: 'margin-top:10px' }, 'Zähler „' + g.name + '“, ' + zahl(g.faktor, 2) + ' kWh je m³ (Faktor aus Tagwerk). Außentemperatur von Open-Meteo' + (gasGrad.ort ? ' für ' + gasGrad.ort : '') + '.'));
 }

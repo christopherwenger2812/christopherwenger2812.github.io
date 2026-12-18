@@ -41,7 +41,8 @@ function dashNorm(d) {
     const ok = x => typeof x === 'string' && (x === '' || /^[A-Za-z0-9]{1,40}$/.test(x));
     lszenen[id] = { an: ok(z.an) ? z.an : null, aus: ok(z.aus) ? z.aus : null };
   }
-  return { v: 1, seiten, ohne, wunsch, lszenen };
+  /* grundriss: Lage der Räume in der Grundriss-Ansicht (js/grundriss.js) */
+  return { v: 1, seiten, ohne, wunsch, lszenen, grundriss: planNorm(d && d.grundriss) };
 }
 
 const lokal = lesen(DASH_LOKAL, {});
@@ -228,10 +229,12 @@ function kachelBauen(k) {
     const r = daten.raeume.find(x => x.name === k.ref);
     if (k.typ === 'verlauf') return huelle('', h('h3', {}, k.ref), h('p', { class: 'unter' }, 'Temperatur, letzte ' + (g === 'k' ? '12' : '24') + ' Stunden'), verlaufDiagramm(k.ref, g === 'k' ? 12 : 24));
     if (!r) return huelle('fehlt', h('h3', {}, k.ref), h('p', { class: 'unter' }, 'Diesen Raum meldet Tuya gerade nicht.'));
-    const n = huelle('pegel', h('h3', {}, r.name),
+    /* Wie die Raumkacheln: Lage als Farbe und Wort, Wunsch-Skala */
+    const lage = raumLage(r);
+    const n = huelle('raum-k', h('h3', {}, r.name), lage.text ? h('span', { class: 'lage' }, lage.text) : null,
       r.temp !== null ? h('div', { class: g === 'k' ? 'mittel' : 'gross' }, grad(r.temp), h('small', {}, '°C')) : null,
-      raumWerte(r));
-    n.style.setProperty('--pegel', tempFarbe(r.temp));
+      skala(r), raumWerte(r));
+    n.dataset.lage = lage.art;
     if (g !== 'k') { for (const t of r.therms) n.append(thermZeile(t)); }
     if (g === 'g') { for (const l of r.lampen) n.append(lampenZeile(l)); }
     return n;

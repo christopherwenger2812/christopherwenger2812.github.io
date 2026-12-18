@@ -123,6 +123,9 @@ function tgZeigen() {
   $('btnTgMorgen').hidden = !(hat && t.chat);
   $('btnTgMorgen').textContent = t && t.morgen ? 'Morgen-Nachricht aus' : 'Morgen-Nachricht um 7 Uhr';
   einstUebersichtZeichnen();
+  $('btnTgBericht').hidden = $('btnTgBerichtJetzt').hidden = $('tgBefehle').hidden = !(hat && t.chat);
+  $('btnTgBericht').textContent = t && t.bericht ? 'Wochenbericht aus' : 'Wochenbericht sonntags 18 Uhr';
+  if (t) { $('tgsBericht').textContent = !t.bericht ? 'Aus' : t.berichtFehler ? 'An, zuletzt fehlgeschlagen: ' + String(t.berichtFehler).slice(0, 120) : 'An, sonntags um 18 Uhr'; $('tgsBericht').className = t.bericht && t.berichtFehler ? 'offen' : ''; }
   if (t) { $('tgsMorgen').textContent = !t.morgen ? 'Aus' : t.morgenFehler ? 'An, zuletzt fehlgeschlagen: ' + String(t.morgenFehler).slice(0, 120) : 'An, täglich um 7:00 Uhr'; $('tgsMorgen').className = t.morgen && t.morgenFehler ? 'offen' : ''; }
 }
 async function tgAktion(payload, ok) {
@@ -144,8 +147,110 @@ $('tgForm').addEventListener('submit', async e => {
 $('btnTgChat').addEventListener('click', () => tgAktion({ action: 'tgchat' }, 'Chat verbunden. Schick dir zur Probe eine Testnachricht.'));
 $('btnTgTest').addEventListener('click', () => tgAktion({ action: 'tgtest' }, 'Testnachricht verschickt.'));
 $('btnTgMorgen').addEventListener('click', () => { const an = !(tg && tg.morgen); tgAktion({ action: an ? 'morgenan' : 'morgenaus' }, an ? 'Morgen-Nachricht kommt täglich um 7 Uhr.' : 'Morgen-Nachricht ausgeschaltet.'); });
+$('btnTgBericht').addEventListener('click', () => { const an = !(tg && tg.bericht); tgAktion({ action: an ? 'berichtan' : 'berichtaus' }, an ? 'Wochenbericht kommt sonntags um 18 Uhr.' : 'Wochenbericht ausgeschaltet.'); });
+$('btnTgBerichtJetzt').addEventListener('click', () => tgAktion({ action: 'berichtjetzt' }, 'Wochenbericht verschickt.'));
 $('btnTgAn').addEventListener('click', () => { const an = !(tg && tg.an); tgAktion({ action: an ? 'pushan' : 'pushaus' }, an ? 'Warnung eingeschaltet.' : 'Warnung ausgeschaltet.'); });
 $('btnTgWeg').addEventListener('click', async () => {
   if (!await frage('Telegram-Bot entfernen?', 'Bot-Schlüssel und Chat werden aus dem Script gelöscht, die Warnung geht aus. Den Bot selbst löschst du bei Bedarf über BotFather.', 'Entfernen')) return;
   tgAktion({ action: 'tgloeschen' }, 'Bot entfernt.');
 });
+
+/* ---------- Wetter und Raumklima ----------
+   Ort und Schimmel-Grenze stehen im Script (der Wächter braucht sie auch ohne App). */
+let klima = null;
+async function klimaLaden() {
+  try { const d = await rufen({ action: 'klima' }); klimaSetzen(d.klima); }
+  catch (e) { meldung('mKl', e.message, 'fehler'); }
+}
+function klimaSetzen(k) {
+  if (!k || typeof k !== 'object') return;
+  const a = k.aussen && Number.isFinite(k.aussen.temp) ? k.aussen : null;
+  klima = { ort: String(k.ort || '').slice(0, 80), grenze: Number.isFinite(k.grenze) ? k.grenze : 65, aussen: a };
+  $('klAussen').textContent = a ? 'Gerade in ' + klima.ort + ': ' + grad(a.temp) + ' °C' + (Number.isFinite(a.feuchte) ? ', ' + a.feuchte + ' % Luftfeuchte' : '') + '.'
+    : 'Ort: ' + klima.ort + '. Gerade kein Wetterwert (Open-Meteo nicht erreichbar).';
+  if (document.activeElement !== $('klOrt')) $('klOrt').value = klima.ort.replace(/\s*\(.*\)$/, '');
+  $('klGrenze').textContent = klima.grenze + ' %';
+  $('klWeniger').disabled = klima.grenze <= 50; $('klMehr').disabled = klima.grenze >= 90;
+  einstUebersichtZeichnen();
+}
+$('klForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const ort = $('klOrt').value.trim();
+  if (ort.length < 2) return meldung('mKl', 'Bitte einen Ort eingeben.', 'fehler');
+  $('btnKlOrt').disabled = true; meldung('mKl', 'Suche den Ort …');
+  try { const d = await rufen({ action: 'wetterort', ort }); klimaSetzen(d.klima); meldung('mKl', 'Ort übernommen: ' + klima.ort + '.', 'ok'); }
+  catch (err) { meldung('mKl', err.message, 'fehler'); }
+  finally { $('btnKlOrt').disabled = false; }
+});
+/* Grenze in 5er-Schritten, kurz gesammelt, damit mehrfaches Tippen nur einmal speichert */
+let grenzeZeit = 0;
+function grenzeAendern(um) {
+  if (!klima) return;
+  klima.grenze = Math.max(50, Math.min(90, klima.grenze + um));
+  $('klGrenze').textContent = klima.grenze + ' %';
+  $('klWeniger').disabled = klima.grenze <= 50; $('klMehr').disabled = klima.grenze >= 90;
+  clearTimeout(grenzeZeit);
+  grenzeZeit = setTimeout(async () => {
+    try { const d = await rufen({ action: 'schimmelgrenze', grenze: klima.grenze }); klimaSetzen(d.klima); meldung('mKl', 'Gespeichert: Warnung ab ' + klima.grenze + ' %.', 'ok'); }
+    catch (err) { meldung('mKl', err.message, 'fehler'); klimaLaden(); }
+  }, 700);
+}
+$('klWeniger').addEventListener('click', () => grenzeAendern(-5));
+$('klMehr').addEventListener('click', () => grenzeAendern(5));
+
+/* ---------- Gerätezustand ----------
+   Batterieprognose und Aussetzer aus dem Script, dazu das Ende des Tuya-Testzeitraums */
+let zustand = null;
+async function zustandLaden() {
+  try {
+    const d = await rufen({ action: 'zustand' });
+    const batt = {}, off = {};
+    for (const [id, b] of Object.entries(d.batterie || {}).slice(0, 150)) if (b && Number.isFinite(b.prozent)) batt[id] = { prozent: b.prozent, tage: Number.isFinite(b.tage) ? b.tage : null };
+    for (const [id, o] of Object.entries(d.offline || {}).slice(0, 150)) if (o && Number.isFinite(o.anzahl)) off[id] = { anzahl: o.anzahl, zuletzt: Number(o.zuletzt) || 0 };
+    zustand = { batterie: batt, offline: off, ablauf: /^\d{4}-\d{2}-\d{2}$/.test(d.ablauf || '') ? d.ablauf : '' };
+    if (document.activeElement !== $('inAblauf')) $('inAblauf').value = zustand.ablauf;
+    if (daten && sicht === 'statistik') statistikZeichnen();
+  } catch (e) { /* älteres Script: ohne Zustand weiter */ }
+}
+/* Ganze Tage bis zum Ablauf, gerechnet in deutscher Ortszeit (Mittag gegen Zeitumstellung) */
+function tageBis(datum) {
+  const heute = new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Berlin' }) + 'T12:00:00Z');
+  return Math.round((new Date(datum + 'T12:00:00Z') - heute) / 86400000);
+}
+$('btnAblauf').addEventListener('click', async () => {
+  const datum = $('inAblauf').value;
+  $('btnAblauf').disabled = true;
+  try {
+    await rufen({ action: 'tuyaablauf', datum });
+    if (zustand) zustand.ablauf = datum;
+    toast(datum ? 'Gespeichert: Testzeitraum endet am ' + datum.split('-').reverse().join('.') + '.' : 'Datum entfernt.');
+  } catch (e) { toast(e.message); }
+  finally { $('btnAblauf').disabled = false; }
+});
+
+/* ---------- Fenster-Automation in Tuya ---------- */
+let fensterAutos = null;
+async function fensterAutosLaden() {
+  try { const d = await rufen({ action: 'fensterautos' }); fensterAutosSetzen(d.raeume); }
+  catch (e) { meldung('mFa', e.message, 'fehler'); }
+}
+function fensterAutosSetzen(liste) {
+  fensterAutos = (Array.isArray(liste) ? liste : []).filter(x => x && x.raum).slice(0, 40).map(x => ({ raum: String(x.raum).slice(0, 40), an: !!x.an,
+    fenster: (x.fenster || []).map(String).slice(0, 10), heizkoerper: (x.heizkoerper || []).map(String).slice(0, 10) }));
+  $('fensterAutoKarte').hidden = !fensterAutos.length && !$('einrichtung').classList.contains('liste');
+  $('fensterAutoListe').replaceChildren(...(fensterAutos.length ? fensterAutos.map(x => h('div', { class: 'zeile-auto' },
+    h('span', {}, h('b', {}, x.raum), h('span', { class: 'leise klein', style: 'display:block' }, x.fenster.join(', ') + ' → ' + x.heizkoerper.join(', '))),
+    h('button', { class: 'schalter', type: 'button', role: 'switch', 'aria-checked': String(x.an), 'aria-label': 'Fenster-Automation ' + x.raum,
+      onclick: e => fensterAutoSchalten(x, e.currentTarget) })))
+    : [h('p', { class: 'klein', style: 'margin-top:8px' }, 'Kein Raum hat sowohl einen Fensterkontakt als auch einen Heizkörper.')]));
+  einstUebersichtZeichnen();
+}
+async function fensterAutoSchalten(x, knopf) {
+  knopf.disabled = true; meldung('mFa', x.an ? 'Entferne die Automation …' : 'Lege die Automation in Tuya an …');
+  try {
+    const d = await rufen({ action: 'fensterauto', raum: x.raum, an: !x.an });
+    fensterAutosSetzen(d.raeume);
+    const neu = fensterAutos.find(y => y.raum === x.raum);
+    meldung('mFa', neu && neu.an ? 'Angelegt: „Heimklima: Fenster ' + x.raum + '“. Du siehst sie auch in der Smart-Life-App.' : 'Automation für ' + x.raum + ' entfernt.', 'ok');
+  } catch (e) { meldung('mFa', e.message, 'fehler'); knopf.disabled = false; }
+}

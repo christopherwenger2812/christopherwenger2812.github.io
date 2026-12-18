@@ -24,7 +24,10 @@ function zeigeEinrichtung() {
   fbStatusZeigen();
   $('sammelnKarte').hidden = !(verbunden && hat);
   $('tgKarte').hidden = !(verbunden && hat);
-  if (verbunden && hat) { sammelnStandHolen(); tgStandHolen(); tuyaAutoPruefen(); }
+  $('klimaKarte').hidden = !(verbunden && hat);
+  $('fensterAutoKarte').hidden = !(verbunden && hat);
+  $('ablaufZeile').hidden = !(verbunden && hat);
+  if (verbunden && hat) { sammelnStandHolen(); tgStandHolen(); tuyaAutoPruefen(); klimaLaden(); zustandLaden(); fensterAutosLaden(); }
   $('btnFertig').textContent = daten ? 'Zurück' : 'Zu den Räumen';
   /* Ist alles eingerichtet, schrumpfen die Schritte auf eine Zeile mit „Ändern“ */
   const alles = verbunden && hat;
@@ -70,8 +73,12 @@ const EINST_SEITEN = [
   { key: 'steuer', titel: 'Steuerbare Geräte', text: () => {
     const l = daten ? daten.geraete.filter(g => g.therm || g.lampe) : [];
     return ['', l.filter(g => !nurAnzeige(g)).length + ' von ' + l.length + ' steuerbar']; } },
+  { key: 'fensterauto', titel: 'Fenster-Automation', text: () => !fensterAutos ? ['', 'Fenster auf, Heizung sofort runter']
+    : !fensterAutos.length ? ['aus', 'Kein Raum mit Fenster und Heizkörper'] : [fensterAutos.some(x => x.an) ? 'gut' : 'aus', fensterAutos.filter(x => x.an).length + ' von ' + fensterAutos.length + ' Räumen'] },
   { key: 'auto', titel: 'Automationen', text: () => ['', autos ? autos.filter(a => a.an).length + ' von ' + autos.length + ' an' : 'Aus der Tuya-App'] },
-  { gruppe: 'Messen und Benachrichtigen', key: 'sammeln', titel: 'Verlauf und Statistik', text: () => {
+  { gruppe: 'Messen und Benachrichtigen', key: 'klima', titel: 'Wetter und Raumklima', text: () => !klima ? ['', 'Stand wird geladen']
+    : ['', (klima.aussen ? 'Draußen ' + grad(klima.aussen.temp) + ' °C in ' : 'Ort: ') + klima.ort + ', Schimmel ab ' + klima.grenze + ' %'] },
+  { key: 'sammeln', titel: 'Verlauf und Statistik', text: () => {
     const an = !!(sammelnInfo && sammelnInfo.an);
     return [!sammelnInfo ? '' : an && !sammelnInfo.fehler ? 'gut' : an ? 'offen' : 'aus', !sammelnInfo ? 'Stand wird geladen' : an ? (sammelnInfo.fehler ? 'An, letzte Messung fehlgeschlagen' : 'An, misst alle 5 Minuten') : 'Aus']; } },
   { key: 'telegram', titel: 'Telegram', text: () => {
@@ -79,7 +86,7 @@ const EINST_SEITEN = [
     if (!t) return ['', 'Stand wird geladen'];
     if (!t.hinterlegt) return ['aus', 'Kein Bot eingerichtet'];
     if (!t.chat) return ['offen', 'Chat noch nicht verbunden'];
-    return [t.an && !t.fehler ? 'gut' : t.an ? 'offen' : 'aus', (t.an ? 'Warnungen an' : 'Warnungen aus') + (t.morgen ? ', Morgen-Nachricht 7:00' : '')]; } }
+    return [t.an && !t.fehler ? 'gut' : t.an ? 'offen' : 'aus', (t.an ? 'Warnungen an' : 'Warnungen aus') + (t.morgen ? ', Morgen 7:00' : '') + (t.bericht ? ', Wochenbericht' : '')]; } }
 ];
 function einstUebersichtZeichnen() {
   const box = $('einstUebersicht');

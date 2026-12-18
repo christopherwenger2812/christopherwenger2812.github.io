@@ -104,11 +104,18 @@ function datenSetzen(d, zeit, gespeichert) {
   abwesend = d.abwesend && typeof d.abwesend === 'object' ? d.abwesend : null;
   praesenz = d.praesenz && typeof d.praesenz === 'object' ? d.praesenz : null;
   const roh = (Array.isArray(d.geraete) ? d.geraete : []).slice(0, 150);
+  /* Außentemperatur (Open-Meteo über das Script) und Räume mit Schimmelgefahr */
+  const a = d.aussen && typeof d.aussen === 'object' && Number.isFinite(d.aussen.temp) ? d.aussen : null;
+  aussen = a ? { temp: a.temp, feuchte: Number.isFinite(a.feuchte) ? a.feuchte : null, tagesmittel: Number.isFinite(a.tagesmittel) ? a.tagesmittel : null,
+    ort: String(a.ort || '').slice(0, 60), zeit: Number(a.zeit) || 0 } : null;
+  const sm = d.schimmel && typeof d.schimmel === 'object' ? d.schimmel : null;
+  schimmel = { grenze: sm && Number.isFinite(sm.grenze) ? sm.grenze : 65, raeume: {} };
+  if (sm && sm.raeume && typeof sm.raeume === 'object') for (const [r, seit] of Object.entries(sm.raeume).slice(0, 60)) if (Number.isFinite(seit)) schimmel.raeume[String(r).slice(0, 40)] = seit;
   daten = { zeit, gespeichert, geraete, nachId: new Map(geraete.map(g => [g.id, g])), raeume: raeumeBilden(geraete, hkRaumWerte(roh), Array.isArray(d.raumReihe) ? d.raumReihe.map(n => String(n).slice(0, 40)).slice(0, 60) : []),
     szenen: (Array.isArray(d.szenen) ? d.szenen : []).filter(z => z && z.id && z.name).slice(0, 20).map(z => ({ id: String(z.id), name: String(z.name).slice(0, 40) })) };
 }
 const LETZTE = 'heimklima_letzte';
-let praesenz = null;
+let praesenz = null, aussen = null, schimmel = { grenze: 65, raeume: {} };
 async function laden(manuell) {
   if (laedt) return;
   laedt = true; $('btnLaden').classList.add('dreht'); $('btnLaden').disabled = true;
@@ -118,7 +125,7 @@ async function laden(manuell) {
     datenSetzen(d, Date.now(), false);
     /* Für den nächsten Start merken: Dann steht sofort der letzte Stand da,
        statt erst auf Tuya zu warten. Enthält nur Gerätenamen und Messwerte. */
-    schreiben(LETZTE, { zeit: daten.zeit, d: { geraete: d.geraete, szenen: d.szenen, raumReihe: d.raumReihe, abwesend: d.abwesend, praesenz: d.praesenz } });
+    schreiben(LETZTE, { zeit: daten.zeit, d: { geraete: d.geraete, szenen: d.szenen, raumReihe: d.raumReihe, abwesend: d.abwesend, praesenz: d.praesenz, aussen: d.aussen, schimmel: d.schimmel } });
     verlaufMerken();
     $('fehlerKarte').hidden = true; statusZeigen();
     zeichnen();

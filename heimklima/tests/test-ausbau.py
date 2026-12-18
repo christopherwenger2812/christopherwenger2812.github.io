@@ -20,7 +20,7 @@ async def route4(r):
     b=json.loads(r.request.post_data or '{}'); a=b.get('action')
     def antw(o): return r.fulfill(status=200,content_type='application/json',headers={'Access-Control-Allow-Origin':'*'},body=json.dumps(o))
     ab={'an':A['an'],'seit':J if A['an'] else 0,'anzahl':2,'grad':16}
-    if a=='stat': return await antw({'ok':True,'version':'2026.12.13-2','tuya':T['tuya']})
+    if a=='stat': return await antw({'ok':True,'version':'2026.12.17-2','tuya':T['tuya']})
     if a=='geraete': return await antw({'ok':True,'szenen':[{'id':'S1','name':'Nacht'}],'geraete':geraete3(),'abwesend':ab})
     if a=='abwesend': A['an']=b['an']; ab['an']=A['an']; return await antw({'ok':True,'abwesend':ab,'fehler':[]})
     if a=='automationen': return await antw({'ok':True,'automationen':A['autos']})
