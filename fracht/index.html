@@ -11,6 +11,8 @@
 <!--
   Kurs & Fracht 3.0 – Logistik-Wirtschaftsspiel in Deutschland
   Änderungsprotokoll
+  v3.1.0 (2026-12-18): Straßennetz nach dem Autobahnnetz (A1–A99, Nummern auf der Karte), Landstraßen für Orte abseits;
+                       100 Städte (15 neue); Spielstand-Format 2 (Migration, Fortschritt bleibt).
   v3.0.1 (2026-12-17): Konkurrenz ausgeglichener: Fix – Sattelzüge für Autos wurden zum 7,5-Tonner-Preis gekauft (Firmen
                        rutschten ins Minus und schrumpften); höchstens 2 Relationen je Ware; Firma weit vorn kauft nicht; Effizienz 85 %.
   v3.0.0 (2026-12-17): Deutschland-Karte mit 16 Ländern und 85 echten Städten; Betriebe je Stadt nach echter Branche
@@ -189,11 +191,11 @@ table.tbl th,table.tbl td{text-align:left;padding:5px 4px;border-bottom:1px soli
    1. CONFIG – alle Balancing-Werte und Konstanten an einer Stelle
    ========================================================= */
 const CONFIG = {
-  VERSION: '3.0.1',
+  VERSION: '3.1.0',
   DEBUG: /[?&]debug=1/.test(location.search),
   GAME_ID: 'kf3',                 // markiert Spielstände ab 3.0 (Deutschland-Karte); ältere Stände passen nicht
   SAVE_KEY: 'kursfracht3_save',
-  SAVE_VERSION: 1,
+  SAVE_VERSION: 2,
 
   // Zeit: Spieluhr läuft 8× so schnell wie die echte Zeit → 1 Spieltag = 3 Std., 1 Schicht = 1 Std.
   TIME_FACTOR: 8, START_HOUR: 6,
@@ -204,7 +206,7 @@ const CONFIG = {
   ],
   OVERTIME_PAY: 1.5,              // Lohnfaktor, wenn eine Fahrt über das Schichtende hinausgeht
   KM_PER_MIN: 10,                 // km pro echter Minute bei Tempo 1,0 (≈ 75 km/h Spielzeit)
-  ROAD_FACTOR: 1.15,
+  ROAD_FACTOR: 1.12, LANDSTR_FACTOR: 1.35,   // km = Luftlinie × Faktor (Autobahn / Landstraße)
   ECO_STEP_MS: 60000,             // Wirtschaft, Löhne und Fixkosten: einmal pro echter Minute
   OFFLINE_MAX_MS: 4 * 86400000,   // länger als 4 Tage weg: der Rest wird nicht nachgerechnet
   LINE_MAX_WAIT_MIN: 60, LINE_WAIT_STEP_MIN: 5,   // Linien mit Mindestladung warten höchstens 60 Min. (echt) am Ladestopp
@@ -430,7 +432,13 @@ const WORLD = (() => {
     ['München',11.58,48.14,15,3,'autowerk supermarkt baustoff molkerei'],['Nürnberg',11.08,49.45,15,3,'lebensmittelwerk supermarkt autohaus tankstelle'],
     ['Augsburg',10.90,48.37,15,2,'stahlwerk moebelhaus hof'],['Regensburg',12.10,49.01,15,2,'grube hof supermarkt'],['Würzburg',9.93,49.79,15,2,'muehle supermarkt autohaus'],
     ['Ingolstadt',11.43,48.76,15,2,'autowerk raffinerie'],['Passau',13.43,48.57,15,1,'forst chemiewerk'],['Bayreuth',11.58,49.94,15,1,'forst milchhof'],
-    ['Bamberg',10.89,49.89,15,1,'gemuesehof hof'],['Hof',11.92,50.31,15,1,'forst moebelwerk'],['Rosenheim',12.12,47.86,15,1,'oelhafen milchhof'],['Kempten',10.31,47.73,15,1,'milchhof molkerei']
+    ['Bamberg',10.89,49.89,15,1,'gemuesehof hof'],['Hof',11.92,50.31,15,1,'forst moebelwerk'],['Rosenheim',12.12,47.86,15,1,'oelhafen milchhof'],['Kempten',10.31,47.73,15,1,'milchhof molkerei'],
+    // ab 3.1: 15 weitere Städte (hinten angehängt, damit ältere Spielstände ihre Städte und Betriebe behalten)
+    ['Lingen',7.32,52.52,3,1,'raffinerie gemuesehof'],['Uelzen',10.56,52.97,3,1,'hof gemuesehof'],['Hameln',9.36,52.10,3,1,'forst muehle'],
+    ['Wittenberg',12.65,51.87,7,1,'chemiewerk hof'],['Neuruppin',12.80,52.93,5,1,'hof forst'],['Prenzlau',13.86,53.32,5,1,'hof milchhof'],
+    ['Wesel',6.62,51.66,8,1,'kohlehafen gemuesehof'],['Marburg',8.77,50.81,9,1,'forst supermarkt'],['Bad Hersfeld',9.71,50.87,9,1,'moebelhaus tankstelle'],
+    ['Nordhausen',10.79,51.50,10,1,'forst hof'],['Plauen',12.14,50.50,11,1,'hof moebelwerk'],['Pforzheim',8.70,48.89,14,1,'supermarkt baustoff'],
+    ['Villingen-Schwenningen',8.46,48.06,14,1,'forst moebelwerk'],['Memmingen',10.18,47.99,15,1,'milchhof supermarkt'],['Weiden',12.16,49.68,15,1,'grube forst']
   ];
   const cities = C.map(c => { const [x, y] = PX(c[1], c[2]); return [c[0], x, y, c[3], c[4], c[6] || 1, !!c[7], c[5].split(' ')]; });
   // Unsichtbare Ankerpunkte für die Ländergrenzen (Land, Länge, Breite)
@@ -450,6 +458,35 @@ const WORLD = (() => {
       { name: 'Weser', pts: line([[9.65,51.42],[9.4,51.8],[9.1,52.1],[8.92,52.29],[9.2,52.64],[8.8,53.08],[8.58,53.55]]) },
       { name: 'Oder', pts: line([[15.02,51.15],[14.76,51.6],[14.72,52.1],[14.6,52.6],[14.15,52.85],[14.3,53.2]]) }
     ],
+    // Autobahnen (vereinfacht: Städte entlang der Strecke) und Landstraßen für Orte abseits davon
+    autobahn: [
+      ['A1', ['Lübeck','Hamburg','Bremen','Osnabrück','Münster','Dortmund','Köln','Trier','Saarbrücken']],
+      ['A2', ['Dortmund','Bielefeld','Hannover','Braunschweig','Magdeburg','Brandenburg','Potsdam','Berlin']],
+      ['A3', ['Wesel','Essen','Düsseldorf','Köln','Frankfurt am Main','Würzburg','Nürnberg','Regensburg','Passau']],
+      ['A4', ['Aachen','Köln','Siegen']], ['A4', ['Bad Hersfeld','Eisenach','Erfurt','Jena','Gera','Chemnitz','Dresden','Bautzen','Görlitz']],
+      ['A5', ['Freiburg','Karlsruhe','Mannheim','Darmstadt','Frankfurt am Main','Gießen','Bad Hersfeld']],
+      ['A6', ['Saarbrücken','Kaiserslautern','Mannheim','Heilbronn','Nürnberg','Weiden']],
+      ['A7', ['Flensburg','Neumünster','Hamburg','Hannover','Göttingen','Kassel','Bad Hersfeld','Fulda','Würzburg','Ulm','Memmingen','Kempten']],
+      ['A8', ['Karlsruhe','Pforzheim','Stuttgart','Ulm','Augsburg','München','Rosenheim']],
+      ['A9', ['Potsdam','Wittenberg','Dessau','Leipzig','Gera','Hof','Bayreuth','Nürnberg','Ingolstadt','München']],
+      ['A11', ['Berlin','Eberswalde','Prenzlau']], ['A12', ['Berlin','Frankfurt (Oder)']], ['A13', ['Berlin','Cottbus','Dresden']],
+      ['A14', ['Schwerin','Stendal','Magdeburg','Halle (Saale)','Leipzig','Dresden']],
+      ['A19', ['Rostock','Neuruppin','Berlin']], ['A20', ['Lübeck','Rostock','Greifswald','Neubrandenburg','Prenzlau']], ['A20', ['Rostock','Stralsund']],
+      ['A21', ['Kiel','Neumünster']], ['A23', ['Husum','Hamburg']], ['A24', ['Hamburg','Schwerin']], ['A24', ['Hamburg','Neuruppin']],
+      ['A27', ['Cuxhaven','Bremerhaven','Bremen','Hannover']], ['A28', ['Bremen','Oldenburg','Emden']], ['A29', ['Wilhelmshaven','Oldenburg','Osnabrück']],
+      ['A31', ['Emden','Lingen','Essen']], ['A33', ['Osnabrück','Bielefeld','Paderborn','Kassel']], ['A38', ['Göttingen','Nordhausen','Halle (Saale)','Leipzig']],
+      ['A39', ['Hamburg','Lüneburg']], ['A39', ['Wolfsburg','Braunschweig','Göttingen']], ['A40', ['Essen','Dortmund']], ['A43', ['Essen','Münster']],
+      ['A44', ['Aachen','Düsseldorf']], ['A44', ['Dortmund','Kassel']], ['A45', ['Dortmund','Siegen','Gießen','Frankfurt am Main']], ['A48', ['Koblenz','Trier']],
+      ['A49', ['Kassel','Marburg','Gießen']], ['A61', ['Köln','Bonn','Koblenz','Mainz','Mannheim']], ['A63', ['Mainz','Kaiserslautern']], ['A62', ['Kaiserslautern','Trier']],
+      ['A66', ['Fulda','Frankfurt am Main']], ['A60', ['Mainz','Frankfurt am Main']], ['A67', ['Darmstadt','Mainz']], ['A70', ['Würzburg','Bamberg','Bayreuth']],
+      ['A71', ['Erfurt','Suhl']], ['A73', ['Suhl','Bamberg','Nürnberg']], ['A72', ['Leipzig','Chemnitz','Zwickau','Plauen','Hof']],
+      ['A81', ['Würzburg','Heilbronn','Stuttgart','Villingen-Schwenningen','Konstanz']], ['A93', ['München','Regensburg','Weiden','Hof']],
+      ['A94', ['München','Passau']], ['A96', ['München','Memmingen']], ['A620', ['Saarlouis','Saarbrücken']], ['A10', ['Potsdam','Brandenburg']]
+    ],
+    landstrasse: [['Kiel','Lübeck'],['Husum','Flensburg'],['Schwerin','Lübeck'],['Stralsund','Greifswald'],['Eberswalde','Schwedt'],['Prenzlau','Schwedt'],['Frankfurt (Oder)','Cottbus'],
+      ['Cottbus','Bautzen'],['Görlitz','Cottbus'],['Lüneburg','Uelzen'],['Uelzen','Wolfsburg'],['Hannover','Hameln'],['Hameln','Paderborn'],['Münster','Lingen'],['Osnabrück','Lingen'],
+      ['Wolfsburg','Magdeburg'],['Stendal','Neuruppin'],['Dessau','Magdeburg'],['Nordhausen','Erfurt'],['Kassel','Eisenach'],['Siegen','Marburg'],['Koblenz','Siegen'],
+      ['Freiburg','Villingen-Schwenningen'],['Konstanz','Kempten'],['Ingolstadt','Augsburg'],['Ingolstadt','Regensburg'],['Bonn','Siegen'],['Düsseldorf','Wesel'],['Plauen','Bayreuth']],
     lakes: [[...PX(9.35,47.6),13,5],[...PX(12.7,53.43),7,5],[...PX(12.45,47.87),5,3.5]],
     // Gebirge: [Länge, Breite, Anzahl, Streuung in Punkten]
     mountains: [[10.0,47.55,6,40],[11.2,47.55,7,40],[12.4,47.62,5,30],[10.6,51.75,5,12],[12.6,50.5,6,30],[13.5,50.7,4,18],[8.15,48.3,7,22],[10.9,50.62,5,18],
@@ -465,7 +502,7 @@ const SURNAMES = ['Brandt','Möller','Hagen','Kessler','Vogt','Lindner','Albers'
 let S = null;                      // gespeicherter Zustand
 const ui = { modal: null, tab: null, view: null, sel: -1, mode: null, focusVeh: null, confirmCb: null, running: false, lineDraft: null };
 let CITIES = [], N = 0, DIST = null, NEXT = null, EDGES = [], BIZ = [];   // BIZ: alle Betriebe (fest, aus der Welt); ihr Lager steht in S.biz
-let landPath, coastPath, borderPath, roadPath, mountainPath, riverPaths = [], tintCanvas = null, regionCenters = [];
+let landPath, coastPath, borderPath, roadPath, autobahnPath, autobahnLabels = [], mountainPath, riverPaths = [], tintCanvas = null, regionCenters = [];
 function newState(tempo) {
   const T = CONFIG.TEMPI[tempo] || CONFIG.TEMPI.lang, now = Date.now();
   return {
@@ -565,15 +602,18 @@ function buildWorld() {
   CITIES = WORLD.cities.map((c, i) => ({ i, name: c[0], x: c[1], y: c[2], region: c[3], size: c[4], k: c[5] || 1, capital: !!c[6], biz: c[7] }));
   N = CITIES.length;
   const eu = (a, b) => Math.hypot(CITIES[a].x - CITIES[b].x, CITIES[a].y - CITIES[b].y);
-  // Straßennetz: minimaler Spannbaum + 2 nächste Nachbarn
-  const has = new Set(), add = (a, b) => { const k = a < b ? a + '-' + b : b + '-' + a; if (!has.has(k)) { has.add(k); EDGES.push([a, b]); } };
-  const inT = new Array(N).fill(false); inT[0] = true;
-  for (let n = 1; n < N; n++) { let best = null, bd = Infinity; for (let a = 0; a < N; a++) if (inT[a]) for (let b = 0; b < N; b++) if (!inT[b]) { const d = eu(a, b); if (d < bd) { bd = d; best = [a, b]; } } inT[best[1]] = true; add(best[0], best[1]); }
-  for (let a = 0; a < N; a++) { const ns = [...Array(N).keys()].filter(b => b !== a).sort((p, q) => eu(a, p) - eu(a, q)); for (let k = 0; k < 4; k++) if (eu(a, ns[k]) < 150) add(a, ns[k]); }
+  // Straßennetz nach dem Autobahnnetz (WORLD.autobahn), dazu Landstraßen; Landstraßen zählen mehr km (kurvig, langsamer)
+  const idx = n => { const i = CITIES.findIndex(c => c.name === n); if (i < 0) throw new Error('Stadt fehlt: ' + n); return i; };
+  const has = new Map(), add = (a, b, ab) => { const k = a < b ? a + '-' + b : b + '-' + a; if (has.has(k)) { if (ab && !has.get(k)[2]) has.get(k)[2] = ab; return; } const e = [a, b, ab || null]; has.set(k, e); EDGES.push(e); };
+  EDGES = [];
+  for (const [nr, list] of WORLD.autobahn) for (let k = 1; k < list.length; k++) add(idx(list[k - 1]), idx(list[k]), nr);
+  for (const [a, b] of WORLD.landstrasse) add(idx(a), idx(b), null);
+  // Sicherheitsnetz: jede Stadt ohne Straße bekommt eine Landstraße zur nächsten Stadt
+  for (let a = 0; a < N; a++) if (!EDGES.some(e => e[0] === a || e[1] === a)) { let b = -1, bd = Infinity; for (let c = 0; c < N; c++) if (c !== a && eu(a, c) < bd) { bd = eu(a, c); b = c; } add(a, b, null); }
   // Kürzeste Wege (Floyd-Warshall)
   DIST = new Float64Array(N * N).fill(Infinity); NEXT = new Int16Array(N * N).fill(-1);
   for (let a = 0; a < N; a++) { DIST[a * N + a] = 0; NEXT[a * N + a] = a; }
-  for (const [a, b] of EDGES) { const d = Math.round(eu(a, b) * CONFIG.ROAD_FACTOR); DIST[a * N + b] = DIST[b * N + a] = d; NEXT[a * N + b] = b; NEXT[b * N + a] = a; }
+  for (const [a, b, ab] of EDGES) { const d = Math.round(eu(a, b) * (ab ? CONFIG.ROAD_FACTOR : CONFIG.LANDSTR_FACTOR)); DIST[a * N + b] = DIST[b * N + a] = d; NEXT[a * N + b] = b; NEXT[b * N + a] = a; }
   for (let k = 0; k < N; k++) for (let i = 0; i < N; i++) { const ik = DIST[i * N + k]; if (ik === Infinity) continue; for (let j = 0; j < N; j++) { const nd = ik + DIST[k * N + j]; if (nd < DIST[i * N + j]) { DIST[i * N + j] = nd; NEXT[i * N + j] = NEXT[i * N + k]; } } }
   buildBusinesses();
   buildMapGeometry();
@@ -603,7 +643,9 @@ function buildMapGeometry() {
     if (c + 1 < cols) { const h = grid[r * cols + c + 1]; if (h >= 0 && h !== g) { borderPath.moveTo((c + 1) * C, r * C); borderPath.lineTo((c + 1) * C, (r + 1) * C); } }
     if (r + 1 < rows) { const h = grid[(r + 1) * cols + c]; if (h >= 0 && h !== g) { borderPath.moveTo(c * C, (r + 1) * C); borderPath.lineTo((c + 1) * C, (r + 1) * C); } }
   }
-  roadPath = new Path2D(); for (const [a, b] of EDGES) { roadPath.moveTo(CITIES[a].x, CITIES[a].y); roadPath.lineTo(CITIES[b].x, CITIES[b].y); }
+  roadPath = new Path2D(); autobahnPath = new Path2D(); autobahnLabels = [];
+  for (const [a, b, ab] of EDGES) { const P = ab ? autobahnPath : roadPath; P.moveTo(CITIES[a].x, CITIES[a].y); P.lineTo(CITIES[b].x, CITIES[b].y);
+    if (ab && Math.hypot(CITIES[a].x - CITIES[b].x, CITIES[a].y - CITIES[b].y) > 45) autobahnLabels.push({ x: (CITIES[a].x + CITIES[b].x) / 2, y: (CITIES[a].y + CITIES[b].y) / 2, t: ab }); }
   riverPaths = WORLD.rivers.map(rv => { const p = new Path2D(); rv.pts.forEach((q, i) => i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1])); return p; });
   // Gebirge aus WORLD.mountains (Mittelpunkt, Anzahl, Streuung)
   mountainPath = new Path2D(); const r = mulberry32(42);
@@ -1372,7 +1414,19 @@ function drawLand(s) {
   ctx.fillStyle = '#a9cfcb'; ctx.strokeStyle = '#6fb0b4'; ctx.lineWidth = 1 / s;
   for (const l of WORLD.lakes) { ctx.beginPath(); ctx.ellipse(l[0], l[1], l[2], l[3], 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
   ctx.strokeStyle = '#2f7f86'; ctx.lineWidth = 1.6 / s; ctx.stroke(coastPath);
-  ctx.strokeStyle = 'rgba(150,128,96,.75)'; ctx.lineWidth = Math.max(2 / s, 1.4); ctx.stroke(roadPath);
+  ctx.strokeStyle = 'rgba(150,128,96,.7)'; ctx.lineWidth = Math.max(1.4 / s, 1); ctx.stroke(roadPath);                  // Landstraßen
+  ctx.strokeStyle = 'rgba(120,88,40,.8)'; ctx.lineWidth = Math.max(3.6 / s, 2.2); ctx.stroke(autobahnPath);            // Autobahn: Rand
+  ctx.strokeStyle = '#f2c14e'; ctx.lineWidth = Math.max(2 / s, 1.2); ctx.stroke(autobahnPath);                         // Autobahn: Füllung
+}
+/* Autobahn-Nummern ab etwas Zoom (blaue Schilder) */
+function drawRoadLabels(z) {
+  if (z < 1.8) return;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.font = '700 9px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const l of autobahnLabels) {
+    const x = sx(l.x), y = sy(l.y); if (x < -20 || x > W + 20 || y < -20 || y > H + 20) continue;
+    const w = ctx.measureText(l.t).width + 8; ctx.fillStyle = '#2a5fa8'; ctx.beginPath(); ctx.roundRect(x - w / 2, y - 7, w, 14, 3); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke(); ctx.fillStyle = '#fff'; ctx.fillText(l.t, x, y + 0.5);
+  }
 }
 function drawCities(z, hl) {
   // Bildschirm-Koordinaten (scharfe Schrift)
@@ -1415,6 +1469,7 @@ function render() {
   ctx.fillStyle = '#a9cfcb'; ctx.fillRect(0, 0, W, H);
   drawLand(cam.s);
   drawNet(cam.s);
+  drawRoadLabels(cam.s / fitS);
   drawCities(cam.s / fitS, hl);
   drawMarkers(now, cam.s / fitS);
   drawVehicles(now);
@@ -1922,7 +1977,7 @@ function showNewGame() {
 function showHelp() {
   openModal(`<h2>Anleitung</h2><ul>
     <li><b>Ziel:</b> Baue ein Transportnetz und werde Marktführer. Die Kampagne (Firma → Ziele) schaltet Schritt für Schritt Fahrzeuge, Disponenten, Ausschreibungen und die Bahn frei. Danach geht es endlos mit Rangliste weiter.</li>
-    <li><b>Wirtschaft:</b> Jede der 85 Städte hat echte Branchen ihrer Region (Ruhrgebiet Kohle und Stahl, Häfen Öl und Erz, Bayern Milch …). Ketten: Getreide → Mühle → Mehl, Mehl + Gemüse → Lebensmittelwerk → Supermarkt, Holz → Möbelwerk → Möbelhaus, Erz + Kohle → Stahlwerk → Stahl, Rohöl → Raffinerie/Chemiewerk → Kraftstoff/Kunststoff, Stahl + Kunststoff → Autowerk → Autohaus, Milch → Molkerei → Käse, Kohle → Kraftwerk. Stadt antippen zeigt Lager und Nachfrage.</li>
+    <li><b>Wirtschaft:</b> Jede der 100 Städte hat echte Branchen ihrer Region (Ruhrgebiet Kohle und Stahl, Häfen Öl und Erz, Bayern Milch …). Ketten: Getreide → Mühle → Mehl, Mehl + Gemüse → Lebensmittelwerk → Supermarkt, Holz → Möbelwerk → Möbelhaus, Erz + Kohle → Stahlwerk → Stahl, Rohöl → Raffinerie/Chemiewerk → Kraftstoff/Kunststoff, Stahl + Kunststoff → Autowerk → Autohaus, Milch → Molkerei → Käse, Kohle → Kraftwerk. Stadt antippen zeigt Lager und Nachfrage.</li>
     <li><b>Betriebe beeinflussen</b> (im Stadtfenster): Ausbau finanzieren (+25 % je Stufe), Exklusivvertrag (die Konkurrenz lädt dort nicht) oder den Betrieb kaufen (Anteil am Warenwert der Produktion).</li>
     <li><b>Was passt?</b> Flotte → „Was passt?“ zeigt Fahrzeugtypen, Aufbauten und Waren. Der Warenfilter in der Flotte zeigt, welche Fahrzeuge eine Ware fahren können.</li>
     <li><b>Erlös:</b> Menge × km × Frachtsatz × Nachfrage des Empfängers (×0,6 bei vollem Lager bis ×1,5 bei leerem). Liefern alle dasselbe an einen Ort, sinkt der Preis dort.</li>
@@ -1936,7 +1991,7 @@ function showHelp() {
     <li><b>Bahn:</b> Gleise zwischen größeren Städten, Güterzüge fahren auf Linien, deren Stopps alle per Gleis verbunden sind.</li>
     <li><b>Ereignisse:</b> Rekordernte, Streik, Bauboom, Wintereinbruch.</li>
     <li><b>Offline:</b> Die Zeit läuft weiter, auch wenn das Spiel geschlossen ist (bis zu 4 Tage werden nachgerechnet).</li>
-    <li><b>Karte:</b> Ziehen zum Verschieben, zwei Finger oder Mausrad zum Zoomen. Ab etwas Zoom siehst du die Betriebe als Symbole.</li></ul>
+    <li><b>Karte:</b> Ziehen zum Verschieben, zwei Finger oder Mausrad zum Zoomen. Ab etwas Zoom siehst du die Betriebe als Symbole und die Autobahn-Nummern. Gelb = Autobahn, braun = Landstraße (zählt mehr km).</li></ul>
     <button class="btn full" data-act="${S.depots.length ? 'modalClose' : 'menu'}">Verstanden</button>`);
 }
 function showBackup() {
@@ -2131,6 +2186,10 @@ function save() { if (!S || saveBlocked) return; S.lastSeen = Date.now(); try { 
 /* Fehlende Felder ergänzen (für spätere Formatwechsel: hier je Version eine Stufe einbauen) */
 function migrate(d) {
   if (!d || typeof d !== 'object' || d.game !== CONFIG.GAME_ID || !d.v) return null;
+  if (d.v === 1) {   // Format 1 → 2 (3.1): 15 neue Städte mit Betrieben hinten angehängt
+    if (Array.isArray(d.biz)) for (let i = d.biz.length; i < BIZ.length; i++) d.biz.push(newBizState(BIZ[i]));
+    d.v = 2;
+  }
   const base = newState(d.tempo);
   for (const k of Object.keys(base)) if (d[k] === undefined) d[k] = base[k];
   for (const k of Object.keys(base.stats)) if (d.stats[k] === undefined) d.stats[k] = base.stats[k];

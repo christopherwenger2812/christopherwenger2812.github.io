@@ -1,6 +1,6 @@
 # Kurs & Fracht 3.0
 
-Logistik-Wirtschaftsspiel in **Deutschland** (16 Länder, 85 echte Städte; Firmen und Konkurrenz sind erfunden). Du baust ein Transportnetz für eine Wirtschaft mit echtem Bedarf und kämpfst mit drei Konkurrenten um Kunden. Die Zeit läuft in Echtzeit weiter, auch wenn das Spiel geschlossen ist.
+Logistik-Wirtschaftsspiel in **Deutschland** (16 Länder, 100 echte Städte; Firmen und Konkurrenz sind erfunden). Du baust ein Transportnetz für eine Wirtschaft mit echtem Bedarf und kämpfst mit drei Konkurrenten um Kunden. Die Zeit läuft in Echtzeit weiter, auch wenn das Spiel geschlossen ist.
 
 - Version: **3.0.1** (steht im Hauptmenü)
 - Eine Datei, Vanilla JavaScript, Canvas-Karte, mobile-first (Hoch- und Querformat)
@@ -11,13 +11,13 @@ Logistik-Wirtschaftsspiel in **Deutschland** (16 Länder, 85 echte Städte; Firm
 | Datei | Inhalt |
 |---|---|
 | `index.html` | Das ganze Spiel (HTML, CSS, JavaScript). Änderungsprotokoll als Kommentar ganz oben |
-| `sw.js` | Offline-Speicher (Service Worker, network-first, Cache `kursfracht-v12`) und Klick auf Benachrichtigungen |
+| `sw.js` | Offline-Speicher (Service Worker, network-first, Cache `kursfracht-v13`) und Klick auf Benachrichtigungen |
 | `manifest.webmanifest` | App-Name, Symbol, beide Ausrichtungen |
 | `icon-192.png`, `icon-512.png` | App-Symbole (auch für die Kachel auf der Startseite) |
 
 ## Die Welt
 
-Deutschland mit 16 Bundesländern und 85 Städten an ihrer echten Lage (Umriss, Rhein, Elbe, Donau, Main, Weser, Oder, Alpen und Mittelgebirge vereinfacht). Straßennetz aus nächsten Nachbarn, Entfernungen in km (Hamburg–München ≈ 710 km). Jede Stadt hat 1–5 Betriebe nach der echten Branche der Region (217 insgesamt), z. B. Ruhrgebiet Kohle und Stahl, Häfen Öl und Erz, Autowerke in Wolfsburg, Stuttgart, München, Ingolstadt, Leipzig, Köln, Bremen, Eisenach, Saarlouis, Chemie in Halle, Köln, Frankfurt, Mannheim, Passau, Milch in Bayern und im Norden. Die Betriebsnamen sind erfunden.
+Deutschland mit 16 Bundesländern und 100 Städten an ihrer echten Lage (Umriss, Rhein, Elbe, Donau, Main, Weser, Oder, Alpen und Mittelgebirge vereinfacht). Straßennetz nach dem echten Autobahnnetz (vereinfacht: A1–A96 mit Nummern auf der Karte, km = Luftlinie × 1,12) plus Landstraßen für Orte abseits (× 1,35). Entfernungen in km (Hamburg–München ≈ 720 km). Jede Stadt hat 1–5 Betriebe nach der echten Branche der Region (247 insgesamt), z. B. Ruhrgebiet Kohle und Stahl, Häfen Öl und Erz, Autowerke in Wolfsburg, Stuttgart, München, Ingolstadt, Leipzig, Köln, Bremen, Eisenach, Saarlouis, Chemie in Halle, Köln, Frankfurt, Mannheim, Passau, Milch in Bayern und im Norden. Die Betriebsnamen sind erfunden.
 
 | Kette | Erzeuger | Werk | Abnehmer |
 |---|---|---|---|
@@ -136,6 +136,7 @@ git push
 
 ## Versionen
 
+- **3.1.0** (18.12.2026): Straßennetz nach dem Autobahnnetz mit Nummernschildern, Landstraßen; 100 Städte (15 neue: Lingen, Uelzen, Hameln, Wittenberg, Neuruppin, Prenzlau, Wesel, Marburg, Bad Hersfeld, Nordhausen, Plauen, Pforzheim, Villingen-Schwenningen, Memmingen, Weiden); Spielstand-Format 2 mit Migration.
 - **3.0.1** (17.12.2026): Konkurrenz ausgeglichener (Fix Fahrzeugpreis bei Autos, max. 2 Relationen je Ware, Bremse für Spitzenreiter, Effizienz 85 %).
 - **3.0.0** (17.12.2026): Deutschland-Karte (16 Länder, 85 Städte), realistische Betriebe je Region, neue Ketten (Kohle, Chemie, Autos, Lebensmittel, Autotransporter), Lade-/Entladeregeln je Stopp, Fahrzeug-Übersicht und Warenfilter, Betriebe ausbauen/exklusiv/kaufen. Neustart (Speicher `kursfracht3_save`).
 - **2.0.0** (15.12.2026): Neues Spiel – Wirtschaft mit Lieferketten, Linien, Disponent, Eilaufträge, Ausschreibungen, Schichten, Fixkosten, Konkurrenz nach denselben Regeln, Marktanteile, Berichte, Kampagne mit Endlos-Modus, Firmenwert-Rangliste, Güterbahn, Tempo-Wahl. Eigener Spielstand (Format 1).
