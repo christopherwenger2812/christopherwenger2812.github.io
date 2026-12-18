@@ -1,8 +1,8 @@
-# Kurs & Fracht 4.0
+# Kurs & Fracht 4.1
 
 Logistik-Wirtschaftsspiel in **Deutschland** (16 Länder, 100 echte Städte; Firmen und Konkurrenz sind erfunden). Du baust ein Transportnetz für eine Wirtschaft mit echtem Bedarf und kämpfst mit drei Konkurrenten um Kunden. Die Zeit läuft in Echtzeit weiter, auch wenn das Spiel geschlossen ist.
 
-- Version: **4.0.0** (steht im Hauptmenü)
+- Version: **4.1.0** (steht im Hauptmenü)
 - Eine Datei, Vanilla JavaScript, Canvas-Karte, mobile-first (Hoch- und Querformat)
 - 4.0 ist ein Neustart: ältere Stände bleiben im Browser liegen (`kursfracht_save` für 0.x, `kursfracht2_save` für 2.0, `kursfracht3_save` für 3.x)
 
@@ -11,7 +11,7 @@ Logistik-Wirtschaftsspiel in **Deutschland** (16 Länder, 100 echte Städte; Fir
 | Datei | Inhalt |
 |---|---|
 | `index.html` | Das ganze Spiel (HTML, CSS, JavaScript). Änderungsprotokoll als Kommentar ganz oben |
-| `sw.js` | Offline-Speicher (Service Worker, network-first, Cache `kursfracht-v14`) und Klick auf Benachrichtigungen |
+| `sw.js` | Offline-Speicher (Service Worker, network-first, Cache `kursfracht-v16`) und Klick auf Benachrichtigungen |
 | `manifest.webmanifest` | App-Name, Symbol, beide Ausrichtungen |
 | `icon-192.png`, `icon-512.png` | App-Symbole (auch für die Kachel auf der Startseite) |
 
@@ -69,6 +69,11 @@ Deutschland mit 16 Bundesländern und 100 Städten an ihrer echten Lage (Umriss,
 - **Umschlaglager (Depots):** Stufe 1–3 für 15.000 / 30.000 / 60.000 €, 300 / 800 / 2.000 Einheiten, Miete 40 / 80 / 140 €/Std. Im Linien-Stopp je Ware „ins Lager“ oder „aus dem Lager“. Die Ware behält ihre Herkunft; bezahlt wird bei Lieferung die Strecke ab Herkunft.
 - **km-Stand und Gebrauchtmarkt:** Verschleiß je km × (1 + Tacho/15.000), höchstens ×3. Restwert sinkt mit dem Tacho (bis 30 % bei 42.000 km). Täglich 3–5 Gebrauchte (6.000–45.000 km, Zustand 45–90 %, 85 % des Neupreises × Restwertfaktoren), dazu bis zu 2 ausgemusterte Fahrzeuge der Konkurrenz.
 - **Preiskampf (Stadtfenster beim Erzeuger):** Rabatt 10 / 20 / 30 % auf deine Fracht ab dort. Solange du dort lädst, verliert die Konkurrenz auf dieser Relation 3 × (dein Rabatt − ihr Rabatt) ihrer Ladung (mind. 10 % bleiben). Mit 70 % Wahrscheinlichkeit kontert sie mit gleichem Rabatt (wenn sie über 20.000 € hat). Ist ihre Relation 2 Tage im Minus, gibt sie auf und meidet den Erzeuger 7 Tage.
+- **Linien verwalten:** kompakte Liste (sortierbar nach Gewinn, Problemen, Name) mit Gewinn heute/gestern, Auslastung (geladene ÷ mögliche Ladung bei Abfahrt) und Hinweisen: kein Fahrzeug, Schichten ohne Fahrer, nichts zu transportieren, falscher Aufbau, unter 35 % Auslastung, Verlust gestern, Fahrzeug steht, Wartung/HU bald. In der Linie: Bearbeiten (Name, Farbe, Stopps ↑ ↓ ✕, Stopp auf der Karte hinzufügen), Kopieren (ohne Fahrzeuge), Umdrehen. Fahrzeuge fahren nach einer Änderung zum nächsten noch vorhandenen Stopp weiter, Ladung bleibt, Regeln wandern mit ihrem Stopp.
+- **Fahrer:** Schichtplan-Tabelle (Fahrzeuge × Schichten, Lücken rot), „Alle Lücken füllen“ (erst freie Fahrer der Schicht, dann Aushilfen à 600 €), freie Fahrer direkt zuteilen. Erfahrung = gefahrene km: Neuling (0), ★ Fahrer (3.000 km: +3 % Tempo, −5 % Verschleiß, Lohn ×1,1), ★★ Profi (10.000: +6 %, −10 %, ×1,2), ★★★ Meister (25.000: +10 %, −15 %, ×1,35). Täglich 3 Bewerber mit Erfahrung (Einstellung 600 € × 1 / 1,5 / 2,5 / 4), Aushilfe (Neuling) immer verfügbar.
+- **Fahrzeuge:** kompakte Liste mit Gewinn heute, Auslastung, Zustand und Warnungen; gruppieren nach Depot, Linie oder Status, sortieren nach Name, Gewinn, Zustand, Auslastung. Mehrfachauswahl: auf Linie setzen, von Linie nehmen, Fahrer-Lücken füllen, HU, Wartungsschwelle, verkaufen (nur freie). Umbenennen (bis 30 Zeichen), Heute/Gestern mit Gewinn, km und Auslastung.
+- **Wartung & HU:** Wartung automatisch ab wählbarer Schwelle (30/40/50/70 %, Standard 40 %), je Fahrzeug, je Linie oder für mehrere; „Jetzt warten“ am nächsten Halt. Werkstatt im Depot: Stufe 1–3 für 20.000/40.000/80.000 €, Wartung 100/85/70 % der Kosten, 4/3/2 Min., Miete 50/90/150 €/Std. Ohne eigene Werkstatt: Fremdwerkstatt 150 %, 8 Min. Hauptuntersuchung alle 14 Spieltage (≈600 €, +3 Min.); Wartung in den 2 Tagen davor erledigt sie mit; Hinweis 2 Tage vorher; überfällig = Fahrverbot bis „HU durchführen“.
+- **Eilaufträge:** Abholung höchstens 90 km von einem Depot, bevorzugt Depots mit passendem Fahrzeug.
 - **Firma gestalten (Menü):** Name (bis 28 Zeichen), 8 Farben, Form (Kreis, Schild, Raute, Quadrat), 12 Symbole oder ein Kürzel aus bis zu 3 Zeichen. Erscheint im Kopf, in der Rangliste, bei Fahrzeugen und Depots auf der Karte.
 
 ## Kampagne (Firma → Ziele)
@@ -110,7 +115,7 @@ Reiter: 📋 Aufträge · 🛣️ Linien · 🚚 Flotte (Fahrzeuge, Fahrer je Sc
 
 ## Speichern, Export, Cloud
 
-- Lokal unter `kursfracht4_save`, **Format 1** (Kennung `game: 'kf4'`), automatisch alle 15 Sekunden, nach Lieferungen und Aktionen. Ein beschädigter oder neuerer Stand wird nicht überschrieben.
+- Lokal unter `kursfracht4_save`, **Format 2** (Format 1 aus 4.0 wird beim Laden umgestellt) (Kennung `game: 'kf4'`), automatisch alle 15 Sekunden, nach Lieferungen und Aktionen. Ein beschädigter oder neuerer Stand wird nicht überschrieben.
 - Menü → Spielstand exportieren/importieren (Datei oder Text). Vor dem Import bleibt der alte Stand unter `kursfracht4_importbak`. Stände aus 0.x, 2.0 und 3.x werden abgelehnt.
 - Cloud-Sync wie bisher (Firebase `buehne-6fb88`, Sammlung `kursfracht`, keine Regeländerung nötig). Ein älterer Stand (0.x, 2.0, 3.x) in der Cloud wird als „kein Stand“ erkannt und beim ersten Abgleich **überschrieben**. Sicherung bei Übernahme: `kursfracht4_cloudbak`.
 
@@ -150,6 +155,9 @@ git push
 
 ## Versionen
 
+- **4.1.0** (18.12.2026): Linien-, Fahrer- und Fahrzeugverwaltung, Fahrer-Erfahrung und Bewerber, Wartung mit Werkstatt und HU, Eilaufträge nah am Depot. Format 2 mit Migration.
+
+- **4.0.1** (18.12.2026): Fix Neu/Gebraucht im Kaufen-Fenster, Gebrauchte nach Aufbau gefiltert.
 - **4.0.0** (18.12.2026): Produktion und Bedarf neu verteilt, Maut und Routenwahl, Baustellen/Staus, Verkehrskarte, Binnenschiff, Umschlaglager, Jahreszeiten, km-Stand und Gebrauchtmarkt, Preiskampf, Firmenauftritt. Neustart (`kursfracht4_save`).
 
 - **3.1.0** (18.12.2026): Straßennetz nach dem Autobahnnetz mit Nummernschildern, Landstraßen; 100 Städte (15 neue: Lingen, Uelzen, Hameln, Wittenberg, Neuruppin, Prenzlau, Wesel, Marburg, Bad Hersfeld, Nordhausen, Plauen, Pforzheim, Villingen-Schwenningen, Memmingen, Weiden); Spielstand-Format 2 mit Migration.
