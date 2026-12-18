@@ -9,8 +9,16 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <!--
-  Kurs & Fracht 2.0 – Logistik-Wirtschaftsspiel im erfundenen Land Lindmark
+  Kurs & Fracht 3.0 – Logistik-Wirtschaftsspiel in Deutschland
   Änderungsprotokoll
+  v3.0.1 (2026-12-17): Konkurrenz ausgeglichener: Fix – Sattelzüge für Autos wurden zum 7,5-Tonner-Preis gekauft (Firmen
+                       rutschten ins Minus und schrumpften); höchstens 2 Relationen je Ware; Firma weit vorn kauft nicht; Effizienz 85 %.
+  v3.0.0 (2026-12-17): Deutschland-Karte mit 16 Ländern und 85 echten Städten; Betriebe je Stadt nach echter Branche
+                       der Region; neue Ketten Kohle (Kraftwerk, Stahlwerk braucht Erz + Kohle), Chemie (Kunststoff),
+                       Autos (Autowerk → Autohaus, neuer Aufbau Autotransporter), Lebensmittel (Mehl + Gemüse);
+                       Linien mit Lade-/Entladeregeln je Stopp und Ware (aus, 25–100 %); Fahrzeug-Übersicht
+                       „Was passt?“, Waren-Symbole, Warenfilter in der Flotte; Betriebe ausbauen, Exklusivvertrag,
+                       kaufen. Neuer Speicher kursfracht3_save (Neustart; älterer Stand bleibt im Browser).
   v2.0.0 (2026-12-15): Neues Spiel auf Grundlage von 0.8.1 (Welt, Karte, Cloud, PWA übernommen).
                        Wirtschaft mit Erzeugern, Werken und Verbrauchern (Lager, Nachfrage, wachsende Betriebe),
                        Linien statt Auftragsbörse, Disponent, Eilaufträge, Ausschreibungen mit Ruf je Kunde und
@@ -181,10 +189,10 @@ table.tbl th,table.tbl td{text-align:left;padding:5px 4px;border-bottom:1px soli
    1. CONFIG – alle Balancing-Werte und Konstanten an einer Stelle
    ========================================================= */
 const CONFIG = {
-  VERSION: '2.0.0',
+  VERSION: '3.0.1',
   DEBUG: /[?&]debug=1/.test(location.search),
-  GAME_ID: 'kf2',                 // markiert Spielstände von 2.0 (alte 0.x-Stände haben das nicht)
-  SAVE_KEY: 'kursfracht2_save',
+  GAME_ID: 'kf3',                 // markiert Spielstände ab 3.0 (Deutschland-Karte); ältere Stände passen nicht
+  SAVE_KEY: 'kursfracht3_save',
   SAVE_VERSION: 1,
 
   // Zeit: Spieluhr läuft 8× so schnell wie die echte Zeit → 1 Spieltag = 3 Std., 1 Schicht = 1 Std.
@@ -213,38 +221,60 @@ const CONFIG = {
     box:  { name: 'Stückgut',    unit: 'Pal.', icon: '📦', color: '#3d6fa8' },
     cool: { name: 'Kühlgut',     unit: 'Pal.', icon: '❄️', color: '#3aa6bd' },
     bulk: { name: 'Schüttgut',   unit: 't',    icon: '⛰️', color: '#a8743d' },
-    tank: { name: 'Flüssigkeit', unit: 't',    icon: '🛢️', color: '#7d4fa8' }
+    tank: { name: 'Flüssigkeit', unit: 't',    icon: '🛢️', color: '#7d4fa8' },
+    car:  { name: 'Fahrzeuge',   unit: 'Fzg.', icon: '🚗', color: '#b8432a' }
   },
-  BODIES: { box: 'Koffer', cool: 'Kühlkoffer', bulk: 'Kipper', tank: 'Tank' },
+  BODIES: { box: 'Koffer', cool: 'Kühlkoffer', bulk: 'Kipper', tank: 'Tank', car: 'Autotransporter' },
+  // Waren: Frachtsatz in € je Einheit und km (vor Nachfrage), value = Warenwert je Einheit (Gewinnanteil eigener Betriebe)
   GOODS: {
-    getreide:   { name: 'Getreide',   cargo: 'bulk', rate: 0.399 },
-    holz:       { name: 'Rundholz',   cargo: 'bulk', rate: 0.41 },
-    erz:        { name: 'Erz',        cargo: 'bulk', rate: 0.387 },
-    milch:      { name: 'Milch',      cargo: 'tank', rate: 0.433 },
-    rohoel:     { name: 'Rohöl',      cargo: 'tank', rate: 0.41 },
-    mehl:       { name: 'Mehl',       cargo: 'box',  rate: 0.356 },
-    moebel:     { name: 'Möbel',      cargo: 'box',  rate: 0.395 },
-    stahl:      { name: 'Stahl',      cargo: 'box',  rate: 0.376 },
-    kaese:      { name: 'Käse',       cargo: 'cool', rate: 0.434 },
-    kraftstoff: { name: 'Kraftstoff', cargo: 'tank', rate: 0.385 }
+    getreide:     { name: 'Getreide',     icon: '🌾', cargo: 'bulk', rate: 0.399, value: 14 },
+    holz:         { name: 'Rundholz',     icon: '🪵', cargo: 'bulk', rate: 0.41,  value: 14 },
+    erz:          { name: 'Erz',          icon: '🪨', cargo: 'bulk', rate: 0.387, value: 12 },
+    kohle:        { name: 'Kohle',        icon: '⚫', cargo: 'bulk', rate: 0.38,  value: 12 },
+    milch:        { name: 'Milch',        icon: '🥛', cargo: 'tank', rate: 0.433, value: 16 },
+    rohoel:       { name: 'Rohöl',        icon: '🛢️', cargo: 'tank', rate: 0.41,  value: 16 },
+    gemuese:      { name: 'Gemüse',       icon: '🥕', cargo: 'cool', rate: 0.42,  value: 16 },
+    mehl:         { name: 'Mehl',         icon: '🍞', cargo: 'box',  rate: 0.356, value: 24 },
+    moebel:       { name: 'Möbel',        icon: '🪑', cargo: 'box',  rate: 0.395, value: 34 },
+    stahl:        { name: 'Stahl',        icon: '🔩', cargo: 'box',  rate: 0.376, value: 30 },
+    kaese:        { name: 'Käse',         icon: '🧀', cargo: 'cool', rate: 0.434, value: 32 },
+    kraftstoff:   { name: 'Kraftstoff',   icon: '⛽', cargo: 'tank', rate: 0.385, value: 28 },
+    kunststoff:   { name: 'Kunststoff',   icon: '🧴', cargo: 'box',  rate: 0.40,  value: 30 },
+    lebensmittel: { name: 'Lebensmittel', icon: '🥫', cargo: 'box',  rate: 0.38,  value: 36 },
+    autos:        { name: 'Autos',        icon: '🚗', cargo: 'car',  rate: 1.1,   value: 400 }
   },
-  // Betriebe: rate = Einheiten je Spielstunde (Erzeuger: erzeugt, Werk: verarbeitet 1:1, Verbraucher: verbraucht je Ware)
+  // Betriebe: rate = Einheiten je Spielstunde (Erzeuger: erzeugt, Werk: stellt her, Verbraucher: verbraucht je Ware).
+  // need = Einsatz je hergestellter Einheit (Standard 1)
   BIZ: {
-    hof:        { name: 'Getreidehof',   icon: '🌾', out: 'getreide', rate: 30 },
-    forst:      { name: 'Forstbetrieb',  icon: '🌲', out: 'holz',     rate: 28 },
-    grube:      { name: 'Erzgrube',      icon: '⛏️', out: 'erz',      rate: 30 },
-    milchhof:   { name: 'Milchhof',      icon: '🐄', out: 'milch',    rate: 26 },
-    oelfeld:    { name: 'Ölfeld',        icon: '🛢️', out: 'rohoel',   rate: 26 },
-    muehle:     { name: 'Mühle',         icon: '🌀', in: ['getreide'], out: 'mehl',       rate: 24 },
-    moebelwerk: { name: 'Möbelwerk',     icon: '🪑', in: ['holz'],     out: 'moebel',     rate: 22 },
-    stahlwerk:  { name: 'Stahlwerk',     icon: '🏭', in: ['erz'],      out: 'stahl',      rate: 24 },
-    molkerei:   { name: 'Molkerei',      icon: '🧀', in: ['milch'],    out: 'kaese',      rate: 22 },
-    raffinerie: { name: 'Raffinerie',    icon: '⚗️', in: ['rohoel'],   out: 'kraftstoff', rate: 22 },
-    supermarkt: { name: 'Supermarkt',    icon: '🛒', in: ['mehl', 'kaese'], rate: 10 },
-    moebelhaus: { name: 'Möbelhaus',     icon: '🛋️', in: ['moebel'],   rate: 12 },
-    baustoff:   { name: 'Baustoffhandel', icon: '🧱', in: ['stahl'],   rate: 12 },
-    tankstelle: { name: 'Tankstelle',    icon: '⛽', in: ['kraftstoff'], rate: 14 }
+    hof:              { name: 'Getreidehof',      icon: '🌾', out: 'getreide', rate: 30 },
+    forst:            { name: 'Forstbetrieb',     icon: '🌲', out: 'holz',     rate: 28 },
+    grube:            { name: 'Erzgrube',         icon: '⛏️', out: 'erz',      rate: 26 },
+    erzhafen:         { name: 'Erzhafen',         icon: '⚓', out: 'erz',      rate: 34 },
+    zeche:            { name: 'Kohlezeche',       icon: '⛏️', out: 'kohle',    rate: 30 },
+    kohlehafen:       { name: 'Kohlehafen',       icon: '⚓', out: 'kohle',    rate: 30 },
+    milchhof:         { name: 'Milchhof',         icon: '🐄', out: 'milch',    rate: 26 },
+    oelhafen:         { name: 'Ölterminal',       icon: '⚓', out: 'rohoel',   rate: 30 },
+    oelfeld:          { name: 'Ölfeld',           icon: '🛢️', out: 'rohoel',   rate: 22 },
+    gemuesehof:       { name: 'Gemüsehof',        icon: '🥕', out: 'gemuese',  rate: 24 },
+    muehle:           { name: 'Mühle',            icon: '🌀', in: ['getreide'], out: 'mehl', rate: 24 },
+    moebelwerk:       { name: 'Möbelwerk',        icon: '🪑', in: ['holz'], out: 'moebel', rate: 22 },
+    stahlwerk:        { name: 'Stahlwerk',        icon: '🏭', in: ['erz', 'kohle'], out: 'stahl', rate: 24 },
+    molkerei:         { name: 'Molkerei',         icon: '🧀', in: ['milch'], out: 'kaese', rate: 22 },
+    raffinerie:       { name: 'Raffinerie',       icon: '⚗️', in: ['rohoel'], out: 'kraftstoff', rate: 22 },
+    chemiewerk:       { name: 'Chemiewerk',       icon: '🧪', in: ['rohoel'], out: 'kunststoff', rate: 20 },
+    lebensmittelwerk: { name: 'Lebensmittelwerk', icon: '🥫', in: ['mehl', 'gemuese'], out: 'lebensmittel', rate: 22 },
+    autowerk:         { name: 'Autowerk',         icon: '🚗', in: ['stahl', 'kunststoff'], need: { stahl: 3, kunststoff: 2 }, out: 'autos', rate: 6 },
+    supermarkt:       { name: 'Supermarkt',       icon: '🛒', in: ['lebensmittel', 'kaese', 'mehl'], rate: 10 },
+    moebelhaus:       { name: 'Möbelhaus',        icon: '🛋️', in: ['moebel'], rate: 12 },
+    baustoff:         { name: 'Baustoffhandel',   icon: '🧱', in: ['stahl', 'kunststoff'], rate: 10 },
+    tankstelle:       { name: 'Tankstelle',       icon: '⛽', in: ['kraftstoff'], rate: 14 },
+    kraftwerk:        { name: 'Kohlekraftwerk',   icon: '🏭', in: ['kohle'], rate: 30 },
+    autohaus:         { name: 'Autohaus',         icon: '🏬', in: ['autos'], rate: 4 }
   },
+  // Betriebe beeinflussen: Ausbau finanzieren, Exklusivvertrag, kaufen
+  BIZ_INVEST_STEPS: 3, BIZ_INVEST_BONUS: 0.25, BIZ_INVEST_COST: 25000,      // je Stufe +25 % Leistung, Kosten 25.000 € × Stufe × Größe
+  BIZ_EXCL_DAYS: 3, BIZ_EXCL_COST_DAY: 4000,                                  // Exklusivvertrag: Konkurrenz lädt dort nicht
+  BIZ_BUY_FACTOR: 60, BIZ_OWN_SHARE: 0.25, BIZ_SELL_FACTOR: 0.7,              // Kaufpreis = 60 × Spielstunden-Warenwert; 25 % des Warenwerts der Produktion gehen an dich
   BIZ_BASE_IN: 0.35,     // Werke bekommen 35 % ihres Bedarfs von außerhalb und stehen deshalb nie ganz still
   BIZ_OUT_CAP_H: 24,      // Ausgangslager fasst so viele Spielstunden Produktion
   BIZ_IN_TARGET_H: 12,    // Eingangslager-Ziel in Spielstunden Verbrauch
@@ -256,9 +286,9 @@ const CONFIG = {
   VEHICLES: {
     van:  { name: 'Transporter', price: 3000,  cap: { box: 10, cool: 8 },                      speed: 1.10, costKm: 1.05, fixH: 28,  depotLvl: 1, goal: 0 },
     t75:  { name: '7,5-Tonner',  price: 8000,  cap: { box: 14, cool: 12, bulk: 12, tank: 12 }, speed: 1.00, costKm: 2.24, fixH: 63,  depotLvl: 1, goal: 0 },
-    t18:  { name: '18-Tonner',   price: 16000, cap: { box: 22, cool: 20, bulk: 20, tank: 20 }, speed: 0.95, costKm: 2.6, fixH: 112, depotLvl: 2, goal: 3 },
-    semi: { name: 'Sattelzug',   price: 28000, cap: { box: 33, cool: 30, bulk: 30, tank: 30 }, speed: 0.90, costKm: 3.2, fixH: 182, depotLvl: 3, goal: 4 },
-    zug:  { name: 'Güterzug',    price: 60000, cap: { box: 120, cool: 100, bulk: 140, tank: 120 }, speed: 1.60, costKm: 9.8, fixH: 315, rail: true, goal: 5 }
+    t18:  { name: '18-Tonner',   price: 16000, cap: { box: 22, cool: 20, bulk: 20, tank: 20, car: 5 }, speed: 0.95, costKm: 2.6, fixH: 112, depotLvl: 2, goal: 3 },
+    semi: { name: 'Sattelzug',   price: 28000, cap: { box: 33, cool: 30, bulk: 30, tank: 30, car: 9 }, speed: 0.90, costKm: 3.2, fixH: 182, depotLvl: 3, goal: 4 },
+    zug:  { name: 'Güterzug',    price: 60000, cap: { box: 120, cool: 100, bulk: 140, tank: 120, car: 40 }, speed: 1.60, costKm: 9.8, fixH: 315, rail: true, goal: 5 }
   },
   BODY_SWAP_COST: 800,
   SELL_VALUE: 0.6,               // Restwert neuer Fahrzeuge (sinkt mit dem Zustand bis auf 40 % davon)
@@ -281,11 +311,12 @@ const CONFIG = {
 
   // Konkurrenz (gleiche Erlös- und Kostenformeln, als Relationen mit Fahrzeugzahl gerechnet)
   RIVALS: [
-    { name: 'Nordlicht Fracht', color: '#2f6fb3', home: 'Kalmhafen', drive: 0.9 },
-    { name: 'Kessler & Söhne',  color: '#b8432a', home: 'Rainstadt', drive: 1.0 },
-    { name: 'Ostwind Logistik', color: '#7a4fa8', home: 'Kronstedt', drive: 1.1 }
+    { name: 'Nordlicht Fracht', color: '#2f6fb3', home: 'Hamburg', drive: 0.9 },
+    { name: 'Kessler & Söhne',  color: '#b8432a', home: 'Dortmund', drive: 1.0 },
+    { name: 'Ostwind Logistik', color: '#7a4fa8', home: 'Leipzig', drive: 1.1 }
   ],
-  RIVAL_START: 30000, RIVAL_VEH: 't75', RIVAL_BUY_RESERVE: 1.5, RIVAL_MAX_RELS: 10, RIVAL_BUY_PER_DAY: 2, RIVAL_EFF: 0.9, RIVAL_BACKHAUL: 0.2,   // Rückladungen der Konkurrenz pauschal: +20 % Erlös je Relation
+  RIVAL_START: 30000, RIVAL_VEH: 't75', RIVAL_BUY_RESERVE: 1.5, RIVAL_MAX_RELS: 10, RIVAL_MAX_PER_GOOD: 2, RIVAL_LEAD_BRAKE: 1.5,   // höchstens 2 Relationen je Ware; wer 50 % über dem Schnitt der anderen liegt, kauft nicht
+  RIVAL_BUY_PER_DAY: 2, RIVAL_EFF: 0.85, RIVAL_BACKHAUL: 0.2,   // Rückladungen der Konkurrenz pauschal: +20 % Erlös je Relation
     // Konkurrenz kauft höchstens 2 Fahrzeuge je Spieltag; Effizienz 90 % (Leerfahrten, Umwege)
 
   // Bank
@@ -306,9 +337,9 @@ const CONFIG = {
     { id: 'depots',  name: 'Zwei Standbeine',   desc: () => 'Depots in zwei Ländern', unlock: 'Sattelzug', reward: 20000 },
     { id: 'leader1', name: 'Regionalmacht',     desc: () => 'Marktführer in einem Land', unlock: 'Güterbahn', reward: 25000 },
     { id: 'rail',    name: 'Schienennetz',      desc: () => 'Ein Güterzug auf einer Linie', unlock: '–', reward: 30000 },
-    { id: 'leader3', name: 'Marktführer',       desc: n => `Marktführer in ${n} Ländern`, n: 3, nLang: 4, unlock: '–', reward: 40000 },
+    { id: 'leader3', name: 'Marktführer',       desc: n => `Marktführer in ${n} Ländern`, n: 3, nLang: 5, unlock: '–', reward: 40000 },
     { id: 'value',   name: 'Großspedition',     desc: v => `Firmenwert ${fmtMoney(v)}`, v: 800000, unlock: '–', reward: 60000 },
-    { id: 'all',     name: 'Ganz Lindmark',     desc: n => `Marktführer in ${n} Ländern`, n: 6, nLang: 9, unlock: 'Endlos-Modus', reward: 150000 }
+    { id: 'all',     name: 'Ganz Deutschland',  desc: n => `Marktführer in ${n} Ländern`, n: 8, nLang: 12, unlock: 'Endlos-Modus', reward: 150000 }
   ],
 
   // Ereignisse (wirken auf Wirtschaft und Straßen)
@@ -324,6 +355,8 @@ const CONFIG = {
     freight:  { name: 'Frachterlöse', in: true, op: true },
     rush:     { name: 'Eilaufträge',  in: true, op: true },
     tender:   { name: 'Verträge',     in: true, op: true },
+    own:      { name: 'Eigene Betriebe', in: true, op: true },
+    excl:     { name: 'Exklusivverträge', op: true },
     fuel:     { name: 'Diesel & Maut', op: true },
     fix:      { name: 'Leasing & Versicherung', op: true },
     driver:   { name: 'Fahrerlöhne', op: true },
@@ -343,70 +376,89 @@ const CONFIG = {
   NOTIFY_CHECK_SEC: 30, CLOUD_INTERVAL_SEC: 120, CLOUD_DEBOUNCE_SEC: 4, AUTOSAVE_SEC: 15,
   ZOOM_MIN: 0.6, ZOOM_MAX: 9, MAX_FPS: 30
 };
-/* ---------- Welt: Bund Lindmark (erfunden, Vorbild Deutschland) ---------- */
-const WORLD = {
-  name: 'Bund Lindmark',
-  w: 640, h: 860,
-  outline: [[255,20],[300,10],[320,40],[310,90],[340,110],[400,95],[450,80],[510,95],[560,110],[600,140],[610,200],[625,260],
-    [630,330],[610,400],[590,440],[540,470],[500,500],[520,560],[570,620],[590,680],[560,730],[540,790],[480,800],[420,830],
-    [350,840],[290,830],[230,845],[170,840],[120,830],[100,790],[110,700],[70,650],[40,600],[30,540],[50,480],[20,430],
-    [10,370],[40,310],[30,250],[60,200],[95,160],[130,150],[170,140],[200,120],[240,130],[250,90],[240,50]],
-  regions: [
-    { name: 'Nordmarsch',     color: [150,196,140] },
-    { name: 'Kalmhafen',      color: [214,140,120] },
-    { name: 'Bernsteinküste', color: [222,190,120] },
-    { name: 'Heideland',      color: [180,160,215] },
-    { name: 'Rainland',       color: [130,180,205] },
-    { name: 'Elvtal',         color: [215,155,185] },
-    { name: 'Seenmark',       color: [140,200,175] },
-    { name: 'Mittelwald',     color: [185,200,120] },
-    { name: 'Erzgau',         color: [200,165,130] },
-    { name: 'Pfalzhügel',     color: [160,185,225] },
-    { name: 'Schwarzhöhe',    color: [215,195,140] },
-    { name: 'Alpengau',       color: [150,195,210] }
-  ],
-  // [Name, x, y, Land, Größe 1-3, Gewicht (klein = großes Gebiet), Hauptstadt]
-  cities: [
-    ['Möwenstedt',280,60,0,2],['Fördeholm',300,95,0,2],['Dünenau',258,112,0,1],
-    ['Kalmhafen',282,160,1,3,3.5],
-    ['Salzwiek',380,132,2,2],['Sundhaven',480,118,2,2],['Greifenau',560,155,2,1],['Seelitz',450,210,2,1],
-    ['Haldenburg',180,250,3,3],['Moorbrück',112,200,3,1],['Wiesfurt',250,300,3,2],['Brakenfeld',315,235,3,1],['Heidweiler',82,282,3,1],['Grünhausen',200,182,3,1],
-    ['Rainstadt',95,405,4,3],['Kohlenberg',62,350,4,2],['Eisenhütt',145,362,4,2],['Tannrode',135,452,4,1],['Schmiedebach',52,442,4,1],['Zechenfeld',105,322,4,1],
-    ['Elvburg',380,330,5,2],['Salzmünde',430,292,5,1],['Auenstedt',352,402,5,1],['Ravensbühl',412,372,5,1],
-    ['Kronstedt',540,282,6,3,1,true],['Kiefernau',590,232,6,1],['Seenhain',500,362,6,1],['Grenzwalde',598,352,6,1],
-    ['Mittelburg',300,472,7,2],['Brunnfeld',232,432,7,1],['Lindholm',372,502,7,2],['Eichwald',255,545,7,1],['Dornstadt',200,500,7,1],
-    ['Erzstadt',520,442,8,2],['Silbach',462,488,8,1],['Spindelau',578,418,8,1],
-    ['Weinhausen',120,522,9,2],['Rebenstein',72,582,9,1],['Hügelhof',152,612,9,1],
-    ['Tannstadt',230,662,10,3],['Uhrenbach',152,722,10,1],['Bodenhafen',172,808,10,1],['Hochweiler',272,742,10,2],
-    ['Alpenmünde',470,758,11,3],['Dorstadt',362,622,11,2],['Burgfeld',452,602,11,1],['Felsenberg',540,690,11,1],
-    ['Gamsbach',382,798,11,1],['Ackerhof',340,702,11,1],['Kesselbach',545,632,11,1]
-  ],
-  rivers: [
-    { name: 'Raina', pts: [[172,836],[150,770],[118,700],[112,640],[100,560],[92,480],[80,400],[70,330],[66,250],[80,178]] },
-    { name: 'Elva',  pts: [[505,468],[490,460],[440,420],[395,350],[350,280],[300,200],[270,150],[245,128]] },
-    { name: 'Dona',  pts: [[180,650],[260,630],[330,640],[400,650],[470,670],[540,700],[585,690]] }
-  ],
-  lakes: [[520,318,14,9],[562,200,10,7],[478,232,9,6],[196,826,22,8],[430,786,9,6],[322,776,7,5]]
-};
+/* ---------- Welt: Deutschland (16 Länder, echte Städte, vereinfachte Lage) ---------- */
+/* Koordinaten in Längen-/Breitengrad, umgerechnet auf Kartenpunkte (1° Breite ≈ 105 Punkte) */
+const GEO = { lon0: 5.7, lat0: 55.2, k: 105, cos: 0.629, pad: 12 };
+const PX = (lon, lat) => [Math.round(((lon - GEO.lon0) * GEO.cos * GEO.k + GEO.pad) * 10) / 10, Math.round(((GEO.lat0 - lat) * GEO.k + GEO.pad) * 10) / 10];
+const WORLD = (() => {
+  const outline = [[7.0,53.3],[7.2,53.62],[8.0,53.72],[8.5,53.56],[8.62,53.9],[9.0,53.9],[8.88,54.06],[8.6,54.3],[8.62,54.52],[8.78,54.9],[8.62,54.92],
+    [9.4,54.84],[9.9,54.76],[10.15,54.46],[10.9,54.37],[11.1,54.46],[10.86,54.06],[10.9,53.96],[11.45,54.02],[12.1,54.2],[12.5,54.46],[13.0,54.44],
+    [13.4,54.66],[13.66,54.56],[13.72,54.2],[14.22,53.96],[14.42,53.6],[14.3,53.2],[14.15,52.85],[14.6,52.6],[14.72,52.1],[14.76,51.6],[15.02,51.15],
+    [14.82,50.85],[14.4,50.92],[14.0,50.8],[13.5,50.6],[12.9,50.4],[12.3,50.24],[12.1,50.32],[12.16,50.0],[12.5,49.7],[12.9,49.36],[13.5,48.96],[13.84,48.76],
+    [13.45,48.55],[13.0,48.3],[12.76,48.1],[13.0,47.85],[13.0,47.5],[12.8,47.56],[12.2,47.6],[11.6,47.5],[11.0,47.4],[10.5,47.55],[10.2,47.28],[9.7,47.55],
+    [9.2,47.66],[8.7,47.71],[8.58,47.6],[7.6,47.58],[7.55,48.0],[7.8,48.6],[8.2,48.98],[7.6,49.06],[7.0,49.15],[6.4,49.46],[6.36,49.6],[6.1,49.86],
+    [6.15,50.15],[6.3,50.5],[6.0,50.75],[5.9,51.05],[6.2,51.4],[5.96,51.76],[6.7,51.9],[7.05,52.22],[6.7,52.46],[7.05,52.66],[7.2,53.0]].map(p => PX(p[0], p[1]));
+  const regions = [
+    { name: 'Schleswig-Holstein', color: [150,196,140] }, { name: 'Hamburg', color: [214,140,120], cs: true },
+    { name: 'Mecklenburg-Vorpommern', color: [222,190,120], label: 'Meckl.-Vorpommern' }, { name: 'Niedersachsen', color: [180,160,215] },
+    { name: 'Bremen', color: [214,140,120], cs: true }, { name: 'Brandenburg', color: [130,180,205] }, { name: 'Berlin', color: [214,140,120], cs: true },
+    { name: 'Sachsen-Anhalt', color: [215,155,185] }, { name: 'Nordrhein-Westfalen', color: [140,200,175], label: 'Nordrhein-Westf.' },
+    { name: 'Hessen', color: [185,200,120] }, { name: 'Thüringen', color: [200,165,130] }, { name: 'Sachsen', color: [160,185,225] },
+    { name: 'Rheinland-Pfalz', color: [215,195,140] }, { name: 'Saarland', color: [180,160,215] }, { name: 'Baden-Württemberg', color: [150,195,210] },
+    { name: 'Bayern', color: [205,175,200] }
+  ];
+  // [Name, Länge, Breite, Land, Größe 1-3, Betriebe, Gewicht (klein = großes Gebiet), Hauptstadt]
+  const C = [
+    ['Kiel',10.13,54.32,0,2,'supermarkt molkerei autohaus'],['Lübeck',10.69,53.87,0,2,'lebensmittelwerk moebelhaus'],['Flensburg',9.44,54.78,0,1,'milchhof hof'],
+    ['Neumünster',9.98,54.07,0,1,'milchhof hof'],['Husum',9.05,54.48,0,1,'milchhof gemuesehof'],
+    ['Hamburg',9.99,53.55,1,3,'oelhafen raffinerie erzhafen supermarkt tankstelle',2.4],
+    ['Rostock',12.10,54.09,2,2,'oelhafen muehle supermarkt'],['Schwerin',11.41,53.63,2,1,'hof moebelhaus'],['Stralsund',13.08,54.31,2,1,'hof forst'],
+    ['Greifswald',13.38,54.09,2,1,'hof milchhof'],['Neubrandenburg',13.26,53.56,2,1,'milchhof gemuesehof'],
+    ['Hannover',9.73,52.37,3,3,'lebensmittelwerk supermarkt autohaus baustoff'],['Braunschweig',10.52,52.27,3,2,'grube muehle'],['Oldenburg',8.21,53.14,3,2,'milchhof molkerei gemuesehof'],
+    ['Osnabrück',8.05,52.28,3,2,'hof supermarkt moebelhaus'],['Wolfsburg',10.79,52.42,3,2,'autowerk tankstelle'],['Göttingen',9.93,51.54,3,1,'forst hof'],
+    ['Lüneburg',10.41,53.25,3,1,'forst gemuesehof'],['Emden',7.21,53.37,3,1,'oelfeld milchhof'],['Wilhelmshaven',8.12,53.53,3,1,'oelhafen kohlehafen'],['Cuxhaven',8.70,53.86,3,1,'hof tankstelle'],
+    ['Bremen',8.80,53.08,4,3,'stahlwerk autowerk supermarkt',2.6],['Bremerhaven',8.58,53.55,4,2,'erzhafen moebelhaus',2.6],
+    ['Potsdam',13.06,52.40,5,2,'supermarkt moebelhaus'],['Cottbus',14.33,51.76,5,1,'zeche kraftwerk gemuesehof'],['Frankfurt (Oder)',14.55,52.35,5,1,'hof forst'],
+    ['Brandenburg',12.56,52.41,5,1,'stahlwerk forst'],['Eberswalde',13.82,52.83,5,1,'forst moebelwerk'],['Schwedt',14.28,53.06,5,1,'raffinerie hof'],
+    ['Berlin',13.40,52.52,6,3,'supermarkt autohaus moebelhaus baustoff tankstelle',2.6,true],
+    ['Magdeburg',11.63,52.13,7,2,'muehle hof baustoff'],['Halle (Saale)',11.97,51.48,7,2,'chemiewerk supermarkt'],['Dessau',12.24,51.84,7,1,'hof gemuesehof'],['Stendal',11.86,52.60,7,1,'hof molkerei'],
+    ['Köln',6.96,50.94,8,3,'chemiewerk raffinerie autowerk supermarkt'],['Düsseldorf',6.77,51.23,8,3,'supermarkt autohaus moebelhaus baustoff'],
+    ['Essen',7.01,51.46,8,3,'zeche stahlwerk supermarkt'],['Dortmund',7.47,51.51,8,3,'zeche kraftwerk baustoff tankstelle'],['Münster',7.63,51.96,8,2,'hof milchhof supermarkt'],
+    ['Bielefeld',8.53,52.02,8,2,'lebensmittelwerk moebelwerk moebelhaus'],['Aachen',6.08,50.78,8,2,'zeche kraftwerk'],['Siegen',8.02,50.87,8,1,'grube forst'],
+    ['Paderborn',8.75,51.72,8,1,'hof moebelwerk'],['Bonn',7.10,50.73,8,2,'supermarkt autohaus'],
+    ['Frankfurt am Main',8.68,50.11,9,3,'chemiewerk supermarkt autohaus tankstelle'],['Kassel',9.48,51.31,9,2,'forst baustoff hof'],['Darmstadt',8.65,49.87,9,1,'gemuesehof moebelhaus'],
+    ['Gießen',8.68,50.58,9,1,'hof muehle'],['Fulda',9.68,50.55,9,1,'forst lebensmittelwerk'],
+    ['Erfurt',11.03,50.98,10,2,'gemuesehof lebensmittelwerk supermarkt'],['Jena',11.59,50.93,10,1,'hof baustoff'],['Gera',12.08,50.88,10,1,'hof milchhof'],
+    ['Eisenach',10.32,50.98,10,1,'autowerk forst'],['Suhl',10.69,50.61,10,1,'forst moebelwerk'],
+    ['Dresden',13.74,51.05,11,3,'supermarkt moebelhaus baustoff autohaus'],['Leipzig',12.37,51.34,11,3,'autowerk zeche kraftwerk supermarkt'],
+    ['Chemnitz',12.92,50.83,11,2,'baustoff lebensmittelwerk'],['Zwickau',12.50,50.72,11,1,'forst hof'],['Görlitz',14.99,51.15,11,1,'forst milchhof'],['Bautzen',14.43,51.18,11,1,'molkerei gemuesehof'],
+    ['Mainz',8.27,50.00,12,2,'supermarkt moebelhaus autohaus'],['Koblenz',7.59,50.36,12,1,'forst hof'],['Trier',6.64,49.75,12,1,'forst gemuesehof'],['Kaiserslautern',7.77,49.44,12,1,'forst moebelwerk'],
+    ['Saarbrücken',6.99,49.24,13,2,'zeche stahlwerk supermarkt',1.6],['Saarlouis',6.75,49.31,13,1,'autowerk kraftwerk',1.6],
+    ['Stuttgart',9.18,48.78,14,3,'autowerk supermarkt baustoff tankstelle'],['Mannheim',8.47,49.49,14,2,'chemiewerk kohlehafen muehle'],
+    ['Karlsruhe',8.40,49.01,14,2,'raffinerie kraftwerk moebelhaus'],['Freiburg',7.85,47.99,14,2,'oelhafen forst supermarkt'],['Ulm',9.99,48.40,14,2,'muehle baustoff hof'],
+    ['Heilbronn',9.22,49.14,14,1,'kraftwerk gemuesehof'],['Konstanz',9.17,47.66,14,1,'milchhof gemuesehof'],
+    ['München',11.58,48.14,15,3,'autowerk supermarkt baustoff molkerei'],['Nürnberg',11.08,49.45,15,3,'lebensmittelwerk supermarkt autohaus tankstelle'],
+    ['Augsburg',10.90,48.37,15,2,'stahlwerk moebelhaus hof'],['Regensburg',12.10,49.01,15,2,'grube hof supermarkt'],['Würzburg',9.93,49.79,15,2,'muehle supermarkt autohaus'],
+    ['Ingolstadt',11.43,48.76,15,2,'autowerk raffinerie'],['Passau',13.43,48.57,15,1,'forst chemiewerk'],['Bayreuth',11.58,49.94,15,1,'forst milchhof'],
+    ['Bamberg',10.89,49.89,15,1,'gemuesehof hof'],['Hof',11.92,50.31,15,1,'forst moebelwerk'],['Rosenheim',12.12,47.86,15,1,'oelhafen milchhof'],['Kempten',10.31,47.73,15,1,'milchhof molkerei']
+  ];
+  const cities = C.map(c => { const [x, y] = PX(c[1], c[2]); return [c[0], x, y, c[3], c[4], c[6] || 1, !!c[7], c[5].split(' ')]; });
+  // Unsichtbare Ankerpunkte für die Ländergrenzen (Land, Länge, Breite)
+  const anchors = [[3,9.2,52.65],[3,9.85,53.0],[3,7.6,52.75],[3,10.6,51.8],[3,8.6,52.6],[3,9.4,51.95],[5,12.0,53.05],[5,12.8,52.93],[5,13.2,52.08],[5,13.8,53.25],[5,13.6,51.6],[5,12.5,52.0],
+    [2,12.6,53.6],[2,11.9,53.35],[2,13.9,53.75],[0,9.5,54.4],[7,11.3,51.7],[7,12.0,52.3],[8,7.0,51.95],[8,8.2,51.3],[8,6.6,51.6],[9,9.0,51.0],[9,9.4,50.0],[9,8.3,50.6],
+    [10,10.9,51.3],[10,11.7,50.6],[11,13.2,51.4],[11,12.4,51.6],[12,7.1,50.0],[12,7.9,49.95],[12,7.0,50.45],[14,8.4,48.4],[14,9.6,48.9],[14,8.9,47.9],[14,9.8,49.4],
+    [15,10.6,49.1],[15,12.5,48.7],[15,11.3,47.7],[15,10.3,48.2],[15,12.6,49.6],[15,9.8,50.2]].map(a => { const [x, y] = PX(a[1], a[2]); return [x, y, a[0]]; });
+  const line = pts => pts.map(p => PX(p[0], p[1]));
+  return {
+    name: 'Deutschland', w: Math.round((15.2 - GEO.lon0) * GEO.cos * GEO.k + 2 * GEO.pad), h: Math.round((GEO.lat0 - 47.2) * GEO.k + 2 * GEO.pad),
+    outline, regions, cities, anchors,
+    rivers: [
+      { name: 'Rhein', pts: line([[7.59,47.57],[7.6,48.0],[7.95,48.6],[8.3,49.0],[8.46,49.5],[8.4,49.85],[8.27,50.0],[7.9,50.05],[7.6,50.36],[7.12,50.73],[6.97,50.94],[6.76,51.23],[6.74,51.45],[6.2,51.86]]) },
+      { name: 'Elbe', pts: line([[14.25,50.88],[13.74,51.05],[13.48,51.17],[13.0,51.56],[12.64,51.87],[12.24,51.87],[11.63,52.13],[11.9,52.6],[11.75,53.0],[10.55,53.37],[9.99,53.55],[9.3,53.7],[8.7,53.88]]) },
+      { name: 'Donau', pts: line([[8.5,47.95],[9.3,48.1],[9.99,48.4],[10.8,48.7],[11.43,48.76],[12.1,49.02],[12.9,48.8],[13.47,48.57]]) },
+      { name: 'Main', pts: line([[11.6,49.95],[10.9,49.9],[10.23,50.05],[9.93,49.79],[9.6,49.75],[9.15,49.98],[8.68,50.11],[8.27,50.0]]) },
+      { name: 'Weser', pts: line([[9.65,51.42],[9.4,51.8],[9.1,52.1],[8.92,52.29],[9.2,52.64],[8.8,53.08],[8.58,53.55]]) },
+      { name: 'Oder', pts: line([[15.02,51.15],[14.76,51.6],[14.72,52.1],[14.6,52.6],[14.15,52.85],[14.3,53.2]]) }
+    ],
+    lakes: [[...PX(9.35,47.6),13,5],[...PX(12.7,53.43),7,5],[...PX(12.45,47.87),5,3.5]],
+    // Gebirge: [Länge, Breite, Anzahl, Streuung in Punkten]
+    mountains: [[10.0,47.55,6,40],[11.2,47.55,7,40],[12.4,47.62,5,30],[10.6,51.75,5,12],[12.6,50.5,6,30],[13.5,50.7,4,18],[8.15,48.3,7,22],[10.9,50.62,5,18],
+      [13.3,49.0,6,22],[6.7,50.3,5,18],[8.1,51.2,5,18],[10.0,50.5,3,10],[7.7,49.55,3,14]]
+  };
+})();
 const FIRSTNAMES = ['Anke','Bernd','Carla','Dieter','Elif','Frank','Greta','Hannes','Ines','Jonas','Katrin','Lars','Mira','Nils','Olga','Paul','Rieke','Sven','Tanja','Uwe','Vera','Willi','Yusuf','Zoe'];
 const SURNAMES = ['Brandt','Möller','Hagen','Kessler','Vogt','Lindner','Albers','Reuter','Wendt','Seidel','Krämer','Ostrow',
   'Falk','Behrens','Thiel','Wagner','Haas','Lorenz','Petersen','Engel','Jansen','Kuhn','Roth','Pohl'];
-/* Welche Rohstoffe und Werke typisch für ein Land sind (Index wie WORLD.regions) */
-const REGION_PROFILE = [
-  { raw: ['hof', 'milchhof'], proc: ['muehle', 'molkerei'] },        // Nordmarsch
-  { raw: ['oelfeld'], proc: ['raffinerie'] },                        // Kalmhafen
-  { raw: ['oelfeld', 'milchhof'], proc: ['molkerei', 'raffinerie'] },// Bernsteinküste
-  { raw: ['hof', 'forst'], proc: ['muehle'] },                       // Heideland
-  { raw: ['grube'], proc: ['stahlwerk'] },                           // Rainland
-  { raw: ['hof'], proc: ['muehle', 'moebelwerk'] },                  // Elvtal
-  { raw: ['milchhof', 'forst'], proc: ['molkerei'] },                // Seenmark
-  { raw: ['forst'], proc: ['moebelwerk'] },                          // Mittelwald
-  { raw: ['grube'], proc: ['stahlwerk', 'raffinerie'] },             // Erzgau
-  { raw: ['hof', 'milchhof'], proc: ['molkerei', 'muehle'] },        // Pfalzhügel
-  { raw: ['forst', 'grube'], proc: ['moebelwerk'] },                 // Schwarzhöhe
-  { raw: ['milchhof', 'forst'], proc: ['molkerei', 'stahlwerk'] }    // Alpengau
-];
-
 /* =========================================================
    2. SPIELZUSTAND
    ========================================================= */
@@ -431,11 +483,12 @@ function newState(tempo) {
   };
 }
 function newBizState(b) {
-  const d = CONFIG.BIZ[b.type], st = { stock: {}, mult: 1, served: 0 };
+  const d = CONFIG.BIZ[b.type], st = { stock: {}, mult: 1, served: 0, inv: 0, excl: 0, own: false };
   if (d.out) st.stock[d.out] = Math.round(d.rate * CONFIG.BIZ_OUT_CAP_H * 0.4);
-  for (const g of d.in || []) st.stock[g] = Math.round(d.rate * CONFIG.BIZ_IN_TARGET_H * 0.25);
+  for (const g of d.in || []) st.stock[g] = Math.round(d.rate * needOf(d, g) * CONFIG.BIZ_IN_TARGET_H * 0.25);
   return st;
 }
+const needOf = (d, g) => (d.need && d.need[g]) || 1;
 
 /* ---------- Hilfsfunktionen ---------- */
 const nowT = () => Date.now() + (S ? S.timeOffset : 0);
@@ -495,43 +548,28 @@ const tendersUnlocked = () => unlocked(2);
 const railUnlocked = () => unlocked(5);
 function depotSlotsUsed(d) { return S.vehicles.filter(v => v.depot === d.id && !VEH(v).rail).length; }
 
-/* ---------- Betriebe der Welt (fest, aus Seed) ---------- */
+/* ---------- Betriebe der Welt (fest, je Stadt in WORLD.cities) ---------- */
 function buildBusinesses() {
   BIZ = [];
-  const add = (type, city, r) => BIZ.push({ i: BIZ.length, type, city, name: `${CONFIG.BIZ[type].name} ${SURNAMES[Math.floor(r() * SURNAMES.length)]}` });
-  const consumers = ['supermarkt', 'moebelhaus', 'baustoff', 'tankstelle'];
-  for (const c of CITIES) {
-    const r = mulberry32(4242 + c.i * 7919), P = REGION_PROFILE[c.region];
-    if (c.size === 1) { add(P.raw[Math.floor(r() * P.raw.length)], c.i, r); if (r() < 0.5) add(P.raw[Math.floor(r() * P.raw.length)], c.i, r); }
-    else if (c.size === 2) { add(P.raw[Math.floor(r() * P.raw.length)], c.i, r); add(P.proc[Math.floor(r() * P.proc.length)], c.i, r); if (r() < 0.6) add(consumers[Math.floor(r() * 4)], c.i, r); }
-    else { add(P.proc[Math.floor(r() * P.proc.length)], c.i, r); add('supermarkt', c.i, r); add(consumers[1 + Math.floor(r() * 3)], c.i, r); }
-  }
-  // Jede Ware braucht genug Erzeuger und Abnehmer: fehlende Typen in passende Städte ergänzen
-  const r = mulberry32(99), byCount = t => BIZ.filter(b => b.type === t).length;
-  for (const t of Object.keys(CONFIG.BIZ)) {
-    const need = CONFIG.BIZ[t].in && !CONFIG.BIZ[t].out ? 4 : 3;
-    for (let g = 0; byCount(t) < need && g < 50; g++) {
-      const cands = CITIES.filter(c => c.size >= (CONFIG.BIZ[t].in ? 2 : 1) && !BIZ.some(b => b.city === c.i && b.type === t));
-      const pool = cands.length ? cands : CITIES; add(t, pool[Math.floor(r() * pool.length)].i, r);
-    }
-  }
-  // doppelte Typen in derselben Stadt zusammenlegen
-  const seen = new Set(); BIZ = BIZ.filter(b => { const k = b.type + ':' + b.city; if (seen.has(k)) return false; seen.add(k); return true; });
-  BIZ.forEach((b, i) => { b.i = i; });
+  for (const c of CITIES) c.biz.forEach((type, k) => {
+    const d = CONFIG.BIZ[type], r = mulberry32(4242 + c.i * 7919 + k * 31);
+    const name = /hafen|terminal/i.test(d.name) || type === 'oelhafen' ? `${d.name} ${c.name}` : `${d.name} ${SURNAMES[Math.floor(r() * SURNAMES.length)]}`;
+    BIZ.push({ i: BIZ.length, type, city: c.i, name });
+  });
 }
 /* Wer nimmt eine Ware an, und wer stellt sie her? */
 const acceptsGood = (b, g) => (CONFIG.BIZ[b.type].in || []).includes(g);
 const makesGood = (b, g) => CONFIG.BIZ[b.type].out === g;
 /* ---------- Welt aufbauen (Straßen, Wege, Firmen, Karte) ---------- */
 function buildWorld() {
-  CITIES = WORLD.cities.map((c, i) => ({ i, name: c[0], x: c[1], y: c[2], region: c[3], size: c[4], k: c[5] || 1, capital: !!c[6] }));
+  CITIES = WORLD.cities.map((c, i) => ({ i, name: c[0], x: c[1], y: c[2], region: c[3], size: c[4], k: c[5] || 1, capital: !!c[6], biz: c[7] }));
   N = CITIES.length;
   const eu = (a, b) => Math.hypot(CITIES[a].x - CITIES[b].x, CITIES[a].y - CITIES[b].y);
   // Straßennetz: minimaler Spannbaum + 2 nächste Nachbarn
   const has = new Set(), add = (a, b) => { const k = a < b ? a + '-' + b : b + '-' + a; if (!has.has(k)) { has.add(k); EDGES.push([a, b]); } };
   const inT = new Array(N).fill(false); inT[0] = true;
   for (let n = 1; n < N; n++) { let best = null, bd = Infinity; for (let a = 0; a < N; a++) if (inT[a]) for (let b = 0; b < N; b++) if (!inT[b]) { const d = eu(a, b); if (d < bd) { bd = d; best = [a, b]; } } inT[best[1]] = true; add(best[0], best[1]); }
-  for (let a = 0; a < N; a++) { const ns = [...Array(N).keys()].filter(b => b !== a).sort((p, q) => eu(a, p) - eu(a, q)); for (let k = 0; k < 3; k++) if (eu(a, ns[k]) < 120) add(a, ns[k]); }
+  for (let a = 0; a < N; a++) { const ns = [...Array(N).keys()].filter(b => b !== a).sort((p, q) => eu(a, p) - eu(a, q)); for (let k = 0; k < 4; k++) if (eu(a, ns[k]) < 150) add(a, ns[k]); }
   // Kürzeste Wege (Floyd-Warshall)
   DIST = new Float64Array(N * N).fill(Infinity); NEXT = new Int16Array(N * N).fill(-1);
   for (let a = 0; a < N; a++) { DIST[a * N + a] = 0; NEXT[a * N + a] = a; }
@@ -551,9 +589,10 @@ function buildMapGeometry() {
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const x = c * C + C / 2, y = r * C + C / 2; if (!pointInPoly(x, y, O)) continue;
     let best = 0, bd = Infinity; for (const ct of CITIES) { const d = Math.hypot(ct.x - x, ct.y - y) * ct.k; if (d < bd) { bd = d; best = ct.region; } }
+    for (const a of WORLD.anchors) { const d = Math.hypot(a[0] - x, a[1] - y); if (d < bd) { bd = d; best = a[2]; } }
     grid[r * cols + c] = best; const s = sums[best]; s[0] += x; s[1] += y; s[2]++;
   }
-  regionCenters = sums.map((s, i) => ({ x: s[0] / Math.max(1, s[2]), y: s[1] / Math.max(1, s[2]), name: WORLD.regions[i].name }));
+  regionCenters = sums.map((s, i) => ({ x: s[0] / Math.max(1, s[2]), y: s[1] / Math.max(1, s[2]), name: WORLD.regions[i].name, label: WORLD.regions[i].cs ? '' : (WORLD.regions[i].label || WORLD.regions[i].name) }));
   tintCanvas = document.createElement('canvas'); tintCanvas.width = cols; tintCanvas.height = rows;
   const tc = tintCanvas.getContext('2d'), img = tc.createImageData(cols, rows);
   for (let i = 0; i < grid.length; i++) { const g = grid[i]; if (g < 0) continue; const col = WORLD.regions[g].color; img.data[i * 4] = col[0]; img.data[i * 4 + 1] = col[1]; img.data[i * 4 + 2] = col[2]; img.data[i * 4 + 3] = 70; }
@@ -566,13 +605,10 @@ function buildMapGeometry() {
   }
   roadPath = new Path2D(); for (const [a, b] of EDGES) { roadPath.moveTo(CITIES[a].x, CITIES[a].y); roadPath.lineTo(CITIES[b].x, CITIES[b].y); }
   riverPaths = WORLD.rivers.map(rv => { const p = new Path2D(); rv.pts.forEach((q, i) => i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1])); return p; });
-  // Gebirge: Alpen im Süden, Erzgebirge im Südosten, Mittelgebirge
+  // Gebirge aus WORLD.mountains (Mittelpunkt, Anzahl, Streuung)
   mountainPath = new Path2D(); const r = mulberry32(42);
-  const addM = (x, y, s) => { if (!pointInPoly(x, y, O)) return; if (CITIES.some(c => Math.hypot(c.x - x, c.y - y) < 14)) return; mountainPath.moveTo(x - s, y + s * 0.6); mountainPath.lineTo(x, y - s); mountainPath.lineTo(x + s, y + s * 0.6); mountainPath.closePath(); };
-  for (let x = 140; x < 560; x += 16) { addM(x + r() * 8, 812 + r() * 16, 6 + r() * 4); if (r() < 0.6) addM(x + r() * 10, 790 + r() * 10, 4 + r() * 3); }
-  for (let x = 470; x < 600; x += 14) addM(x + r() * 6, 455 + r() * 10 - (x - 470) * 0.15, 4 + r() * 2);
-  for (let i = 0; i < 18; i++) addM(200 + r() * 160, 440 + r() * 120, 3 + r() * 2);
-  for (let i = 0; i < 10; i++) addM(150 + r() * 120, 620 + r() * 120, 3 + r() * 2);
+  const addM = (x, y, s) => { if (!pointInPoly(x, y, O)) return; if (CITIES.some(c => Math.hypot(c.x - x, c.y - y) < 12)) return; mountainPath.moveTo(x - s, y + s * 0.6); mountainPath.lineTo(x, y - s); mountainPath.lineTo(x + s, y + s * 0.6); mountainPath.closePath(); };
+  for (const [lon, lat, n, spread] of WORLD.mountains) { const [cx, cy] = PX(lon, lat); for (let k = 0; k < n; k++) addM(cx + (r() - 0.5) * spread * 2, cy + (r() - 0.5) * spread * 0.6, 3.5 + r() * 2.5); }
 }
 /* =========================================================
    3. LOGIK
@@ -608,8 +644,9 @@ function addShare(t, who, region, amt) {
 }
 
 /* ---------- Betriebe: Lager, Produktion, Nachfrage ---------- */
+const bizMult = b => S.biz[b.i].mult * (1 + (S.biz[b.i].inv || 0) * CONFIG.BIZ_INVEST_BONUS);
 function bizRate(b) {
-  let r = CONFIG.BIZ[b.type].rate * S.biz[b.i].mult;
+  let r = CONFIG.BIZ[b.type].rate * bizMult(b);
   for (const e of S.events) {
     if (e.type === 'ernte' && b.type === 'hof' && CITIES[b.city].region === e.region) r *= 2;
     if (e.type === 'boom' && b.type === 'baustoff' && CITIES[b.city].region === e.region) r *= 2;
@@ -617,21 +654,27 @@ function bizRate(b) {
   }
   return r;
 }
-const outCap = b => CONFIG.BIZ[b.type].rate * S.biz[b.i].mult * CONFIG.BIZ_OUT_CAP_H;
-const inTarget = b => Math.max(1, bizRate(b) * CONFIG.BIZ_IN_TARGET_H);
-const inSpace = (b, g) => Math.max(0, inTarget(b) * CONFIG.BIZ_IN_MAX - (S.biz[b.i].stock[g] || 0));
+const outCap = b => CONFIG.BIZ[b.type].rate * bizMult(b) * CONFIG.BIZ_OUT_CAP_H;
+const inTarget = (b, g) => Math.max(1, bizRate(b) * needOf(CONFIG.BIZ[b.type], g) * CONFIG.BIZ_IN_TARGET_H);
+const inSpace = (b, g) => Math.max(0, inTarget(b, g) * CONFIG.BIZ_IN_MAX - (S.biz[b.i].stock[g] || 0));
 /* Nachfragefaktor: leeres Lager zahlt mehr, volles weniger */
-function demandMult(b, g) { const fill = (S.biz[b.i].stock[g] || 0) / inTarget(b); return clamp(CONFIG.DEMAND_HI - CONFIG.DEMAND_SLOPE * fill, CONFIG.DEMAND_LO, CONFIG.DEMAND_HI); }
-function ecoBiz(dtH) {
+function demandMult(b, g) { const fill = (S.biz[b.i].stock[g] || 0) / inTarget(b, g); return clamp(CONFIG.DEMAND_HI - CONFIG.DEMAND_SLOPE * fill, CONFIG.DEMAND_LO, CONFIG.DEMAND_HI); }
+/* Produktion je Schritt; eigene Betriebe zahlen dir einen Anteil am Warenwert */
+function ecoBiz(dtH, t) {
+  let own = 0;
   for (const b of BIZ) {
     const d = CONFIG.BIZ[b.type], st = S.biz[b.i], r = bizRate(b) * dtH;
-    if (d.out && !d.in) st.stock[d.out] = Math.min(outCap(b), (st.stock[d.out] || 0) + r);
-    else if (d.out) {   // Werk: verarbeitet, was geliefert wird (volles Ausgangslager wird nach außen verkauft), dazu ein Grundbezug von außerhalb
-      const x = Math.min(r, st.stock[d.in[0]] || 0); st.stock[d.in[0]] -= x;
-      st.stock[d.out] = Math.min(outCap(b), (st.stock[d.out] || 0) + x + r * CONFIG.BIZ_BASE_IN);
+    if (d.out && !d.in) { const x = Math.min(r, Math.max(0, outCap(b) - (st.stock[d.out] || 0))); st.stock[d.out] = (st.stock[d.out] || 0) + x; if (st.own) own += r * CONFIG.GOODS[d.out].value; }
+    else if (d.out) {   // Werk: braucht alle Eingänge (je need), dazu ein Grundbezug von außerhalb; volles Ausgangslager wird nach außen verkauft
+      let x = r; for (const g of d.in) x = Math.min(x, (st.stock[g] || 0) / needOf(d, g));
+      for (const g of d.in) st.stock[g] = Math.max(0, (st.stock[g] || 0) - x * needOf(d, g));
+      const made = x + r * CONFIG.BIZ_BASE_IN;
+      st.stock[d.out] = Math.min(outCap(b), (st.stock[d.out] || 0) + made);
+      if (st.own) own += made * CONFIG.GOODS[d.out].value;
     }
-    else for (const g of d.in) st.stock[g] = Math.max(0, (st.stock[g] || 0) - r);
+    else for (const g of d.in) st.stock[g] = Math.max(0, (st.stock[g] || 0) - r * needOf(d, g));
   }
+  if (own) book(t, own * CONFIG.BIZ_OWN_SHARE, 'own', 'Eigene Betriebe', { log: false });
 }
 /* Tageswechsel: gut bediente Betriebe wachsen, vernachlässigte schrumpfen zurück */
 function bizDay() {
@@ -775,10 +818,10 @@ function deliver(v, b, g, qty, from, t, sum) {
   return paid;
 }
 /* Entladen, was in dieser Stadt gebraucht wird; zurück: Einheiten */
-function unloadHere(v, t, sum, onlyGood) {
+function unloadHere(v, t, sum, onlyGood, allow) {
   let n = 0;
   for (const lot of v.load) {
-    if ((onlyGood && lot.g !== onlyGood) || lot.from === v.at) continue;   // nie dort abladen, wo geladen wurde
+    if ((onlyGood && lot.g !== onlyGood) || lot.from === v.at || (allow && !allow(lot.g))) continue;   // nie dort abladen, wo geladen wurde; Linienregel beachten
     for (const b of bizAt(v.at)) {
       if (!acceptsGood(b, lot.g) || lot.amt <= 0) continue;
       const q = Math.min(lot.amt, Math.floor(inSpace(b, lot.g))); if (q <= 0) continue;
@@ -789,12 +832,14 @@ function unloadHere(v, t, sum, onlyGood) {
   return n;
 }
 /* Laden, was die Stadt hat und erlaubt ist; zurück: Einheiten */
-function loadHere(v, t, goods) {
+/* lim[g]: höchstens so viele Einheiten dieser Ware im Fahrzeug (Linienregel „max. %“) */
+function loadHere(v, t, goods, lim) {
   let n = 0;
   for (const g of goods) {
     if (goodCargo(g) !== v.body) continue;
     for (const b of bizAt(v.at)) {
-      const free = capOf(v) - loadUnits(v); if (free <= 0) return n;
+      const have = v.load.reduce((a, l) => a + (l.g === g ? l.amt : 0), 0);
+      const free = Math.min(capOf(v) - loadUnits(v), lim && lim[g] != null ? Math.floor(lim[g]) - have : Infinity); if (free <= 0) break;
       if (!makesGood(b, g)) continue;
       const q = takeStock(b, g, free); if (q <= 0) continue;
       const lot = v.load.find(l => l.g === g && l.from === v.at); if (lot) lot.amt += q; else v.load.push({ g, amt: q, from: v.at });
@@ -816,7 +861,9 @@ function lineArrive(v, t, sum) {
   const l = lineById(v.line); if (!l) { v.line = null; return continueVeh(v, t, sum); }
   const i = v.lineIdx % l.stops.length;
   if (v.at !== l.stops[i]) return continueVeh(v, t, sum);
-  const goods = lineLoadGoods(l, i), n = unloadHere(v, t, sum) + loadHere(v, t, goods);
+  const R = stopRule(l, i), goods = lineLoadGoods(l, i).filter(g => R.load[g] !== 0), lim = {};
+  for (const g of goods) lim[g] = capOf(v) * (R.load[g] == null ? 1 : R.load[g]);
+  const n = unloadHere(v, t, sum, null, g => R.unload[g] !== false) + loadHere(v, t, goods, lim);
   // Mindestladung: am Ladestopp warten (höchstens LINE_MAX_WAIT_MIN), bis genug geladen ist – spart Leerfahrten
   if (l.minLoad && goods.some(g => goodCargo(g) === v.body) && loadUnits(v) < capOf(v) * l.minLoad) {
     if (v.waitStart == null) v.waitStart = t;
@@ -848,6 +895,21 @@ function removeLineVeh(vid) {
 }
 function deleteLine(lid) { for (const v of S.vehicles.filter(x => x.line === lid)) removeLineVeh(v.id); S.lines = S.lines.filter(l => l.id !== lid); act(); save(); }
 /* Grobe Vorschau: Waren je Stopp und wohin sie gehen */
+/* Regeln je Stopp: load[g] = Anteil der Ladefläche (0 = nicht laden, fehlt = bis voll), unload[g] = false → hier nicht entladen */
+function stopRule(l, i) { const r = (l.rules || {})[i] || {}; return { load: r.load || {}, unload: r.unload || {} }; }
+function setStopRule(lid, i, kind, g, val) {
+  const l = lineById(lid); if (!l || i < 0 || i >= l.stops.length) return;
+  const rules = l.rules || (l.rules = {}), r = rules[i] || (rules[i] = { load: {}, unload: {} });
+  r.load = r.load || {}; r.unload = r.unload || {};
+  if (kind === 'load') { if (val >= 1) delete r.load[g]; else r.load[g] = val; }
+  else { if (val) delete r.unload[g]; else r.unload[g] = false; }
+  act(); save();
+}
+/* Waren, die an Stopp i ankommen können (woanders auf der Linie geladen) und hier gebraucht werden */
+function lineUnloadGoods(l, i) {
+  const c = l.stops[i], loaded = new Set(); l.stops.forEach((x, k) => { if (k !== i) lineLoadGoods(l, k).forEach(g => loaded.add(g)); });
+  return [...loaded].filter(g => bizAt(c).some(b => acceptsGood(b, g)));
+}
 function linePreview(stops) {
   const l = { stops }, res = [];
   stops.forEach((c, i) => res.push({ c, load: lineLoadGoods(l, i), unload: [...new Set(bizAt(c).flatMap(b => CONFIG.BIZ[b.type].in || []))] }));
@@ -963,11 +1025,39 @@ function buildRail(a, b) {
 function firmValue() {
   return S.money - S.loan + S.vehicles.reduce((a, v) => a + sellValue(v), 0)
     + S.depots.reduce((a, d) => a + (CONFIG.DEPOT_COST + CONFIG.DEPOT_UPGRADE.slice(0, d.lvl).reduce((x, y) => x + y, 0)) * 0.5, 0)
-    + S.rails.reduce((a, r) => a + railCost(r.a, r.b) * 0.5, 0);
+    + S.rails.reduce((a, r) => a + railCost(r.a, r.b) * 0.5, 0)
+    + ownedBiz().reduce((a, b) => a + bizPrice(b) * CONFIG.BIZ_SELL_FACTOR, 0);
 }
 const loanMax = () => Math.round((CONFIG.LOAN_BASE + Math.max(0, firmValue() + S.loan) * CONFIG.LOAN_VALUE_SHARE) / 1000) * 1000;
 function takeLoan(amt) { if (S.loan + amt > loanMax()) { toast('Kreditrahmen reicht nicht', 'bad'); return; } S.loan += amt; book(nowT(), amt, 'loan', 'Kredit'); act(); save(); }
 function repayLoan(all) { const amt = Math.min(S.loan, all ? S.loan : 10000, Math.max(0, S.money)); if (amt <= 0) return; S.loan -= amt; book(nowT(), -amt, 'repay', 'Tilgung'); act(); save(); }
+
+/* ---------- Betriebe beeinflussen: Ausbau, Exklusivvertrag, Kauf ---------- */
+const bizInvestCost = b => CONFIG.BIZ_INVEST_COST * ((S.biz[b.i].inv || 0) + 1) * tempo().cost;
+const bizHourValue = b => { const d = CONFIG.BIZ[b.type]; return d.out ? CONFIG.BIZ[b.type].rate * CONFIG.GOODS[d.out].value : 0; };
+const bizPrice = b => Math.round(CONFIG.BIZ_BUY_FACTOR * bizHourValue(b) * bizMult(b) / 1000) * 1000;
+const exclCost = () => CONFIG.BIZ_EXCL_COST_DAY * CONFIG.BIZ_EXCL_DAYS * tempo().cost;
+function investBiz(bi) {
+  const b = BIZ[bi], st = S.biz[bi]; if (!b || (st.inv || 0) >= CONFIG.BIZ_INVEST_STEPS) return;
+  const cost = bizInvestCost(b); if (S.money < cost) { toast('Zu wenig Geld', 'bad'); return; }
+  book(nowT(), -cost, 'invest', `Ausbau ${b.name}`); st.inv = (st.inv || 0) + 1; sfx('coin'); toast(`🏗️ ${b.name}: Leistung +${Math.round(CONFIG.BIZ_INVEST_BONUS * 100)} %`, 'good'); act(); save();
+}
+function exclBiz(bi) {
+  const b = BIZ[bi], st = S.biz[bi], t = nowT(); if (!b || !CONFIG.BIZ[b.type].out) return;
+  const cost = exclCost(); if (S.money < cost) { toast('Zu wenig Geld', 'bad'); return; }
+  book(t, -cost, 'excl', `Exklusivvertrag ${b.name}`, {});
+  st.excl = Math.max(st.excl || 0, t) + CONFIG.BIZ_EXCL_DAYS * 86400000 / CONFIG.TIME_FACTOR; sfx('coin'); act(); save();
+}
+function buyBiz(bi) {
+  const b = BIZ[bi], st = S.biz[bi]; if (!b || st.own || !CONFIG.BIZ[b.type].out) return;
+  const p = bizPrice(b); if (S.money < p) { toast('Zu wenig Geld', 'bad'); return; }
+  book(nowT(), -p, 'invest', `Kauf ${b.name}`); st.own = true; sfx('level'); toast(`🏭 ${b.name} gehört jetzt dir`, 'good'); act(); save();
+}
+function sellBiz(bi) {
+  const b = BIZ[bi], st = S.biz[bi]; if (!b || !st.own) return;
+  book(nowT(), Math.round(bizPrice(b) * CONFIG.BIZ_SELL_FACTOR), 'sale', `Verkauf ${b.name}`); st.own = false; act(); save();
+}
+const ownedBiz = () => BIZ.filter(b => S.biz[b.i].own);
 
 /* ---------- Ruf je Kunde ---------- */
 const repOf = bi => S.rep[bi] == null ? CONFIG.REP_START : S.rep[bi];
@@ -983,7 +1073,7 @@ function genTender(t) {
   const near = BIZ.filter(b => CONFIG.BIZ[b.type].in && S.depots.some(d => D(d.city, b.city) <= 300) && !S.contracts.some(c => c.biz === b.i) && !S.tenders.some(x => x.biz === b.i));
   if (!near.length) return null;
   const b = pick(near), g = pick(CONFIG.BIZ[b.type].in), ref = refPrice(b, g);
-  const perDay = Math.round(randInt(CONFIG.TENDER_PER_DAY[0], CONFIG.TENDER_PER_DAY[1]) / 10) * 10;
+  const use = CONFIG.BIZ[b.type].rate * needOf(CONFIG.BIZ[b.type], g) * 24, perDay = Math.max(5, Math.round(clamp(use * (0.3 + rand() * 0.4), CONFIG.TENDER_PER_DAY[0] / 4, CONFIG.TENDER_PER_DAY[1]) / 5) * 5);   // Menge passt zum Verbrauch des Betriebs
   const bids = S.rivals.filter(r => r.money > CONFIG.VEHICLES[CONFIG.RIVAL_VEH].price && r.depots.some(c => D(c, b.city) <= 350)).map(r => ({ who: r.i, price: Math.round(ref * (0.88 + rand() * 0.27) / CONFIG.RIVALS[r.i].drive * 100) / 100 }));
   return { id: nid(), biz: b.i, g, perDay, days: randInt(CONFIG.TENDER_DAYS[0], CONFIG.TENDER_DAYS[1]), ref, closeAt: t + CONFIG.TENDER_OPEN_MIN * 60000, bids, bid: null };
 }
@@ -1030,19 +1120,24 @@ function newRival(i) {
 }
 /* Wartungskosten je km (Verschleiß × Wartungspreis) – gilt für Spieler und Konkurrenz gleich */
 const maintKm = T => T.price * CONFIG.MAINT_COST * CONFIG.WEAR_PER_KM / 100;
-function relLoopMs(rel) { const T = CONFIG.VEHICLES[CONFIG.RIVAL_VEH]; return (2 * rel.km / (CONFIG.KM_PER_MIN * T.speed) + 2 * (CONFIG.WORK_BASE_MIN + T.cap[goodCargo(rel.g)] * CONFIG.WORK_PER_UNIT_MIN)) * 60000 + D(rel.depot, BIZ[rel.from].city) / CONFIG.KM_PER_MIN * 60000 / 4; }
+/* Konkurrenz fährt 7,5-Tonner, Autos mit dem Sattelzug (Autotransporter) */
+const rivT = g => goodCargo(g) === 'car' ? CONFIG.VEHICLES.semi : CONFIG.VEHICLES[CONFIG.RIVAL_VEH];
+const exclusive = (b, t) => (S.biz[b.i].excl || 0) > t;
+function relLoopMs(rel) { const T = rivT(rel.g); return (2 * rel.km / (CONFIG.KM_PER_MIN * T.speed) + 2 * (CONFIG.WORK_BASE_MIN + T.cap[goodCargo(rel.g)] * CONFIG.WORK_PER_UNIT_MIN)) * 60000 + D(rel.depot, BIZ[rel.from].city) / CONFIG.KM_PER_MIN * 60000 / 4; }
 function relEstimate(fromB, toB, g, depot) {
-  const T = CONFIG.VEHICLES[CONFIG.RIVAL_VEH], km = D(fromB.city, toB.city), rel = { km, g, from: fromB.i, depot }, loop = relLoopMs(rel), cap = T.cap[goodCargo(g)];
-  const perH = Math.min(cap * 3600000 / loop, bizRate(fromB) * CONFIG.TIME_FACTOR);
+  const T = rivT(g), km = D(fromB.city, toB.city), rel = { km, g, from: fromB.i, depot }, loop = relLoopMs(rel), cap = T.cap[goodCargo(g)];
+  // Werke liefern nur so viel, wie ihre Eingänge hergeben (mindestens den Grundbezug)
+  const d = CONFIG.BIZ[fromB.type], fill = d.in ? Math.min(1, ...d.in.map(x => (S.biz[fromB.i].stock[x] || 0) / inTarget(fromB, x))) : 1;
+  const perH = Math.min(cap * 3600000 / loop, bizRate(fromB) * CONFIG.TIME_FACTOR * (d.in ? Math.max(CONFIG.BIZ_BASE_IN, fill) : 1));
   const rev = perH * km * CONFIG.GOODS[g].rate * Math.max(1.2, demandMult(toB, g)) * CONFIG.RIVAL_EFF * (1 + CONFIG.RIVAL_BACKHAUL), cost = 2 * km * (T.costKm + maintKm(T)) * 3600000 / loop + T.fixH + CONFIG.DRIVER_H;
   return { km, rev, cost, net: rev - cost };
 }
-function rivalNewRel(r) {
+function rivalNewRel(r, canPay) {
   let best = null;
   for (const fb of BIZ) {
-    const g = CONFIG.BIZ[fb.type].out; if (!g) continue;
+    const g = CONFIG.BIZ[fb.type].out; if (!g || exclusive(fb, S.ecoT)) continue;
     const dep = r.depots.find(c => D(c, fb.city) <= 200); if (dep == null) continue;
-    if (r.rels.some(x => x.from === fb.i)) continue;
+    if (r.rels.some(x => x.from === fb.i) || r.rels.filter(x => x.g === g).length >= CONFIG.RIVAL_MAX_PER_GOOD || (canPay && !canPay(g))) continue;   // breit aufstellen statt nur eine lukrative Ware
     for (const tb of BIZ) {
       if (!acceptsGood(tb, g) || tb.city === fb.city || D(fb.city, tb.city) > 420 || D(fb.city, tb.city) < 40) continue;
       const e = relEstimate(fb, tb, g, dep); if (e.net > 0 && (!best || e.net > best.e.net)) best = { fb, tb, g, dep, e };
@@ -1053,11 +1148,10 @@ function rivalNewRel(r) {
   return true;
 }
 function ecoRivals(t, dtMs) {
-  const T = CONFIG.VEHICLES[CONFIG.RIVAL_VEH];
   for (const r of S.rivals) {
     for (const rel of r.rels) {
-      const fb = BIZ[rel.from], tb = BIZ[rel.to], loop = relLoopMs(rel), cap = T.cap[goodCargo(rel.g)] * rel.veh * dtMs / loop;
-      const moved = takeStock(fb, rel.g, Math.min(cap, inSpace(tb, rel.g)));
+      const T = rivT(rel.g), fb = BIZ[rel.from], tb = BIZ[rel.to], loop = relLoopMs(rel), cap = T.cap[goodCargo(rel.g)] * rel.veh * dtMs / loop;
+      const moved = exclusive(fb, t) ? 0 : takeStock(fb, rel.g, Math.min(cap, inSpace(tb, rel.g)));   // Exklusivvertrag: hier lädt nur der Spieler
       const rev = moved * rel.km * CONFIG.GOODS[rel.g].rate * demandMult(tb, rel.g) * CONFIG.RIVAL_EFF * CONFIG.RIVALS[r.i].drive * (1 + CONFIG.RIVAL_BACKHAUL);
       const cost = rel.veh * (2 * rel.km * (T.costKm + maintKm(T)) * dtMs / loop + (T.fixH + CONFIG.DRIVER_H) * dtMs / 3600000);
       S.biz[tb.i].stock[rel.g] = (S.biz[tb.i].stock[rel.g] || 0) + moved;
@@ -1071,22 +1165,26 @@ function rivalsDay(t, sum) {
   for (const r of S.rivals) {
     for (const c of r.contracts.slice()) if (--c.daysLeft <= 0) r.contracts = r.contracts.filter(x => x !== c);
     // wachsen: Fahrzeug auf die beste ausgelastete Relation oder eine neue Relation
-    for (let k = 0; k < CONFIG.RIVAL_BUY_PER_DAY && r.money > T.price * CONFIG.RIVAL_BUY_RESERVE; k++) {
-      const good = r.rels.filter(x => x.rev > x.cost * 1.05).sort((a, b) => (b.rev - b.cost) / b.veh - (a.rev - a.cost) / a.veh)[0];
-      if (good && good.veh < 4 && rand() < 0.6) good.veh++;
-      else if (r.rels.length < CONFIG.RIVAL_MAX_RELS && rivalNewRel(r)) { /* neue Relation */ }
+    // Bremse: liegt diese Firma deutlich vor den anderen Konkurrenten, kauft sie heute nicht
+    const others = S.rivals.filter(x => x !== r), avg = others.reduce((a, x) => a + rivalValue(x), 0) / Math.max(1, others.length);
+    const brake = rivalValue(r) > Math.max(avg, CONFIG.RIVAL_START) * CONFIG.RIVAL_LEAD_BRAKE;
+    // gekauft wird nur, was mit Reserve bezahlbar ist (Sattelzug für Autos kostet mehr als ein 7,5-Tonner)
+    const canPay = g => r.money > rivT(g).price * CONFIG.RIVAL_BUY_RESERVE;
+    for (let k = 0; !brake && k < CONFIG.RIVAL_BUY_PER_DAY && r.money > T.price * CONFIG.RIVAL_BUY_RESERVE; k++) {
+      const good = r.rels.filter(x => x.rev > x.cost * 1.05 && x.veh < 4 && canPay(x.g)).sort((a, b) => (b.rev - b.cost) / b.veh - (a.rev - a.cost) / a.veh)[0];
+      if (good && rand() < 0.6) { good.veh++; r.money -= rivT(good.g).price; }
+      else if (r.rels.length < CONFIG.RIVAL_MAX_RELS && rivalNewRel(r, canPay)) r.money -= rivT(r.rels[r.rels.length - 1].g).price;
       else break;
-      r.money -= T.price;
     }
     // schlechte Relationen abbauen
-    for (const rel of r.rels) { if (rel.cost > 0 && rel.rev < rel.cost * 0.9 && rel.veh > 0) { rel.veh--; r.money += T.price * CONFIG.SELL_VALUE * 0.7; } rel.rev = 0; rel.cost = 0; }
+    for (const rel of r.rels) { if (rel.cost > 0 && rel.rev < rel.cost * 0.9 && rel.veh > 0) { rel.veh--; r.money += rivT(rel.g).price * CONFIG.SELL_VALUE * 0.7; } rel.rev = 0; rel.cost = 0; }
     // im Minus: Fahrzeuge der schwächsten Relationen verkaufen
-    for (let g = 0; r.money < 0 && g < 20 && rivalVehicles(r) > 1; g++) { const w = r.rels.filter(x => x.veh > 0).sort((a, b) => a.km - b.km)[0]; w.veh--; r.money += T.price * CONFIG.SELL_VALUE * 0.7; }
+    for (let g = 0; r.money < 0 && g < 20 && rivalVehicles(r) > 1; g++) { const w = r.rels.filter(x => x.veh > 0).sort((a, b) => (a.rev - a.cost) / a.veh - (b.rev - b.cost) / b.veh)[0]; w.veh--; r.money += rivT(w.g).price * CONFIG.SELL_VALUE * 0.7; }
     r.rels = r.rels.filter(x => x.veh > 0);
     // neues Depot in einem weiteren Land
     if (r.money > CONFIG.DEPOT_COST + CONFIG.LICENSE_COST + T.price * 2 && rand() < 0.35) {
       const cands = CITIES.filter(c => c.size >= 2 && !r.licenses.includes(c.region)).sort((a, b) => Math.min(...r.depots.map(d => D(d, a.i))) - Math.min(...r.depots.map(d => D(d, b.i))));
-      if (cands[0]) { r.depots.push(cands[0].i); r.licenses.push(cands[0].region); r.money -= CONFIG.DEPOT_COST + CONFIG.LICENSE_COST; r.log.unshift(`Tag ${gameDay(t)}: neues Depot in ${cands[0].name}`); r.log.length = Math.min(r.log.length, 8); if (rivalNewRel(r)) r.money -= T.price; }
+      if (cands[0]) { r.depots.push(cands[0].i); r.licenses.push(cands[0].region); r.money -= CONFIG.DEPOT_COST + CONFIG.LICENSE_COST; r.log.unshift(`Tag ${gameDay(t)}: neues Depot in ${cands[0].name}`); r.log.length = Math.min(r.log.length, 8); if (rivalNewRel(r, g => r.money > rivT(g).price)) r.money -= rivT(r.rels[r.rels.length - 1].g).price; }
     }
     if (!r.rels.length) rivalNewRel(r);
   }
@@ -1099,7 +1197,8 @@ function rivalServe(r, b, g) {
   r.rels.push({ from: src.i, to: b.i, g, km: D(src.city, b.city), depot: dep, veh: 1, rev: 0, cost: 0 }); r.money -= CONFIG.VEHICLES[CONFIG.RIVAL_VEH].price;
 }
 const rivalVehicles = r => r.rels.reduce((a, x) => a + x.veh, 0);
-const rivalValue = r => r.money + rivalVehicles(r) * CONFIG.VEHICLES[CONFIG.RIVAL_VEH].price * CONFIG.SELL_VALUE + r.depots.length * CONFIG.DEPOT_COST * 0.5;
+const rivalFleetValue = r => r.rels.reduce((a, x) => a + x.veh * rivT(x.g).price, 0);
+const rivalValue = r => r.money + rivalFleetValue(r) * CONFIG.SELL_VALUE + r.depots.length * CONFIG.DEPOT_COST * 0.5;
 
 /* ---------- Marktanteile je Land ---------- */
 function shareTable(t) {
@@ -1142,7 +1241,7 @@ function checkGoals(t, sum) {
 function spawnEvent(t) {
   const type = pick(Object.keys(CONFIG.EVENTS)), def = CONFIG.EVENTS[type], dur = randInt(def.dur[0], def.dur[1]) * 60000;
   let e;
-  if (type === 'winter') e = { type, region: pick([8, 10, 11]) };
+  if (type === 'winter') e = { type, region: pick([10, 11, 14, 15]) };
   else if (type === 'streik') { const b = pick(BIZ.filter(x => CONFIG.BIZ[x.type].in && CONFIG.BIZ[x.type].out)); e = { type, city: b.city, region: CITIES[b.city].region }; }
   else e = { type, region: randInt(0, WORLD.regions.length - 1) };
   e.id = nid(); e.start = t; e.end = t + dur; S.events.push(e);
@@ -1159,7 +1258,7 @@ function nextEvent() {
 }
 function ecoStep(t, sum) {
   const dtMs = CONFIG.ECO_STEP_MS, dtH = dtMs / 3600000, gH = dtH * CONFIG.TIME_FACTOR, cm = tempo().cost;
-  ecoBiz(gH); ecoRivals(t, dtMs);
+  ecoBiz(gH, t); ecoRivals(t, dtMs);
   // laufende Kosten
   const sh = shiftAt(t);
   for (const v of S.vehicles) vehBook(v, t, -VEH(v).fixH * dtH * cm, 'fix', 'Leasing & Versicherung', { merge: true, log: false });
@@ -1281,9 +1380,9 @@ function drawCities(z, hl) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   if (z < 2.4) {
     ctx.font = '600 10.5px system-ui,sans-serif'; ctx.fillStyle = 'rgba(35,49,58,.42)';
-    for (const r of regionCenters) ctx.fillText(r.name.toUpperCase(), sx(r.x), sy(r.y) + 14);
+    for (const r of regionCenters) if (r.label) ctx.fillText(r.label.toUpperCase(), sx(r.x), sy(r.y) + 14);
   }
-  if (z < 1.3) { ctx.font = 'italic 700 15px Georgia,serif'; ctx.fillStyle = 'rgba(23,79,55,.55)'; ctx.fillText(WORLD.name, sx(470), sy(30)); ctx.font = 'italic 11px Georgia,serif'; ctx.fillText('Nordmeer', sx(120), sy(90)); ctx.fillText('Bernsteinsee', sx(470), sy(55)); }
+  if (z < 1.3) { ctx.font = 'italic 700 15px Georgia,serif'; ctx.fillStyle = 'rgba(23,79,55,.55)'; ctx.fillText(WORLD.name, sx(WORLD.w * 0.72), sy(30)); ctx.font = 'italic 11px Georgia,serif'; { const n = PX(7.0, 54.6), o = PX(12.6, 54.85); ctx.fillText('Nordsee', sx(n[0]), sy(n[1])); ctx.fillText('Ostsee', sx(o[0]), sy(o[1])); } }
   for (const c of CITIES) {
     const x = sx(c.x), y = sy(c.y); if (x < -40 || y < -40 || x > W + 40 || y > H + 40) continue;
     const r = c.size === 3 ? 5.5 : c.size === 2 ? 4.2 : 3.2;
@@ -1430,7 +1529,7 @@ function setMode(m) {
 }
 function lineBanner() { const d = ui.lineDraft || []; $('bannerText').textContent = d.length ? `Stopps: ${d.map(cityName).join(' → ')}` + (d.length < 2 ? ' – noch mindestens einen' : '') : 'Neue Linie: tippe die Stopps nacheinander auf der Karte.'; }
 const lockBox = txt => `<div class="lock"><b>🔒</b>${txt}</div>`;
-const goodIcon = g => CONFIG.CARGO[goodCargo(g)].icon;
+const goodIcon = g => CONFIG.GOODS[g].icon;
 const goodLine = (g, amt) => `${goodIcon(g)} ${amt != null ? fmtInt(amt) + ' ' + unitOf(g) + ' ' : ''}${CONFIG.GOODS[g].name}`;
 const bar = (f, col) => `<div class="cond"><i style="width:${clamp(f, 0, 1) * 100}%;background:${col || 'var(--accent)'}"></i></div>`;
 const subTabs = (key, items) => `<div class="chips">${items.map(([k, l]) => `<button class="chip ${(ui[key] || items[0][0]) === k ? 'on' : ''}" data-act="sub" data-k="${key}" data-s="${k}">${l}</button>`).join('')}</div>`;
@@ -1535,8 +1634,17 @@ function viewLine(l) {
   const now = nowT(), vs = lineVehs(l), pv = linePreview(l.stops), rail = l.stops.every((c, i) => hasRail(c, l.stops[(i + 1) % l.stops.length]));
   let h = `<button class="back" data-act="back">‹ Zurück</button><div class="row"><b style="font-size:16px"><span style="color:${l.color}">●</span> ${esc(l.name)}</b></div>
     <div class="small muted">${lineDayText(l, now)}${rail ? ' · 🚆 Gleis auf allen Abschnitten' : ''}</div><h3>Stopps</h3>`;
-  pv.forEach((s, i) => { h += `<div class="small" style="padding:4px 0;border-bottom:1px dashed var(--line)"><b>${i + 1}. ${cityName(s.c)}</b><br>
-    <span class="muted">lädt:</span> ${s.load.length ? s.load.map(g => goodLine(g)).join(', ') : '–'} · <span class="muted">nimmt an:</span> ${s.unload.length ? s.unload.map(g => goodLine(g)).join(', ') : '–'}</div>`; });
+  h += `<p class="small muted">Je Stopp festlegen, was geladen (mit Anteil der Ladefläche) und was entladen wird. Standard: alles Passende, bis voll.</p>`;
+  pv.forEach((st, i) => {
+    const R = stopRule(l, i), un = lineUnloadGoods(l, i);
+    h += `<div class="card"><b>${i + 1}. ${cityName(st.c)}</b>`;
+    for (const g of st.load) { const cur = R.load[g] == null ? 1 : R.load[g], stock = bizAt(st.c).filter(b => makesGood(b, g)).reduce((a, b) => a + (S.biz[b.i].stock[g] || 0), 0);
+      h += `<div class="small" style="margin-top:6px">⬆️ laden ${goodLine(g)} <span class="muted">(Lager ${fmtInt(stock)})</span></div><div class="chips" style="margin:3px 0 0">${[[0, 'aus'], [0.25, '25 %'], [0.5, '50 %'], [0.75, '75 %'], [1, 'bis voll']].map(([f, lab]) => `<button class="chip ${cur === f ? 'on' : ''}" data-act="stopRule" data-l="${l.id}" data-i="${i}" data-k="load" data-g="${g}" data-f="${f}">${lab}</button>`).join('')}</div>`; }
+    for (const g of un) { const on = R.unload[g] !== false, b = bizAt(st.c).find(x => acceptsGood(x, g));
+      h += `<div class="small" style="margin-top:6px">⬇️ entladen ${goodLine(g)} <span class="muted">(zahlt ×${fmtNum(demandMult(b, g), 2)})</span></div><div class="chips" style="margin:3px 0 0"><button class="chip ${on ? 'on' : ''}" data-act="stopRule" data-l="${l.id}" data-i="${i}" data-k="unload" data-g="${g}" data-f="1">ja</button><button class="chip ${on ? '' : 'on'}" data-act="stopRule" data-l="${l.id}" data-i="${i}" data-k="unload" data-g="${g}" data-f="0">nein, weiterfahren</button></div>`; }
+    if (!st.load.length && !un.length) h += `<div class="small muted">Hier gibt es auf dieser Linie nichts zu laden oder zu entladen.</div>`;
+    h += `</div>`;
+  });
   const bodies = new Set(pv.flatMap(s => s.load.map(goodCargo)));
   if (!bodies.size) h += `<p class="small" style="color:#c0503a">Auf dieser Linie gibt es nichts zu transportieren – kein Stopp stellt etwas her, das ein anderer braucht.</p>`;
   else h += `<p class="small muted">Passende Aufbauten: ${[...bodies].map(b => CONFIG.BODIES[b]).join(', ')}</p>`;
@@ -1548,7 +1656,7 @@ function viewLine(l) {
   const cand = S.vehicles.filter(v => canJoinLine(v, l));
   h += `<h3>Fahrzeug hinzufügen</h3>`;
   if (!cand.length) h += `<p class="small muted">Kein freies Fahrzeug${!rail && S.vehicles.some(v => VEH(v).rail) ? ' (Züge nur auf Linien mit Gleis zwischen allen Stopps)' : ''}.</p>`;
-  for (const v of cand) h += `<div class="card"><div class="row"><b>${esc(v.name)}</b><span class="small muted">${CONFIG.BODIES[v.body]} · ${capOf(v)} ${bodies.has(v.body) ? '' : '· <span style="color:#c0503a">Aufbau passt nicht</span>'}</span></div>
+  for (const v of cand) h += `<div class="card"><div class="row"><b>${esc(v.name)}</b><span class="small muted">${CONFIG.BODIES[v.body]} · ${capOf(v)} ${bodies.has(v.body) ? '' : '· <span style="color:#c0503a">Aufbau passt nicht</span>'}</span></div><div class="small">${bodyGoods(v.body)}</div>
     <div class="small">${shiftChips(v)}</div><button class="btn sm" style="margin-top:6px" data-act="lineAdd" data-l="${l.id}" data-v="${v.id}">Hinzufügen</button></div>`;
   h += `<button class="btn warn full" style="margin-top:10px" data-act="lineDelete" data-l="${l.id}">Linie löschen</button>`;
   return h;
@@ -1559,18 +1667,39 @@ function viewFleet() {
   if (!S.depots.length) return lockBox('Gründe zuerst dein Depot.');
   if (ui.view && ui.view.type === 'veh') { const v = vehById(ui.view.id); if (v) return viewVeh(v); ui.view = null; }
   if (ui.view && ui.view.type === 'buy') return viewBuy();
-  let h = subTabs('fsub', [['veh', `🚚 Fahrzeuge (${S.vehicles.length})`], ['drv', `👤 Fahrer (${S.drivers.length})`]]);
+  let h = subTabs('fsub', [['veh', `🚚 Fahrzeuge (${S.vehicles.length})`], ['drv', `👤 Fahrer (${S.drivers.length})`], ['fit', '📋 Was passt?']]);
   if ((ui.fsub || 'veh') === 'drv') return h + viewDrivers();
-  const now = nowT();
-  h += `<button class="btn full" data-act="buyView">＋ Fahrzeug kaufen</button>`;
-  for (const v of S.vehicles) h += `<button class="card" data-act="veh" data-id="${v.id}" style="margin-top:8px"><div class="row"><b>${esc(v.name)}</b><span class="small muted">${CONFIG.BODIES[v.body]} · ${capOf(v)} ${CONFIG.CARGO[v.body].unit}</span></div>
-    <div class="small">${vehStatus(v, now)}</div><div class="small" style="margin-top:3px">${shiftChips(v)}</div>${bar(v.cond / 100, v.cond < 50 ? '#c0503a' : 'var(--accent)')}</button>`;
+  if (ui.fsub === 'fit') return h + viewFit();
+  const now = nowT(), fg = ui.fgood;
+  h += `<button class="btn full" data-act="buyView">＋ Fahrzeug kaufen</button>
+    <div class="chips" style="margin-top:8px"><button class="chip ${fg ? '' : 'on'}" data-act="fgood" data-g="">alle</button>${Object.keys(CONFIG.GOODS).map(g => `<button class="chip ${fg === g ? 'on' : ''}" data-act="fgood" data-g="${g}" title="${CONFIG.GOODS[g].name}">${goodIcon(g)}</button>`).join('')}</div>
+    ${fg ? `<p class="small muted">Fahrzeuge, die ${CONFIG.GOODS[fg].name} fahren können (${CONFIG.BODIES[goodCargo(fg)]}):</p>` : ''}`;
+  const list = S.vehicles.filter(v => !fg || v.body === goodCargo(fg));
+  if (fg && !list.length) h += `<p class="small muted">Keins – du brauchst einen ${CONFIG.BODIES[goodCargo(fg)]}. Aufbau wechseln oder kaufen.</p>`;
+  for (const v of list) h += `<button class="card" data-act="veh" data-id="${v.id}" style="margin-top:8px"><div class="row"><b>${esc(v.name)}</b><span class="small muted">${CONFIG.BODIES[v.body]} · ${capOf(v)} ${CONFIG.CARGO[v.body].unit}</span></div>
+    <div class="small">${bodyGoods(v.body)}</div><div class="small">${vehStatus(v, now)}</div><div class="small" style="margin-top:3px">${shiftChips(v)}</div>${bar(v.cond / 100, v.cond < 50 ? '#c0503a' : 'var(--accent)')}</button>`;
+  return h;
+}
+/* Waren, die ein Aufbau fahren kann, als Symbole */
+const goodsOfBody = body => Object.keys(CONFIG.GOODS).filter(g => goodCargo(g) === body);
+const bodyGoods = body => `<span title="${goodsOfBody(body).map(g => CONFIG.GOODS[g].name).join(', ')}">${goodsOfBody(body).map(goodIcon).join(' ')}</span>`;
+/* Übersicht: welcher Fahrzeugtyp mit welchem Aufbau welche Waren und wie viel fährt */
+function viewFit() {
+  const bodies = Object.keys(CONFIG.BODIES);
+  let h = `<p class="small muted">Jeder Aufbau fährt eine Warengruppe. Zahlen = Ladung je Fahrt (${bodies.map(b => CONFIG.CARGO[b].unit).filter((u, i, a) => a.indexOf(u) === i).join(' / ')}). Aufbau wechseln kostet ${fmtMoney(CONFIG.BODY_SWAP_COST)}.</p>
+    <table class="tbl"><tr><th>Fahrzeug</th>${bodies.map(b => `<th class="r" title="${CONFIG.BODIES[b]}">${CONFIG.CARGO[b].icon}</th>`).join('')}</tr>`;
+  for (const [k, T] of Object.entries(CONFIG.VEHICLES)) h += `<tr><td>${T.name}${vehUnlocked(k) ? '' : ' 🔒'}</td>${bodies.map(b => `<td class="r">${T.cap[b] || '–'}</td>`).join('')}</tr>`;
+  h += `</table><h3>Aufbau → Waren</h3>`;
+  for (const b of bodies) { const own = S.vehicles.filter(v => v.body === b).length;
+    h += `<div class="card"><div class="row"><b>${CONFIG.CARGO[b].icon} ${CONFIG.BODIES[b]}</b><span class="small muted">${own} in deiner Flotte</span></div>
+      <div class="small">${goodsOfBody(b).map(g => goodLine(g)).join(' · ')}</div></div>`; }
   return h;
 }
 function viewVeh(v) {
   const now = nowT();
   let h = `<button class="back" data-act="back">‹ Zurück</button><div class="row"><b style="font-size:16px">${esc(v.name)}</b><button class="btn sec sm" data-act="focusVeh" data-v="${v.id}">📍 Karte</button></div>
     <div class="small">${VEH(v).name} · ${CONFIG.BODIES[v.body]} · ${capOf(v)} ${CONFIG.CARGO[v.body].unit} · Zustand ${Math.round(v.cond)} % · ${VEH(v).rail ? 'Bahnhof ' + cityName(v.home) : 'Depot ' + cityName(homeCity(v))}</div>
+    <div class="small">Fährt: ${goodsOfBody(v.body).map(g => goodLine(g)).join(' · ')}</div>
     <div class="small">${vehStatus(v, now)}</div>
     <div class="small muted">Ergebnis seit Kauf ${fmtMoney(v.st.net)} · ${fmtInt(v.st.km)} km · ${v.st.trips} Lieferungen${v.load.length ? ' · geladen: ' + v.load.map(l => goodLine(l.g, l.amt)).join(', ') : ''}</div>
     <h3>Fahrer je Schicht</h3>`;
@@ -1598,6 +1727,7 @@ function viewBuy() {
   const vw = ui.view, d = depotById(vw.depot) || S.depots[0]; vw.depot = d.id;
   let h = `<button class="back" data-act="back">‹ Zurück</button><h3>Depot</h3><div class="chips">${S.depots.map(x => `<button class="chip ${x.id === d.id ? 'on' : ''}" data-act="buyDepot" data-d="${x.id}">${cityName(x.city)} (${depotSlotsUsed(x)}/${CONFIG.DEPOT_SLOTS[x.lvl - 1]})</button>`).join('')}</div>
     <h3>Aufbau</h3><div class="chips">${Object.keys(CONFIG.BODIES).map(b => `<button class="chip ${vw.body === b ? 'on' : ''}" data-act="buyBody" data-b="${b}">${CONFIG.CARGO[b].icon} ${CONFIG.BODIES[b]}</button>`).join('')}</div>
+    <p class="small">Fährt: ${goodsOfBody(vw.body).map(g => goodLine(g)).join(' · ')}</p>
     <div class="chips"><button class="chip ${vw.withDriver !== false ? 'on' : ''}" data-act="buyDriver">👤 mit Fahrer für die aktuelle Schicht (+${fmtMoney(CONFIG.DRIVER_HIRE)})</button></div>`;
   const full = depotSlotsUsed(d) >= CONFIG.DEPOT_SLOTS[d.lvl - 1];
   for (const [k, T] of Object.entries(CONFIG.VEHICLES)) {
@@ -1663,8 +1793,9 @@ function viewCity() {
     const d = CONFIG.BIZ[b.type], st = S.biz[b.i];
     h += `<div class="card"><div class="row"><b>${d.icon} ${esc(b.name)}</b><span class="small muted">${st.mult > 1 ? '×' + fmtNum(st.mult, 1) : ''}</span></div>`;
     if (d.out) h += `<div class="small">stellt her: ${goodLine(d.out, st.stock[d.out] || 0)} auf Lager (${fmtInt(bizRate(b))}/Spielstd.)</div>${bar((st.stock[d.out] || 0) / outCap(b), '#b8891e')}`;
-    for (const g of d.in || []) h += `<div class="small" style="margin-top:4px">braucht: ${goodLine(g)} · Lager ${fmtInt(st.stock[g] || 0)}/${fmtInt(inTarget(b))} · zahlt <b>×${fmtNum(demandMult(b, g), 2)}</b></div>${bar((st.stock[g] || 0) / inTarget(b))}`;
+    for (const g of d.in || []) h += `<div class="small" style="margin-top:4px">braucht: ${goodLine(g)} · Lager ${fmtInt(st.stock[g] || 0)}/${fmtInt(inTarget(b, g))} · zahlt <b>×${fmtNum(demandMult(b, g), 2)}</b></div>${bar((st.stock[g] || 0) / inTarget(b, g))}`;
     if (d.in) h += `<div class="small muted">Dein Ruf hier: ${Math.round(repOf(b.i))}</div>`;
+    h += bizActions(b, now);
     h += `</div>`;
   }
   const riv = S.rivals.filter(r => r.depots.includes(c.i) || r.rels.some(x => BIZ[x.from].city === c.i || BIZ[x.to].city === c.i));
@@ -1673,6 +1804,20 @@ function viewCity() {
   if (S.depots.length && !depotAtCity(c.i)) h += `<button class="btn sec full" data-act="depotHere" data-c="${c.i}">Depot hier gründen</button>`;
   if (S.depots.length) h += `<button class="btn sec full" data-act="lineFrom" data-c="${c.i}">Neue Linie ab ${esc(c.name)}</button>`;
   void now; return h;
+}
+
+/* Betrieb beeinflussen: Ausbau, Exklusivvertrag, Kauf */
+function bizActions(b, now) {
+  const d = CONFIG.BIZ[b.type], st = S.biz[b.i], inv = st.inv || 0, tags = [];
+  if (inv) tags.push(`🏗️ Ausbau ${inv}/${CONFIG.BIZ_INVEST_STEPS} (+${Math.round(inv * CONFIG.BIZ_INVEST_BONUS * 100)} %)`);
+  if (exclusive(b, now)) tags.push(`🔒 exklusiv für dich · noch <span data-t="${st.excl}"></span>`);
+  if (st.own) tags.push(`🏭 gehört dir · ${fmtMoney(bizHourValue(b) * bizMult(b) * CONFIG.BIZ_OWN_SHARE * CONFIG.TIME_FACTOR)}/Std. bei voller Produktion`);
+  let h = tags.length ? `<div class="small" style="margin-top:4px">${tags.join(' · ')}</div>` : '';
+  h += `<div class="chips" style="margin:6px 0 0">`;
+  if (inv < CONFIG.BIZ_INVEST_STEPS) h += `<button class="chip" data-act="bizInvest" data-b="${b.i}">🏗️ Ausbau +${Math.round(CONFIG.BIZ_INVEST_BONUS * 100)} % (${fmtMoney(bizInvestCost(b))})</button>`;
+  if (d.out) h += `<button class="chip" data-act="bizExcl" data-b="${b.i}">🔒 Exklusiv ${CONFIG.BIZ_EXCL_DAYS} Tage (${fmtMoney(exclCost())})</button>`;
+  if (d.out) h += st.own ? `<button class="chip" data-act="bizSell" data-b="${b.i}">Verkaufen (${fmtMoney(bizPrice(b) * CONFIG.BIZ_SELL_FACTOR)})</button>` : `<button class="chip" data-act="bizBuy" data-b="${b.i}">🏭 Kaufen (${fmtMoney(bizPrice(b))})</button>`;
+  return h + `</div>`;
 }
 
 /* ---------- Ansicht: Firma (Ziele, Finanzen, Markt, Rangliste, Berichte) ---------- */
@@ -1759,7 +1904,7 @@ const LOGO = `<svg width="84" height="84" viewBox="0 0 84 84"><circle cx="42" cy
   <path d="M22 54 L36 32 L50 46 L62 26" fill="none" stroke="#b8891e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="22" cy="54" r="5" fill="#f4efe3"/><circle cx="62" cy="26" r="5" fill="#f4efe3"/></svg>`;
 function showMainMenu() {
   const has = S && S.depots.length;
-  openModal(`<div class="title-logo">${LOGO}<h1>Kurs &amp; Fracht</h1><small>Spedition im ${WORLD.name} · v${CONFIG.VERSION}</small></div>
+  openModal(`<div class="title-logo">${LOGO}<h1>Kurs &amp; Fracht</h1><small>Spedition in ${WORLD.name} · v${CONFIG.VERSION}</small></div>
     ${has ? '<button class="btn full" data-act="resume">Weiterspielen</button>' : '<button class="btn full" data-act="newGameMenu">Neues Spiel</button>'}
     <button class="btn sec full" data-act="help">Anleitung</button>
     <button class="btn sec full" data-act="toggleSound">Ton: ${S.settings.sound ? 'an' : 'aus'}</button>
@@ -1777,9 +1922,11 @@ function showNewGame() {
 function showHelp() {
   openModal(`<h2>Anleitung</h2><ul>
     <li><b>Ziel:</b> Baue ein Transportnetz und werde Marktführer. Die Kampagne (Firma → Ziele) schaltet Schritt für Schritt Fahrzeuge, Disponenten, Ausschreibungen und die Bahn frei. Danach geht es endlos mit Rangliste weiter.</li>
-    <li><b>Wirtschaft:</b> Jede Stadt hat Betriebe. Höfe, Wälder, Gruben, Milchhöfe und Ölfelder stellen Rohstoffe her. Werke machen daraus Mehl, Möbel, Stahl, Käse oder Kraftstoff. Supermärkte, Möbelhäuser, Baustoffhändler und Tankstellen verbrauchen sie. Stadt antippen zeigt Lager und Nachfrage.</li>
+    <li><b>Wirtschaft:</b> Jede der 85 Städte hat echte Branchen ihrer Region (Ruhrgebiet Kohle und Stahl, Häfen Öl und Erz, Bayern Milch …). Ketten: Getreide → Mühle → Mehl, Mehl + Gemüse → Lebensmittelwerk → Supermarkt, Holz → Möbelwerk → Möbelhaus, Erz + Kohle → Stahlwerk → Stahl, Rohöl → Raffinerie/Chemiewerk → Kraftstoff/Kunststoff, Stahl + Kunststoff → Autowerk → Autohaus, Milch → Molkerei → Käse, Kohle → Kraftwerk. Stadt antippen zeigt Lager und Nachfrage.</li>
+    <li><b>Betriebe beeinflussen</b> (im Stadtfenster): Ausbau finanzieren (+25 % je Stufe), Exklusivvertrag (die Konkurrenz lädt dort nicht) oder den Betrieb kaufen (Anteil am Warenwert der Produktion).</li>
+    <li><b>Was passt?</b> Flotte → „Was passt?“ zeigt Fahrzeugtypen, Aufbauten und Waren. Der Warenfilter in der Flotte zeigt, welche Fahrzeuge eine Ware fahren können.</li>
     <li><b>Erlös:</b> Menge × km × Frachtsatz × Nachfrage des Empfängers (×0,6 bei vollem Lager bis ×1,5 bei leerem). Liefern alle dasselbe an einen Ort, sinkt der Preis dort.</li>
-    <li><b>Linien:</b> Stopps nacheinander auf der Karte antippen. Fahrzeuge fahren die Stopps im Kreis, entladen, was gebraucht wird, und laden, was ein späterer Stopp braucht. Der Aufbau muss zur Ware passen.</li>
+    <li><b>Linien:</b> Stopps nacheinander auf der Karte antippen. Fahrzeuge fahren die Stopps im Kreis, entladen, was gebraucht wird, und laden, was ein späterer Stopp braucht. Je Stopp kannst du festlegen, welche Ware geladen wird (aus, 25–100 % der Ladefläche) und ob entladen wird. Der Aufbau muss zur Ware passen.</li>
     <li><b>Schichten:</b> 1 Spieltag = 3 echte Stunden, 3 Schichten zu je 1 Std. (Früh, Spät, Nacht). Ein Fahrzeug fährt nur, wenn für die laufende Schicht ein Fahrer eingeteilt ist. Nachts +25 % Lohn, dafür schneller.</li>
     <li><b>Kosten:</b> Leasing/Versicherung und Depotmiete laufen immer, Fahrer werden in ihrer Schicht bezahlt – auch wenn sie stehen. Dazu Diesel pro km und Wartung. Leerlauf kostet!</li>
     <li><b>Eilaufträge:</b> Unter Aufträge – feste Bezahlung, knappe Frist, du wählst das Fahrzeug.</li>
@@ -1797,11 +1944,11 @@ function showBackup() {
     <button class="btn full" data-act="exportFile">Als Datei herunterladen</button><button class="btn sec full" data-act="exportCopy">In die Zwischenablage kopieren</button>
     <h3>Import</h3><input class="inp" id="impFile" type="file" accept=".json,.txt,application/json,text/plain">
     <textarea class="inp" id="impText" rows="3" placeholder="… oder Spielstand hier einfügen" style="resize:vertical"></textarea>
-    <button class="btn sec full" data-act="importGo">Importieren</button><p class="small muted">Dein jetziger Stand bleibt als Sicherung im Browser (kursfracht2_importbak). Stände aus Version 0.x passen nicht zu 2.0.</p>
+    <button class="btn sec full" data-act="importGo">Importieren</button><p class="small muted">Dein jetziger Stand bleibt als Sicherung im Browser (kursfracht3_importbak). Stände aus älteren Versionen (0.x, 2.0) passen nicht zur Deutschland-Karte.</p>
     <button class="btn sec full" data-act="menu">Zurück</button>`, 'backup');
 }
 function showReport() { S.unseenReport = false; const r = S.reports[0]; if (!r) return; openModal(`<h2>📄 Bericht</h2>${reportHtml(r)}<button class="btn full" data-act="modalClose">Weiter</button>`); }
-function showWon() { openModal(`<h2>🏆 Ganz Lindmark!</h2><p>Du hast die Kampagne gewonnen. Ab jetzt läuft der Endlos-Modus: Halte deine Marktführung und steige in der Rangliste nach Firmenwert.</p><button class="btn full" data-act="modalClose">Weiter</button>`); }
+function showWon() { openModal(`<h2>🏆 Ganz Deutschland!</h2><p>Du hast die Kampagne gewonnen. Ab jetzt läuft der Endlos-Modus: Halte deine Marktführung und steige in der Rangliste nach Firmenwert.</p><button class="btn full" data-act="modalClose">Weiter</button>`); }
 /* ---------- Ton (Web Audio, erst nach Interaktion) ---------- */
 let AC = null;
 function ensureAudio() { try { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); else if (AC.state === 'suspended') AC.resume(); } catch (e) { } }
@@ -1906,6 +2053,12 @@ const ACTIONS = {
   cancelMode() { ui.lineDraft = null; ui.railA = null; setMode(null); },
   line(d) { ui.tab = 'lines'; ui.view = { type: 'line', id: +d.id }; },
   lineAdd(d) { addLineVeh(+d.l, +d.v); },
+  bizInvest(d) { const b = BIZ[+d.b]; confirmBox('Ausbau finanzieren', `${esc(b.name)} dauerhaft +${Math.round(CONFIG.BIZ_INVEST_BONUS * 100)} % Leistung (Produktion bzw. Bedarf) für <b>${fmtMoney(bizInvestCost(b))}</b>? Das hilft auch der Konkurrenz, wenn sie hier lädt.`, 'Finanzieren', () => { investBiz(b.i); renderAll(); }); return false; },
+  bizExcl(d) { const b = BIZ[+d.b]; confirmBox('Exklusivvertrag', `${CONFIG.BIZ_EXCL_DAYS} Spieltage lang lädt nur noch deine Spedition bei ${esc(b.name)}. Kosten <b>${fmtMoney(exclCost())}</b>. Läuft schon einer, wird er verlängert.`, 'Abschließen', () => { exclBiz(b.i); renderAll(); }); return false; },
+  bizBuy(d) { const b = BIZ[+d.b]; confirmBox('Betrieb kaufen', `${esc(b.name)} für <b>${fmtMoney(bizPrice(b))}</b> kaufen? Du bekommst ${Math.round(CONFIG.BIZ_OWN_SHARE * 100)} % vom Warenwert der Produktion. Verkauf jederzeit für ${Math.round(CONFIG.BIZ_SELL_FACTOR * 100)} %.`, 'Kaufen', () => { buyBiz(b.i); renderAll(); }); return false; },
+  bizSell(d) { const b = BIZ[+d.b]; confirmBox('Betrieb verkaufen?', `${esc(b.name)} für <b>${fmtMoney(bizPrice(b) * CONFIG.BIZ_SELL_FACTOR)}</b> verkaufen?`, 'Verkaufen', () => { sellBiz(b.i); renderAll(); }, true); return false; },
+  fgood(d) { ui.fgood = d.g || null; },
+  stopRule(d) { setStopRule(+d.l, +d.i, d.k, d.g, +d.f); },
   lineMin(d) { const l = lineById(+d.l); if (l) { l.minLoad = +d.f; act(); save(); } },
   lineRemove(d) { removeLineVeh(+d.v); },
   lineDelete(d) { confirmBox('Linie löschen?', 'Die Fahrzeuge fahren mit ihrer Ladung zurück ins Depot.', 'Löschen', () => { deleteLine(+d.l); ui.view = null; renderAll(); }, true); return false; },
@@ -2010,7 +2163,7 @@ function validCore(d) {
   return V.obj(d) && d.game === CONFIG.GAME_ID && V.int(d.v, 1, CONFIG.SAVE_VERSION) && CONFIG.TEMPI[d.tempo] && V.num(d.t0) && V.num(d.money) && V.int(d.nextId, 1, 1e12)
     && ['depots', 'licenses', 'vehicles', 'drivers', 'lines', 'rails', 'biz', 'rush', 'tenders', 'contracts', 'rivals', 'events', 'reports', 'ledger', 'recent'].every(k => V.arr(d[k]))
     && V.obj(d.stats) && V.obj(d.fin) && V.obj(d.settings) && V.obj(d.goalsDone) && V.int(d.goal, 0, CONFIG.GOALS.length) && V.num(d.loan) && V.num(d.ecoT) && V.int(d.lastDay, 1, 1e7)
-    && d.licenses.every(r => V.int(r, 0, WORLD.regions.length - 1)) && d.biz.length === BIZ.length && d.biz.every(b => V.obj(b) && V.obj(b.stock) && V.num(b.mult) && Object.keys(b.stock).every(g => V.good(g) && V.num(b.stock[g])));
+    && d.licenses.every(r => V.int(r, 0, WORLD.regions.length - 1)) && d.biz.length === BIZ.length && d.biz.every(b => V.obj(b) && V.obj(b.stock) && V.num(b.mult) && (b.inv == null || V.int(b.inv, 0, CONFIG.BIZ_INVEST_STEPS)) && (b.excl == null || V.num(b.excl)) && (b.own == null || typeof b.own === 'boolean') && Object.keys(b.stock).every(g => V.good(g) && V.num(b.stock[g])));
 }
 function validFleet(d) {
   const dep = new Set(d.depots.map(x => x.id)), veh = new Set(d.vehicles.map(v => v.id)), lines = new Set(d.lines.map(l => l.id));
@@ -2018,7 +2171,7 @@ function validFleet(d) {
     && d.vehicles.every(v => V.obj(v) && V.num(v.id) && CONFIG.VEHICLES[v.type] && CONFIG.VEHICLES[v.type].cap[v.body] && dep.has(v.depot) && V.str(v.name, 60) && V.num(v.cond) && V.city(v.at)
       && (v.home == null || V.city(v.home)) && V.step(v.step) && V.job(v.job) && (v.line == null || lines.has(v.line)) && V.int(v.lineIdx, 0, 100) && V.arr(v.load) && v.load.every(V.lot) && V.obj(v.st))
     && d.drivers.every(x => V.obj(x) && V.num(x.id) && V.str(x.name, 60) && V.int(x.shift, 0, 2) && (x.vehId == null || veh.has(x.vehId)))
-    && d.lines.every(l => V.obj(l) && V.num(l.id) && V.arr(l.stops) && l.stops.length >= 2 && l.stops.length <= 12 && l.stops.every(V.city) && V.str(l.name, 80) && V.str(l.color, 10) && V.obj(l.days) && (l.minLoad == null || [0, 0.5, 1].includes(l.minLoad)))
+    && d.lines.every(l => V.obj(l) && V.num(l.id) && V.arr(l.stops) && l.stops.length >= 2 && l.stops.length <= 12 && l.stops.every(V.city) && V.str(l.name, 80) && V.str(l.color, 10) && V.obj(l.days) && (l.minLoad == null || [0, 0.5, 1].includes(l.minLoad)) && (l.rules == null || (V.obj(l.rules) && Object.entries(l.rules).every(([k, r]) => V.int(+k, 0, 11) && V.obj(r) && (!r.load || Object.entries(r.load).every(([g, x]) => V.good(g) && V.num(x) && x >= 0 && x <= 1)) && (!r.unload || Object.entries(r.unload).every(([g, x]) => V.good(g) && x === false))))))
     && d.rails.every(r => V.obj(r) && V.city(r.a) && V.city(r.b) && V.num(r.km));
 }
 function validMarket(d) {
@@ -2038,7 +2191,7 @@ function validateState(d) {
 /* ---------- Export und Import ---------- */
 function exportText() { S.lastSeen = Date.now(); return JSON.stringify(S); }
 function exportFile() {
-  const d = new Date(), name = `kurs-und-fracht-2-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.json`;
+  const d = new Date(), name = `kurs-und-fracht-3-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.json`;
   const url = URL.createObjectURL(new Blob([exportText()], { type: 'application/json' })), a = document.createElement('a');
   a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
   toast(`💾 ${name} gespeichert`, 'good');
@@ -2055,7 +2208,7 @@ function importGo() {
     let data = null; try { data = validateState(JSON.parse(txt)); } catch (e) { data = null; }
     if (!data) { toast('Kein gültiger Spielstand (Format oder Inhalt passt nicht).', 'bad'); return; }
     confirmBox('Spielstand importieren?', `Ziel ${data.goal + 1}, ${fmtMoney(data.money)}, ${data.vehicles.length} Fahrzeuge, ${data.depots.length} Depots. Dein jetziger Stand wird ersetzt, bleibt aber als Sicherung im Browser.`, 'Importieren', () => {
-      try { localStorage.setItem('kursfracht2_importbak', JSON.stringify(S)); } catch (e) { }
+      try { localStorage.setItem('kursfracht3_importbak', JSON.stringify(S)); } catch (e) { }
       S = data; saveBlocked = false; tickWorld(nowT(), false);
       ui.tab = null; ui.view = null; ui.sel = -1; ui.focusVeh = null; setMode(null); act(); save(); renderAll(); toast('💾 Spielstand importiert', 'good');
     });
@@ -2071,7 +2224,7 @@ function importGo() {
 const FIREBASE = { apiKey: 'AIzaSyBO3EN23BYiTPUcskWxzRivh97V12PZQs0', authDomain: 'buehne-6fb88.firebaseapp.com', projectId: 'buehne-6fb88',
   storageBucket: 'buehne-6fb88.firebasestorage.app', messagingSenderId: '364427971999', appId: '1:364427971999:web:8b82434ff905d08bdc01aa' };
 const CLOUD_SDK = 'https://www.gstatic.com/firebasejs/12.6.0/';
-const CLOUD_FLAG = 'kursfracht_cloud', CLOUD_META = 'kursfracht2_cloudmeta', CLOUD_BAK = 'kursfracht2_cloudbak';
+const CLOUD_FLAG = 'kursfracht_cloud', CLOUD_META = 'kursfracht3_cloudmeta', CLOUD_BAK = 'kursfracht3_cloudbak';
 const CLOUD_MAX = 900000;   // gleiche Grenze wie in den Firestore-Regeln
 const CLOUD_ERR = {
   'auth/invalid-email': 'Die E-Mail-Adresse ist ungültig', 'auth/missing-email': 'Bitte eine E-Mail-Adresse eingeben',
