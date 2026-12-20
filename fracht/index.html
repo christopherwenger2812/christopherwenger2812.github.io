@@ -11,6 +11,10 @@
 <!--
   Kurs & Fracht 3.0 – Logistik-Wirtschaftsspiel in Deutschland
   Änderungsprotokoll
+  v4.1.4 (2026-12-19): Fix: Restladung, die kein Stopp der Linie abnimmt, wird am nächsten Stopp entsorgt (blockierte sonst die Ladefläche).
+  v4.1.3 (2026-12-19): Balancing: 7,5-Tonner Kipper 15 t statt 12 t.
+  v4.1.2 (2026-12-18): Restladung zuhause verkaufen, Rest entsorgen; Wartung bis zur eigenen Werkstatt aufschieben (max. 15 % unter Schwelle).
+  v4.1.1 (2026-12-18): Fix: „Jetzt warten“ während einer Wartung löste eine zweite Wartung aus; Eilaufträge nur an Fahrzeuge mit freier Ladefläche.
   v4.1.0 (2026-12-18): Linienverwaltung (Liste mit Kennzahlen und Hinweisen, bearbeiten, kopieren, umdrehen); Fahrer mit Erfahrung,
                        Bewerbern, Schichtplan und Lücken füllen; Fahrzeugliste mit Gruppen, Sortierung, Mehrfachauswahl, Umbenennen,
                        Gewinn je Tag; Wartung mit Schwelle, „Jetzt warten“, Werkstatt im Depot, HU mit Fahrverbot; Eilaufträge nahe
@@ -222,7 +226,7 @@ table.plan td.c{text-align:center;width:24%}.slot{border:1px solid var(--line);b
    1. CONFIG – alle Balancing-Werte und Konstanten an einer Stelle
    ========================================================= */
 const CONFIG = {
-  VERSION: '4.1.0',
+  VERSION: '4.1.4',
   DEBUG: /[?&]debug=1/.test(location.search),
   GAME_ID: 'kf4',                 // markiert Spielstände ab 4.0 (neue Wirtschaft); ältere Stände passen nicht und bleiben unangetastet
   SAVE_KEY: 'kursfracht4_save',
@@ -347,7 +351,7 @@ const CONFIG = {
   // Fahrzeuge (fixH = Leasing/Versicherung je echter Stunde, costKm = Diesel + Maut je km auf der Autobahn; maut = davon Maut, entfällt auf Landstraßen)
   VEHICLES: {
     van:  { name: 'Transporter', price: 3000,  cap: { box: 10, cool: 8 },                      speed: 1.10, costKm: 1.05, maut: 0,   fixH: 28,  depotLvl: 1, goal: 0 },
-    t75:  { name: '7,5-Tonner',  price: 8000,  cap: { box: 14, cool: 12, bulk: 12, tank: 12 }, speed: 1.00, costKm: 2.24, maut: 0.6, fixH: 63,  depotLvl: 1, goal: 0 },
+    t75:  { name: '7,5-Tonner',  price: 8000,  cap: { box: 14, cool: 12, bulk: 15, tank: 12 }, speed: 1.00, costKm: 2.24, maut: 0.6, fixH: 63,  depotLvl: 1, goal: 0 },
     t18:  { name: '18-Tonner',   price: 16000, cap: { box: 22, cool: 20, bulk: 20, tank: 20, car: 5 }, speed: 0.95, costKm: 2.6, maut: 0.9, fixH: 112, depotLvl: 2, goal: 3 },
     semi: { name: 'Sattelzug',   price: 28000, cap: { box: 33, cool: 30, bulk: 30, tank: 30, car: 9 }, speed: 0.90, costKm: 3.2, maut: 1.3, fixH: 182, depotLvl: 3, goal: 4 },
     zug:  { name: 'Güterzug',    price: 60000, cap: { box: 120, cool: 100, bulk: 140, tank: 120, car: 40 }, speed: 1.60, costKm: 9.8, maut: 0, fixH: 315, rail: true, goal: 5 },
@@ -357,7 +361,8 @@ const CONFIG = {
   SELL_VALUE: 0.6,               // Restwert neuer Fahrzeuge (sinkt mit dem Zustand bis auf 40 % davon)
   WEAR_PER_KM: 0.02, MAINT_AT: 40, MAINT_COST: 0.2, MAINT_MIN: 4,   // Wartung unterwegs, sobald Zustand < 40 %
   WEAR_SLOW_BELOW: 50, WEAR_MIN_SPEED: 0.75,
-  MAINT_STEPS: [30, 40, 50, 70],          // Wartungsschwelle je Fahrzeug wählbar (Standard MAINT_AT)
+  MAINT_STEPS: [30, 40, 50, 70],
+  MAINT_DEFER: 15,                        // mit eigener Werkstatt: Wartung bis 15 Prozentpunkte unter der Schwelle aufschieben          // Wartungsschwelle je Fahrzeug wählbar (Standard MAINT_AT)
   // Werkstatt: Stufe 0 = Fremdwerkstatt unterwegs (teurer, langsamer), 1–3 = eigene Werkstatt im Depot
   WS: [{ name: 'Fremdwerkstatt', cost: 1.5, min: 8 }, { name: 'Werkstatt', cost: 1.0, min: 4 }, { name: 'Werkstatt', cost: 0.85, min: 3 }, { name: 'Werkstatt', cost: 0.7, min: 2 }],
   WS_COST: [20000, 40000, 80000], WS_RENT_H: [0, 50, 90, 150],
@@ -898,7 +903,7 @@ function stepDone(v, t, sum) {
     if (s.d) addDriverXp(s.d, s.km, sum);
     if (!offroad(v)) addTraffic(s.path);
     arrive(v, t, sum);
-  } else if (s.k === 'maint') { v.cond = 100; if (s.hu) v.hu = gameDay(t) + CONFIG.HU_DAYS; continueVeh(v, t, sum); }
+  } else if (s.k === 'maint') { v.cond = 100; v.maintNow = false; if (s.hu) v.hu = gameDay(t) + CONFIG.HU_DAYS; continueVeh(v, t, sum); }
   else continueVeh(v, t, sum);
 }
 function arrive(v, t, sum) {
@@ -909,10 +914,11 @@ function arrive(v, t, sum) {
 /* Was macht das Fahrzeug als Nächstes? Wartung → Auftrag → Linie → nach Hause → bereit */
 function continueVeh(v, t, sum) {
   if (v.step) return;
-  if (v.cond < maintAtOf(v) || v.maintNow) { doMaint(v, t, false); return; }
+  if (v.maintNow || (v.cond < maintAtOf(v) && !deferMaint(v))) { doMaint(v, t, false); return; }
   if (v.job) { const next = v.job.plan[0]; if (next != null && !startDrive(v, next, t)) jobArrive(v, t, sum); return; }
   if (v.line) { const l = lineById(v.line); if (!l) { v.line = null; return continueVeh(v, t, sum); } const to = l.stops[v.lineIdx % l.stops.length]; if (!startDrive(v, to, t)) lineArrive(v, t, sum); return; }
   if (v.at !== homeCity(v)) startDrive(v, homeCity(v), t);
+  else if (v.load.length) clearLoad(v, t, sum);
 }
 /* Wenn sich etwas ändert (Fahrer zugewiesen, Linie, Auftrag): stehendes Fahrzeug anstoßen */
 function wakeVeh(v, t) { if (!v.step || v.step.k === 'wait') { v.step = null; continueVeh(v, t, newSum()); } }
@@ -1015,6 +1021,7 @@ function lineArrive(v, t, sum) {
   const R = stopRule(l, i), goods = lineLoadGoods(l, i).filter(g => R.load[g] !== 0), lim = {};
   for (const g of goods) lim[g] = capOf(v) * (R.load[g] == null ? 1 : R.load[g]);
   let n = unloadHere(v, t, sum, null, g => R.unload[g] !== false);
+  dropDeadCargo(v, l, sum);
   for (const g of Object.keys(R.store)) if (R.store[g] === 'in') n += storeIn(v, g);
   n += loadHere(v, t, goods, lim);
   for (const g of Object.keys(R.store)) if (R.store[g] === 'out') n += storeOut(v, g);
@@ -1094,8 +1101,7 @@ function jobArrive(v, t, sum) {
     j.phase = 'home'; j.plan = [homeCity(v)]; startWork(v, t, n); return;
   }
   if (j.phase === 'home' && v.at === homeCity(v)) {
-    if (v.load.length && j.kind === 'dispo') unloadHere(v, t, sum);
-    v.load = v.load.filter(l => !l.rush); v.job = null; sum.back.push(v.id); continueVeh(v, t, sum); return;
+    v.load = v.load.filter(l => !l.rush); v.job = null; if (v.load.length) clearLoad(v, t, sum); sum.back.push(v.id); continueVeh(v, t, sum); return;
   }
   continueVeh(v, t, sum);
 }
@@ -1113,7 +1119,7 @@ function genRush(t) {
   return { id: nid(), g, from: sb.city, to: db.city, biz: db.i, firm: db.name, amt, km, pay: Math.round(CONFIG.RUSH_BASE + amt * km * CONFIG.GOODS[g].rate * CONFIG.RUSH_MULT),
     deadlineDur: Math.round(driveMs * CONFIG.RUSH_DEADLINE + 2 * workMs(amt) + 3 * 60000), expires: t + randInt(CONFIG.RUSH_LIFE_MIN[0], CONFIG.RUSH_LIFE_MIN[1]) * 60000 };
 }
-function rushVehicles(o) { return S.vehicles.filter(v => !offroad(v) && vehFree(v) && !huOver(v, nowT()) && v.body === goodCargo(o.g) && capOf(v) >= o.amt); }
+function rushVehicles(o) { return S.vehicles.filter(v => !offroad(v) && vehFree(v) && !huOver(v, nowT()) && v.body === goodCargo(o.g) && capOf(v) - loadUnits(v) >= o.amt); }   // nur mit genug freier Ladefläche
 function rushEstimate(o, v) {
   const km = D(homeCity(v), o.from) + o.km + D(o.to, homeCity(v)), ms = km / (CONFIG.KM_PER_MIN * VEH(v).speed * condFactor(v)) * 60000 + 2 * workMs(o.amt);
   const cost = km * (VEH(v).costKm + maintKm(VEH(v))) * tempo().cost, deliverMs = (D(homeCity(v), o.from) + o.km) / (CONFIG.KM_PER_MIN * VEH(v).speed * condFactor(v)) * 60000 + 2 * workMs(o.amt);
@@ -1822,7 +1828,7 @@ function doMaint(v, t, withHu) {
   v.maintNow = false; v.idleWhy = null;
 }
 function setMaintAt(ids, pct) { if (!CONFIG.MAINT_STEPS.includes(pct)) return; for (const id of ids) { const v = vehById(id); if (v) v.maintAt = pct; } act(); save(); }
-function maintNowVeh(vid) { const v = vehById(vid); if (!v) return; v.maintNow = true; if (!v.step || v.step.k === 'wait') { v.step = null; continueVeh(v, nowT(), newSum()); } act(); save(); }
+function maintNowVeh(vid) { const v = vehById(vid); if (!v || (v.step && v.step.k === 'maint')) return; v.maintNow = true; if (!v.step || v.step.k === 'wait') { v.step = null; continueVeh(v, nowT(), newSum()); } act(); save(); }
 function huNow(ids) {
   const t = nowT(); let n = 0;
   for (const id of ids) { const v = vehById(id); if (!v || !huDue(v, t) || (v.step && v.step.k !== 'wait')) continue; v.step = null; doMaint(v, t, true); n++; }
@@ -1832,6 +1838,27 @@ function upgradeWs(did) {
   const d = depotById(did); if (!d || (d.ws || 0) >= CONFIG.WS_COST.length) return;
   const cost = CONFIG.WS_COST[d.ws || 0]; if (S.money < cost) { toast('Zu wenig Geld', 'bad'); return; }
   book(nowT(), -cost, 'invest', `Werkstatt ${cityName(d.city)} Stufe ${(d.ws || 0) + 1}`); d.ws = (d.ws || 0) + 1; sfx('coin'); act(); save();
+}
+
+/* Wartung aufschieben, bis eine eigene Werkstatt erreicht ist – höchstens bis MAINT_DEFER Prozentpunkte unter die Schwelle */
+function deferMaint(v) {
+  if (wsLevel(v.at) || !S.depots.some(d => d.ws)) return false;
+  return v.cond >= maintAtOf(v) - CONFIG.MAINT_DEFER;
+}
+/* Restladung zuhause: was ein Betrieb hier nimmt, wird verkauft, der Rest entsorgt */
+function clearLoad(v, t, sum) {
+  if (!v.load.length) return;
+  unloadHere(v, t, sum);
+  const rest = v.load.filter(l => l.amt > 0);
+  if (rest.length) sum.info.push(`📦 ${v.name}: Restladung entsorgt (${rest.map(l => goodLine(l.g, Math.round(l.amt))).join(', ')})`);
+  v.load = [];
+}
+/* Ware, die kein Stopp der Linie abnimmt (z. B. Rest von einer früheren Linie), blockiert sonst für immer Platz: entsorgen */
+function dropDeadCargo(v, l, sum) {
+  const ok = new Set(); l.stops.forEach((c, k) => { for (const b of bizAt(c)) b.acc.forEach(g => ok.add(g)); const st = stopRule(l, k).store; Object.keys(st).forEach(g => { if (st[g] === 'in') ok.add(g); }); });
+  const dead = v.load.filter(x => !x.rush && !ok.has(x.g)); if (!dead.length) return;
+  v.load = v.load.filter(x => !dead.includes(x));
+  sum.info.push(`📦 ${v.name}: Restladung entsorgt (${dead.map(x => goodLine(x.g, Math.round(x.amt))).join(', ')}) – kein Stopp der Linie nimmt sie ab`);
 }
 /* =========================================================
    4. DARSTELLUNG
@@ -2326,8 +2353,8 @@ function maintBox(v, now) {
     <div class="small" style="margin-top:4px">Hauptuntersuchung fällig an Tag <b>${v.hu}</b>${over ? ' · <span style="color:#c0503a">überfällig – Fahrverbot</span>' : due ? ' · <span style="color:#c0503a">bald</span>' : ''}</div>
     <div class="small muted">Wartung jetzt in ${cityName(v.at)}: ${W.name}${wsLevel(v.at) ? ' Stufe ' + wsLevel(v.at) : ''} · ≈ ${fmtMoney(maintCost(v, v.at))}${due ? ` + HU ${fmtMoney(huCost(v, v.at))}` : ''} · ${W.min + (due ? CONFIG.HU_MIN : 0)} Min.</div>
     <div class="chips" style="margin:6px 0 0"><span class="small muted" style="align-self:center">automatisch ab</span>${CONFIG.MAINT_STEPS.map(p => `<button class="chip ${maintAtOf(v) === p ? 'on' : ''}" data-act="maintAt" data-v="${v.id}" data-p="${p}">${p} %</button>`).join('')}</div>
-    <div class="chips" style="margin:6px 0 0">${v.maintNow ? '<span class="tag ok">Wartung vorgemerkt (nächster Halt)</span>' : `<button class="chip" data-act="maintNow" data-v="${v.id}">🔧 Jetzt warten</button>`}${due ? `<button class="chip ${over ? 'on' : ''}" data-act="huNow" data-v="${v.id}" ${busy ? 'disabled' : ''}>HU durchführen</button>` : ''}</div>
-    <p class="small muted" style="margin:4px 0 0">Eigene Werkstatt im Depot (Depots-Reiter) ist günstiger und schneller als die Fremdwerkstatt (+50 %). Wartung in den ${CONFIG.HU_WARN_DAYS} Tagen vor der HU erledigt sie mit.</p></div>`;
+    <div class="chips" style="margin:6px 0 0">${v.step && v.step.k === 'maint' ? '<span class="tag ok">wird gerade gewartet</span>' : v.maintNow ? '<span class="tag ok">Wartung vorgemerkt (nächster Halt)</span>' : `<button class="chip" data-act="maintNow" data-v="${v.id}">🔧 Jetzt warten</button>`}${due ? `<button class="chip ${over ? 'on' : ''}" data-act="huNow" data-v="${v.id}" ${busy ? 'disabled' : ''}>HU durchführen</button>` : ''}</div>
+    <p class="small muted" style="margin:4px 0 0">Eigene Werkstatt im Depot (Depots-Reiter) ist günstiger und schneller als die Fremdwerkstatt (+50 %). Wartung in den ${CONFIG.HU_WARN_DAYS} Tagen vor der HU erledigt sie mit. Mit eigener Werkstatt wartet das Fahrzeug bis ${CONFIG.MAINT_DEFER} % unter der Schwelle, um dorthin zu kommen.</p></div>`;
 }
 function viewVeh(v) {
   const now = nowT();
@@ -2650,7 +2677,7 @@ function showHelp() {
     <li><b>Linien verwalten:</b> Liste mit Gewinn, Auslastung und Hinweisen (Leerfahrten, fehlende Fahrer, falscher Aufbau, Wartung). In der Linie: Bearbeiten (Name, Farbe, Stopps verschieben/entfernen/hinzufügen), Kopieren, Umdrehen.</li>
     <li><b>Fahrer:</b> Schichtplan aller Fahrzeuge, Lücken mit einem Tipp füllen. Erfahrung wächst mit km (★ Fahrer, ★★ Profi, ★★★ Meister): schneller, weniger Verschleiß, mehr Lohn. Täglich neue Bewerber.</li>
     <li><b>Fahrzeuge:</b> Gruppieren, sortieren, mehrere auswählen (Linie, Fahrer, HU, Wartung, Verkauf), umbenennen, Gewinn je Tag.</li>
-    <li><b>Wartung & HU:</b> Wartungsschwelle je Fahrzeug, „Jetzt warten“. Eigene Werkstatt im Depot spart Geld und Zeit, sonst Fremdwerkstatt. HU alle ${CONFIG.HU_DAYS} Spieltage – überfällig heißt Fahrverbot.</li>
+    <li><b>Wartung & HU:</b> Wartungsschwelle je Fahrzeug, „Jetzt warten“. Eigene Werkstatt im Depot spart Geld und Zeit, sonst Fremdwerkstatt – mit eigener Werkstatt wird die Wartung bis 15 % unter die Schwelle aufgeschoben, bis das Fahrzeug dort ist. HU alle ${CONFIG.HU_DAYS} Spieltage – überfällig heißt Fahrverbot.</li>
     <li><b>Betriebe beeinflussen</b> (im Stadtfenster): Ausbau finanzieren (+25 % je Stufe), Exklusivvertrag (die Konkurrenz lädt dort nicht) oder den Betrieb kaufen (Anteil am Warenwert der Produktion).</li>
     <li><b>Was passt?</b> Flotte → „Was passt?“ zeigt Fahrzeugtypen, Aufbauten und Waren. Der Warenfilter in der Flotte zeigt, welche Fahrzeuge eine Ware fahren können.</li>
     <li><b>Erlös:</b> Menge × km × Frachtsatz × Nachfrage des Empfängers (×0,6 bei vollem Lager bis ×1,5 bei leerem). Liefern alle dasselbe an einen Ort, sinkt der Preis dort.</li>

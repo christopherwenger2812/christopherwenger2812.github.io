@@ -2,7 +2,7 @@
 
 Logistik-Wirtschaftsspiel in **Deutschland** (16 Länder, 100 echte Städte; Firmen und Konkurrenz sind erfunden). Du baust ein Transportnetz für eine Wirtschaft mit echtem Bedarf und kämpfst mit drei Konkurrenten um Kunden. Die Zeit läuft in Echtzeit weiter, auch wenn das Spiel geschlossen ist.
 
-- Version: **4.1.0** (steht im Hauptmenü)
+- Version: **4.1.4** (steht im Hauptmenü)
 - Eine Datei, Vanilla JavaScript, Canvas-Karte, mobile-first (Hoch- und Querformat)
 - 4.0 ist ein Neustart: ältere Stände bleiben im Browser liegen (`kursfracht_save` für 0.x, `kursfracht2_save` für 2.0, `kursfracht3_save` für 3.x)
 
@@ -11,7 +11,7 @@ Logistik-Wirtschaftsspiel in **Deutschland** (16 Länder, 100 echte Städte; Fir
 | Datei | Inhalt |
 |---|---|
 | `index.html` | Das ganze Spiel (HTML, CSS, JavaScript). Änderungsprotokoll als Kommentar ganz oben |
-| `sw.js` | Offline-Speicher (Service Worker, network-first, Cache `kursfracht-v16`) und Klick auf Benachrichtigungen |
+| `sw.js` | Offline-Speicher (Service Worker, network-first, Cache `kursfracht-v20`) und Klick auf Benachrichtigungen |
 | `manifest.webmanifest` | App-Name, Symbol, beide Ausrichtungen |
 | `icon-192.png`, `icon-512.png` | App-Symbole (auch für die Kachel auf der Startseite) |
 
@@ -72,7 +72,7 @@ Deutschland mit 16 Bundesländern und 100 Städten an ihrer echten Lage (Umriss,
 - **Linien verwalten:** kompakte Liste (sortierbar nach Gewinn, Problemen, Name) mit Gewinn heute/gestern, Auslastung (geladene ÷ mögliche Ladung bei Abfahrt) und Hinweisen: kein Fahrzeug, Schichten ohne Fahrer, nichts zu transportieren, falscher Aufbau, unter 35 % Auslastung, Verlust gestern, Fahrzeug steht, Wartung/HU bald. In der Linie: Bearbeiten (Name, Farbe, Stopps ↑ ↓ ✕, Stopp auf der Karte hinzufügen), Kopieren (ohne Fahrzeuge), Umdrehen. Fahrzeuge fahren nach einer Änderung zum nächsten noch vorhandenen Stopp weiter, Ladung bleibt, Regeln wandern mit ihrem Stopp.
 - **Fahrer:** Schichtplan-Tabelle (Fahrzeuge × Schichten, Lücken rot), „Alle Lücken füllen“ (erst freie Fahrer der Schicht, dann Aushilfen à 600 €), freie Fahrer direkt zuteilen. Erfahrung = gefahrene km: Neuling (0), ★ Fahrer (3.000 km: +3 % Tempo, −5 % Verschleiß, Lohn ×1,1), ★★ Profi (10.000: +6 %, −10 %, ×1,2), ★★★ Meister (25.000: +10 %, −15 %, ×1,35). Täglich 3 Bewerber mit Erfahrung (Einstellung 600 € × 1 / 1,5 / 2,5 / 4), Aushilfe (Neuling) immer verfügbar.
 - **Fahrzeuge:** kompakte Liste mit Gewinn heute, Auslastung, Zustand und Warnungen; gruppieren nach Depot, Linie oder Status, sortieren nach Name, Gewinn, Zustand, Auslastung. Mehrfachauswahl: auf Linie setzen, von Linie nehmen, Fahrer-Lücken füllen, HU, Wartungsschwelle, verkaufen (nur freie). Umbenennen (bis 30 Zeichen), Heute/Gestern mit Gewinn, km und Auslastung.
-- **Wartung & HU:** Wartung automatisch ab wählbarer Schwelle (30/40/50/70 %, Standard 40 %), je Fahrzeug, je Linie oder für mehrere; „Jetzt warten“ am nächsten Halt. Werkstatt im Depot: Stufe 1–3 für 20.000/40.000/80.000 €, Wartung 100/85/70 % der Kosten, 4/3/2 Min., Miete 50/90/150 €/Std. Ohne eigene Werkstatt: Fremdwerkstatt 150 %, 8 Min. Hauptuntersuchung alle 14 Spieltage (≈600 €, +3 Min.); Wartung in den 2 Tagen davor erledigt sie mit; Hinweis 2 Tage vorher; überfällig = Fahrverbot bis „HU durchführen“.
+- **Wartung & HU:** Wartung automatisch ab wählbarer Schwelle (30/40/50/70 %, Standard 40 %), je Fahrzeug, je Linie oder für mehrere; „Jetzt warten“ am nächsten Halt. Gibt es eine eigene Werkstatt, wird die automatische Wartung bis 15 % unter die Schwelle aufgeschoben, bis das Fahrzeug an einer Werkstatt ist. Restladung (z. B. nach dem Ende einer Linie) wird zuhause verkauft, wenn ein Betrieb sie nimmt, sonst entsorgt. Werkstatt im Depot: Stufe 1–3 für 20.000/40.000/80.000 €, Wartung 100/85/70 % der Kosten, 4/3/2 Min., Miete 50/90/150 €/Std. Ohne eigene Werkstatt: Fremdwerkstatt 150 %, 8 Min. Hauptuntersuchung alle 14 Spieltage (≈600 €, +3 Min.); Wartung in den 2 Tagen davor erledigt sie mit; Hinweis 2 Tage vorher; überfällig = Fahrverbot bis „HU durchführen“.
 - **Eilaufträge:** Abholung höchstens 90 km von einem Depot, bevorzugt Depots mit passendem Fahrzeug.
 - **Firma gestalten (Menü):** Name (bis 28 Zeichen), 8 Farben, Form (Kreis, Schild, Raute, Quadrat), 12 Symbole oder ein Kürzel aus bis zu 3 Zeichen. Erscheint im Kopf, in der Rangliste, bei Fahrzeugen und Depots auf der Karte.
 
@@ -97,7 +97,7 @@ Nach Ziel 9 geht es endlos weiter, gemessen an der Rangliste.
 | Fahrzeug | Preis | Ladung (Koffer/Kühl/Kipper/Tank/Autotransporter) | Diesel + Maut (Autobahn) | Leasing | Depot-Stufe | ab Ziel |
 |---|---|---|---|---|---|---|
 | Transporter | 3.000 € | 10 / 8 / – / – / – | 1,05 + 0 €/km | 28 €/Std. | 1 | Start |
-| 7,5-Tonner | 8.000 € | 14 / 12 / 12 / 12 / – | 1,64 + 0,60 €/km | 63 €/Std. | 1 | Start |
+| 7,5-Tonner | 8.000 € | 14 / 12 / 15 / 12 / – | 1,64 + 0,60 €/km | 63 €/Std. | 1 | Start |
 | 18-Tonner | 16.000 € | 22 / 20 / 20 / 20 / 5 | 1,70 + 0,90 €/km | 112 €/Std. | 2 | 3 |
 | Sattelzug | 28.000 € | 33 / 30 / 30 / 30 / 9 | 1,90 + 1,30 €/km | 182 €/Std. | 3 | 4 |
 | Güterzug | 60.000 € | 120 / 100 / 140 / 120 / 40 | 9,80 €/km | 315 €/Std. | – | 5 |
@@ -155,6 +155,10 @@ git push
 
 ## Versionen
 
+- **4.1.4** (19.12.2026): Restladung, die keine Station der Linie abnimmt, wird am nächsten Stopp entsorgt.
+- **4.1.3** (19.12.2026): 7,5-Tonner Kipper 15 t statt 12 t.
+- **4.1.2** (18.12.2026): Restladung zuhause verkaufen bzw. entsorgen; Wartung bis zur eigenen Werkstatt aufschieben (bis 15 % unter Schwelle).
+- **4.1.1** (18.12.2026): Fix doppelte Wartung, Eilaufträge nur mit freier Ladefläche.
 - **4.1.0** (18.12.2026): Linien-, Fahrer- und Fahrzeugverwaltung, Fahrer-Erfahrung und Bewerber, Wartung mit Werkstatt und HU, Eilaufträge nah am Depot. Format 2 mit Migration.
 
 - **4.0.1** (18.12.2026): Fix Neu/Gebraucht im Kaufen-Fenster, Gebrauchte nach Aufbau gefiltert.
