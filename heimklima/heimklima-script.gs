@@ -20,7 +20,7 @@
  * Telegram-Befehle → Auslöser → Telegram.
  */
 
-var VERSION_ = '2026.12.22-8';
+var VERSION_ = '2026.12.22-10';
 
 function doGet(e) {
   return out_({ ok: true, app: 'heimklima', version: VERSION_ });
@@ -175,6 +175,8 @@ function aktion_(p) {
     case 'abendaus':      return abendSchalten_(false);
     case 'nachtruhe':     return nachtruheSetzen_(p);
     case 'tgsofort':      return tgSofortSchalten_(p);
+    case 'alexa':         return out_({ ok: true, alexa: alexaStand_() });
+    case 'alexaspeichern': case 'alexaan': case 'alexaaus': case 'alexatest': case 'alexaweg': return alexaAktion_(p);
     case 'automationen':  return automationen_();
     case 'automation':    return automation_(p);
     case 'draussen':      return draussen_();
@@ -1286,6 +1288,138 @@ function wartungPruefen_() {
 }
 function hkTagMinusTage_(tag, n) { return tag_(new Date(tag + 'T12:00:00Z').getTime() - n * 86400000); }
 
+/* ---------- Alexa-Ansagen (Voice Monkey) ----------
+   Heimklima kann über den Alexa-Skill „Voice Monkey“ auf einem Echo ansagen lassen.
+   Der Token bleibt im Script (ALEXA_TOKEN) und geht nie an die App zurück, nur ob
+   einer hinterlegt ist. Was angesagt wird, rechnet das Script selbst – unabhängig
+   davon, ob Telegram an ist (eigener Stand ALEXA_STAND):
+   - fenster: alle Fenster, die seit X Minuten (Vorgabe 15) offen sind, einmal je Öffnen
+   - heizung: wie die Telegram-Fensterwarnung (offen und die Heizung läuft dort)
+   - kalt, feucht: mit den Grenzen der Warnungen, je Raum einmal am Tag
+   - dwd: amtliche Warnung ab Stufe 2 (markant), einmal je Warnung
+   In der Nachtruhe und bei /stumm schweigt Alexa ganz (auch bei Kälte) – Entscheidung
+   Christopher. Was in der Ruhe liegen bleibt, wird danach angesagt, falls es noch gilt. */
+var ALEXA_ARTEN_ = ['fenster', 'heizung', 'kalt', 'feucht', 'dwd'];
+function alexaEinst_() {
+  var e = eigen_('ALEXA', null) || {}, arten = {};
+  ALEXA_ARTEN_.forEach(function (k) { arten[k] = !e.arten || e.arten[k] !== false; });
+  var min = Math.round(Number(e.fensterMin)); if (!(min >= 5 && min <= 120)) min = 15;
+  return { an: e.an === true, device: typeof e.device === 'string' ? e.device : '', arten: arten, fensterMin: min };
+}
+function alexaStand_() {
+  var props = PropertiesService.getScriptProperties(), e = alexaEinst_();
+  return { hinterlegt: !!props.getProperty('ALEXA_TOKEN'), device: e.device, an: e.an, arten: e.arten, fensterMin: e.fensterMin,
+           zuletzt: Number(props.getProperty('ALEXA_ZULETZT') || 0), letzteAnsage: props.getProperty('ALEXA_TEXT') || '', fehler: props.getProperty('ALEXA_FEHLER') || '' };
+}
+var VM_FEHLER_ = { INVALID_TOKEN: 'Der Voice-Monkey-Token stimmt nicht.', UNAUTHORIZED: 'Der Voice-Monkey-Token fehlt.', DEVICE_NOT_FOUND: 'Diese Geräte-ID gibt es in deinem Voice-Monkey-Konto nicht.',
+  MISSING_DEVICE: 'Die Geräte-ID fehlt.', MONTHLY_QUOTA_EXCEEDED: 'Das Monatskontingent bei Voice Monkey ist aufgebraucht.', THROTTLED: 'Voice Monkey bremst gerade, zu viele Ansagen.',
+  ALEXA_TRIGGER_FAILED: 'Alexa hat die Ansage nicht angenommen. Später noch einmal.' };
+function alexaSagen_(text, token, device) {
+  var props = PropertiesService.getScriptProperties(), e = alexaEinst_();
+  token = token || props.getProperty('ALEXA_TOKEN') || ''; device = device || e.device;
+  if (!token || !device) return { ok: false, error: 'Voice Monkey ist nicht eingerichtet.' };
+  var res = UrlFetchApp.fetch('https://api-v3.voicemonkey.io/announce', { method: 'post', contentType: 'application/json', muteHttpExceptions: true, followRedirects: false,
+    payload: JSON.stringify({ token: token, device: device, speech: String(text).slice(0, 600), language: 'de-DE' }) });
+  var d = {}; try { d = JSON.parse(res.getContentText() || '{}') || {}; } catch (x) {}
+  if (res.getResponseCode() === 200 && d.success !== false) {
+    props.setProperty('ALEXA_ZULETZT', String(Date.now())); props.setProperty('ALEXA_TEXT', String(text).slice(0, 300)); props.deleteProperty('ALEXA_FEHLER');
+    return { ok: true };
+  }
+  var code = String(d.error || d.data || d.message || '');
+  var f = VM_FEHLER_[code] || 'Voice Monkey antwortet mit Fehler ' + res.getResponseCode() + '.';
+  props.setProperty('ALEXA_FEHLER', f);
+  return { ok: false, error: f };
+}
+function alexaAktion_(p) {
+  var props = PropertiesService.getScriptProperties(), e = eigen_('ALEXA', null) || {}, was = String(p.action);
+  if (was === 'alexaspeichern') {
+    var tok = typeof p.token === 'string' ? p.token.trim() : '';
+    if (tok && !/^[A-Za-z0-9_.:\-]{10,300}$/.test(tok)) return out_({ ok: false, error: 'Der Token sieht nicht richtig aus. Kopier ihn aus der Voice-Monkey-Konsole (Einstellungen → API).' });
+    var dev = String(p.device || '').trim();
+    if (!/^[A-Za-z0-9_\-]{1,80}$/.test(dev)) return out_({ ok: false, error: 'Bitte die Geräte-ID des Lautsprechers aus der Voice-Monkey-Konsole eintragen.' });
+    if (!tok && !props.getProperty('ALEXA_TOKEN')) return out_({ ok: false, error: 'Bitte den Token eintragen.' });
+    var arten = {}; ALEXA_ARTEN_.forEach(function (k) { arten[k] = !(p.arten && p.arten[k] === false); });
+    var min = Math.round(Number(p.fensterMin)); if (!(min >= 5 && min <= 120)) min = 15;
+    if (tok) props.setProperty('ALEXA_TOKEN', tok);
+    eigenSetzen_('ALEXA', { an: e.an === true || !e.device, device: dev, arten: arten, fensterMin: min });   // beim ersten Speichern gleich an
+    props.deleteProperty('ALEXA_FEHLER');
+  } else if (was === 'alexaan' || was === 'alexaaus') {
+    if (was === 'alexaan' && (!props.getProperty('ALEXA_TOKEN') || !e.device)) return out_({ ok: false, error: 'Erst Token und Geräte-ID speichern.' });
+    e.an = was === 'alexaan'; eigenSetzen_('ALEXA', e);
+  } else if (was === 'alexatest') {
+    var r = alexaSagen_('Hallo, hier ist Heimklima. So klingen die Ansagen.');
+    if (!r.ok) return out_({ ok: false, error: r.error, alexa: alexaStand_() });
+  } else if (was === 'alexaweg') {
+    ['ALEXA_TOKEN', 'ALEXA', 'ALEXA_STAND', 'ALEXA_ZULETZT', 'ALEXA_TEXT', 'ALEXA_FEHLER'].forEach(function (k) { props.deleteProperty(k); });
+  }
+  ausloeserRichten_();
+  return out_({ ok: true, alexa: alexaStand_() });
+}
+function alexaAn_() { var props = PropertiesService.getScriptProperties(); return !!props.getProperty('ALEXA_TOKEN') && alexaEinst_().an && !!alexaEinst_().device; }
+/* Namen für die Ansage: „Bad und Ankleide“, „Bad, Flur und Küche“ */
+function undListe_(l) { return l.length < 2 ? (l[0] || '') : l.slice(0, -1).join(', ') + ' und ' + l[l.length - 1]; }
+function alexaPruefen_(d, lage) {
+  var e = alexaEinst_(), jetzt = Date.now(), heute = tag_(jetzt), w = warnWerte_(), ruhe = stumm_() || nachtruheJetzt_();
+  var st = eigen_('ALEXA_STAND', {}) || {}, neu = { fenster: {}, kalt: {}, feucht: {}, dwd: {} }, saetze = [];
+  /* Fenster: Stand aus FENSTER_STAND (seit wann offen), gerade eben von fensterVerfolgen_ geschrieben */
+  var fst = eigen_('FENSTER_STAND', {}), langeOffen = [], heizen = [];
+  d.geraete.forEach(function (g) {
+    var s = fst[g.id]; if (!s || werte_(g).st.doorcontact_state !== true) return;
+    var gesagt = (st.fenster || {})[g.id] === s.seit, min = Math.floor((jetzt - s.seit) / 60000), name = g.raum || g.name;
+    if (gesagt) { neu.fenster[g.id] = s.seit; return; }
+    var h = lage.heizt[g.raum];
+    if (e.arten.heizung && h && min >= FENSTER_MIN_ && !(lage.geregelt || {})[g.raum]) heizen.push({ id: g.id, seit: s.seit, name: name, min: min });
+    else if (e.arten.fenster && min >= e.fensterMin) langeOffen.push({ id: g.id, seit: s.seit, name: name, min: min });
+  });
+  var alle = heizen.concat(langeOffen);
+  if (alle.length) {
+    /* Gleich lange offen (auf 5 Minuten): zusammen nennen, sonst je Zeit eine Gruppe */
+    var gruppen = {}; alle.forEach(function (x) { var m = Math.max(5, Math.floor(x.min / 5) * 5); (gruppen[m] = gruppen[m] || []).indexOf(x.name) === -1 && gruppen[m].push(x.name); });
+    var teile = Object.keys(gruppen).sort(function (a, b) { return b - a; }).map(function (m) { var n = gruppen[m]; return undListe_(n) + (n.length > 1 ? ' sind' : ' ist') + ' seit ' + m + ' Minuten offen'; });
+    saetze.push('Fenster: ' + teile.join(', ') + '.');
+    var hr = heizen.map(function (x) { return x.name; }).filter(function (n, i, l) { return l.indexOf(n) === i; });
+    if (hr.length) saetze.push('Die Heizung läuft dort noch: ' + undListe_(hr) + '.');
+  }
+  /* Kälte und Feuchte: wie die Warnungen, je Raum einmal am Tag */
+  var temps = raumTemperaturen_(d), kalt = [], feucht = [], grenze = schimmelGrenze_(), merken = [];
+  for (var r in temps) if (temps[r] < w.kaelte) {
+    var k = (st.kalt || {})[r] || { seit: jetzt }; neu.kalt[r] = { seit: k.seit, tag: k.tag };
+    if (e.arten.kalt && jetzt - k.seit >= w.kaelteMin * 60000 && k.tag !== heute) { kalt.push(r + ' ' + komma_(temps[r]) + ' Grad'); merken.push(neu.kalt[r]); }
+  }
+  for (var f in lage.feuchte) if (lage.feuchte[f] >= grenze) {
+    var x = (st.feucht || {})[f] || { seit: jetzt }; neu.feucht[f] = { seit: x.seit, tag: x.tag };
+    if (e.arten.feucht && jetzt - x.seit >= w.feuchteMin * 60000 && x.tag !== heute) { feucht.push(f + ' ' + Math.round(lage.feuchte[f]) + ' Prozent'); merken.push(neu.feucht[f]); }
+  }
+  if (kalt.length) saetze.push('Zu kalt: ' + undListe_(kalt) + '.');
+  if (feucht.length) saetze.push('Zu feucht: ' + undListe_(feucht) + '. Bitte kurz stoßlüften.');
+  /* Amtliche Warnungen ab Stufe 2 */
+  if (e.arten.dwd) {
+    var dwNeu = [], dw = { liste: [] }; try { dw = dwdWarnungen_(); } catch (x2) {}
+    (dw.liste || []).filter(function (x) { return x.stufe >= 2 && !(x.bis && x.bis < jetzt); }).forEach(function (x) {
+      var schl = (x.kopf + '|' + (x.ab || '')).slice(0, 140);
+      if ((st.dwd || {})[schl]) { neu.dwd[schl] = st.dwd[schl]; return; }
+      dwNeu.push([schl, x.bis || jetzt + 86400000]);
+      var t = x.kopf.toLowerCase().replace(/^./, function (c) { return c.toUpperCase(); });
+      saetze.push(t + (x.bis ? ', bis ' + Utilities.formatDate(new Date(x.bis), TZ_, 'H') + ' Uhr' + (tag_(x.bis) !== heute ? ' morgen' : '') : '') + '.');
+    });
+    for (var s0 in (st.dwd || {})) if (!neu.dwd[s0] && st.dwd[s0] > jetzt) neu.dwd[s0] = st.dwd[s0];   // kurz nicht geliefert: nicht noch mal ansagen
+  }
+  /* Erst nach erfolgreicher Ansage als „gesagt“ merken: in der Ruhe oder bei einem
+     Fehler kommt es beim nächsten Lauf (bzw. nach der Ruhe) noch einmal dran */
+  if (saetze.length && !ruhe) {
+    var res = alexaSagen_(saetze.join(' '));
+    if (res.ok) {
+      alle.forEach(function (x) { neu.fenster[x.id] = x.seit; });
+      merken.forEach(function (m) { m.tag = heute; });
+      dwNeu.forEach(function (x) { neu.dwd[x[0]] = x[1]; });
+    }
+    eigenSetzen_('ALEXA_STAND', neu);
+    if (!res.ok) throw new Error(res.error);
+    return;
+  }
+  eigenSetzen_('ALEXA_STAND', neu);
+}
+
 /* ---------- Gerätezustand ----------
    Batteriestand einmal am Tag je Gerät (60 Tage) für eine grobe Prognose, und
    wann Geräte offline gingen (14 Tage). Klein genug für eine Eigenschaft. */
@@ -2085,7 +2219,8 @@ function waechter() {
   var sammelnAn = props.getProperty('SAMMELN_AN') === '1', pushAn = props.getProperty('PUSH_AN') === '1', morgenAn = props.getProperty('MORGEN_AN') === '1';
   var berichtAn = props.getProperty('BERICHT_AN') === '1', abendAn = props.getProperty('ABEND_AN') === '1', chatDa = !!props.getProperty('TG_CHAT');
   var zeitAuftrag = boostLesen_().length > 0 || !!props.getProperty('ABWESEND_ALT'), autosDa = Object.keys(fensterAutosLesen_()).length > 0 || fensterRegelAn_();
-  if (!sammelnAn && !pushAn && !morgenAn && !berichtAn && !abendAn && !chatDa && !zeitAuftrag && !autosDa) return;
+  var alexaAn = alexaAn_();
+  if (!sammelnAn && !pushAn && !morgenAn && !berichtAn && !abendAn && !chatDa && !zeitAuftrag && !autosDa && !alexaAn) return;
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) return;
   var merke = function (schluessel, fn) {
@@ -2100,7 +2235,7 @@ function waechter() {
     if (a) z.push(a);
     if (z.length && chatDa) tgSenden_('heizung', esc_(z.join('\n')));
   });
-  if (!sammelnAn && !pushAn && !morgenAn && !berichtAn && !abendAn && !autosDa) { lock.releaseLock(); return; }
+  if (!sammelnAn && !pushAn && !morgenAn && !berichtAn && !abendAn && !autosDa && !alexaAn) { lock.releaseLock(); return; }
   try {
     var d = geraeteGecacht_(true), lage = lage_(d);
     /* Stumm und Nachtruhe: Warnungen pausieren, Kältewarnung ausgenommen. Was in der
@@ -2115,6 +2250,7 @@ function waechter() {
       fensterVerfolgen_(d, lage, warnAn, sammelnAn); gesundheit_(d, warnAn);
       if (pushAn) { if (warnAn) { niemandPruefen_(praes, lage); ablaufPruefen_(); } kaeltePruefen_(d); props.setProperty('PUSH_ZULETZT', String(Date.now())); }
     });
+    if (alexaAn) merke('ALEXA_FEHLER', function () { alexaPruefen_(d, lage); });
     if (morgenAn) merke('MORGEN_FEHLER', function () { morgen_(d, lage); });
     if (abendAn) merke('ABEND_FEHLER', function () { abend_(d); });
     if (berichtAn) merke('BERICHT_FEHLER', function () { berichtPruefen_(); });
@@ -2124,6 +2260,7 @@ function waechter() {
     if (pushAn) props.setProperty('PUSH_FEHLER', t);
     if (morgenAn) props.setProperty('MORGEN_FEHLER', t);
     if (abendAn) props.setProperty('ABEND_FEHLER', t);
+    if (alexaAn) props.setProperty('ALEXA_FEHLER', t);
   } finally { lock.releaseLock(); }
 }
 /* Ältere Fassung hieß sammeln() – ein noch vorhandener Auslöser darauf läuft so weiter */
@@ -2135,7 +2272,7 @@ function ausloeserRichten_() {
   var props = PropertiesService.getScriptProperties();
   /* Mit verbundenem Telegram-Chat läuft er auch für die Befehle */
   var noetig = props.getProperty('SAMMELN_AN') === '1' || props.getProperty('PUSH_AN') === '1' || props.getProperty('MORGEN_AN') === '1' ||
-    props.getProperty('BERICHT_AN') === '1' || props.getProperty('ABEND_AN') === '1' || !!props.getProperty('TG_CHAT') ||
+    props.getProperty('BERICHT_AN') === '1' || props.getProperty('ABEND_AN') === '1' || !!props.getProperty('TG_CHAT') || alexaAn_() ||
     boostLesen_().length > 0 || Object.keys(fensterAutosLesen_()).length > 0 ||
     (fensterRegelAn_() && !!props.getProperty('TUYA_ID'));
   var da = 0;

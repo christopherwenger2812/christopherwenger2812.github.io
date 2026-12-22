@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="app-version" content="2026.12.22-8">
+<meta name="app-version" content="2026.12.22-10">
 <!-- Nur das Google-Script (leitet auf googleusercontent weiter) und Firebase (Anmeldung, Token, Datenbank) dürfen angesprochen werden.
      script-src ohne 'unsafe-inline': Code kommt nur aus den eigenen Dateien, eingeschleustes Inline-Script läuft nicht.
      style-src braucht 'unsafe-inline' weiter für style-Attribute im Markup (harmlos, kein Code). -->
@@ -166,6 +166,43 @@
       <h2>Wunschtemperaturen</h2>
       <p class="leise klein" style="margin-top:4px">Liegt ein Raum darüber und die Heizung läuft, weist Heimklima darauf hin. Gilt auf allen Geräten.</p>
       <div id="wunschListe" style="margin-top:6px"></div>
+    </div>
+
+    <!-- Alexa: Ansagen über den Skill Voice Monkey. Token bleibt im Script -->
+    <div class="karte" id="alexaKarte" data-seite="alexa" hidden>
+      <h2>Alexa-Ansagen</h2>
+      <p class="leise klein" style="margin-top:4px">Heimklima sagt Warnungen auf deinem Echo an, über den Alexa-Skill „Voice Monkey“. In der Nachtruhe und bei /stumm bleibt Alexa still.</p>
+      <dl class="status" id="alexaStatus" style="margin-top:10px" hidden>
+        <dt>Stand</dt><dd id="axsStand"></dd>
+        <dt>Zuletzt</dt><dd id="axsZuletzt"></dd>
+      </dl>
+      <details class="geraete" id="alexaAnleitung" style="margin-top:10px">
+        <summary>So richtest du es ein</summary>
+        <ol class="klein anleitung">
+          <li>In der Alexa-App den Skill „Voice Monkey“ aktivieren und mit einem Konto auf voicemonkey.io verbinden.</li>
+          <li>In der Voice-Monkey-Konsole einen „Speaker“ anlegen und in der Alexa-App eine Routine dazu für deinen Echo bauen (die Konsole führt dich durch).</li>
+          <li>Aus der Konsole den API-Token (Einstellungen → API) und die Geräte-ID des Speakers hier eintragen.</li>
+        </ol>
+      </details>
+      <form id="alexaForm" autocomplete="off" style="display:grid;gap:10px;margin-top:10px">
+        <label class="feld"><span>Token</span><input type="password" id="axToken" autocomplete="off" spellcheck="false" placeholder="aus der Voice-Monkey-Konsole"></label>
+        <label class="feld"><span>Geräte-ID (Speaker)</span><input type="text" id="axDevice" maxlength="80" spellcheck="false" autocapitalize="off"></label>
+        <fieldset class="haken">
+          <legend class="klein">Ansagen</legend>
+          <label><input type="checkbox" id="axFenster" checked> Offene Fenster ab <select id="axMin" aria-label="Minuten"><option value="10">10</option><option value="15" selected>15</option><option value="20">20</option><option value="30">30</option><option value="45">45</option><option value="60">60</option></select> Minuten</label>
+          <label><input type="checkbox" id="axHeizung" checked> Fenster offen, und die Heizung läuft (wie Telegram, nach 5 Minuten)</label>
+          <label><input type="checkbox" id="axKalt" checked> Zu kalt</label>
+          <label><input type="checkbox" id="axFeucht" checked> Zu feucht</label>
+          <label><input type="checkbox" id="axDwd" checked> Amtliche Unwetterwarnung (ab Stufe „markant“)</label>
+        </fieldset>
+        <div class="zeile">
+          <button class="knopf haupt" type="submit" id="btnAxSpeichern">Speichern</button>
+          <button class="knopf" type="button" id="btnAxTest" hidden>Testansage</button>
+          <button class="knopf" type="button" id="btnAxAn" hidden></button>
+          <button class="knopf weg" type="button" id="btnAxWeg" hidden>Entfernen</button>
+        </div>
+      </form>
+      <p class="meldung" id="mAx" role="status" style="margin-top:8px"></p>
     </div>
 
     <!-- Wartung: Liste im Script, auf allen Geräten gleich; fällige Punkte auch per Telegram -->

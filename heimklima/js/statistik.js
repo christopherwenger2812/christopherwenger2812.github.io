@@ -378,11 +378,11 @@ function abrechnungsJahr(start, heute) {
   let von = j + '-' + mm + '-01'; if (von > heute) von = (j - 1) + '-' + mm + '-01';
   return { von, bis: tagPlus(hkTagPlusMonate(von, 12), -1) };
 }
-function kostenKarte(g, st, mod) {
-  const k = dash.kosten, heute = new Date().toISOString().slice(0, 10), zahl = (x, n) => x.toLocaleString('de-DE', { minimumFractionDigits: n || 0, maximumFractionDigits: n || 0 });
-  const form = kostenForm();
-  if (!k) return [h('p', { class: 'klein', style: 'margin-top:8px' }, 'Trag deinen Gastarif ein (steht auf der letzten Abrechnung), dann rechnet Heimklima Kosten und Nachzahlung hoch.'), form];
-  if (!mod) return [h('p', { class: 'klein' }, 'Für die Hochrechnung fehlen noch Ablesungen mit Wetterdaten.'), form];
+/* Rechnung für Anzeige und Export: { fehler } oder alle Zahlen des Abrechnungsjahres */
+function kostenRechnen(g, st, mod) {
+  const k = dash.kosten, heute = new Date().toISOString().slice(0, 10);
+  if (!k) return { fehler: 'ohneTarif' };
+  if (!mod) return { fehler: 'ohneModell' };
   const aj = abrechnungsJahr(k.start, heute), tage = gasTage(st, gasGrad.tage, mod, g, aj.bis);
   const letzteAbl = st[st.length - 1].tag, monate = [];
   for (let m = 0; m < 12; m++) {
@@ -392,9 +392,18 @@ function kostenKarte(g, st, mod) {
     if (fehlt > 3) art = 'luecke';
     monate.push({ von, kwh, art, euro: kwh * k.preis / 100 + k.grund });
   }
-  if (monate.some(x => x.art === 'luecke')) return [h('p', { class: 'klein' }, 'Für das Abrechnungsjahr ab ' + aj.von.split('-').reverse().join('.') + ' fehlen Ablesungen oder Wetterdaten. Trag in Tagwerk eine Ablesung von vor dem ' + aj.von.split('-').reverse().join('.') + ' ein.'), form];
+  if (monate.some(x => x.art === 'luecke')) return { fehler: 'luecke', aj };
   const jahrKwh = monate.reduce((s, x) => s + x.kwh, 0), jahrEuro = monate.reduce((s, x) => s + x.euro, 0), abschl = 12 * k.abschlag, diff = jahrEuro - abschl;
-  const bisher = monate.filter(x => x.von <= heute).reduce((s, x) => s + x.euro, 0), max = Math.max(...monate.map(x => x.euro), 1);
+  const bisher = monate.filter(x => x.von <= heute).reduce((s, x) => s + x.euro, 0);
+  return { k, aj, monate, jahrKwh, jahrEuro, abschl, diff, bisher, letzteAbl, mod };
+}
+function kostenKarte(g, st, mod) {
+  const zahl = (x, n) => x.toLocaleString('de-DE', { minimumFractionDigits: n || 0, maximumFractionDigits: n || 0 });
+  const form = kostenForm(), r = kostenRechnen(g, st, mod);
+  if (r.fehler === 'ohneTarif') return [h('p', { class: 'klein', style: 'margin-top:8px' }, 'Trag deinen Gastarif ein (steht auf der letzten Abrechnung), dann rechnet Heimklima Kosten und Nachzahlung hoch.'), form];
+  if (r.fehler === 'ohneModell') return [h('p', { class: 'klein' }, 'Für die Hochrechnung fehlen noch Ablesungen mit Wetterdaten.'), form];
+  if (r.fehler === 'luecke') return [h('p', { class: 'klein' }, 'Für das Abrechnungsjahr ab ' + r.aj.von.split('-').reverse().join('.') + ' fehlen Ablesungen oder Wetterdaten. Trag in Tagwerk eine Ablesung von vor dem ' + r.aj.von.split('-').reverse().join('.') + ' ein.'), form];
+  const { k, aj, monate, jahrKwh, jahrEuro, abschl, diff, bisher, letzteAbl } = r, max = Math.max(...monate.map(x => x.euro), 1);
   return [
     h('p', { class: 'kosten-ergebnis', 'data-art': k.abschlag ? (diff > 0 ? 'warm' : 'passend') : '' },
       k.abschlag ? (Math.abs(diff) < 25 ? 'Passt etwa zum Abschlag' : diff > 0 ? 'Voraussichtlich ' + zahl(diff) + ' € Nachzahlung' : 'Voraussichtlich ' + zahl(-diff) + ' € Guthaben') : 'Etwa ' + zahl(jahrEuro) + ' € im Jahr'),
@@ -411,19 +420,27 @@ function kostenKarte(g, st, mod) {
 /* Vorjahr: dieselben Tage (Abrechnungsjahresbeginn bis letzte Ablesung) ein Jahr früher.
    Wetterbereinigt heißt: der Heizanteil des Vorjahres auf die Heizgradtage von jetzt
    umgerechnet, die Grundlast bleibt. So zählt nur, was ihr anders gemacht habt. */
-function vorjahrKarte(g, st, mod) {
+function vorjahrRechnen(g, st, mod) {
   if (!mod) return null;
   const heute = new Date().toISOString().slice(0, 10), start = dash.kosten ? dash.kosten.start : 1, aj = abrechnungsJahr(start, heute);
   const bis = tagPlus(st[st.length - 1].tag, -1), vjVon = tagPlus(aj.von, -364 - (aj.von.slice(5) === '03-01' ? 1 : 0)), vjBis = tagPlus(bis, -364);
-  const zahl = (x, n) => x.toLocaleString('de-DE', { minimumFractionDigits: n || 0, maximumFractionDigits: n || 0 });
   const tage = gasTage(st, gasGrad.tage, mod, g, bis);
   const summe = (von, b) => { let kwh = 0, gt = 0, fehlt = 0, n = 0; for (let t = von; t <= b; t = tagPlus(t, 1)) { n++; const x = tage[t], m = gasGrad.tage[t]; if (!x || !x.gemessen || !Number.isFinite(m)) { fehlt++; continue; } kwh += x.kwh; gt += m < 15 ? 20 - m : 0; } return { kwh, gt, fehlt, n }; };
   const jetzt = summe(aj.von, bis), vj = summe(vjVon, vjBis);
-  const kopf = h('h3', { class: 'unter-titel' }, 'Vergleich mit dem Vorjahr');
-  if (bis < aj.von || jetzt.n < 14) return [kopf, h('p', { class: 'leise klein' }, 'Das Abrechnungsjahr hat gerade erst angefangen. Ab etwa zwei Wochen mit Ablesungen gibt es einen Vergleich.')];
-  if (vj.fehlt > vj.n / 10 || jetzt.fehlt > jetzt.n / 10) return [kopf, h('p', { class: 'leise klein' }, 'Für den Vergleich fehlen Ablesungen aus dem Vorjahr (' + vjVon.split('-').reverse().join('.') + ' bis ' + vjBis.split('-').reverse().join('.') + ').')];
+  if (bis < aj.von || jetzt.n < 14) return { fehler: 'zuFrueh' };
+  if (vj.fehlt > vj.n / 10 || jetzt.fehlt > jetzt.n / 10) return { fehler: 'ohneVorjahr', vjVon, vjBis };
   const grundVj = mod.grund * vj.n, bereinigt = grundVj + (vj.kwh - grundVj) * (vj.gt > 0 ? jetzt.gt / vj.gt : 1);
   const roh = Math.round((jetzt.kwh - vj.kwh) / vj.kwh * 100), ber = Math.round((jetzt.kwh - bereinigt) / bereinigt * 100), kaelte = vj.gt > 0 ? Math.round((jetzt.gt - vj.gt) / vj.gt * 100) : 0;
+  return { aj, bis, vjVon, vjBis, jetzt, vj, bereinigt, roh, ber, kaelte };
+}
+function vorjahrKarte(g, st, mod) {
+  const r = vorjahrRechnen(g, st, mod);
+  if (!r) return null;
+  const zahl = (x, n) => x.toLocaleString('de-DE', { minimumFractionDigits: n || 0, maximumFractionDigits: n || 0 });
+  const kopf = h('h3', { class: 'unter-titel' }, 'Vergleich mit dem Vorjahr');
+  if (r.fehler === 'zuFrueh') return [kopf, h('p', { class: 'leise klein' }, 'Das Abrechnungsjahr hat gerade erst angefangen. Ab etwa zwei Wochen mit Ablesungen gibt es einen Vergleich.')];
+  if (r.fehler === 'ohneVorjahr') return [kopf, h('p', { class: 'leise klein' }, 'Für den Vergleich fehlen Ablesungen aus dem Vorjahr (' + r.vjVon.split('-').reverse().join('.') + ' bis ' + r.vjBis.split('-').reverse().join('.') + ').')];
+  const { aj, bis, jetzt, vj, roh, ber, kaelte } = r;
   const pz = x => x === 0 ? 'gleich viel' : Math.abs(x) + ' % ' + (x < 0 ? 'weniger' : 'mehr');
   return [kopf,
     h('p', { class: 'kosten-ergebnis', 'data-art': ber <= -3 ? 'passend' : ber >= 3 ? 'warm' : '' }, ber <= -3 ? Math.abs(ber) + ' % gespart' : ber >= 3 ? Math.abs(ber) + ' % mehr verbraucht' : 'Etwa wie im Vorjahr', h('span', { class: 'klein leise' }, ' wetterbereinigt')),
@@ -480,16 +497,60 @@ function statistikExport() {
     gas = { zaehler: g.name, kwhJeM3: g.faktor, ort: gasGrad.ort || null, zeitraeume: gasZeitraeume(g, st, gasGrad.tage).map(z => ({
       von: z.von, bis: z.bis, tage: z.tage, m3: rund(z.m3, 3), kwh: rund(z.kwh, 1), heizgradtage: rund(z.gt, 1),
       tageOhneWetter: z.fehlt, kwhJeHeizgradtag: z.jeGt !== null ? rund(z.jeGt, 2) : null })) };
+    gas = { ...gas, ...gasExportNeu(g, st, gasZeitraeume(g, st, gasGrad.tage)) };
   }
   return {
     app: 'Heimklima', version: APP_VERSION, erstellt: iso(Date.now()),
     hinweise: { temperaturverlauf: 'je Raum ein Wert pro 10 Minuten in °C', heizdauerMinuten: 'Tag → Raum → Minuten mit Soll über Ist',
-      nachtsGeheiztMinuten: 'Nacht (Datum des Abends) → Raum → Minuten von 22 bis 6 Uhr', lueften: 'aus 5-Minuten-Messungen, auf etwa 5 Minuten genau' },
+      nachtsGeheiztMinuten: 'Nacht (Datum des Abends) → Raum → Minuten von 22 bis 6 Uhr', lueften: 'aus 5-Minuten-Messungen, auf etwa 5 Minuten genau',
+      heizkosten: 'Monate „gemessen“ aus Ablesungen, „geschätzt“ und „prognose“ mit dem Wetter (Zukunft: Wetter vom Vorjahr)',
+      draussen: 'Zeiten der Vorhersage in Ortszeit Berlin; Pollen in Körnern je m³, Luft als Europäischer Luftqualitätsindex' },
     temperaturverlauf: verlauf,
     heizdauerMinuten: (stat && stat.heizdauer) || {},
     nachtsGeheiztMinuten: (stat && stat.heiznacht) || {},
     lueften: lf,
-    gas
+    gas,
+    raeumeJetzt: raeumeExport(),
+    wartung: (wartung || []).map(p => ({ titel: p.titel, regel: wartungRegel(p), zuletzt: p.zuletzt || null, erledigt: p.verlauf, faelligAb: hkWartungFaellig(p, heuteTag()) })),
+    draussen: draussenExport()
+  };
+}
+/* Heizkosten und Vorjahr wie auf dem Gas-Reiter; null, wenn dort nur ein Hinweis steht */
+function gasExportNeu(g, st, zr) {
+  const mod = gasModell(zr), k = kostenRechnen(g, st, mod), v = vorjahrRechnen(g, st, mod);
+  return {
+    modell: mod ? { grundlastKwhJeTag: rund(mod.grund, 2), kwhJeHeizgradtag: rund(mod.k, 2) } : null,
+    heizkosten: k.fehler ? null : {
+      tarif: { arbeitspreisCentJeKwh: k.k.preis, grundpreisEuroJeMonat: k.k.grund, abschlagEuroJeMonat: k.k.abschlag, abrechnungsjahrAb: k.aj.von, abrechnungsjahrBis: k.aj.bis },
+      monate: k.monate.map(x => ({ monat: x.von.slice(0, 7), kwh: rund(x.kwh, 1), euro: rund(x.euro, 2), art: x.art === 'geschaetzt' ? 'geschätzt' : x.art })),
+      jahrKwh: rund(k.jahrKwh, 0), jahrEuro: rund(k.jahrEuro, 2), abschlaegeEuro: rund(k.abschl, 2), bisherEuro: rund(k.bisher, 2),
+      nachzahlungEuro: k.k.abschlag ? rund(k.diff, 2) : null, letzteAblesung: k.letzteAbl },
+    vorjahr: !v || v.fehler ? null : { von: v.aj.von, bis: v.bis, kwh: rund(v.jetzt.kwh, 0), heizgradtage: rund(v.jetzt.gt, 0),
+      vorjahrVon: v.vjVon, vorjahrBis: v.vjBis, vorjahrKwh: rund(v.vj.kwh, 0), vorjahrHeizgradtage: rund(v.vj.gt, 0),
+      vorjahrBereinigtKwh: rund(v.bereinigt, 0), aenderungProzent: v.roh, aenderungBereinigtProzent: v.ber, wetterKaelterProzent: v.kaelte }
+  };
+}
+/* Je Raum der Stand beim Export: Wohlfühlen und Feuchte an der kältesten Wandstelle */
+function raeumeExport() {
+  if (!daten) return null;
+  return {
+    zeit: iso(daten.zeit || Date.now()), draussenTemp: aussen ? aussen.temp : null, annahmeWand: 'Temperaturfaktor fRsi ' + HK_FRSI + ' (teilsaniert, kälteste Stelle)',
+    raeume: daten.raeume.filter(r => r.name !== 'Ohne Raum' && r.temp !== null).map(r => {
+      const w = wohlfuehl(r), wand = wandRisiko(r);
+      return { raum: r.name, temp: r.temp, feuchte: r.feuchte, wohlfuehlen: w ? w.text : null, ampel: w ? w.ampel : null,
+               wandTemp: wand ? wand.wand : null, wandFeuchte: wand ? wand.rhWand : null, schimmelAbRaumfeuchte: wand ? wand.grenze : null, wandStufe: wand ? wand.stufe : null };
+    })
+  };
+}
+/* Draußen, so wie zuletzt geholt (sonst null): Warnungen, Lüftzeit, Vorhersage, Luft und Pollen */
+function draussenExport() {
+  if (!drauss || drauss.fehler) return null;
+  const best = besteLueftzeit(drauss.stunden);
+  return {
+    geholt: iso(draussZeit || Date.now()), ort: drauss.ort,
+    warnungen: drauss.warnungen.liste.map(x => ({ titel: x.kopf, stufe: x.stufe, ab: x.ab ? iso(x.ab) : null, bis: x.bis ? iso(x.bis) : null, text: x.text, rat: x.rat })),
+    besteLueftzeit: best ? { tag: best.stunden[0].slice(0, 10), von: best.von, bis: best.bis, draussenGJeM3: rund(best.g, 1), draussenTemp: rund(best.t, 1) } : null,
+    stunden: drauss.stunden, luft: drauss.luft
   };
 }
 $('btnStatExport').addEventListener('click', () => {

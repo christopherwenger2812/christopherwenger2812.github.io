@@ -28,8 +28,9 @@ function zeigeEinrichtung() {
   $('klimaKarte').hidden = $('warnKarte').hidden = !(verbunden && hat);
   $('fensterAutoKarte').hidden = !(verbunden && hat);
   $('wartungKarte').hidden = !(verbunden && hat);
+  $('alexaKarte').hidden = !(verbunden && hat) || alexa === false;
   $('ablaufZeile').hidden = !(verbunden && hat);
-  if (verbunden && hat) { sammelnStandHolen(); tgStandHolen(); tuyaAutoPruefen(); klimaLaden(); zustandLaden(); fensterAutosLaden(); wartungLaden(); }
+  if (verbunden && hat) { sammelnStandHolen(); tgStandHolen(); tuyaAutoPruefen(); klimaLaden(); zustandLaden(); fensterAutosLaden(); wartungLaden(); alexaLaden(); }
   $('btnFertig').textContent = daten ? 'Zurück' : 'Zu den Räumen';
   /* Ist alles eingerichtet, schrumpfen die Schritte auf eine Zeile mit „Ändern“ */
   const alles = verbunden && hat;
@@ -86,6 +87,7 @@ const EINST_SEITEN = [
     if (!t.hinterlegt) return ['aus', 'Kein Bot'];
     if (!t.chat) return ['offen', 'Chat fehlt'];
     return t.an && t.fehler ? ['offen', 'Fehler'] : t.an ? ['gut', 'Verbunden'] : ['aus', 'Warnung aus']; } },
+  { key: 'alexa', titel: 'Alexa', text: () => !alexa ? ['', ''] : !alexa.hinterlegt ? ['aus', 'Nicht eingerichtet'] : alexa.fehler ? ['offen', 'Fehler'] : alexa.an ? ['gut', 'An'] : ['aus', 'Aus'] },
   { key: 'warnungen', titel: 'Warnungen', text: () => !klima ? ['', ''] : ['', klima.grenze + ' %, ' + grad(klima.warn.kaelte).replace(',0', '') + ' °C'] },
   { key: 'klima', titel: 'Wetter', text: () => !klima ? ['', ''] : ['', klima.ort.replace(/\s*\(.*\)$/, '')] },
   { gruppe: 'Haus', key: 'wartung', titel: 'Wartung', text: () => {

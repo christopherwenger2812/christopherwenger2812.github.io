@@ -507,3 +507,49 @@ $('wartungForm').addEventListener('submit', async e => {
   await wartungAktion({ action: 'wartungspeichern', titel, monat: w[0] === 'm' ? Number(w.slice(1)) : 0, monate: w[0] === 'a' ? Number(w.slice(1)) : 12 }, 'Hinzugefügt');
   $('waTitel').value = ''; $('wartungNeu').open = false;
 });
+
+/* ---------- Alexa (Voice Monkey) ----------
+   Der Token geht nur hin (zum Script), nie zurück: das Feld bleibt leer, ein leeres
+   Feld beim Speichern heißt „Token behalten“. alexa === false: Script zu alt. */
+let alexa = null;
+const ALEXA_FELDER = { fenster: 'axFenster', heizung: 'axHeizung', kalt: 'axKalt', feucht: 'axFeucht', dwd: 'axDwd' };
+async function alexaLaden() {
+  try { alexa = (await rufen({ action: 'alexa' })).alexa || null; }
+  catch (e) { if (/Unbekannte Aktion/.test(e.message)) alexa = false; }
+  alexaZeigen();
+}
+function alexaZeigen() {
+  einstUebersichtZeichnen();
+  $('alexaKarte').hidden = $('alexaKarte').hidden || alexa === false;
+  if (!alexa) return;
+  const a = alexa;
+  $('alexaStatus').hidden = !a.hinterlegt;
+  $('axsStand').textContent = !a.hinterlegt ? '' : a.fehler ? 'Fehler: ' + a.fehler : a.an ? 'An, Lautsprecher „' + a.device + '“' : 'Aus';
+  $('axsStand').className = a.fehler ? 'offen' : '';
+  $('axsZuletzt').textContent = a.zuletzt ? uhrzeit(a.zuletzt) + ' Uhr: „' + a.letzteAnsage + '“' : 'Noch keine Ansage';
+  $('axToken').placeholder = a.hinterlegt ? 'hinterlegt – leer lassen zum Behalten' : 'aus der Voice-Monkey-Konsole';
+  if (document.activeElement !== $('axDevice')) $('axDevice').value = a.device || '';
+  for (const [k, id] of Object.entries(ALEXA_FELDER)) $(id).checked = a.arten[k] !== false;
+  $('axMin').value = String(a.fensterMin || 15);
+  $('btnAxTest').hidden = $('btnAxAn').hidden = $('btnAxWeg').hidden = !a.hinterlegt;
+  $('btnAxAn').textContent = a.an ? 'Ansagen aus' : 'Ansagen an';
+  $('alexaAnleitung').open = !a.hinterlegt;
+}
+async function alexaAktion(p, ok) {
+  meldung('mAx', '');
+  try { const d = await rufen(p); alexa = d.alexa; if (ok) meldung('mAx', ok, 'ok'); }
+  catch (e) { meldung('mAx', e.message, 'fehler'); try { alexa = (await rufen({ action: 'alexa' })).alexa; } catch (x) {} }
+  alexaZeigen();
+}
+$('alexaForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const arten = {}; for (const [k, id] of Object.entries(ALEXA_FELDER)) arten[k] = $(id).checked;
+  const token = $('axToken').value.trim();
+  await alexaAktion({ action: 'alexaspeichern', token, device: $('axDevice').value.trim(), arten, fensterMin: Number($('axMin').value) }, 'Gespeichert. Mit „Testansage“ prüfen, ob dein Echo spricht.');
+  if (alexa && alexa.hinterlegt) $('axToken').value = '';
+});
+$('btnAxTest').addEventListener('click', () => alexaAktion({ action: 'alexatest' }, 'Testansage geschickt. Hat dein Echo gesprochen?'));
+$('btnAxAn').addEventListener('click', () => alexaAktion({ action: alexa && alexa.an ? 'alexaaus' : 'alexaan' }, alexa && alexa.an ? 'Ansagen ausgeschaltet.' : 'Ansagen eingeschaltet.'));
+$('btnAxWeg').addEventListener('click', async () => {
+  if (await frage('Alexa-Ansagen entfernen?', 'Token und Einstellungen werden aus dem Script gelöscht. Den Skill in der Alexa-App gibt es weiter.', 'Entfernen')) alexaAktion({ action: 'alexaweg' }, 'Entfernt.');
+});
