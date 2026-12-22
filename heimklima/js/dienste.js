@@ -131,6 +131,25 @@ function tgZeigen() {
   $('btnTgBericht').textContent = t && t.bericht ? 'Wochenbericht aus' : 'Wochenbericht sonntags 18 Uhr';
   if (t) { $('tgsBericht').textContent = !t.bericht ? 'Aus' : t.berichtFehler ? 'An, zuletzt fehlgeschlagen: ' + String(t.berichtFehler).slice(0, 120) : 'An, sonntags um 18 Uhr'; $('tgsBericht').className = t.bericht && t.berichtFehler ? 'offen' : ''; }
   if (t) { $('tgsMorgen').textContent = !t.morgen ? 'Aus' : t.morgenFehler ? 'An, zuletzt fehlgeschlagen: ' + String(t.morgenFehler).slice(0, 120) : 'An, täglich um 7:00 Uhr'; $('tgsMorgen').className = t.morgen && t.morgenFehler ? 'offen' : ''; }
+  /* Abend, Nachtruhe, Sofort-Antworten: ältere Scripts kennen sie nicht, dann bleibt alles verborgen */
+  const neu = !!(t && t.nachtruhe), bereit = hat && t.chat && neu;
+  $('btnTgAbend').hidden = $('btnTgSofort').hidden = $('tgRuhe').hidden = !bereit;
+  ['tgsAbend', 'tgsRuhe', 'tgsSofort'].forEach(id => { $(id).hidden = $(id).previousElementSibling.hidden = !neu; });
+  if (!neu) return;
+  const n = t.nachtruhe, std = h => String(h).padStart(2, '0') + ':00';
+  $('btnTgAbend').textContent = t.abend ? 'Abendnachricht aus' : 'Abendnachricht um 22 Uhr';
+  $('tgsAbend').textContent = !t.abend ? 'Aus' : t.abendFehler ? 'An, zuletzt fehlgeschlagen: ' + String(t.abendFehler).slice(0, 120) : 'An, täglich um 22:00 Uhr';
+  $('tgsAbend').className = t.abend && t.abendFehler ? 'offen' : '';
+  $('tgsRuhe').textContent = n.an ? std(n.von) + ' bis ' + std(n.bis) + ' Uhr' : 'Aus';
+  $('btnTgRuheAn').textContent = n.an ? 'Nachtruhe aus' : 'Nachtruhe an';
+  $('btnTgSofort').textContent = t.sofort ? 'Sofort antworten aus' : 'Sofort antworten';
+  $('tgsSofort').textContent = t.sofort ? 'Sofort' : 'Alle 5 Minuten';
+  /* Auswahl nur füllen, wenn sie leer ist, sonst springt sie beim Neuzeichnen zurück */
+  ['tgRuheVon', 'tgRuheBis'].forEach((id, i) => {
+    const s = $(id);
+    if (!s.options.length) for (let h = 0; h < 24; h++) s.add(new Option(std(h) + ' Uhr', String(h)));
+    if (document.activeElement !== s) s.value = String(i ? n.bis : n.von);
+  });
 }
 async function tgAktion(payload, ok) {
   meldung('mTg', '');
@@ -152,6 +171,20 @@ $('btnTgChat').addEventListener('click', () => tgAktion({ action: 'tgchat' }, 'C
 $('btnTgTest').addEventListener('click', () => tgAktion({ action: 'tgtest' }, 'Testnachricht verschickt.'));
 $('btnTgMorgen').addEventListener('click', () => { const an = !(tg && tg.morgen); tgAktion({ action: an ? 'morgenan' : 'morgenaus' }, an ? 'Morgen-Nachricht kommt täglich um 7 Uhr.' : 'Morgen-Nachricht ausgeschaltet.'); });
 $('btnTgBericht').addEventListener('click', () => { const an = !(tg && tg.bericht); tgAktion({ action: an ? 'berichtan' : 'berichtaus' }, an ? 'Wochenbericht kommt sonntags um 18 Uhr.' : 'Wochenbericht ausgeschaltet.'); });
+$('btnTgAbend').addEventListener('click', () => { const an = !(tg && tg.abend); tgAktion({ action: an ? 'abendan' : 'abendaus' }, an ? 'Abendnachricht kommt täglich um 22 Uhr.' : 'Abendnachricht ausgeschaltet.'); });
+$('tgRuhe').addEventListener('submit', e => {
+  e.preventDefault();
+  const von = Number($('tgRuheVon').value), bis = Number($('tgRuheBis').value);
+  if (von === bis) return meldung('mTg', 'Von und bis dürfen nicht gleich sein.', 'fehler');
+  tgAktion({ action: 'nachtruhe', an: true, von, bis }, 'Nachtruhe von ' + von + ' bis ' + bis + ' Uhr.');
+});
+$('btnTgRuheAn').addEventListener('click', () => { const an = !(tg && tg.nachtruhe && tg.nachtruhe.an); tgAktion({ action: 'nachtruhe', an }, an ? 'Nachtruhe eingeschaltet.' : 'Nachtruhe ausgeschaltet, Warnungen kommen auch nachts.'); });
+/* Sofort-Antworten: Telegram schickt jede Nachricht direkt an die Script-Adresse dieser App */
+$('btnTgSofort').addEventListener('click', async () => {
+  const an = !(tg && tg.sofort);
+  if (an && !await frage('Sofort antworten?', 'Telegram schickt Befehle und Knopfdrücke dann direkt an dein Script, die Antwort kommt in wenigen Sekunden statt nach bis zu 5 Minuten. Google leitet solche Aufrufe um; falls Telegram deshalb etwas doppelt schickt, führt das Script es trotzdem nur einmal aus. Klappt es nicht, einfach wieder ausschalten.', 'Einschalten')) return;
+  tgAktion(an ? { action: 'tgsofort', an: true, url: cfg.url } : { action: 'tgsofort', an: false }, an ? 'Sofort-Antworten an. Schick dem Bot zur Probe /status.' : 'Sofort-Antworten aus, das Script schaut wieder alle 5 Minuten nach.');
+});
 $('btnTgBerichtJetzt').addEventListener('click', () => tgAktion({ action: 'berichtjetzt' }, 'Wochenbericht verschickt.'));
 $('btnTgAn').addEventListener('click', () => { const an = !(tg && tg.an); tgAktion({ action: an ? 'pushan' : 'pushaus' }, an ? 'Warnung eingeschaltet.' : 'Warnung ausgeschaltet.'); });
 $('btnTgWeg').addEventListener('click', async () => {
