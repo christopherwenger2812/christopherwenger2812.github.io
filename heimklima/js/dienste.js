@@ -229,12 +229,14 @@ $('btnAblauf').addEventListener('click', async () => {
 });
 
 /* ---------- Fenster-Automation in Tuya ---------- */
-let fensterAutos = null;
+let fensterAutos = null, fensterRegel = true;
 async function fensterAutosLaden() {
-  try { const d = await rufen({ action: 'fensterautos' }); fensterAutosSetzen(d.raeume); }
+  try { const d = await rufen({ action: 'fensterautos' }); fensterAutosSetzen(d.raeume, d.regel); }
   catch (e) { meldung('mFa', e.message, 'fehler'); }
 }
-function fensterAutosSetzen(liste) {
+function fensterAutosSetzen(liste, regel) {
+  if (typeof regel === 'boolean') fensterRegel = regel;
+  $('btnFensterRegel').setAttribute('aria-checked', String(fensterRegel));
   fensterAutos = (Array.isArray(liste) ? liste : []).filter(x => x && x.raum).slice(0, 40).map(x => ({ raum: String(x.raum).slice(0, 40), an: !!x.an,
     fenster: (x.fenster || []).map(String).slice(0, 10), heizkoerper: (x.heizkoerper || []).map(String).slice(0, 10) }));
   $('fensterAutoKarte').hidden = !fensterAutos.length && !$('einrichtung').classList.contains('liste');
@@ -249,8 +251,15 @@ async function fensterAutoSchalten(x, knopf) {
   knopf.disabled = true; meldung('mFa', x.an ? 'Entferne die Automation …' : 'Lege die Automation in Tuya an …');
   try {
     const d = await rufen({ action: 'fensterauto', raum: x.raum, an: !x.an });
-    fensterAutosSetzen(d.raeume);
+    fensterAutosSetzen(d.raeume, d.regel);
     const neu = fensterAutos.find(y => y.raum === x.raum);
     meldung('mFa', neu && neu.an ? 'Angelegt: „Heimklima: Fenster ' + x.raum + '“. Du siehst sie auch in der Smart-Life-App.' : 'Automation für ' + x.raum + ' entfernt.', 'ok');
   } catch (e) { meldung('mFa', e.message, 'fehler'); knopf.disabled = false; }
 }
+$('btnFensterRegel').addEventListener('click', async () => {
+  const b = $('btnFensterRegel'), an = !fensterRegel;
+  b.disabled = true;
+  try { const d = await rufen({ action: 'fensterregel', an }); fensterAutosSetzen(d.raeume, d.regel); meldung('mFa', an ? 'An: Bei offenem Fenster bleibt die Heizung auf 5 °C.' : 'Aus: Heimklima greift bei offenem Fenster nicht mehr ein.', 'ok'); }
+  catch (e) { meldung('mFa', e.message, 'fehler'); }
+  finally { b.disabled = false; }
+});

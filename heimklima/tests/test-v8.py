@@ -16,7 +16,7 @@ async def route8(r):
     b=json.loads(r.request.post_data or '{}'); a=b.get('action'); K['aufrufe'].append(a)
     if b.get('key')!=S['key'] and S['key'] is not None: return await route(r)
     res=None
-    if a=='stat': res={'ok':True,'version':'2026.12.17-2','tuya':{'hinterlegt':True,'idEnde':'5678','region':'eu'}}
+    if a=='stat': res={'ok':True,'version':'2026.12.22-1','tuya':{'hinterlegt':True,'idEnde':'5678','region':'eu'}}
     elif a=='geraete': res={'ok':True,'szenen':[{'id':'S1','name':'Nacht'}],'geraete':geraete8(),'aussen':K['aussen'],'schimmel':{'grenze':K['grenze'],'raeume':K['schimmel']}}
     elif a=='klima': res={'ok':True,'klima':{'ort':K['ort'],'grenze':K['grenze'],'aussen':K['aussen']}}
     elif a=='wetterort':

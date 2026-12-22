@@ -73,8 +73,9 @@ const EINST_SEITEN = [
   { key: 'steuer', titel: 'Steuerbare Geräte', text: () => {
     const l = daten ? daten.geraete.filter(g => g.therm || g.lampe) : [];
     return ['', l.filter(g => !nurAnzeige(g)).length + ' von ' + l.length + ' steuerbar']; } },
-  { key: 'fensterauto', titel: 'Fenster-Automation', text: () => !fensterAutos ? ['', 'Fenster auf, Heizung sofort runter']
-    : !fensterAutos.length ? ['aus', 'Kein Raum mit Fenster und Heizkörper'] : [fensterAutos.some(x => x.an) ? 'gut' : 'aus', fensterAutos.filter(x => x.an).length + ' von ' + fensterAutos.length + ' Räumen'] },
+  { key: 'fensterauto', titel: 'Fenster und Heizung', text: () => !fensterAutos ? ['', 'Fenster auf, Heizung runter']
+    : !fensterAutos.length ? ['aus', 'Kein Raum mit Fenster und Heizkörper']
+    : [fensterRegel || fensterAutos.some(x => x.an) ? 'gut' : 'aus', (fensterRegel ? '5 °C halten an' : '5 °C halten aus') + ', Tuya-Automation in ' + fensterAutos.filter(x => x.an).length + ' von ' + fensterAutos.length + ' Räumen'] },
   { key: 'auto', titel: 'Automationen', text: () => ['', autos ? autos.filter(a => a.an).length + ' von ' + autos.length + ' an' : 'Aus der Tuya-App'] },
   { gruppe: 'Messen und Benachrichtigen', key: 'klima', titel: 'Wetter und Raumklima', text: () => !klima ? ['', 'Stand wird geladen']
     : ['', (klima.aussen ? 'Draußen ' + grad(klima.aussen.temp) + ' °C in ' : 'Ort: ') + klima.ort + ', Schimmel ab ' + klima.grenze + ' %'] },

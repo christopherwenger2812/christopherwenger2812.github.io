@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from playwright.async_api import async_playwright
 exec(open('test-v8.py').read().split('\nasync def main')[0])
 
-N={'temp':212,'fenster':False,'abw':None,'autos':{'Wohn-Esszimmer':False},'autoFehler':None,'gradAufrufe':0,'heiznacht':{}}
+N={'regel':True,'temp':212,'fenster':False,'abw':None,'autos':{'Wohn-Esszimmer':False},'autoFehler':None,'gradAufrufe':0,'heiznacht':{}}
 def geraete9():
     l=geraete8()
     for g in l:
@@ -23,7 +23,8 @@ async def route9(r):
         elif a=='rueckkehr':
             if not N['abw']: res={'ok':False,'error':'Erst „Abwesend“ einschalten.'}
             else: N['abw']['bis']=b['bis']; res={'ok':True,'abwesend':N['abw']}
-        elif a=='fensterautos': res={'ok':True,'raeume':[{'raum':'Wohn-Esszimmer','fenster':['Fenster WZ'],'heizkoerper':['Thermostat WZ'],'an':N['autos']['Wohn-Esszimmer']}]}
+        elif a=='fensterregel': N['regel']=b['an']; res={'ok':True,'regel':N['regel'],'raeume':[{'raum':'Wohn-Esszimmer','fenster':['Fenster WZ'],'heizkoerper':['Thermostat WZ'],'an':N['autos']['Wohn-Esszimmer']}]}
+        elif a=='fensterautos': res={'ok':True,'regel':N['regel'],'raeume':[{'raum':'Wohn-Esszimmer','fenster':['Fenster WZ'],'heizkoerper':['Thermostat WZ'],'an':N['autos']['Wohn-Esszimmer']}]}
         elif a=='fensterauto':
             if N['autoFehler']: res={'ok':False,'error':N['autoFehler']}
             else: N['autos'][b['raum']]=b['an']; res={'ok':True,'raeume':[{'raum':'Wohn-Esszimmer','fenster':['Fenster WZ'],'heizkoerper':['Thermostat WZ'],'an':N['autos']['Wohn-Esszimmer']}]}
@@ -45,7 +46,7 @@ async def main():
             pg=await ctx.new_page(); errs=[]; pg.on('pageerror',lambda e: errs.append(str(e))); pg.on('console',lambda m: errs.append(m.text) if m.type=='error' and 'Failed to load' not in m.text else None)
             S.update(key=None,stand='',dash={'v':1,'seiten':[{'id':'abend1','name':'Abends','kacheln':[{'id':'k1abc','typ':'raum','ref':'Wohn-Esszimmer','groesse':'b'}]}]})
             K.update(aussen={'temp':3.4,'feuchte':88,'tagesmittel':4.0,'zeit':0,'ort':'Freudenberg'},aufrufe=[])
-            N.update(temp=212,fenster=False,abw=None,autos={'Wohn-Esszimmer':False},autoFehler=None,gradAufrufe=0,heiznacht={})
+            N.update(regel=True,temp=212,fenster=False,abw=None,autos={'Wohn-Esszimmer':False},autoFehler=None,gradAufrufe=0,heiznacht={})
             await pg.route('https://script.google.com/**',route9); await einrichten(pg); await pg.wait_for_timeout(500)
             # Urlaub mit Rückkehr
             ok('Ohne Abwesend kein Rückkehr-Knopf', await pg.is_hidden('#abwAktionen'))
@@ -80,9 +81,13 @@ async def main():
             await pg.click('#btnLaden'); await pg.wait_for_timeout(500)
             # Fenster-Automation
             await einst(pg); await pg.wait_for_timeout(500)
-            ok('Zeile Fenster-Automation', '0 von 1 Räumen' in await pg.text_content('[data-einst=fensterauto]'))
+            ok('Zeile Fenster und Heizung', '5 °C halten an' in await pg.text_content('[data-einst=fensterauto]') and '0 von 1 Räumen' in await pg.text_content('[data-einst=fensterauto]'))
             await pg.click('[data-einst=fensterauto]'); await pg.wait_for_selector('#fensterAutoKarte.seite-an')
             ok('Raum mit Fenster und Heizkörper', 'Fenster WZ → Thermostat WZ' in await pg.text_content('#fensterAutoListe'))
+            ok('Schalter 5 °C halten an', await pg.get_attribute('#btnFensterRegel','aria-checked')=='true')
+            await pg.click('#btnFensterRegel'); await pg.wait_for_timeout(300)
+            ok('Schalter aus', not N['regel'] and await pg.get_attribute('#btnFensterRegel','aria-checked')=='false' and 'greift' in await pg.text_content('#mFa'))
+            await pg.click('#btnFensterRegel'); await pg.wait_for_timeout(300); ok('Wieder an', N['regel'])
             N['autoFehler']='Tuya lässt Heimklima keine Automationen anlegen. Im Cloud-Projekt … „Smart Home Scene Linkage“ hinzufügen.'
             await pg.click('button[aria-label="Fenster-Automation Wohn-Esszimmer"]'); await pg.wait_for_timeout(300)
             ok('Fehler verständlich angezeigt', 'Smart Home Scene Linkage' in await pg.text_content('#mFa') and not N['autos']['Wohn-Esszimmer'])

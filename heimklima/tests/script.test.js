@@ -2,7 +2,8 @@ const crypto=require('crypto'), fs=require('fs'), vm=require('vm');
 var LAMPE=false, AUTOS={}, AUTO_RECHT=true, LOGS_OFFEN=false, PRAES='presence', TEMP=212, THSOLL=200, FENSTER=true, BATT=80, ONLINE=true, FEUCHTE=55, AUTO_AN=true;
 const SECRET='abcdefghijklmnop1234', ID='tuyaid12345678';
 globalThis.TTL={};
-const props={}, cache={}; let fetches=[], lastCmd=null;
+const props={FENSTER_REGEL:'0'}, cache={};   // Fenster-Regel erst in ihrem eigenen Abschnitt an
+ let fetches=[], lastCmd=null;
 const sha=t=>crypto.createHash('sha256').update(t,'utf8').digest('hex');
 const WETTER={temp:3.4,feuchte:88,aus:false,abrufe:0};
 function wetterServer(url){
@@ -405,6 +406,33 @@ r=call({action:'gradtage',key:K1,von:v30,bis:g1}); check('Gradtage aus Archiv un
 check('Zwei Abrufe (Archiv + jüngste Tage)', WETTER.urls.filter(u=>/archive|past_days/.test(u)).length===2);
 WETTER.urls=[]; r=call({action:'gradtage',key:K1,von:v30,bis:g1}); check('Zweites Mal aus dem Speicher', WETTER.urls.length===0&&Object.keys(r.tage).length>=29);
 r=call({action:'gradtage',key:K1,von:'x',bis:g1}); check('Ungültiger Zeitraum abgelehnt', !r.ok);
+// ========== 22.12.: Fenster-Regel und Ruhezeit „niemand da“ ==========
+ctx.Date.off=0; THSOLL=200; FENSTER=false; props.REGEL_STAND='{}'; props.REGEL_GUELTIG='{}'; props.FENSTER_AUTOS='{}'; delete props.STUMM_BIS;
+r=call({action:'fensterregel',key:K1,an:true}); check('Fenster-Regel an', r.ok&&r.regel===true&&props.FENSTER_REGEL==='1');
+delete cache.GERAETE_STAND; ctx.waechter(); check('Fenster zu: nichts geändert', THSOLL===200);
+// Fenster auf, Tuya-Automation hat schon 5 °C gesetzt: Heimklima tut nichts
+FENSTER=true; THSOLL=50; delete cache.GERAETE_STAND; ctx.Date.off=5*60000; TG.gesendet=[]; ctx.waechter(); check('Offen, schon 5 °C: nichts', THSOLL===50&&!TG.gesendet.some(m=>/jetzt 5 °C/.test(m.text)));
+// 8:00-Automation setzt 17 °C, Fenster noch offen: beim nächsten Lauf zurück auf 5 °C
+THSOLL=170; delete cache.GERAETE_STAND; ctx.Date.off=10*60000; TG.gesendet=[]; ctx.waechter();
+check('Zeit-Automation überschreibt: wieder 5 °C', THSOLL===50&&TG.gesendet.some(m=>/Fenster offen im Wohnzimmer: Thermostat WZ stand auf 17 °C, jetzt 5 °C/.test(m.text)));
+check('Keine zusätzliche „Heizung läuft“-Warnung', !TG.gesendet.some(m=>/Die Heizung läuft dort/.test(m.text)));
+// Fenster zu, eigene „Fenster zu“-Automation setzt 17 °C: Heimklima lässt das
+FENSTER=false; THSOLL=170; delete cache.GERAETE_STAND; ctx.Date.off=15*60000; TG.gesendet=[]; ctx.waechter(); check('Fenster zu, Tuya setzt den Wert: Heimklima lässt ihn', THSOLL===170&&!TG.gesendet.some(m=>/wieder auf/.test(m.text)));
+// Ohne „Fenster zu“-Automation: steht noch auf 5 °C → neuester Wert (17) zurück
+FENSTER=true; THSOLL=200; delete cache.GERAETE_STAND; ctx.Date.off=20*60000; ctx.waechter(); check('Wieder offen, 20 °C → 5 °C', THSOLL===50);
+FENSTER=true; THSOLL=170; delete cache.GERAETE_STAND; ctx.Date.off=25*60000; ctx.waechter(); check('Während offen 17 °C gesetzt → 5 °C', THSOLL===50);
+FENSTER=false; delete cache.GERAETE_STAND; ctx.Date.off=30*60000; TG.gesendet=[]; ctx.waechter(); check('Zu ohne Tuya-Automation: neuester Wert 17 °C', THSOLL===170&&TG.gesendet.some(m=>/Fenster zu im Wohnzimmer: Thermostat WZ wieder auf 17 °C/.test(m.text)));
+// Selbst auf 5 °C gestellt bei geschlossenem Fenster: bleibt
+THSOLL=50; delete cache.GERAETE_STAND; ctx.Date.off=35*60000; ctx.waechter(); check('Gewollt 5 °C bei geschlossenem Fenster bleibt', THSOLL===50);
+// Regel aus: kein Eingriff
+r=call({action:'fensterregel',key:K1,an:false}); FENSTER=true; THSOLL=200; delete cache.GERAETE_STAND; ctx.Date.off=40*60000; ctx.waechter(); check('Regel aus: kein Eingriff', THSOLL===200&&r.regel===false);
+FENSTER=false; THSOLL=200; ctx.Date.off=0;
+// Ruhezeit „niemand da“ bis 8 Uhr
+const um0730=new Date(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin'}).format(new Date())+'T07:30:00+01:00').getTime();
+PRAES='none'; props.PRAESENZ_ZULETZT=String(um0730-4*3600000); delete props.NIEMAND_GEMELDET; THSOLL=240;
+TG.gesendet=[]; ctx.Date.off=um0730-Date.now(); delete cache.GERAETE_STAND; ctx.waechter(); check('7:30 Uhr: noch Ruhezeit, keine „niemand da“-Meldung', !TG.gesendet.some(m=>/niemand/i.test(m.text)));
+TG.gesendet=[]; ctx.Date.off=um0730+3600000-Date.now(); delete cache.GERAETE_STAND; ctx.waechter(); check('8:30 Uhr: Meldung kommt', TG.gesendet.some(m=>/niemand zu Hause/.test(m.text)));
+PRAES='presence'; THSOLL=200; ctx.Date.off=0;
 globalThis.RAUM_FEHLER=true; delete cache.TUYA_RAEUME; delete cache.GERAETE_STAND; TTL={};
 r=call({action:'geraete',key:K1,frisch:true}); check('Raumabruf fehlgeschlagen: Geräte trotzdem da, nur 10 Min. gemerkt', r.ok&&r.geraete.length===6&&TTL.TUYA_RAEUME===600);
 globalThis.RAUM_FEHLER=false;
