@@ -20,7 +20,7 @@
  * Telegram-Befehle → Auslöser → Telegram.
  */
 
-var VERSION_ = '2026.12.22-3';
+var VERSION_ = '2026.12.22-4';
 
 function doGet(e) {
   return out_({ ok: true, app: 'heimklima', version: VERSION_ });
@@ -1415,7 +1415,7 @@ function tgBefehle_() {
   auftraege.slice(0, 5).forEach(function (t) {
     var antwort;
     try { antwort = tgBefehl_(t); } catch (e) { antwort = 'Das hat nicht geklappt: ' + String(e && e.message || e).slice(0, 200); }
-    if (antwort) tgSenden_('Heimklima', antwort, true);
+    if (antwort) tgSenden_('Heimklima', antwort);
   });
 }
 function tgBefehl_(text) {
@@ -1678,14 +1678,15 @@ function tgApi_(methode, nutzlast) {
   var d = {}; try { d = JSON.parse(res.getContentText() || '{}'); } catch (e) {}
   return d;
 }
-/* Feste Knöpfe unter dem Eingabefeld: antippen statt tippen */
+/* Feste Knöpfe unter dem Eingabefeld: antippen statt tippen. Telegram zeigt sie erst,
+   wenn eine Nachricht sie mitbringt – deshalb hängen sie an jeder Nachricht, auch an
+   Warnungen und der Testnachricht, nicht nur an Antworten auf Befehle. */
 var TG_TASTEN_ = { keyboard: [[{ text: '/status' }, { text: '/fenster' }, { text: '/aus' }], [{ text: '/szene Nacht' }, { text: '/bericht' }, { text: '/geraete' }]],
                    resize_keyboard: true, is_persistent: true };
-function tgSenden_(titel, text, tasten) {
+function tgSenden_(titel, text) {
   var chat = PropertiesService.getScriptProperties().getProperty('TG_CHAT') || '';
   if (!chat) return { ok: false, error: 'Kein Telegram-Chat verbunden.' };
-  var nutz = { chat_id: chat, text: titel + '\n' + text };
-  if (tasten) nutz.reply_markup = TG_TASTEN_;
+  var nutz = { chat_id: chat, text: titel + '\n' + text, reply_markup: TG_TASTEN_ };
   var d = tgApi_('sendMessage', nutz);
   return d.ok ? { ok: true } : { ok: false, error: 'Telegram: ' + (d.description || 'Nachricht ging nicht raus') };
 }

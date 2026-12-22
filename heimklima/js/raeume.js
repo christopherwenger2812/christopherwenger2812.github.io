@@ -112,8 +112,9 @@ function raumZeile(r) {
 }
 
 /* ---------- Szenen-Leiste ----------
-   Alle Szenen aus der Tuya-App, in der Reihenfolge von dort. Ein Tipp löst aus,
-   die Kachel bestätigt kurz mit einem Haken. Nur in der Raumansicht. */
+   Alle Szenen aus der Tuya-App, in der Reihenfolge von dort, über der Raumliste
+   (fest am unteren Rand verdeckten sie die Räume). Ein Tipp löst aus, die Kachel
+   bestätigt kurz mit einem Haken. */
 const SZENEN_SYMBOL = [
   [/nacht|schlaf/i, 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z'],
   [/morgen|aufsteh|wach/i, 'M12 3v2M5.6 5.6l1.4 1.4M3 12h2M19 12h2M17 7l1.4-1.4M7 16a5 5 0 0 1 10 0M3 20h18'],
@@ -126,7 +127,6 @@ let szeneFertig = null;
 function szenenZeigen() {
   const an = !!daten && sicht === 'raeume' && daten.szenen.length > 0 && !$('ansicht').hidden;
   $('szenenLeiste').hidden = !an;
-  document.body.classList.toggle('mit-szenen', an);
   if (!an) return;
   $('szenen').replaceChildren(...daten.szenen.map(z => {
     const fertig = szeneFertig === z.id;
