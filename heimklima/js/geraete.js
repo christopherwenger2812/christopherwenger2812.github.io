@@ -64,7 +64,6 @@ function aufbereiten(g) {
   return o;
 }
 
-const grad = t => t === null || t === undefined ? '–' : t.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 /* Farbe der Temperatur: unter 17 °C kalt, bis 21 °C mild, darüber warm */
 function tempFarbe(t) { return t === null ? 'var(--linie)' : t < 17 ? 'var(--kalt)' : t < 21 ? 'var(--mild)' : 'var(--warm)'; }
 
@@ -97,11 +96,10 @@ function raeumeBilden(geraete, rw, reihe) {
   });
 }
 
-let daten = null, laedt = false, abwesend = null;
+let daten = null, laedt = false;
 
 function datenSetzen(d, zeit, gespeichert) {
   const geraete = (Array.isArray(d.geraete) ? d.geraete : []).slice(0, 150).map(aufbereiten);
-  abwesend = d.abwesend && typeof d.abwesend === 'object' ? d.abwesend : null;
   praesenz = d.praesenz && typeof d.praesenz === 'object' ? d.praesenz : null;
   const roh = (Array.isArray(d.geraete) ? d.geraete : []).slice(0, 150);
   /* Außentemperatur (Open-Meteo über das Script) und Räume mit Schimmelgefahr */
@@ -111,11 +109,14 @@ function datenSetzen(d, zeit, gespeichert) {
   const sm = d.schimmel && typeof d.schimmel === 'object' ? d.schimmel : null;
   schimmel = { grenze: sm && Number.isFinite(sm.grenze) ? sm.grenze : 65, raeume: {} };
   if (sm && sm.raeume && typeof sm.raeume === 'object') for (const [r, seit] of Object.entries(sm.raeume).slice(0, 60)) if (Number.isFinite(seit)) schimmel.raeume[String(r).slice(0, 40)] = seit;
+  /* Seit wann ist welches Fenster offen (aus dem Fenster-Stand des Scripts) */
+  fensterOffenSeit = {};
+  for (const [id, seit] of Object.entries(d.fensterSeit && typeof d.fensterSeit === 'object' ? d.fensterSeit : {}).slice(0, 60)) if (Number.isFinite(seit)) fensterOffenSeit[String(id).slice(0, 40)] = seit;
   daten = { zeit, gespeichert, geraete, nachId: new Map(geraete.map(g => [g.id, g])), raeume: raeumeBilden(geraete, hkRaumWerte(roh), Array.isArray(d.raumReihe) ? d.raumReihe.map(n => String(n).slice(0, 40)).slice(0, 60) : []),
     szenen: (Array.isArray(d.szenen) ? d.szenen : []).filter(z => z && z.id && z.name).slice(0, 20).map(z => ({ id: String(z.id), name: String(z.name).slice(0, 40) })) };
 }
 const LETZTE = 'heimklima_letzte';
-let praesenz = null, aussen = null, schimmel = { grenze: 65, raeume: {} };
+let praesenz = null, aussen = null, schimmel = { grenze: 65, raeume: {} }, fensterOffenSeit = {};
 async function laden(manuell) {
   if (laedt) return;
   laedt = true; $('btnLaden').classList.add('dreht'); $('btnLaden').disabled = true;
@@ -125,16 +126,16 @@ async function laden(manuell) {
     datenSetzen(d, Date.now(), false);
     /* Für den nächsten Start merken: Dann steht sofort der letzte Stand da,
        statt erst auf Tuya zu warten. Enthält nur Gerätenamen und Messwerte. */
-    schreiben(LETZTE, { zeit: daten.zeit, d: { geraete: d.geraete, szenen: d.szenen, raumReihe: d.raumReihe, abwesend: d.abwesend, praesenz: d.praesenz, aussen: d.aussen, schimmel: d.schimmel } });
+    schreiben(LETZTE, { zeit: daten.zeit, d: { geraete: d.geraete, szenen: d.szenen, raumReihe: d.raumReihe, praesenz: d.praesenz, fensterSeit: d.fensterSeit, aussen: d.aussen, schimmel: d.schimmel } });
     verlaufMerken();
-    $('fehlerKarte').hidden = true; statusZeigen();
+    fehlerMeldung = '';
     zeichnen();
     if (dashOffen) dashSpeichernJetzt();
     scriptVerlaufHolen().then(() => fbAbgleichAlles());
     statistikLaden();
     if (manuell) toast('Aktualisiert');
   } catch (err) {
-    $('fehlerText').textContent = err.message; $('fehlerKarte').hidden = false; statusZeigen();
+    fehlerSetzen(err.message);
     if (err.zugang) { schluesselAbgelehnt(); zeigeEinrichtung(); meldung('m2', err.message, 'fehler'); }
   } finally { laedt = false; $('btnLaden').classList.remove('dreht'); $('btnLaden').disabled = false; }
 }

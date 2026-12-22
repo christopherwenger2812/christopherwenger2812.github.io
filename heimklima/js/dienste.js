@@ -72,7 +72,6 @@ $('btnSammeln').addEventListener('click', async () => {
    Das Script liefert die Access ID, vom Secret nur die letzten 4 Zeichen,
    und das Ergebnis der letzten Verbindungsprüfung. */
 const REGIONEN = { eu: 'Mitteleuropa', weu: 'Westeuropa', us: 'USA West', ueu: 'USA Ost', cn: 'China', in: 'Indien' };
-const uhrzeit = ms => new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 function tuyaStatusZeigen() {
   const t = tuyaStand, hat = !!(cfg.key && t && t.hinterlegt);
   $('tuyaStatus').hidden = $('tuyaPruefZeile').hidden = $('tuyaNeuHinweis').hidden = !hat;
@@ -155,8 +154,8 @@ $('btnTgWeg').addEventListener('click', async () => {
   tgAktion({ action: 'tgloeschen' }, 'Bot entfernt.');
 });
 
-/* ---------- Wetter und Raumklima ----------
-   Ort und Schimmel-Grenze stehen im Script (der Wächter braucht sie auch ohne App). */
+/* ---------- Wetter und Warnungen ----------
+   Ort, Feuchtegrenze und Warnwerte stehen im Script (der Wächter braucht sie auch ohne App). */
 let klima = null;
 async function klimaLaden() {
   try { const d = await rufen({ action: 'klima' }); klimaSetzen(d.klima); }
@@ -179,10 +178,10 @@ function klimaSetzen(k) {
 $('klForm').addEventListener('submit', async e => {
   e.preventDefault();
   const ort = $('klOrt').value.trim();
-  if (ort.length < 2) return meldung('mKl', 'Bitte einen Ort eingeben.', 'fehler');
-  $('btnKlOrt').disabled = true; meldung('mKl', 'Suche den Ort …');
-  try { const d = await rufen({ action: 'wetterort', ort }); klimaSetzen(d.klima); meldung('mKl', 'Ort übernommen: ' + klima.ort + '.', 'ok'); }
-  catch (err) { meldung('mKl', err.message, 'fehler'); }
+  if (ort.length < 2) return meldung('mKlOrt', 'Bitte einen Ort eingeben.', 'fehler');
+  $('btnKlOrt').disabled = true; meldung('mKlOrt', 'Suche den Ort …');
+  try { const d = await rufen({ action: 'wetterort', ort }); klimaSetzen(d.klima); meldung('mKlOrt', 'Ort übernommen: ' + klima.ort + '.', 'ok'); }
+  catch (err) { meldung('mKlOrt', err.message, 'fehler'); }
   finally { $('btnKlOrt').disabled = false; }
 });
 /* Grenze in 5er-Schritten, kurz gesammelt, damit mehrfaches Tippen nur einmal speichert */
@@ -295,3 +294,49 @@ $('btnFensterRegel').addEventListener('click', async () => {
   catch (e) { meldung('mFa', e.message, 'fehler'); }
   finally { b.disabled = false; }
 });
+
+/* ---------- Automationen der Tuya-App ----------
+   Nur ein- und ausschalten; was sie tun, bleibt in der Tuya-App. */
+let autos = null, autosZeit = 0;
+async function automationenLaden(erzwingen) {
+  if (!erzwingen && Date.now() - autosZeit < 300000) return autosZeichnen();
+  autosZeit = Date.now();
+  try { const d = await rufen({ action: 'automationen' }); autos = Array.isArray(d.automationen) ? d.automationen : []; }
+  catch (e) { autos = null; }
+  autosZeichnen();
+}
+/* Gruppiert nach Raum: Beginnt der Name mit einem Raumnamen (oder dessen erstem
+   Wort, etwa „Wohnzimmer“ für „Wohn-Esszimmer“), landet er dort, sonst unter „Weitere“.
+   Die Gruppen sind zugeklappt, damit die lange Liste die Seite nicht füllt. */
+const autosOffen = new Set();
+function autoGruppe(name) {
+  const n = name.toLowerCase();
+  for (const r of (daten ? daten.raeume : [])) {
+    const rn = r.name.toLowerCase();
+    if (rn !== 'ohne raum' && (n.startsWith(rn) || n.startsWith(rn.split(/[\s/-]/)[0]))) return r.name;
+  }
+  const erstes = name.split(/\s+/)[0];
+  return erstes.length > 3 ? erstes : 'Weitere';
+}
+function autosZeichnen() {
+  $('autoKarte').hidden = !(autos && autos.length);
+  einstUebersichtZeichnen();
+  if (!autos) return;
+  const gruppen = new Map();
+  for (const a of autos) { const k = autoGruppe(a.name); if (!gruppen.has(k)) gruppen.set(k, []); gruppen.get(k).push(a); }
+  const namen = [...gruppen.keys()].sort((x, y) => x === 'Weitere' ? 1 : y === 'Weitere' ? -1 : x.localeCompare(y, 'de'));
+  $('autoListe').replaceChildren(...namen.map(k => {
+    const l = gruppen.get(k), an = l.filter(a => a.an).length;
+    const d = h('details', { class: 'geraete' }, h('summary', {}, k + ': ' + an + ' von ' + l.length + ' an'),
+      ...l.map(a => h('div', { class: 'zeile-auto' }, h('span', {}, a.name),
+        h('button', { class: 'schalter', type: 'button', role: 'switch', 'aria-checked': String(a.an), 'aria-label': 'Automation ' + a.name,
+          onclick: async () => {
+            const neu = !a.an; a.an = neu; autosZeichnen();
+            try { await rufen({ action: 'automation', id: a.id, an: neu }); toast('„' + a.name + '“ ' + (neu ? 'eingeschaltet' : 'ausgeschaltet')); }
+            catch (e) { a.an = !neu; autosZeichnen(); toast(e.message); }
+          } }))));
+    if (autosOffen.has(k)) d.open = true;
+    d.addEventListener('toggle', () => { if (d.open) autosOffen.add(k); else autosOffen.delete(k); });
+    return d;
+  }));
+}

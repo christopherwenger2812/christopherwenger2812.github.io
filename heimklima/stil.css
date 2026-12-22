@@ -1,270 +1,291 @@
 /* Heimklima – Gestaltung. Gehört zu index.html. */
-/* Schrift liegt im Ordner (kein CDN), damit sie offline und auf jedem Gerät gleich aussieht.
-   Schibsted Grotesk, SIL Open Font License (schrift-LIZENZ.txt). */
-@font-face{font-family:"Schibsted Grotesk";src:url("schrift.woff2") format("woff2");font-weight:400 900;font-display:swap}
+/* Schriften liegen im Ordner (kein CDN), damit sie offline und auf jedem Gerät gleich
+   aussehen: Sofia Sans für Text, Sofia Sans Condensed für Temperaturen und Kennzahlen.
+   Schmale Ziffern lassen große Werte zu, ohne dass die Zeilen umbrechen.
+   SIL Open Font License (schrift-LIZENZ.txt), auf lateinische Zeichen gekürzt. */
+@font-face{font-family:"Heimklima";src:url("schrift.woff2") format("woff2");font-weight:300 900;font-display:swap}
+@font-face{font-family:"Heimklima Zahl";src:url("schrift-schmal.woff2") format("woff2");font-weight:300 900;font-display:swap}
 
-/* Farben: kühles Mineralgrau als Grund. Farbe trägt nur die Lage eines Raums:
-   blau zu kalt, grün passt, orange zu warm, rot Fenster offen. Die drei Lagen sind
-   mit validate_palette.js geprüft (hell und dunkel, auch bei Farbschwäche unterscheidbar);
-   das Wort steht trotzdem immer dabei. */
+/* Farben: kühles Grau-Grün wie Putz und Schiefer. Farbe trägt nur die Lage eines
+   Raums: blau zu kalt, grün passt, ocker zu warm, rot Fenster offen. Das Wort steht
+   trotzdem immer dabei, die Farbe allein sagt nie etwas aus. Alle Textfarben
+   halten mindestens 4,5:1 auf ihrer Fläche. */
 :root{
-  --grund:#e6ecef; --flaeche:#f7f9fa; --flaeche-2:#eef2f4; --tinte:#172230; --leise:#56636e; --linie:#d3dce1;
-  --kalt:#2f6fb0; --passend:#1f9071; --warm:#c8761a; --alarm:#b83e3e;
-  --kalt-hg:#e3ecf6; --passend-hg:#e0f1eb; --warm-hg:#f7ecdd; --alarm-hg:#f6e3e1;
-  --gut:var(--passend); --mild:#a58a2a; --fokus:#2f6fb0; --licht:#f2b33d; --licht-tinte:#3a2806;
-  --kurve:#2f6fb0; --raster:#dde4e8; --schatten:0 -10px 34px rgba(23,34,48,.2);
+  --grund:#e6e9e4; --flaeche:#f4f5f1; --flaeche-2:#dde2db; --linie:#cdd3cb; --tinte:#1e2b30; --leise:#54636a;
+  --kalt:#245e93; --passend:#2f6b3e; --warm:#8f5410; --alarm:#a8322b;
+  --kalt-hg:#d3e1ee; --passend-hg:#dce8dd; --warm-hg:#efe3cf; --alarm-hg:#f3d9d5;
+  --skala:#d3d8d0; --band:#a9cbae; --fokus:#245e93; --licht:#e0a43a; --licht-tinte:#3a2806;
+  --kurve:#1e2b30; --raster:#dce1da; --schatten:0 -10px 34px rgba(30,43,48,.18);
   /* Raumvergleich: geprüfte Kategoriepalette (validate_palette.js), feste Reihenfolge */
   --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600;
-  --r-gross:18px; --r-klein:12px;
+  --r-gross:18px; --r-mittel:14px; --r-klein:12px;
 }
 @media (prefers-color-scheme: dark){
-  :root{ --grund:#121b23; --flaeche:#1c2731; --flaeche-2:#24313c; --tinte:#e8eef2; --leise:#97a6b1; --linie:#2e3c48;
-    --kalt:#5b9be0; --passend:#3fb28c; --warm:#d08628; --alarm:#e06a60;
-    --kalt-hg:#1d2c3d; --passend-hg:#1a3029; --warm-hg:#33281a; --alarm-hg:#3a2222;
-    --mild:#d2b14f; --fokus:#8cc0ee; --licht:#f2b33d; --licht-tinte:#2b1e04;
-    --kurve:#5b9be0; --raster:#263440; --schatten:0 -10px 34px rgba(0,0,0,.55);
+  :root{ --grund:#141b1e; --flaeche:#1f292d; --flaeche-2:#2a3539; --linie:#2c383c; --tinte:#e8ece9; --leise:#9aa8ad;
+    --kalt:#86b6e3; --passend:#8fc79c; --warm:#e9ae62; --alarm:#f2928a;
+    --kalt-hg:#1c2e3d; --passend-hg:#1e3324; --warm-hg:#3a2c18; --alarm-hg:#3a2224;
+    --skala:#2a3539; --band:#3b5e45; --fokus:#86b6e3; --licht:#e9b04c; --licht-tinte:#2b1e04;
+    --kurve:#e8ece9; --raster:#263236; --schatten:0 -10px 34px rgba(0,0,0,.55);
     --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; }
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html{-webkit-text-size-adjust:100%}
 body{background:var(--grund);color:var(--tinte);min-height:100vh;
-  font-family:"Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15.5px;line-height:1.45;
-  padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+  font-family:"Heimklima",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:16px;line-height:1.42;
+  padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 body.mit-nav{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+body.mit-szenen{padding-bottom:calc(200px + env(safe-area-inset-bottom))}
 main{max-width:760px;margin:0 auto}
 button,input,select{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--fokus);outline-offset:2px}
 [hidden],.versteckt{display:none!important}
 svg{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.zahl{font-family:"Heimklima Zahl","Heimklima",system-ui,sans-serif;font-weight:600;letter-spacing:-.01em;font-variant-numeric:lining-nums}
 
-/* Kopf: Name links, Uhrzeit des Stands und Aktionen rechts */
-.kopf{display:flex;align-items:center;gap:10px;margin:2px 0 12px}
-.kopf h1{font-size:23px;font-weight:700;letter-spacing:-.015em;flex:1}
-.stand-zeit{color:var(--leise);font-size:13.5px}
-.rund{width:44px;height:44px;flex-shrink:0;border-radius:50%;border:1px solid var(--linie);background:var(--flaeche);display:grid;place-items:center;cursor:pointer}
+/* Kopf: Titel der Ansicht links, Außentemperatur und Aktionen rechts */
+.kopf{display:flex;align-items:center;gap:10px;margin:4px 0 12px;min-height:46px}
+.kopf h1{font-size:24px;font-weight:750;letter-spacing:-.01em;flex:1}
+.aussen{color:var(--leise);font-size:15px;white-space:nowrap}
+.aussen b{font-family:"Heimklima Zahl",sans-serif;font-size:20px;font-weight:600;color:var(--tinte)}
+.rund{width:44px;height:44px;flex-shrink:0;border-radius:50%;border:0;background:var(--flaeche-2);display:grid;place-items:center;cursor:pointer}
 .rund svg{width:20px;height:20px}
 .rund:disabled{opacity:.5}
-.rund[aria-pressed=true]{background:var(--tinte);color:var(--flaeche);border-color:var(--tinte)}
+.rund[aria-pressed=true]{background:var(--tinte);color:var(--flaeche)}
+.pille-knopf{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border:0;border-radius:22px;background:var(--flaeche-2);font-weight:650;font-size:14.5px;cursor:pointer}
+.pille-knopf svg{width:16px;height:16px;stroke-width:2.2}
 .dreht svg{animation:dreh 1s linear infinite}
 @keyframes dreh{to{transform:rotate(360deg)}}
 
-/* Statuszeile: ein Satz, antippen zeigt alles */
-.status-streifen{width:100%;display:flex;align-items:center;gap:12px;text-align:left;padding:12px 14px;min-height:52px;border-radius:14px;border:0;cursor:pointer;
-  background:var(--passend-hg);color:var(--tinte)}
-.status-streifen .punkt{width:10px;height:10px;border-radius:50%;flex-shrink:0;background:var(--passend)}
-.status-streifen .text{flex:1;font-weight:550;overflow-wrap:anywhere}
-.status-streifen .mehr{color:var(--leise);font-size:13px;white-space:nowrap}
-.status-streifen[data-art=alarm]{background:var(--alarm-hg)}
-.status-streifen[data-art=alarm] .punkt{background:var(--alarm)}
-.status-streifen[data-art=hinweis]{background:var(--warm-hg)}
-.status-streifen[data-art=hinweis] .punkt{background:var(--warm)}
-.status-streifen[data-art=ruhig]{background:transparent;border:1px solid var(--linie)}
-.status-streifen[data-art=ruhig] .text{font-weight:450;color:var(--leise)}
-.status-mehr{margin:-4px 0 12px;display:grid;gap:8px}
-#statusZeile{margin-bottom:12px}
-.status-mehr .karte + .karte{margin-top:0}
-.status-mehr .stand{margin:2px 4px 0}
+/* Hinweise: kurze Zeilen über den Räumen, Antippen öffnet den Raum */
+.hinweise{display:grid;gap:6px;margin-bottom:10px}
+#hinweisZeilen{display:grid;gap:6px}
+.hinweis-zeile{display:flex;align-items:center;gap:10px;width:100%;min-height:46px;padding:8px 14px;border:0;border-radius:var(--r-mittel);text-align:left;cursor:pointer;
+  font-weight:650;font-size:15px;background:var(--flaeche);color:var(--tinte)}
+.hinweis-zeile svg{width:18px;height:18px;flex-shrink:0;stroke-width:2}
+.hinweis-zeile .text{flex:1;min-width:0;overflow-wrap:anywhere}
+.hinweis-zeile[data-art=alarm]{background:var(--alarm-hg);color:var(--alarm)}
+.hinweis-zeile[data-art=kalt]{background:var(--kalt-hg);color:var(--kalt)}
+.hinweis-zeile[data-art=warm]{background:var(--warm-hg);color:var(--warm)}
+.hinweis-zeile[data-art=gut]{background:var(--passend-hg);color:var(--passend)}
+.hinweis-mehr{justify-self:end;border:0;background:none;color:var(--leise);font-weight:650;font-size:14px;min-height:36px;padding:0 4px;cursor:pointer}
+.hinweisliste{list-style:none;display:grid;gap:8px;font-size:14.5px;background:var(--flaeche);border-radius:var(--r-gross);padding:14px 16px}
+.hinweisliste li{display:flex;gap:10px;align-items:flex-start}
+.hinweisliste li::before{content:"";width:8px;height:8px;border-radius:50%;margin-top:7px;flex-shrink:0;background:var(--leise)}
+.hinweisliste li.alarm::before{background:var(--alarm)}
+.hinweisliste li.kalt::before{background:var(--kalt)}
+.hinweisliste li.warm::before{background:var(--warm)}
+.hinweisliste li.gut::before{background:var(--passend)}
 
-/* Wer ist da: drei Lagen nebeneinander, die aktive gefüllt */
-.modus-wahl{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--flaeche-2);border-radius:14px;padding:4px}
-.modus-wahl button{border:0;background:none;border-radius:10px;min-height:44px;padding:8px 4px;font-weight:550;cursor:pointer}
-.modus-wahl button[aria-pressed=true]{background:var(--tinte);color:var(--flaeche);font-weight:650}
-.modus-text{margin:8px 4px 0}
-.raeume{margin-top:14px}
-#raumAnsicht > .raeume:first-child{margin-top:0}
-
-/* Raumraster: Kacheln tönen sich nach ihrer Lage ein */
-.raeume{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
-@media (min-width:560px){ .raeume{grid-template-columns:repeat(3,minmax(0,1fr))} }
-.raum{position:relative;display:flex;flex-direction:column;align-items:stretch;text-align:left;border:1px solid var(--linie);background:var(--flaeche);
-  border-radius:var(--r-gross);padding:13px 14px 12px;min-height:150px;cursor:pointer;min-width:0}
-.raum .raum-name{font-weight:650;font-size:15px;overflow-wrap:anywhere;line-height:1.25}
-.raum .lage{font-size:13px;font-weight:600;color:var(--leise);margin-top:1px}
-.raum .temp{font-size:38px;font-weight:500;letter-spacing:-.02em;line-height:1;margin:10px 0 0}
-.raum .temp small{font-size:17px;font-weight:400;color:var(--leise);margin-left:1px}
+/* Räume als Liste: Name und Lage links, Temperatur rechts, Skala darunter */
+.raeume{display:grid;grid-template-columns:minmax(0,1fr)}
+@media (min-width:640px){ .raeume{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px} }
+.raum{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:8px;align-items:end;width:100%;text-align:left;border:0;background:none;
+  border-bottom:1px solid var(--linie);padding:12px 4px 14px;cursor:pointer;color:inherit}
+.raum-text{display:flex;flex-direction:column;gap:1px;min-width:0}
+.raum .raum-name{font-weight:650;font-size:17px;overflow-wrap:anywhere;line-height:1.25}
+.raum .lage{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:14px;font-weight:550;color:var(--leise)}
+.raum .temp{font-size:42px;line-height:.95;text-align:right}
+.raum .temp small,.gross-wert .temp small,.gross small,.mittel small{font-size:.5em;vertical-align:top;line-height:1.3;color:inherit;margin-left:1px}
 .raum .temp.leer{color:var(--leise)}
-.raum .fuss{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:13px;color:var(--leise);margin-top:auto;padding-top:10px}
-.raum .fuss b{color:var(--tinte);font-weight:650}
-.flamme{width:15px;height:15px;fill:var(--warm);stroke:none}
-.birne{width:15px;height:15px;stroke:var(--leise)}
-.lampen-an{display:inline-flex;align-items:center;gap:2px}
-.raum[data-lage=kalt]{background:linear-gradient(var(--kalt-hg),var(--flaeche) 75%)}
-.raum[data-lage=warm]{background:linear-gradient(var(--warm-hg),var(--flaeche) 75%)}
-.raum[data-lage=offen]{border-color:var(--alarm);box-shadow:inset 0 0 0 1px var(--alarm)}
-.raum[data-lage=kalt] .lage{color:var(--kalt)}
-.raum[data-lage=warm] .lage{color:var(--warm)}
+.raum .skala{grid-column:1 / -1}
+.raum[data-lage=kalt] .lage,.raum[data-lage=kalt] .temp{color:var(--kalt)}
+.raum[data-lage=warm] .lage,.raum[data-lage=warm] .temp{color:var(--warm)}
 .raum[data-lage=passend] .lage{color:var(--passend)}
-.raum[data-lage=offen] .lage{color:var(--alarm)}
+.raum[data-lage=offen] .lage,.raum[data-lage=offen] .temp{color:var(--alarm)}
+.flamme{width:15px;height:15px;fill:var(--warm);stroke:none}
+.birne{width:16px;height:16px;flex-shrink:0}
+.lampen-an{display:inline-flex;align-items:center;gap:2px;color:var(--leise)}
+.lampen-an .birne{stroke:var(--warm)}
+.stand{color:var(--leise);font-size:13.5px;margin:14px 4px 0}
 
 /* Wunsch-Skala: Band = Wunschbereich, Strich = Raumtemperatur */
-.skala{position:relative;height:6px;border-radius:3px;background:var(--flaeche-2);margin-top:9px}
-.raum .skala{background:color-mix(in srgb,var(--linie) 60%,transparent)}
-.skala .band{position:absolute;top:0;bottom:0;border-radius:3px;background:color-mix(in srgb,var(--passend) 45%,transparent)}
-.skala .ist{position:absolute;top:-4px;width:4px;height:14px;border-radius:2px;background:var(--tinte);transform:translateX(-2px);box-shadow:0 0 0 2px var(--flaeche)}
-.gross-skala{height:8px;margin-top:16px}
-.gross-skala .ist{top:-5px;height:18px}
-.skalen-text{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--leise);margin-top:6px}
+.skala{position:relative;height:8px;border-radius:4px;background:var(--skala)}
+.skala .band{position:absolute;top:0;bottom:0;border-radius:4px;background:var(--band)}
+.skala .ist{position:absolute;top:-4px;width:4px;height:16px;border-radius:2px;background:var(--tinte);transform:translateX(-2px);box-shadow:0 0 0 2px var(--grund)}
+.raum[data-lage=kalt] .ist{background:var(--kalt)} .raum[data-lage=warm] .ist{background:var(--warm)}
+.raum[data-lage=passend] .ist{background:var(--passend)} .raum[data-lage=offen] .ist{background:var(--alarm)}
+.gross-skala{height:10px;margin-top:14px}
+.gross-skala .ist{top:-5px;height:20px;box-shadow:0 0 0 2px var(--flaeche)}
 
-h2.abschnitt{margin:22px 2px 10px}
+/* Liste oder Grundriss: kleiner Umschalter rechts über den Räumen */
+.raum-wahl{display:flex;justify-content:flex-end;gap:4px;margin:0 0 2px}
+.raum-wahl button{border:0;background:none;min-height:40px;padding:6px 12px;border-radius:99px;color:var(--leise);font-weight:600;font-size:14px;cursor:pointer}
+.raum-wahl button[aria-pressed=true]{background:var(--flaeche-2);color:var(--tinte)}
+
+/* Szenen-Leiste: über der Navigation, seitlich wischbar */
+.szenen-leiste{position:fixed;left:0;right:0;bottom:calc(66px + env(safe-area-inset-bottom));z-index:4;padding:10px 0 8px;
+  background:linear-gradient(transparent,var(--grund) 14px)}
+.szenen-leiste .szenen{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:0 max(16px,env(safe-area-inset-left));scroll-snap-type:x proximity}
+.szenen-leiste .szenen::-webkit-scrollbar{display:none}
+.szene{flex:none;width:108px;height:88px;padding:12px;border:0;border-radius:var(--r-gross);background:var(--flaeche);display:flex;flex-direction:column;justify-content:space-between;
+  align-items:flex-start;text-align:left;cursor:pointer;scroll-snap-align:start;box-shadow:0 1px 0 var(--linie)}
+.szene svg{width:22px;height:22px}
+.szene span{font-weight:650;font-size:14.5px;line-height:1.2;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.szene.fertig{background:var(--passend);color:var(--flaeche)}
+.szene:active{transform:scale(.97)}
+@media (min-width:760px){ .szenen-leiste{left:50%;right:auto;width:600px;transform:translateX(-50%)} }
 .szenen{display:flex;flex-wrap:wrap;gap:8px}
-.chip.gross-chip{min-height:44px;padding:8px 16px;font-size:14.5px;background:var(--flaeche)}
 
 /* Navigation unten */
-.unten{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--flaeche);border-top:1px solid var(--linie);
-  display:grid;grid-template-columns:repeat(4,1fr);padding:6px max(8px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
-.unten button{border:0;background:none;display:grid;justify-items:center;gap:3px;padding:5px 0;min-height:54px;font-size:12px;color:var(--leise);cursor:pointer}
+.unten{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--grund);border-top:1px solid var(--linie);
+  display:grid;grid-template-columns:repeat(4,1fr);padding:4px max(8px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+.unten button{border:0;background:none;display:grid;justify-items:center;gap:2px;padding:4px 0;min-height:54px;font-size:12.5px;color:var(--leise);cursor:pointer}
 .unten .pille{display:grid;place-items:center;padding:3px 18px;border-radius:14px}
 .unten svg{width:22px;height:22px}
-.unten button[aria-current=page]{color:var(--tinte);font-weight:650}
+.unten button[aria-current=page]{color:var(--tinte);font-weight:700}
 .unten button[aria-current=page] .pille{background:var(--flaeche-2)}
-@media (min-width:760px){ .unten{left:50%;right:auto;width:560px;transform:translateX(-50%);border:1px solid var(--linie);border-bottom:0;border-radius:18px 18px 0 0} }
+@media (min-width:760px){ .unten{left:50%;right:auto;width:600px;transform:translateX(-50%);border:1px solid var(--linie);border-bottom:0;border-radius:18px 18px 0 0} }
 
 /* Raum-Blatt: von unten, auf großen Bildschirmen als Fenster in der Mitte */
-dialog.blatt{margin:auto auto 0;width:100%;max-width:640px;max-height:90vh;border:0;border-radius:22px 22px 0 0;padding:8px 18px calc(22px + env(safe-area-inset-bottom));
-  box-shadow:var(--schatten);overscroll-behavior:contain}
+dialog.blatt{margin:auto auto 0;width:100%;max-width:640px;max-height:92vh;border:0;border-radius:22px 22px 0 0;padding:8px 18px calc(22px + env(safe-area-inset-bottom));
+  background:var(--flaeche);box-shadow:var(--schatten);overscroll-behavior:contain}
 @media (min-width:760px){ dialog.blatt{margin:auto;border-radius:22px;padding-bottom:22px} }
 dialog.blatt[open]{animation:hoch .22s cubic-bezier(.16,1,.3,1)}
 @keyframes hoch{from{transform:translateY(28px);opacity:.4}}
 .griff{width:40px;height:5px;border-radius:3px;background:var(--linie);margin:4px auto 6px}
-.blatt-zu{position:absolute;top:12px;right:14px;width:40px;height:40px}
-.blatt-zu svg{width:18px;height:18px}
-.blatt h2{font-size:21px;font-weight:700;margin:6px 52px 0 0}
-.blatt .unterzeile{color:var(--leise);font-size:13.5px;margin-top:2px}
-.blatt .unterzeile[data-lage=offen]{color:var(--alarm)}
-.blatt .gross{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 14px;margin:14px 0 0;font-weight:inherit}
-.blatt .gross .temp{font-size:54px;font-weight:500;letter-spacing:-.025em;line-height:1}
-.blatt .gross .temp small{font-size:20px;font-weight:400;color:var(--leise);margin-left:2px}
-.blatt .feuchte{color:var(--leise)}
-.gruppe{border-top:1px solid var(--linie);margin-top:18px;padding-top:14px}
-.gruppe h3{font-size:13.5px;font-weight:650;color:var(--leise);margin-bottom:6px}
-.gruppe > .steuer:first-of-type{border-top:0;margin-top:0;padding-top:4px}
-.blatt .soll{background:var(--flaeche-2);border-radius:30px;gap:0}
-.blatt .soll button{width:52px;height:52px;border:0;background:none;font-size:26px}
-.blatt .soll output{min-width:74px;font-size:22px;font-weight:600}
-.liste-zeile{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:50px}
+.blatt-zu{position:absolute;top:14px;right:14px}
+.blatt h2{font-size:24px;font-weight:750;margin:8px 56px 0 0;line-height:1.2}
+.blatt .unterzeile{color:var(--leise);font-size:15px;font-weight:600;margin-top:2px}
+.blatt .unterzeile[data-lage=offen]{color:var(--alarm)} .blatt .unterzeile[data-lage=kalt]{color:var(--kalt)}
+.blatt .unterzeile[data-lage=warm]{color:var(--warm)} .blatt .unterzeile[data-lage=passend]{color:var(--passend)}
+.gross-wert{display:flex;align-items:flex-end;gap:16px;margin-top:12px}
+.gross-wert .temp{font-size:78px;line-height:.85}
+.gross-wert .neben{display:flex;flex-direction:column;gap:2px;font-size:15px;color:var(--leise);padding-bottom:4px}
+.gross-wert .neben b{color:var(--tinte);font-weight:650}
+.blatt-verlauf{margin-top:14px;height:96px;display:flex}
+.gruppe{display:grid;gap:10px;margin-top:16px}
+.karte-innen{background:var(--grund);border-radius:var(--r-gross);padding:14px}
+.gruppe .steuer.karte-innen{border-top:0;margin-top:0}
+.liste-zeile{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
 .liste-zeile + .liste-zeile{border-top:1px solid var(--linie)}
 .fett{font-weight:650}
-.knopf.breit{width:100%;margin-top:12px}
+.knopf.breit{width:100%}
+details.mehr{margin-top:16px;border-top:1px solid var(--linie);padding-top:4px}
+details.mehr > summary{list-style:none;cursor:pointer;min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:15px;font-weight:650;color:var(--leise)}
+details.mehr > summary::-webkit-details-marker{display:none}
+details.mehr > summary::after{content:"";width:9px;height:9px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-3px);flex-shrink:0}
+details.mehr[open] > summary::after{transform:rotate(-135deg) translateY(-1px)}
+details.mehr > .steuer{border-top:0;margin-top:4px}
 
-/* Seiten-Leiste: eigene Dashboards, seitlich wischbar */
-.leiste{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 14px;padding:2px 16px}
-.leiste::-webkit-scrollbar{display:none}
-.reiter{flex-shrink:0;min-height:42px;padding:8px 16px;border-radius:99px;border:1px solid var(--linie);background:transparent;font-weight:600;cursor:pointer;white-space:nowrap}
-.reiter[aria-current=page]{background:var(--tinte);color:var(--flaeche);border-color:var(--tinte)}
-.reiter.neu{color:var(--leise)}
-.stand{color:var(--leise);font-size:13.5px}
+/* Seiten-Leiste und Statistik-Reiter: seitlich wischbar */
+.leiste,.reiterleiste{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 14px;padding:2px 16px}
+.leiste::-webkit-scrollbar,.reiterleiste::-webkit-scrollbar{display:none}
+.reiter{flex-shrink:0;min-height:42px;padding:8px 16px;border-radius:99px;border:0;background:var(--flaeche-2);font-weight:650;cursor:pointer;white-space:nowrap}
+.reiter[aria-current=page],.reiter[aria-selected=true]{background:var(--tinte);color:var(--flaeche)}
+.reiter.neu{background:none;color:var(--leise);border:1px dashed var(--linie)}
 
 /* Flächen */
-.karte{background:var(--flaeche);border:1px solid var(--linie);border-radius:var(--r-gross);padding:16px}
+.karte{background:var(--flaeche);border-radius:var(--r-gross);padding:16px}
 .karte + .karte{margin-top:12px}
-h2{font-size:17px;font-weight:650;letter-spacing:-.01em}
+h2{font-size:17px;font-weight:700;letter-spacing:-.005em}
 .leise{color:var(--leise)}
-.klein{font-size:13.5px}
+.klein{font-size:14px}
 p + p{margin-top:8px}
-.karte.leer{text-align:left}
 
-/* Warnung im Status-Bereich: offenes Fenster bei laufender Heizung */
-.warnung{display:flex;gap:12px;align-items:flex-start;border-color:var(--alarm)}
-.warnung svg{width:22px;height:22px;flex-shrink:0;stroke:var(--alarm);stroke-width:2;margin-top:1px}
-.warnung b{display:block}
-
-/* Einstellungen: gruppierte Liste, jede Zeile eine Unterseite */
+/* Einstellungen: gruppierte Liste, rechts steht kurz der Stand */
 .kopfkarte{display:flex;justify-content:space-between;align-items:center;gap:12px}
-.liste .kopfkarte{background:none;border:0;padding:4px 2px 6px;flex-direction:column;align-items:flex-start;gap:4px}
-.liste .kopfkarte h2{font-size:23px;font-weight:700}
+.liste .kopfkarte{background:none;padding:0 2px 6px;flex-direction:column;align-items:flex-start;gap:2px}
+.liste .kopfkarte h2{font-size:22px;font-weight:750}
 .liste .kopfkarte + *{margin-top:6px}
-.zurueck{order:-1;display:inline-flex;align-items:center;gap:2px;border:0;background:none;color:var(--leise);font-weight:600;min-height:40px;padding:0 6px 0 0;cursor:pointer}
+.zurueck{order:-1;display:inline-flex;align-items:center;gap:2px;border:0;background:none;color:var(--leise);font-weight:650;min-height:40px;padding:0 6px 0 0;cursor:pointer}
 .zurueck svg{width:20px;height:20px}
 .liste:not(.unterseite) .karte[data-seite]{display:none!important}
 .liste.unterseite .karte[data-seite]:not(.seite-an){display:none!important}
 .liste .karte.seite-an + .karte.seite-an{margin-top:12px}
-.einst-titel{font-size:13.5px;font-weight:650;color:var(--leise);margin:18px 4px 8px}
-.einst-titel:first-child{margin-top:6px}
-.einst-gruppe{background:var(--flaeche);border:1px solid var(--linie);border-radius:var(--r-gross);overflow:hidden}
-.einst-zeile{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;background:none;padding:13px 16px;min-height:62px;cursor:pointer}
-.einst-zeile + .einst-zeile{border-top:1px solid var(--linie)}
-.einst-zeile .name{flex:1;min-width:0}
-.einst-zeile .name b{display:block;font-weight:650}
-.einst-zeile .name span{display:block;font-size:13px;color:var(--leise);overflow-wrap:anywhere}
-.einst-zeile .pfeil{color:var(--leise);font-size:22px;line-height:1}
-.zustand{width:10px;height:10px;border-radius:50%;flex-shrink:0}
-.zustand.gut{background:var(--passend)} .zustand.offen{background:var(--warm)} .zustand.aus{background:var(--linie)}
+.einst-titel{font-size:14px;font-weight:650;color:var(--leise);margin:18px 4px 6px}
+.einst-titel:first-child{margin-top:2px}
+.einst-gruppe{background:var(--flaeche);border-radius:var(--r-gross);overflow:hidden}
+.einst-zeile{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:none;padding:0 14px;min-height:52px;cursor:pointer}
+div.einst-zeile{cursor:default}
+.einst-zeile + .einst-zeile{border-top:1px solid var(--grund)}
+.einst-zeile .name{flex:1;min-width:0;font-weight:550;font-size:16px}
+.einst-zeile .name.link{color:var(--kalt);font-weight:650}
+.einst-zeile .wert{font-size:14.5px;color:var(--leise);text-align:right}
+.einst-zeile .wert.gut{color:var(--passend);font-weight:650}
+.einst-zeile .wert.offen{color:var(--alarm);font-weight:650}
+.pfeil{width:15px;height:15px;color:var(--leise);flex-shrink:0;stroke-width:2.4}
 
 /* Erste Einrichtung: echte Reihenfolge, deshalb nummeriert */
 .schritt{display:grid;grid-template-columns:34px 1fr;gap:12px}
-.nr{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:15px;
-  background:var(--flaeche-2);border:1px solid var(--linie)}
-.schritt.fertig .nr{background:var(--passend);border-color:var(--passend);color:#fff}
+.nr{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:15px;background:var(--flaeche-2)}
+.schritt.fertig .nr{background:var(--passend);color:var(--flaeche)}
 .schritt .inhalt > * + *{margin-top:10px}
 
 label.feld{display:block}
-label.feld span{display:block;font-size:13.5px;font-weight:600;margin-bottom:5px}
-input[type=text],input[type=url],input[type=password],input[type=email],select{width:100%;min-height:48px;padding:10px 14px;border-radius:var(--r-klein);
+label.feld span{display:block;font-size:14px;font-weight:650;margin-bottom:5px}
+input[type=text],input[type=url],input[type=password],input[type=email],input[type=date],input[type=time],select{width:100%;min-height:48px;padding:10px 14px;border-radius:var(--r-klein);
   border:1px solid var(--linie);background:var(--grund)}
 .zeile{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 
-.knopf{min-height:46px;padding:10px 18px;border-radius:14px;border:1px solid var(--linie);background:var(--flaeche-2);
+.knopf{min-height:46px;padding:10px 18px;border-radius:var(--r-mittel);border:0;background:var(--flaeche-2);
   font-weight:650;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:inherit}
-.knopf.haupt{background:var(--tinte);color:var(--flaeche);border-color:var(--tinte)}
+.knopf.haupt{background:var(--tinte);color:var(--flaeche)}
 .knopf.weg{color:var(--alarm)}
 .knopf:disabled{opacity:.5;cursor:default}
 .knopf svg{width:20px;height:20px}
-.meldung{font-size:14px;font-weight:600}
+.meldung{font-size:14px;font-weight:650}
+.meldung:empty{display:none}
 .meldung.fehler{color:var(--alarm)}
 .meldung.ok{color:var(--passend)}
-dl.status{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px;padding:12px 14px;border-radius:var(--r-klein);background:var(--flaeche-2);border:1px solid var(--linie)}
+dl.status{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px;padding:12px 14px;border-radius:var(--r-klein);background:var(--grund)}
 dl.status dt{color:var(--leise)}
-dl.status dd{font-weight:600;overflow-wrap:break-word;min-width:0}
+dl.status dd{font-weight:650;overflow-wrap:break-word;min-width:0}
 dl.status dd.lang{word-break:break-all}   /* nur die lange Access ID darf mitten im Wort umbrechen */
 
 /* Werte und große Zahlen (auch auf Dashboard-Kacheln) */
-.gross{font-size:48px;font-weight:500;letter-spacing:-.025em;line-height:1;margin:10px 0 4px}
-.gross small{font-size:19px;font-weight:400;letter-spacing:0;margin-left:2px;color:var(--leise)}
-.mittel{font-size:32px;font-weight:500;letter-spacing:-.02em;line-height:1.05}
-.mittel small{font-size:15px;font-weight:400;letter-spacing:0;margin-left:2px;color:var(--leise)}
+.gross{font-family:"Heimklima Zahl",sans-serif;font-size:52px;font-weight:600;line-height:1;margin:8px 0 4px}
+.mittel{font-family:"Heimklima Zahl",sans-serif;font-size:34px;font-weight:600;line-height:1.05}
 .werte{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--leise)}
 .werte b{color:var(--tinte);font-weight:650}
 .offen{color:var(--alarm)!important}
+
 .pegel{position:relative;overflow:hidden;padding-left:22px}
 .pegel::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--pegel,var(--linie))}
 
 /* Steuerzeilen für Heizkörper und Lampen */
 .steuer{border-top:1px solid var(--linie);margin-top:12px;padding-top:12px;display:grid;gap:10px}
 .steuer-kopf{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.steuer-kopf .name{font-weight:650;min-width:0}
-.steuer-kopf .art{font-size:13px;color:var(--leise);display:block;font-weight:400}
-.aus{color:var(--alarm);font-size:12.5px;font-weight:650}
+.steuer-kopf .name{font-weight:650;min-width:0;flex:1}
+.steuer-kopf .art{font-size:13.5px;color:var(--leise);display:block;font-weight:400}
+.aus{color:var(--alarm);font-size:13px;font-weight:650}
 .soll{display:flex;align-items:center;gap:6px;flex-shrink:0}
-.soll button{width:48px;height:48px;border-radius:50%;border:1px solid var(--linie);background:var(--flaeche-2);font-size:24px;line-height:1;cursor:pointer}
-.soll output{min-width:80px;text-align:center;font-size:21px;font-weight:550}
-.soll output small{font-size:13px;color:var(--leise);font-weight:400}
-.modi{display:flex;flex-wrap:wrap;gap:8px}
-.chip{min-height:40px;padding:6px 14px;border-radius:99px;border:1px solid var(--linie);background:transparent;font-size:14px;font-weight:600;cursor:pointer}
+.soll button{width:46px;height:46px;border-radius:50%;border:0;background:var(--flaeche);font-size:24px;line-height:1;cursor:pointer}
+.karte .soll button,.kachel .soll button{background:var(--flaeche-2)}
+.soll output{min-width:70px;text-align:center;font-family:"Heimklima Zahl",sans-serif;font-size:28px;font-weight:600;line-height:1.05}
+.soll output small{font-family:"Heimklima",sans-serif;font-size:13px;color:var(--leise);font-weight:400}
+.soll output .frost{display:block;font-size:11px;color:var(--kalt);font-weight:650}
+.modi{display:flex;flex-wrap:wrap;gap:4px;padding:3px;border-radius:var(--r-klein);background:var(--flaeche-2)}
+.modi .chip{flex:1;border:0;border-radius:9px;min-height:40px;background:none}
+.modi .chip[aria-pressed=true]{background:var(--tinte);color:var(--flaeche)}
+.chip{min-height:40px;padding:6px 14px;border-radius:99px;border:1px solid var(--linie);background:transparent;font-size:14px;font-weight:650;cursor:pointer}
 .chip[aria-pressed=true]{background:var(--tinte);color:var(--flaeche);border-color:var(--tinte)}
-.blatt .modi .chip{min-height:44px;padding:8px 16px}
 button:disabled{opacity:.45;cursor:default}
 
 /* Schalter: groß genug für den Daumen, an = warmes Licht */
 .schalter{width:56px;height:34px;border-radius:99px;border:0;background:var(--linie);position:relative;cursor:pointer;flex-shrink:0}
 .schalter::after{content:"";position:absolute;top:4px;left:4px;width:26px;height:26px;border-radius:50%;background:var(--flaeche);transition:transform .18s cubic-bezier(.16,1,.3,1);box-shadow:0 1px 2px rgba(0,0,0,.2)}
-.schalter[aria-checked=true]{background:var(--licht)}
-.schalter[aria-checked=true]::after{transform:translateX(22px);background:var(--licht-tinte)}
+.schalter[aria-checked=true]{background:var(--tinte)}
+.schalter[aria-checked=true]::after{transform:translateX(22px)}
+.lampe-an .schalter[aria-checked=true]{background:var(--licht)}
+.lampe-an .schalter[aria-checked=true]::after{background:var(--licht-tinte)}
+.steuer-kopf > .birne{color:var(--leise)}
+.lampe-an .steuer-kopf > .birne{color:var(--warm)}
 .hell{display:flex;align-items:center;gap:12px}
 .hell input{flex:1;accent-color:var(--licht);height:36px}
 .hell output{min-width:46px;text-align:right;font-size:14px;color:var(--leise)}
 
 .geraete{border-top:1px solid var(--linie);margin-top:16px;padding-top:6px}
-.geraete > summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:14px;color:var(--leise);font-weight:600}
-.geraet{padding:8px 0;border-top:1px dashed var(--linie)}
+.geraete > summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:14.5px;color:var(--leise);font-weight:650}
+.geraet{padding:10px 0;border-top:1px dashed var(--linie)}
 .geraet:first-of-type{border-top:0}
 .roh{margin-top:6px;font-size:12.5px;display:grid;grid-template-columns:auto 1fr;gap:3px 12px;color:var(--leise);word-break:break-all}
 .roh dt{color:var(--tinte)}
 .protokoll{margin-top:8px;font-size:12.5px;display:grid;gap:3px;color:var(--leise)}
 
 /* Erledigte Schritte der ersten Einrichtung schrumpfen auf eine Zeile mit „Ändern“ */
-.kurz{display:none;align-items:center;justify-content:space-between;gap:10px;font-weight:600}
-.kurz span.nein::before{background:var(--leise)}
+.kurz{display:none;align-items:center;justify-content:space-between;gap:10px;font-weight:650}
 .kurz span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--passend);margin-right:10px;vertical-align:1px}
+.kurz span.nein::before{background:var(--leise)}
 .zu > .kurz{display:flex}
 .zu > :not(.kurz){display:none!important}
 .schritt.zu{display:block}
@@ -272,30 +293,26 @@ button:disabled{opacity:.45;cursor:default}
 .modus-knopf{min-height:40px;padding:6px 14px;border-radius:99px;border:1px dashed var(--linie);background:transparent;font-size:14px;cursor:pointer;color:var(--leise)}
 .lampe-kopf{all:unset;cursor:pointer;flex:1;min-width:0}
 .lampe-kopf:focus-visible{outline:3px solid var(--fokus);outline-offset:3px;border-radius:6px}
-.frost{display:block;font-size:11px;color:var(--kalt);font-weight:650;letter-spacing:0}
-.nuranzeige{font-size:12px;color:var(--leise)}
-.hinweisliste{list-style:none;display:grid;gap:8px;margin-top:8px;font-size:14px}
-.hinweisliste li{display:flex;gap:10px;align-items:flex-start}
-.hinweisliste li::before{content:"";width:8px;height:8px;border-radius:50%;margin-top:7px;flex-shrink:0;background:var(--leise)}
-.hinweisliste li.warm::before{background:var(--warm)}
-.hinweisliste li.gut::before{background:var(--passend)}
 .zeile-auto{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--linie)}
 .zeile-auto:first-child{border-top:0}
 
-/* Statistik */
+/* Statistik: oben eine Kennzahl, darunter die Karten des gewählten Reiters */
+.kennzahl{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin:0 2px 14px}
+.gross-zahl{font-size:60px;line-height:.95}
+.gross-zahl small{font-size:24px;margin-left:2px}
+.kennzahl .leise{font-size:15px;max-width:22em}
+.kennzahl b{font-weight:650}
+.kennzahl b.gut{color:var(--passend)} .kennzahl b.offen{color:var(--alarm)}
 #statistikAnsicht .karte + .karte{margin-top:12px}
 .balken{display:grid;gap:10px;margin-top:12px}
-.balken .b{display:grid;grid-template-columns:minmax(90px,30%) 1fr auto;gap:10px;align-items:center;font-size:14px}
-.balken .spur{position:relative;height:12px;border-radius:0 4px 4px 0;background:var(--flaeche-2);overflow:visible}
-.balken .fill{height:100%;border-radius:0 4px 4px 0;background:var(--warm);min-width:2px}
+.balken .b{display:grid;grid-template-columns:minmax(90px,30%) 1fr auto;gap:10px;align-items:center;font-size:14.5px}
+.balken .spur{position:relative;height:14px;border-radius:4px;background:var(--grund);overflow:visible}
+.balken .fill{height:100%;border-radius:4px;background:var(--tinte);min-width:2px}
 .balken .wert{color:var(--leise);min-width:64px;text-align:right}
-.balken .vorher{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--tinte);opacity:.7}
-.luft{padding:10px 0;border-top:1px solid var(--linie);font-size:14px}
+.balken .vorher{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--warm)}
+.luft{padding:10px 0;border-top:1px solid var(--linie);font-size:14.5px}
 .luft:first-child{border-top:0}
 .luft b{display:block}
-.plan{padding:10px 0;border-top:1px solid var(--linie);font-size:14px}
-.plan:first-child{border-top:0}
-.plan b{display:block}
 .vg{position:relative}
 .vg svg{width:100%;height:220px;display:block;touch-action:pan-y;stroke:none;stroke-width:initial;fill:initial}
 .vg .ylab,.vg .endlab{pointer-events:none}   /* Beschriftungen dürfen das Antippen der Linien nicht abfangen */
@@ -304,6 +321,7 @@ button:disabled{opacity:.45;cursor:default}
 .vg .tip{position:absolute;top:0;transform:translateX(-50%);background:var(--tinte);color:var(--flaeche);font-size:12.5px;padding:6px 9px;border-radius:8px;pointer-events:none;z-index:2;white-space:nowrap;line-height:1.5}
 .vg .achse,.vg.achse{display:flex;justify-content:space-between;font-size:12px;color:var(--leise);margin-top:4px}
 .farbe{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.arten{display:flex;gap:6px;flex-wrap:wrap}
 
 /* Dashboards: Raster aus Kacheln. Klein = 1 Spalte, breit = 2, groß = 2 × 2.
    „dense“ füllt Lücken, die große Kacheln hinterlassen. */
@@ -313,103 +331,90 @@ button:disabled{opacity:.45;cursor:default}
 .karte.kachel + .karte.kachel{margin-top:0}
 .kachel.b{grid-column:span 2}
 .kachel.g{grid-column:span 2;grid-row:span 2}
-.kachel h3{font-size:15px;font-weight:650;line-height:1.25;overflow-wrap:break-word;hyphens:auto}
+.kachel h3{font-size:15.5px;font-weight:700;line-height:1.25;overflow-wrap:break-word;hyphens:auto}
 /* In kleinen Kacheln rutscht der Schalter unter den Namen, statt ihn zu zerquetschen */
 .kachel .steuer-kopf{flex-wrap:wrap}
 .kachel .steuer-kopf > span{min-width:0;flex:1 1 7em}
-.kachel .unter{font-size:13px;color:var(--leise)}
+.kachel .unter{font-size:13.5px;color:var(--leise)}
 .kachel .fuss{margin-top:auto}
-.kachel.szene{justify-content:center;align-items:flex-start;cursor:pointer;text-align:left;font:inherit;color:inherit}
-.kachel.szene h3{font-size:18px}
-.kachel.lampe-an{background:color-mix(in srgb,var(--licht) 16%,var(--flaeche));border-color:color-mix(in srgb,var(--licht) 55%,var(--linie))}
-.kachel.fehlt{border-style:dashed}
-.kachel.neu{border-style:dashed;background:transparent;align-items:center;justify-content:center;cursor:pointer;color:var(--leise);font-weight:650;font-size:15px}
-.kachel .soll button{width:42px;height:42px;font-size:22px}
-.kachel .soll output{min-width:66px;font-size:18px}
+.kachel.szene{width:auto;height:auto;justify-content:center;box-shadow:none;font:inherit;color:inherit}
+.kachel.szene h3{font-size:19px}
+.kachel.lampe-an{background:color-mix(in srgb,var(--licht) 16%,var(--flaeche))}
+.kachel.fehlt{background:none;border:1px dashed var(--linie)}
+.kachel.neu{border:1px dashed var(--linie);background:transparent;align-items:center;justify-content:center;cursor:pointer;color:var(--leise);font-weight:650;font-size:15px}
+.kachel .soll button{width:40px;height:40px;font-size:22px}
+.kachel .soll output{min-width:60px;font-size:22px}
+.kachel.raum-k .lage{font-size:13.5px;font-weight:650;color:var(--leise)}
+.kachel.raum-k[data-lage=kalt] .lage,.kachel.raum-k[data-lage=kalt] .gross,.kachel.raum-k[data-lage=kalt] .mittel{color:var(--kalt)}
+.kachel.raum-k[data-lage=warm] .lage,.kachel.raum-k[data-lage=warm] .gross,.kachel.raum-k[data-lage=warm] .mittel{color:var(--warm)}
+.kachel.raum-k[data-lage=passend] .lage{color:var(--passend)}
+.kachel.raum-k[data-lage=offen]{box-shadow:inset 0 0 0 2px var(--alarm)}
+.kachel.raum-k[data-lage=offen] .lage{color:var(--alarm)}
+.kachel.raum-k .gross{margin:4px 0 0}
+.kachel.raum-k .skala .ist{box-shadow:0 0 0 2px var(--flaeche)}
 
 /* Bearbeiten: Werkzeuge je Kachel, Griff zum Ziehen */
 .werkzeug{display:none;gap:6px;position:absolute;top:8px;right:8px;z-index:2}
 .bearbeiten .werkzeug{display:flex}
 .bearbeiten .kachel{padding-top:58px}
 .bearbeiten .kachel .bedienen{pointer-events:none;opacity:.55}
-.wz{width:42px;height:42px;border-radius:50%;border:1px solid var(--linie);background:var(--flaeche);display:grid;place-items:center;cursor:pointer;font-weight:700;font-size:13px}
+.wz{width:42px;height:42px;border-radius:50%;border:0;background:var(--flaeche-2);display:grid;place-items:center;cursor:pointer;font-weight:700;font-size:13px}
 .wz svg{width:18px;height:18px;stroke-width:2}
 .wz.griff{touch-action:none;cursor:grab}
 .kachel.zieht{outline:2px solid var(--fokus);outline-offset:2px;opacity:.6}
 .kachel.ziel{outline:2px dashed var(--fokus);outline-offset:4px}
 .seiten-aktionen{display:none;gap:8px;flex-wrap:wrap;margin-bottom:14px}
 .bearbeiten .seiten-aktionen{display:flex}
+.karte.leer h2{font-size:19px}
 
 /* Verlauf: eine Linie, ruhiges Raster, Fadenkreuz beim Berühren */
 .verlauf{position:relative;flex:1;min-height:90px;display:flex;flex-direction:column}
-.verlauf svg{width:100%;flex:1;min-height:80px;display:block;touch-action:pan-y;stroke:none;stroke-width:initial;fill:initial}
+.verlauf svg{width:100%;flex:1;min-height:70px;display:block;touch-action:pan-y;stroke:none;stroke-width:initial;fill:initial}
 .verlauf .achse{display:flex;justify-content:space-between;font-size:12px;color:var(--leise)}
-.verlauf .tip{position:absolute;top:0;transform:translateX(-50%);background:var(--tinte);color:var(--flaeche);font-size:12.5px;font-weight:600;padding:4px 8px;border-radius:8px;white-space:nowrap;pointer-events:none}
+.verlauf .tip{position:absolute;top:0;transform:translateX(-50%);background:var(--tinte);color:var(--flaeche);font-size:12.5px;font-weight:650;padding:4px 8px;border-radius:8px;white-space:nowrap;pointer-events:none}
 .verlauf .ylab{position:absolute;left:0;font-size:11.5px;color:var(--leise);transform:translateY(-50%);background:var(--flaeche);padding-right:4px}
 
 /* Dialoge */
-dialog{margin:auto;width:min(480px,calc(100% - 24px));max-height:min(80vh,640px);border:1px solid var(--linie);border-radius:var(--r-gross);background:var(--flaeche);color:var(--tinte);padding:20px;
+dialog{margin:auto;width:min(480px,calc(100% - 24px));max-height:min(80vh,640px);border:0;border-radius:var(--r-gross);background:var(--flaeche);color:var(--tinte);padding:20px;
   box-shadow:0 24px 70px rgba(0,0,0,.35)}
-dialog::backdrop{background:rgba(8,14,20,.5)}
+dialog::backdrop{background:rgba(12,18,20,.5)}
 dialog:not(.blatt) h2{margin-bottom:12px}
 .dact{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
 .auswahl{display:grid;gap:6px;margin-top:12px;max-height:46vh;overflow:auto}
-.auswahl button{text-align:left;min-height:50px;padding:8px 14px;border-radius:var(--r-klein);border:1px solid var(--linie);background:var(--flaeche-2);cursor:pointer}
-.auswahl button span{display:block;font-size:12.5px;color:var(--leise)}
-.arten{display:flex;gap:6px;flex-wrap:wrap}
+.auswahl button{text-align:left;min-height:50px;padding:8px 14px;border-radius:var(--r-klein);border:0;background:var(--grund);cursor:pointer}
+.auswahl button span{display:block;font-size:13px;color:var(--leise)}
 
-/* Hinweis-Leiste: über der Navigation */
+/* Rückmeldung: über der Navigation bzw. den Szenen */
 .toast{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);opacity:0;
-  background:var(--tinte);color:var(--flaeche);padding:12px 18px;border-radius:14px;font-size:14.5px;font-weight:600;
+  background:var(--tinte);color:var(--flaeche);padding:12px 18px;border-radius:var(--r-mittel);font-size:14.5px;font-weight:650;
   max-width:calc(100% - 32px);transition:opacity .2s,transform .2s;pointer-events:none;z-index:20}
 .mit-nav .toast{bottom:calc(84px + env(safe-area-inset-bottom))}
+.mit-szenen .toast{bottom:calc(178px + env(safe-area-inset-bottom))}
 .toast.zeigen{opacity:1;transform:translateX(-50%) translateY(0)}
 @media (prefers-reduced-motion:reduce){ *{transition:none!important;animation:none!important} }
 /* In den Einstellungs-Unterseiten gibt es keine Reihenfolge mehr: ohne Nummern */
 .liste .schritt{display:block}
 .liste .schritt .nr{display:none}
 
-/* Außentemperatur im Kopf */
-.aussen{color:var(--leise);font-size:13.5px;font-weight:600;white-space:nowrap}
-
-/* Kacheln oder Grundriss: kleiner Umschalter rechts über den Räumen */
-.raum-wahl{display:flex;justify-content:flex-end;gap:4px;margin:14px 0 -4px}
-.raum-wahl button{border:0;background:none;min-height:40px;padding:6px 12px;border-radius:99px;color:var(--leise);font-weight:600;font-size:14px;cursor:pointer}
-.raum-wahl button[aria-pressed=true]{background:var(--flaeche-2);color:var(--tinte)}
-#raumWahl + .raeume{margin-top:10px}
-
-/* Grundriss: 6 Spalten, Zeilenhöhe fest, Räume als Rechtecke mit derselben Lage-Farbe wie die Kacheln */
-.plan{--plan-zeile:58px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:10px;
-  padding:6px;border-radius:var(--r-gross);background:var(--flaeche-2);border:1px solid var(--linie)}
+/* Grundriss: 6 Spalten, Zeilenhöhe fest, Räume als Rechtecke in der Lage-Farbe */
+.plan{--plan-zeile:58px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:6px;
+  padding:6px;border-radius:var(--r-gross);background:var(--flaeche-2)}
 .plan.bearbeiten{background-image:linear-gradient(var(--linie) 1px,transparent 1px),linear-gradient(90deg,var(--linie) 1px,transparent 1px);
   background-size:calc((100% - 6px) / 6) calc(var(--plan-zeile) + 6px);background-position:6px 6px}
-.plan-raum{min-height:0;padding:8px 10px;border-radius:12px;gap:2px;justify-content:flex-start;overflow:hidden}
+.raum.plan-raum{display:flex;flex-direction:column;align-items:stretch;min-height:0;padding:8px 10px;border-radius:12px;gap:2px;overflow:hidden;background:var(--flaeche);border:0}
+.plan-raum[data-lage=kalt]{background:var(--kalt-hg)} .plan-raum[data-lage=warm]{background:var(--warm-hg)}
+.plan-raum[data-lage=passend]{background:var(--passend-hg)} .plan-raum[data-lage=offen]{background:var(--alarm-hg);box-shadow:inset 0 0 0 2px var(--alarm)}
 .plan-raum .raum-name{font-size:13px;overflow-wrap:break-word;hyphens:auto}
-.plan-raum .temp{font-size:26px;margin:2px 0 0}
-.plan-raum .temp small{font-size:14px}
-.plan-raum .lage{display:flex;align-items:center;gap:4px;margin-top:auto;font-size:12px}
+.plan-raum .temp{font-family:"Heimklima Zahl",sans-serif;font-weight:600;font-size:28px;line-height:1;margin:2px 0 0;text-align:left}
+.plan-raum .lage{display:flex;align-items:center;gap:4px;margin-top:auto;font-size:12.5px}
 .plan-raum.flach{flex-direction:row;flex-wrap:wrap;align-items:center;column-gap:8px}
-.plan-raum.flach .temp{font-size:18px;margin:0}
+.plan-raum.flach .temp{font-size:20px;margin:0}
 .plan-raum.flach .lage{display:none}
 .plan-raum.schmal .raum-name{font-size:12px}
-.plan-raum.schmal .temp{font-size:20px}
+.plan-raum.schmal .temp{font-size:21px}
 .plan-raum[aria-pressed=true]{outline:3px solid var(--fokus);outline-offset:1px}
-.plan-werkzeug{margin-top:12px;padding:12px;border-radius:var(--r-gross);background:var(--flaeche);border:1px solid var(--linie);display:grid;gap:10px}
+.plan-werkzeug{margin-top:12px;padding:12px;border-radius:var(--r-gross);background:var(--flaeche);display:grid;gap:10px}
 .plan-knoepfe{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .gruppe-wz{display:inline-flex;gap:6px}
 .plan-werkzeug .wz{width:44px;height:44px;font-size:15px}
 .plan-rest{margin-top:10px;display:grid;gap:8px}
-
-/* Rückkehr aus dem Urlaub unter dem Umschalter */
-.modus-aktionen{margin:8px 2px 0;gap:8px}
-
-/* Raumkachel auf eigenen Seiten: wie im Raumraster eingefärbt */
-.kachel.raum-k .lage{font-size:13px;font-weight:600;color:var(--leise)}
-.kachel.raum-k[data-lage=kalt]{background:linear-gradient(var(--kalt-hg),var(--flaeche) 75%)}
-.kachel.raum-k[data-lage=warm]{background:linear-gradient(var(--warm-hg),var(--flaeche) 75%)}
-.kachel.raum-k[data-lage=offen]{border-color:var(--alarm);box-shadow:inset 0 0 0 1px var(--alarm)}
-.kachel.raum-k[data-lage=kalt] .lage{color:var(--kalt)}
-.kachel.raum-k[data-lage=warm] .lage{color:var(--warm)}
-.kachel.raum-k[data-lage=passend] .lage{color:var(--passend)}
-.kachel.raum-k[data-lage=offen] .lage{color:var(--alarm)}
-.kachel.raum-k .gross{margin:4px 0 0}

@@ -6,7 +6,8 @@
    Aufbau: { v: 1, seiten: [{ id, name, kacheln: [{ id, typ, ref, groesse }] }] }
    typ: geraet (ref = Geräte-ID), raum (ref = Raumname), szene (ref = Szenen-ID), verlauf (ref = Raumname)
    groesse: k (klein), b (breit), g (groß) */
-const TYPEN = ['geraet', 'raum', 'szene', 'verlauf', 'aktion'], AKTIONEN = ['abwesend'], GROESSEN = ['k', 'b', 'g'];
+/* Die frühere Aktions-Kachel „Abwesend“ gibt es nicht mehr: Einträge vom Typ aktion fallen beim Lesen raus */
+const TYPEN = ['geraet', 'raum', 'szene', 'verlauf'], GROESSEN = ['k', 'b', 'g'];
 const neueId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
 /* Alles, was vom Script oder aus dem Speicher kommt, wird hier geprüft und
@@ -19,7 +20,6 @@ function dashNorm(d) {
     const kacheln = [];
     for (const k of (Array.isArray(sx.kacheln) ? sx.kacheln : []).slice(0, 80)) {
       if (!k || !TYPEN.includes(k.typ) || typeof k.ref !== 'string' || !k.ref || k.ref.length > 60) continue;
-      if (k.typ === 'aktion' && !AKTIONEN.includes(k.ref)) continue;
       kacheln.push({ id: /^[a-z0-9]{4,20}$/.test(k.id) ? k.id : neueId(), typ: k.typ, ref: k.ref, groesse: GROESSEN.includes(k.groesse) ? k.groesse : 'k' });
     }
     seiten.push({ id, name: String(sx.name || 'Seite').slice(0, 30), kacheln });
@@ -113,8 +113,11 @@ function sichtWechseln(id) {
   sicht = id; bearbeiten = false; schreiben(SICHT, id);
   if (!festeSicht(id)) schreiben(LETZTE_SEITE, id);
   $('raumAnsicht').hidden = id !== 'raeume'; $('statistikAnsicht').hidden = id !== 'statistik'; $('seitenAnsicht').hidden = id === 'raeume' || id === 'statistik';
+  $('kopfTitel').textContent = id === 'raeume' ? 'Heimklima' : id === 'statistik' ? 'Statistik' : 'Seiten';
+  $('btnStatExport').hidden = id !== 'statistik';
   if (id === 'statistik') statistikLaden();
   leisteZeichnen(); zeichnen();
+  if (!daten) { hinweiseZeigen(); szenenZeigen(); }
   window.scrollTo(0, 0);
 }
 
@@ -210,12 +213,6 @@ function svgIcon(d) { const v = s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 
 function kachelBauen(k) {
   const g = k.groesse;
   const huelle = (klasse, ...inhalt) => h('article', { class: 'karte kachel ' + g + (klasse ? ' ' + klasse : ''), 'data-id': k.id }, werkzeug(k), ...inhalt);
-  if (k.typ === 'aktion' && k.ref === 'abwesend') {
-    const an = !!(abwesend && abwesend.an);
-    return huelle(an ? 'lampe-an' : '', h('p', { class: 'unter' }, 'Aktion'), h('h3', {}, an ? 'Abwesend ist an' : 'Abwesend'),
-      h('p', { class: 'unter' }, an ? 'Heizkörper auf ' + (abwesend.grad || 16) + ' °C' : 'Alle Heizkörper auf 16 °C'),
-      h('div', { class: 'fuss bedienen' }, h('button', { class: 'knopf' + (an ? '' : ' haupt'), type: 'button', onclick: () => abwesendSchalten(!an) }, an ? 'Zurück' : 'Einschalten')));
-  }
   if (k.typ === 'szene') {
     const z = daten.szenen.find(x => x.id === k.ref);
     if (!z) return huelle('fehlt', h('h3', {}, 'Szene nicht gefunden'), h('p', { class: 'unter' }, 'Wurde sie in der Tuya-App gelöscht?'));
@@ -280,7 +277,6 @@ function dkListeZeichnen() {
     .map(g => ({ ref: g.id, name: g.name, unter: (g.raum ? g.raum + ', ' : '') + g.art }));
   else if (dkArt === 'raum' || dkArt === 'verlauf') eintraege = daten.raeume.filter(r => r.name !== 'Ohne Raum' && (dkArt === 'raum' || r.temp !== null))
     .map(r => ({ ref: r.name, name: r.name, unter: r.liste.length + ' Geräte' + (r.temp !== null ? ', ' + grad(r.temp) + ' °C' : '') }));
-  else if (dkArt === 'aktion') eintraege = [{ ref: 'abwesend', name: 'Abwesend', unter: 'Alle Heizkörper auf 16 °C und zurück' }];
   else eintraege = daten.szenen.map(z => ({ ref: z.id, name: z.name, unter: 'Szene aus der Tuya-App' }));
   $('dkListe').replaceChildren(...(eintraege.length ? eintraege.map(x => h('button', { type: 'button', onclick: () => kachelDazu(dkArt, x.ref, x.name) }, x.name, h('span', {}, x.unter)))
     : [h('p', { class: 'leise klein' }, dkArt === 'szene' ? 'Tuya meldet keine Szenen. Lege sie in der Tuya-App unter „Szenen“ an.' : 'Nichts gefunden.')]));

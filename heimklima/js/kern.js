@@ -2,7 +2,8 @@
 /* Heimklima: Räume mit Steuerung für Heizkörper und Lampen, dazu eigene Dashboards.
    Alle Gerätedaten kommen über das eigene Google-Script von der Tuya-Cloud. */
 
-const SCRIPT_MIN = '2026.12.22-2';      // ältere Scripts kennen u. a. Tuya-Raumreihenfolge, Außentemperatur, Schimmel, Wochenbericht und Gerätezustand nicht
+const SCRIPT_MIN = '2026.12.22-3';
+const APP_VERSION = (document.querySelector('meta[name="app-version"]') || {}).content || '';      // ältere Scripts kennen u. a. Tuya-Raumreihenfolge, Außentemperatur, Schimmel, Wochenbericht und Gerätezustand nicht
 const SPEICHER = 'heimklima_cfg', DASH_LOKAL = 'heimklima_dash', VERLAUF = 'heimklima_verlauf', SICHT = 'heimklima_sicht';
 const CFG_STAND = 'heimklima_cfgstand', ABGELEHNT = 'heimklima_abgelehnt', FB_SPEICHER = 'heimklima_fb', FB_STAND = 'heimklima_fbstand';
 const $ = id => document.getElementById(id);
@@ -50,12 +51,30 @@ async function rufen(payload, c = cfg) {
     if (!d || d.ok !== true) {
       const f = new Error(String((d && d.error) || 'Das Script meldet einen Fehler.').slice(0, 300));
       f.zugang = !!(d && d.zugang); f.antwort = d || {};
-      if (/Unbekannte Aktion/.test(f.message)) { $('altKarte').hidden = false; statusZeigen(); }
+      if (/Unbekannte Aktion/.test(f.message)) scriptAltSetzen(true);
       throw f;
     }
     if (typeof d.marke === 'string' && /^[a-f0-9]{48}$/.test(d.marke)) { c.marke = d.marke; if (c === cfg) cfgSchreiben(cfg); }
     return d;
   } finally { clearTimeout(to); }
+}
+
+/* ---------- Texte ---------- */
+const grad = t => t === null || t === undefined ? '–' : t.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const uhrzeit = ms => new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+/* Satzende ohne doppelten Punkt, wenn der Text schon auf „Min.“ endet */
+const satz = t => /[.!?]$/.test(t) ? t : t + '.';
+function dauer(min) {
+  min = Math.round(min);
+  return min < 60 ? min + ' Min.' : Math.floor(min / 60) + ':' + String(min % 60).padStart(2, '0') + ' h';
+}
+const BATT_ZUSTAND = { low: 'niedrig', middle: 'mittel', high: 'voll' };
+const battText = b => b.prozent != null ? b.prozent + ' %' : (BATT_ZUSTAND[String(b.zustand).toLowerCase()] || b.zustand);
+/* Raum in Klammern nur, wenn er nicht schon im Gerätenamen steckt („Fenster Badezimmer“) */
+function mitRaum(name, raum) {
+  if (!raum) return name;
+  const n = name.toLowerCase(), r = raum.toLowerCase();
+  return n.includes(r) || r.split(/[\s/-]+/).some(w => w.length > 3 && n.includes(w)) ? name : name + ' (' + raum + ')';
 }
 
 let toastZeit;

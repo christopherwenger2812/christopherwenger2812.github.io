@@ -5,7 +5,8 @@
 /* ---------- Einrichtung ---------- */
 function zeigeEinrichtung() {
   $('einrichtung').hidden = false; $('ansicht').hidden = true;
-  $('btnLaden').hidden = true; $('btnBearb').hidden = true;
+  $('btnLaden').hidden = true; $('btnBearb').hidden = true; $('btnStatExport').hidden = true;
+  szenenZeigen();
   if ($('dlgRaum').open) $('dlgRaum').close();
   $('inUrl').value = cfg.url;
   const verbunden = !!cfg.key;
@@ -24,14 +25,15 @@ function zeigeEinrichtung() {
   fbStatusZeigen();
   $('sammelnKarte').hidden = !(verbunden && hat);
   $('tgKarte').hidden = !(verbunden && hat);
-  $('klimaKarte').hidden = !(verbunden && hat);
+  $('klimaKarte').hidden = $('warnKarte').hidden = !(verbunden && hat);
   $('fensterAutoKarte').hidden = !(verbunden && hat);
   $('ablaufZeile').hidden = !(verbunden && hat);
   if (verbunden && hat) { sammelnStandHolen(); tgStandHolen(); tuyaAutoPruefen(); klimaLaden(); zustandLaden(); fensterAutosLaden(); }
   $('btnFertig').textContent = daten ? 'Zurück' : 'Zu den Räumen';
   /* Ist alles eingerichtet, schrumpfen die Schritte auf eine Zeile mit „Ändern“ */
   const alles = verbunden && hat;
-  $('einrTitel').textContent = alles ? 'Einstellungen' : 'Einrichten';
+  $('einrTitel').textContent = 'Einrichten';
+  $('kopfTitel').textContent = alles ? 'Einstellungen' : 'Heimklima';
   $('einrText').textContent = alles ? 'Alles eingerichtet. Zum Ändern einen Bereich mit „Ändern“ aufklappen.' : 'Heimklima spricht über ein eigenes Google-Script mit der Tuya-Cloud. Das richtest du einmal ein.';
   $('btnZurueckOben').hidden = true;
   /* Eingerichtet: Einstellungen als gruppierte Liste, jeder Bereich eine eigene Unterseite.
@@ -41,6 +43,7 @@ function zeigeEinrichtung() {
   document.querySelectorAll('#einrichtung [data-seite]').forEach(k => k.classList.toggle('seite-an', alles && k.dataset.seite === einstSeite));
   $('einrText').hidden = alles;
   $('btnEinstZurueck').hidden = !(alles && einstSeite);
+  document.querySelector('#einrichtung .kopfkarte').hidden = alles && !einstSeite;     // in der Liste steht der Titel schon im Kopf
   if (alles && einstSeite) $('einrTitel').textContent = (EINST_SEITEN.find(x => x.key === einstSeite) || { titel: 'Einstellungen' }).titel;
   $('fertigKarte').classList.toggle('versteckt', alles && (!!daten || !!einstSeite));   // nach der ersten Einrichtung bleibt „Zu den Räumen“ stehen
   const zu = (id, wenn) => $(id).classList.toggle('zu', !alles && !!wenn && !einstOffen.has(id));
@@ -59,35 +62,34 @@ function zeigeEinrichtung() {
 
 /* ---------- Einstellungen als Liste ----------
    Jede Zeile führt in eine Unterseite mit den bisherigen Karten (data-seite).
-   Der Punkt links zeigt den Zustand: grün eingerichtet, orange fehlt etwas. */
+   Rechts steht kurz der Stand, farbig: grün eingerichtet, rot fehlt etwas, grau aus. */
 let einstSeite = null, scriptVersion = '';
 const EINST_SEITEN = [
-  { gruppe: 'Verbindung', key: 'script', titel: 'Google-Script', text: () => !$('altKarte').hidden ? ['offen', 'Veraltet, bitte neu bereitstellen'] : ['gut', 'Verbunden' + (scriptVersion ? ', Version ' + scriptVersion : '')] },
+  { gruppe: 'Verbindung', key: 'script', titel: 'Google-Script', text: () => scriptAlt ? ['offen', 'Veraltet'] : ['gut', 'Verbunden'] },
   { key: 'tuya', titel: 'Tuya', text: () => {
     const p = tuyaStand && tuyaStand.pruefung;
-    return p && p.ok ? ['gut', p.geraete + ' Geräte' + (tuyaStand.idEnde ? ', Access ID …' + tuyaStand.idEnde : '')] : p ? ['offen', 'Verbindung fehlgeschlagen'] : ['gut', 'Zugang hinterlegt']; } },
-  { key: 'abgleich', titel: 'Abgleich über Tagwerk', text: () => fbAktiv() ? [fbFehlerText ? 'offen' : 'gut', fb.email] : [fbAltesProjekt() ? 'offen' : 'aus', fbAltesProjekt() ? 'Bitte mit Tagwerk neu verbinden' : 'Nicht verbunden'] },
+    return p && p.ok ? ['gut', p.geraete + (p.geraete === 1 ? ' Gerät' : ' Geräte')] : p ? ['offen', 'Fehler'] : ['gut', 'Hinterlegt']; } },
+  { key: 'abgleich', titel: 'Abgleich über Tagwerk', text: () => fbAktiv() ? [fbFehlerText ? 'offen' : 'gut', fbFehlerText ? 'Fehler' : 'An'] : [fbAltesProjekt() ? 'offen' : 'aus', fbAltesProjekt() ? 'Neu verbinden' : 'Aus'] },
   { gruppe: 'Heizen', key: 'wunsch', titel: 'Wunschtemperaturen', text: () => {
-    const n = daten ? daten.raeume.filter(r => r.name !== 'Ohne Raum' && wunschFuer(r.name)).length : 0;
-    return ['', n ? (n === 1 ? '1 Raum mit Wunsch' : n + ' Räume mit Wunsch') : 'Noch keine eingestellt']; } },
+    const n = daten ? daten.raeume.filter(r => wunschFuer(r.name)).length : 0;
+    return ['', n ? (n === 1 ? '1 Raum' : n + ' Räume') : 'Keine']; } },
   { key: 'steuer', titel: 'Steuerbare Geräte', text: () => {
     const l = daten ? daten.geraete.filter(g => g.therm || g.lampe) : [];
-    return ['', l.filter(g => !nurAnzeige(g)).length + ' von ' + l.length + ' steuerbar']; } },
-  { key: 'fensterauto', titel: 'Fenster und Heizung', text: () => !fensterAutos ? ['', 'Fenster auf, Heizung runter']
-    : !fensterAutos.length ? ['aus', 'Kein Raum mit Fenster und Heizkörper']
-    : [fensterRegel || fensterAutos.some(x => x.an) ? 'gut' : 'aus', (fensterRegel ? '5 °C halten an' : '5 °C halten aus') + ', Tuya-Automation in ' + fensterAutos.filter(x => x.an).length + ' von ' + fensterAutos.length + ' Räumen'] },
-  { key: 'auto', titel: 'Automationen', text: () => ['', autos ? autos.filter(a => a.an).length + ' von ' + autos.length + ' an' : 'Aus der Tuya-App'] },
-  { gruppe: 'Messen und Benachrichtigen', key: 'klima', titel: 'Wetter und Raumklima', text: () => !klima ? ['', 'Stand wird geladen']
-    : ['', (klima.aussen ? 'Draußen ' + grad(klima.aussen.temp) + ' °C in ' : 'Ort: ') + klima.ort + ', Warnung ab ' + klima.grenze + ' % und unter ' + grad(klima.warn.kaelte) + ' °C'] },
-  { key: 'sammeln', titel: 'Verlauf und Statistik', text: () => {
-    const an = !!(sammelnInfo && sammelnInfo.an);
-    return [!sammelnInfo ? '' : an && !sammelnInfo.fehler ? 'gut' : an ? 'offen' : 'aus', !sammelnInfo ? 'Stand wird geladen' : an ? (sammelnInfo.fehler ? 'An, letzte Messung fehlgeschlagen' : 'An, misst alle 5 Minuten') : 'Aus']; } },
-  { key: 'telegram', titel: 'Telegram', text: () => {
+    return ['', l.filter(g => !nurAnzeige(g)).length + ' von ' + l.length]; } },
+  { key: 'fensterauto', titel: 'Fenster und Heizung', text: () => !fensterAutos ? ['', '']
+    : !fensterAutos.length ? ['aus', 'Kein Raum'] : fensterRegel ? ['gut', '5 °C halten'] : fensterAutos.some(x => x.an) ? ['gut', 'Tuya-Automation'] : ['aus', 'Aus'] },
+  { key: 'auto', titel: 'Automationen', text: () => ['', autos ? autos.filter(a => a.an).length + ' von ' + autos.length + ' an' : ''] },
+  { gruppe: 'Benachrichtigen', key: 'telegram', titel: 'Telegram', text: () => {
     const t = tg;
-    if (!t) return ['', 'Stand wird geladen'];
-    if (!t.hinterlegt) return ['aus', 'Kein Bot eingerichtet'];
-    if (!t.chat) return ['offen', 'Chat noch nicht verbunden'];
-    return [t.an && !t.fehler ? 'gut' : t.an ? 'offen' : 'aus', (t.an ? 'Warnungen an' : 'Warnungen aus') + (t.morgen ? ', Morgen 7:00' : '') + (t.bericht ? ', Wochenbericht' : '')]; } }
+    if (!t) return ['', ''];
+    if (!t.hinterlegt) return ['aus', 'Kein Bot'];
+    if (!t.chat) return ['offen', 'Chat fehlt'];
+    return t.an && t.fehler ? ['offen', 'Fehler'] : t.an ? ['gut', 'Verbunden'] : ['aus', 'Warnung aus']; } },
+  { key: 'warnungen', titel: 'Warnungen', text: () => !klima ? ['', ''] : ['', klima.grenze + ' %, ' + grad(klima.warn.kaelte).replace(',0', '') + ' °C'] },
+  { key: 'klima', titel: 'Wetter', text: () => !klima ? ['', ''] : ['', klima.ort.replace(/\s*\(.*\)$/, '')] },
+  { gruppe: 'Daten', key: 'sammeln', titel: 'Verlauf und Statistik', text: () => {
+    const an = !!(sammelnInfo && sammelnInfo.an);
+    return !sammelnInfo ? ['', ''] : an && sammelnInfo.fehler ? ['offen', 'Fehler'] : an ? ['gut', 'An'] : ['aus', 'Aus']; } }
 ];
 function einstUebersichtZeichnen() {
   const box = $('einstUebersicht');
@@ -102,12 +104,17 @@ function einstUebersichtZeichnen() {
     if (e.gruppe) { gruppe = h('div', { class: 'einst-gruppe' }); teilen(teile, e.gruppe, gruppe); }
     const [art, text] = e.text();
     gruppe.append(h('button', { class: 'einst-zeile', type: 'button', 'data-einst': e.key, onclick: () => einstOeffnen(e.key) },
-      art ? h('span', { class: 'zustand ' + art, 'aria-hidden': 'true' }) : null,
-      h('span', { class: 'name' }, h('b', {}, e.titel), h('span', {}, text)),
-      h('span', { class: 'pfeil', 'aria-hidden': 'true' }, '›')));
+      h('span', { class: 'name' }, e.titel), h('span', { class: 'wert' + (art ? ' ' + art : '') }, text), PFEIL()));
   }
+  /* App: Version und Updatesuche direkt in der Liste, ohne Unterseite */
+  const app = h('div', { class: 'einst-gruppe' },
+    h('div', { class: 'einst-zeile' }, h('span', { class: 'name' }, 'Version'), h('span', { class: 'wert' }, APP_VERSION || 'unbekannt')),
+    h('button', { class: 'einst-zeile', type: 'button', id: 'btnUpdate', onclick: updateSuchen },
+      h('span', { class: 'name link' }, 'Nach Updates suchen'), h('span', { class: 'wert' + (updateStand.art ? ' ' + updateStand.art : ''), 'aria-live': 'polite' }, updateStand.text)));
+  teilen(teile, 'App', app);
   box.replaceChildren(...teile);
 }
+const PFEIL = () => symbol('M9 6l6 6-6 6', 'pfeil');
 function teilen(teile, titel, gruppe) { teile.push(h('h2', { class: 'einst-titel' }, titel), gruppe); }
 function einstOeffnen(key) {
   einstSeite = key; zeigeEinrichtung(); window.scrollTo(0, 0);
@@ -239,4 +246,35 @@ function versionVergleich(a, b) {
   for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; }
   return 0;
 }
-function versionPruefen(v) { scriptVersion = String(v || '').slice(0, 20); $('altKarte').hidden = !!v && versionVergleich(v, SCRIPT_MIN) >= 0; statusZeigen(); }
+function versionPruefen(v) { scriptVersion = String(v || '').slice(0, 20); scriptAltSetzen(!v || versionVergleich(v, SCRIPT_MIN) < 0); }
+
+/* ---------- Updates der App ----------
+   Vergleicht die Version in dieser Seite mit der auf GitHub. GitHub Pages lässt
+   Dateien bis zu 10 Minuten im Browser-Zwischenspeicher liegen; deshalb holt
+   „Aktualisieren“ jede Datei einmal am Zwischenspeicher vorbei, bevor die Seite
+   neu lädt. Sonst kämen neue und alte Dateien gemischt an. */
+let updateStand = { art: '', text: '' };
+function updateStandSetzen(art, text) { updateStand = { art, text }; einstUebersichtZeichnen(); }
+async function onlineVersion() {
+  const res = await fetch('index.html', { cache: 'no-store' });
+  if (!res.ok) throw new Error('GitHub antwortet mit Fehler ' + res.status + '.');
+  const m = (await res.text()).match(/<meta name="app-version" content="([0-9.-]{6,20})">/);
+  if (!m) throw new Error('Keine Versionsangabe gefunden.');
+  return m[1];
+}
+async function updateSuchen() {
+  updateStandSetzen('', 'Suche …');
+  let neu;
+  try { neu = await onlineVersion(); }
+  catch (e) { updateStandSetzen('offen', 'Nicht erreichbar'); toast(e.message.startsWith('GitHub') || e.message.startsWith('Keine') ? e.message : 'Keine Verbindung zu GitHub.'); return; }
+  if (versionVergleich(neu, APP_VERSION) <= 0) return updateStandSetzen('gut', 'Aktuell');
+  updateStandSetzen('offen', 'Neu: ' + neu);
+  if (await frage('Update auf ' + neu + '?', 'Heimklima lädt die neue Fassung und startet neu. Deine Einstellungen und Seiten bleiben.', 'Aktualisieren')) appAktualisieren();
+}
+async function appAktualisieren() {
+  updateStandSetzen('', 'Lädt …');
+  const dateien = ['./', 'index.html', 'stil.css', 'gemeinsam.js', 'manifest.webmanifest', 'sw.js', ...[...document.scripts].map(x => x.getAttribute('src')).filter(Boolean)];
+  await Promise.all([...new Set(dateien)].map(f => fetch(f, { cache: 'reload' }).catch(() => null)));
+  try { const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); } catch (e) {}
+  location.reload();
+}

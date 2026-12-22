@@ -3,28 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="app-version" content="2026.12.22-2">
+<meta name="app-version" content="2026.12.22-3">
 <!-- Nur das Google-Script (leitet auf googleusercontent weiter) und Firebase (Anmeldung, Token, Datenbank) dürfen angesprochen werden.
      script-src ohne 'unsafe-inline': Code kommt nur aus den eigenen Dateien, eingeschleustes Inline-Script läuft nicht.
      style-src braucht 'unsafe-inline' weiter für style-Attribute im Markup (harmlos, kein Code). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#e6ecef" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#121b23" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#e6e9e4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141b1e" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
 <title>Heimklima</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preload" href="schrift.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="schrift-schmal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="stil.css">
 </head>
 <body>
 <main>
   <header class="kopf">
-    <h1>Heimklima</h1>
+    <h1 id="kopfTitel">Heimklima</h1>
     <span class="aussen" id="aussen" hidden></span>
-    <span class="stand-zeit" id="standZeit" aria-hidden="true"></span>
+    <button class="pille-knopf" id="btnStatExport" type="button" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Export</button>
     <button class="rund" id="btnBearb" type="button" aria-label="Seite bearbeiten" aria-pressed="false" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg></button>
     <button class="rund" id="btnLaden" type="button" aria-label="Aktualisieren" hidden>
@@ -208,10 +210,6 @@
         <p class="leise klein">Schick dem Bot eine dieser Nachrichten oder tipp auf die Knöpfe unter dem Eingabefeld. Das Script schaut alle 5 Minuten nach und antwortet dann. Es nimmt nur Befehle aus deinem verbundenen Chat an.</p>
         <dl class="roh" style="margin-top:8px">
           <dt>/status</dt><dd>Räume, Fenster, Draußen, Hinweise</dd>
-          <dt>/abwesend</dt><dd>Alle Heizkörper auf 16 °C</dd>
-          <dt>/homeoffice</dt><dd>Wie Abwesend, als Homeoffice</dd>
-          <dt>/zuhause</dt><dd>Vorherige Werte zurück</dd>
-          <dt>/urlaub 03.01. 18:00</dt><dd>Abwesend bis dahin, 2 Std. vorher wird vorgeheizt</dd>
           <dt>/warm Bad 22</dt><dd>Soll-Temperatur eines Raums (5–30 °C, Raumanfang reicht)</dd>
           <dt>/boost Bad 23 45</dt><dd>45 Minuten auf 23 °C, danach zurück</dd>
           <dt>/fenster</dt><dd>Welche Fenster offen sind, seit wann</dd>
@@ -226,28 +224,32 @@
     </div>
 
     <div class="karte" id="klimaKarte" data-seite="klima" hidden>
-      <h2>Wetter und Raumklima</h2>
+      <h2>Wetter</h2>
       <p class="leise klein" style="margin-top:4px">Die Außentemperatur kommt von Open-Meteo, einem kostenlosen Wetterdienst, ohne Tuya-Abruf. Sie läuft als „Draußen“ im Temperaturverlauf mit und entscheidet, ob Lüften gerade gegen Feuchte hilft.</p>
       <p class="klein" id="klAussen" style="margin-top:10px"></p>
       <form id="klForm" autocomplete="off" style="display:grid;gap:10px;margin-top:10px">
         <label class="feld"><span>Ort</span><input type="text" id="klOrt" maxlength="60" spellcheck="false" placeholder="z. B. Freudenberg"></label>
         <div class="zeile"><button class="knopf" type="submit" id="btnKlOrt">Ort übernehmen</button></div>
       </form>
-      <h3 class="klein" style="margin-top:16px;font-weight:650">Warnungen per Telegram</h3>
-      <p class="leise klein" style="margin-top:4px">Heimklima prüft alle 5 Minuten. Eine Nachricht kommt erst, wenn der Wert so lange am Stück überschritten ist, je Raum höchstens eine am Tag. Die Kältewarnung kommt auch bei /stumm.</p>
-      <div class="steuer" style="margin-top:10px">
+      <p class="meldung" id="mKlOrt" role="status" style="margin-top:8px"></p>
+    </div>
+
+    <div class="karte" id="warnKarte" data-seite="warnungen" hidden>
+      <h2>Warnungen</h2>
+      <p class="leise klein" style="margin-top:4px">Heimklima prüft alle 5 Minuten. Eine Telegram-Nachricht kommt erst, wenn der Wert so lange am Stück überschritten ist, je Raum höchstens eine am Tag. Die Kältewarnung kommt auch bei /stumm.</p>
+      <div class="steuer">
         <div class="steuer-kopf"><span class="name">Zu feucht ab<span class="art">Luftfeuchte im Raum, auch Hinweis in der App</span></span>
           <span class="soll"><button type="button" id="klWeniger" aria-label="Feuchtegrenze senken">−</button><output id="klGrenze">65 %</output><button type="button" id="klMehr" aria-label="Feuchtegrenze erhöhen">+</button></span></div>
       </div>
-      <div class="steuer" style="margin-top:10px">
+      <div class="steuer">
         <div class="steuer-kopf"><span class="name">Feuchte länger als<span class="art">So lange muss es am Stück zu feucht sein</span></span>
           <span class="soll"><button type="button" data-warn="feuchteMin" data-um="-10" aria-label="Dauer Feuchte kürzer">−</button><output id="wFeuchteMin">30 Min.</output><button type="button" data-warn="feuchteMin" data-um="10" aria-label="Dauer Feuchte länger">+</button></span></div>
       </div>
-      <div class="steuer" style="margin-top:10px">
+      <div class="steuer">
         <div class="steuer-kopf"><span class="name">Zu kalt unter<span class="art">Raumtemperatur</span></span>
           <span class="soll"><button type="button" data-warn="kaelte" data-um="-0.5" aria-label="Kältegrenze senken">−</button><output id="wKaelte">15 °C</output><button type="button" data-warn="kaelte" data-um="0.5" aria-label="Kältegrenze erhöhen">+</button></span></div>
       </div>
-      <div class="steuer" style="margin-top:10px">
+      <div class="steuer">
         <div class="steuer-kopf"><span class="name">Kälte länger als<span class="art">So lange muss es am Stück zu kalt sein</span></span>
           <span class="soll"><button type="button" data-warn="kaelteMin" data-um="-10" aria-label="Dauer Kälte kürzer">−</button><output id="wKaelteMin">30 Min.</output><button type="button" data-warn="kaelteMin" data-um="10" aria-label="Dauer Kälte länger">+</button></span></div>
       </div>
@@ -279,37 +281,15 @@
 
   <!-- Ansicht: Räume oder ein eigenes Dashboard -->
   <section id="ansicht" hidden>
-    <!-- Statuszeile: der wichtigste Hinweis in einem Satz, Antippen zeigt alle -->
-    <button class="status-streifen" type="button" id="statusZeile" aria-expanded="false" aria-controls="statusMehr">
-      <span class="punkt" aria-hidden="true"></span><span class="text" id="statusText"></span><span class="mehr" id="statusAnzahl"></span>
-    </button>
-    <div id="statusMehr" class="status-mehr" hidden>
-      <div class="karte hinweis" id="altKarte" hidden><p class="meldung fehler">Das Google-Script ist veraltet. Bitte unter Einstellungen den Script-Code neu kopieren, im Editor ersetzen und eine neue Version bereitstellen.</p></div>
-      <div class="karte warnung" id="warnung" hidden role="alert">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9.5 17h-19L12 3zM12 10v4M12 17.5v.01"/></svg>
-        <div><b id="warnTitel"></b><span class="klein leise" id="warnText"></span></div>
-      </div>
-      <div class="karte hinweis" id="fehlerKarte" hidden><p class="meldung fehler" id="fehlerText"></p></div>
-      <div class="karte hinweis" id="hinweise" hidden><h2>Hinweise</h2><ul class="hinweisliste" id="hinweisListe"></ul></div>
-      <p class="stand" id="stand" aria-live="polite"></p>
-    </div>
+    <!-- Hinweise: die zwei wichtigsten als kurze Zeilen, der Rest aufklappbar -->
+    <section class="hinweise" id="hinweise" aria-label="Hinweise" aria-live="polite">
+      <div id="hinweisZeilen"></div>
+      <ul class="hinweisliste" id="hinweisListe" hidden></ul>
+    </section>
 
     <div id="raumAnsicht">
-      <!-- Wer ist da: Abwesend und Homeoffice stellen alle Heizkörper auf 16 °C, Zuhause stellt die alten Werte zurück -->
-      <div id="abwesendKarte" hidden>
-        <div class="modus-wahl" role="group" aria-label="Wer ist da">
-          <button type="button" id="btnZuhause" aria-pressed="true">Zuhause</button>
-          <button type="button" id="btnHomeoffice" aria-pressed="false">Homeoffice</button>
-          <button type="button" id="btnAbwesend" aria-pressed="false">Abwesend</button>
-        </div>
-        <p class="leise klein modus-text" id="abwText"></p>
-        <div class="zeile modus-aktionen" id="abwAktionen" hidden>
-          <button class="chip" type="button" id="btnRueckkehr">Rückkehr eintragen</button>
-          <button class="chip" type="button" id="btnRueckWeg" hidden>Rückkehr löschen</button>
-        </div>
-      </div>
       <div class="raum-wahl" id="raumWahl" role="group" aria-label="Darstellung der Räume">
-        <button type="button" data-rs="kacheln" aria-pressed="true">Kacheln</button>
+        <button type="button" data-rs="kacheln" aria-pressed="true">Liste</button>
         <button type="button" data-rs="plan" aria-pressed="false">Grundriss</button>
       </div>
       <div class="raeume" id="raeume"></div>
@@ -319,15 +299,20 @@
         <div id="planRest" class="plan-rest"></div>
         <div class="zeile" style="margin-top:10px"><button class="knopf" type="button" id="btnPlanBearb">Plan bearbeiten</button></div>
       </div>
-      <div id="szenenKarte" hidden>
-        <h2 class="abschnitt">Szenen</h2>
-        <div class="szenen" id="szenen"></div>
-      </div>
+      <p class="stand" id="stand"></p>
     </div>
 
     <div id="statistikAnsicht" hidden>
-      <div class="karte" id="statLeer" hidden><p class="leise">Noch keine Statistik. Schalte in den Einstellungen „Verlauf und Statistik im Script“ ein, dann sammelt das Script Heizdauer und Lüften – auch wenn die App zu ist.</p></div>
-      <div class="karte" id="statVerlauf"><h2>Temperaturverlauf</h2>
+      <div class="reiterleiste" id="statReiter" role="tablist" aria-label="Bereich der Statistik">
+        <button class="reiter" type="button" role="tab" data-tab="temperatur">Temperatur</button>
+        <button class="reiter" type="button" role="tab" data-tab="heizen">Heizen</button>
+        <button class="reiter" type="button" role="tab" data-tab="lueften">Lüften</button>
+        <button class="reiter" type="button" role="tab" data-tab="gas">Gas</button>
+        <button class="reiter" type="button" role="tab" data-tab="geraete">Geräte</button>
+      </div>
+      <div class="karte" id="statLeer" hidden><p class="leise">Noch keine Statistik. Schalte in den Einstellungen „Verlauf und Statistik“ ein, dann sammelt das Script Heizdauer und Lüften, auch wenn die App zu ist.</p></div>
+      <div class="kennzahl" id="statZahl" hidden></div>
+      <div class="karte" id="statVerlauf" data-tab="temperatur"><h2>Temperaturverlauf</h2>
         <div class="arten" id="vgZeit" role="group" aria-label="Zeitraum" style="margin-top:10px">
           <button class="chip" type="button" data-std="24">24 Std.</button><button class="chip" type="button" data-std="168">7 Tage</button><button class="chip" type="button" data-std="720">30 Tage</button>
         </div>
@@ -335,16 +320,14 @@
         <div class="arten" id="vgRaeume" role="group" aria-label="Räume" style="margin-top:6px"></div>
         <div id="vgDiagramm" style="margin-top:12px"></div>
       </div>
-      <div class="karte" id="statPlan"><h2>Heizplan</h2><p class="leise klein" style="margin-top:4px">Aus den Automationen der Tuya-App mit Uhrzeit. Ändern kannst du ihn dort.</p><div id="planListe"></div></div>
-      <div class="karte" id="statHeiz"><h2>Heizdauer</h2><p class="leise klein" id="heizText" style="margin-top:4px"></p><div class="balken" id="heizBalken"></div></div>
-      <div class="karte" id="statLuft"><h2>Lüften, letzte 14 Tage</h2><p class="leise klein" style="margin-top:4px">Gemessen alle 5 Minuten, Zeiten sind deshalb auf etwa 5 Minuten genau.</p><div id="luftListe"></div></div>
-      <div class="karte" id="statNacht" hidden><h2>Nachts geheizt</h2><p class="leise klein" style="margin-top:4px">Letzte 7 Nächte, 22 bis 6 Uhr</p><div id="nachtListe"></div></div>
-      <div class="karte" id="statGas"><h2>Gasverbrauch je Heizgradtag</h2>
+      <div class="karte" id="statHeiz" data-tab="heizen"><h2>Heizdauer je Raum</h2><p class="leise klein" id="heizText" style="margin-top:4px"></p><div class="balken" id="heizBalken"></div></div>
+      <div class="karte" id="statNacht" data-tab="heizen" hidden><h2>Nachts geheizt</h2><p class="leise klein" style="margin-top:4px">Letzte 7 Nächte, 22 bis 6 Uhr</p><div id="nachtListe"></div></div>
+      <div class="karte" id="statPlan" data-tab="heizen"><h2>Heizplan</h2><p class="leise klein" style="margin-top:4px">Aus den Automationen der Tuya-App mit Uhrzeit. Ändern kannst du ihn dort.</p><div id="planListe"></div></div>
+      <div class="karte" id="statLuft" data-tab="lueften"><h2>Lüften, letzte 14 Tage</h2><p class="leise klein" style="margin-top:4px">Gemessen alle 5 Minuten, auf etwa 5 Minuten genau.</p><div id="luftListe"></div></div>
+      <div class="karte" id="statGas" data-tab="gas"><h2>Gas je Heizgradtag</h2>
         <p class="leise klein" style="margin-top:4px">Aus deinen Gaszählerständen in Tagwerk, verrechnet mit der Außentemperatur. Ein Heizgradtag zählt, wie kalt ein Tag war (20 °C minus Tagesmittel, nur Tage unter 15 °C). So vergleichst du kalte und milde Zeiträume fair.</p>
         <div id="gasInhalt"></div></div>
-      <div class="karte" id="statExport"><h2>Export</h2><p class="leise klein" style="margin-top:4px">Temperaturverlauf, Heizdauer, nachts geheizt, Lüften und Gas je Heizgradtag als JSON-Datei. Gespeichert wird, was dieses Gerät gerade kennt.</p>
-        <div class="zeile" style="margin-top:10px"><button class="knopf" type="button" id="btnStatExport">Statistik exportieren</button></div></div>
-      <div class="karte" id="statGesund"><h2>Gerätezustand</h2><p class="leise klein" style="margin-top:4px">Batterie mit grober Prognose, Aussetzer der letzten 14 Tage, Tuya-Testzeitraum</p><div id="ablaufInfo"></div><div id="gesundListe"></div></div>
+      <div class="karte" id="statGesund" data-tab="geraete"><h2>Gerätezustand</h2><p class="leise klein" style="margin-top:4px">Batterie mit grober Prognose, Aussetzer der letzten 14 Tage, Tuya-Testzeitraum</p><div id="ablaufInfo"></div><div id="gesundListe"></div></div>
     </div>
 
     <div id="seitenAnsicht" hidden>
@@ -364,6 +347,11 @@
   </section>
 </main>
 
+<!-- Szenen aus der Tuya-App: im Daumenbereich über der Navigation, nur bei den Räumen -->
+<section class="szenen-leiste" id="szenenLeiste" aria-label="Szenen" hidden>
+  <div class="szenen" id="szenen"></div>
+</section>
+
 <!-- Navigation unten: in Daumenreichweite -->
 <nav class="unten" id="unten" aria-label="Bereiche" hidden>
   <button type="button" data-nav="raeume"><span class="pille"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span>Räume</button>
@@ -379,18 +367,6 @@
   <div id="blattInhalt"></div>
 </dialog>
 
-<!-- Rückkehr aus dem Urlaub -->
-<dialog id="dlgRueck" aria-labelledby="drTitel">
-  <h2 id="drTitel">Wann kommst du zurück?</h2>
-  <p class="leise klein">Zwei Stunden vorher stellt Heimklima die Heizkörper auf die Werte von vorher, dann ist es warm, wenn du ankommst.</p>
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px">
-    <label class="feld"><span>Tag</span><input type="date" id="drTag"></label>
-    <label class="feld"><span>Uhrzeit</span><input type="time" id="drZeit" value="18:00"></label>
-  </div>
-  <p class="meldung" id="mDr" role="status" style="margin-top:8px"></p>
-  <div class="dact"><button class="knopf" type="button" id="drAbbr">Abbrechen</button><button class="knopf haupt" type="button" id="drOk">Speichern</button></div>
-</dialog>
-
 <!-- Kachel hinzufügen -->
 <dialog id="dlgKachel" aria-labelledby="dkTitel">
   <h2 id="dkTitel">Kachel hinzufügen</h2>
@@ -399,7 +375,6 @@
     <button class="chip" type="button" data-art="raum" aria-pressed="false">Raum</button>
     <button class="chip" type="button" data-art="szene" aria-pressed="false">Szene</button>
     <button class="chip" type="button" data-art="verlauf" aria-pressed="false">Verlauf</button>
-    <button class="chip" type="button" data-art="aktion" aria-pressed="false">Aktion</button>
   </div>
   <div class="auswahl" id="dkListe"></div>
   <div class="dact"><button class="knopf" type="button" id="dkZu">Schließen</button></div>
@@ -413,8 +388,6 @@
     <div class="dact"><button class="knopf" type="button" id="dnAbbr">Abbrechen</button><button class="knopf haupt" type="submit" id="dnOk">Anlegen</button></div>
   </form>
 </dialog>
-
-<!-- Neues Passwort nach „Passwort vergessen“ (Link aus der E-Mail führt hierher) -->
 
 <!-- Rückfrage -->
 <dialog id="dlgFrage" aria-labelledby="dfTitel">

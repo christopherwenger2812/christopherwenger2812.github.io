@@ -4,14 +4,6 @@
    Build-Schritt); Reihenfolge der Einbindung siehe index.html. */
 /* ---------- Statistik ---------- */
 let stat = null, statZeit = 0;
-/* Satzende ohne doppelten Punkt, wenn der Text schon auf „Min.“ endet */
-const satz = t => /[.!?]$/.test(t) ? t : t + '.';
-const BATT_ZUSTAND = { low: 'niedrig', middle: 'mittel', high: 'voll' };
-const battText = b => b.prozent != null ? b.prozent + ' %' : (BATT_ZUSTAND[String(b.zustand).toLowerCase()] || b.zustand);
-function dauer(min) {
-  min = Math.round(min);
-  return min < 60 ? min + ' Min.' : Math.floor(min / 60) + ':' + String(min % 60).padStart(2, '0') + ' h';
-}
 async function statistikLaden(erzwingen) {
   if (!erzwingen && Date.now() - statZeit < 300000) { if (sicht === 'statistik') statistikZeichnen(); return; }
   statZeit = Date.now();
@@ -140,17 +132,37 @@ function planZeichnen() {
   if (plan === null) { $('planListe').replaceChildren(h('p', { class: 'leise klein', style: 'margin-top:8px' }, 'Lade …')); planLaden(); return; }
   /* Nur Automationen, die Heizkörper stellen */
   const heiz = plan.filter(p => p.aktionen.some(a => a.code === 'temp_set' || a.code === 'mode'));
-  $('planListe').replaceChildren(...(heiz.length ? heiz.map(p => h('div', { class: 'plan' },
+  $('planListe').replaceChildren(...(heiz.length ? heiz.map(p => h('div', { class: 'luft' },
     h('b', { class: p.an ? '' : 'leise' }, p.name + (p.an ? '' : ' (ausgeschaltet)')),
     h('span', {}, p.zeiten.length ? p.zeiten.map(z => tageText(z.tage) + ' ' + z.zeit + ' Uhr').join('; ') : 'Ohne feste Uhrzeit, wird durch ein Gerät oder eine Bedingung ausgelöst'),
     h('span', { class: 'leise', style: 'display:block' }, p.aktionen.filter(a => a.code !== 'switch_led').map(aktionText).join(', '))))
     : [h('p', { class: 'leise klein', style: 'margin-top:8px' }, 'Keine Automationen gefunden, die Heizkörper stellen.')]));
 }
 
+/* ---------- Reiter ----------
+   Fünf Bereiche statt einer langen Seite. Der zuletzt gewählte bleibt gemerkt. */
+const STAT_REITER = ['temperatur', 'heizen', 'lueften', 'gas', 'geraete'], STAT_TAB = 'heimklima_stat_tab';
+let statTab = STAT_REITER.includes(lesen(STAT_TAB, '')) ? lesen(STAT_TAB, '') : 'heizen';
+function statReiterZeigen() {
+  document.querySelectorAll('#statReiter [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === statTab)));
+  document.querySelectorAll('#statistikAnsicht .karte[data-tab]').forEach(k => k.classList.toggle('versteckt', k.dataset.tab !== statTab));
+}
+$('statReiter').addEventListener('click', e => {
+  const b = e.target.closest('[data-tab]'); if (!b) return;
+  statTab = b.dataset.tab; schreiben(STAT_TAB, statTab); statistikZeichnen();
+});
+/* Große Kennzahl oben im Reiter: eine Zahl und ein Satz dazu */
+function kennzahl(zahl, einheit, text, gut) {
+  $('statZahl').hidden = false;
+  $('statZahl').replaceChildren(h('span', { class: 'zahl gross-zahl' }, zahl, einheit ? h('small', {}, einheit) : null), h('span', { class: 'leise' }, text, gut ? [' ', h('b', { class: gut[0] }, gut[1])] : null));
+}
+
 function statistikZeichnen() {
   if (!daten) return;
+  statReiterZeigen();
+  $('statZahl').hidden = true;
   const hd = (stat && stat.heizdauer) || {}, lf = (stat && stat.lueften) || [];
-  $('statLeer').hidden = !!(Object.keys(hd).length || lf.length);
+  $('statLeer').hidden = !!(Object.keys(hd).length || lf.length) || !['heizen', 'lueften'].includes(statTab);
   /* Heizdauer: heute und Summe der letzten 7 Tage je Raum */
   const tage = Object.keys(hd).sort(), heute = (stat && stat.heute) || tage[tage.length - 1];
   const heuteW = Object.entries(hd[heute] || {}).sort((a, b) => b[1] - a[1]);
@@ -167,6 +179,16 @@ function statistikZeichnen() {
     h('p', { class: 'klein', style: 'font-weight:650;margin-top:8px' }, 'Diese Woche' + (vorTage.length ? ', Strich = Vorwoche' : '')),
     ...(wocheW.length ? balkenListe(wocheW, vorTage.length ? vorwoche : null) : [h('p', { class: 'leise klein' }, 'Noch keine Werte.')]),
     vorTage.length ? null : h('p', { class: 'leise klein' }, 'Vergleich mit der Vorwoche, sobald 8 Tage gesammelt sind.')].filter(Boolean));   // replaceChildren macht aus null den Text „null“
+  if (statTab === 'heizen' && wocheW.length) {
+    const ges = Object.values(woche).reduce((a, b) => a + b, 0), vor = Object.values(vorwoche).reduce((a, b) => a + b, 0);
+    const pr = vorTage.length && vor ? Math.round((ges - vor) / vor * 100) : null;
+    kennzahl(dauer(ges).replace(' h', '').replace(' Min.', ''), ges < 60 ? ' Min.' : ' h', 'in den letzten 7 Tagen geheizt' + (pr === null ? '.' : ','),
+      pr === null ? null : pr === 0 ? ['', 'gleich wie davor'] : [pr < 0 ? 'gut' : 'offen', Math.abs(pr) + ' % ' + (pr < 0 ? 'weniger' : 'mehr') + ' als davor']);
+  }
+  if (statTab === 'lueften' && lf.length) {
+    const mit = lf.filter(e => e.geheizt).length;
+    kennzahl(lf.length + '×', '', 'in 14 Tagen gelüftet' + (mit ? ',' : ', nie bei laufender Heizung.'), mit ? ['offen', mit + '× lief dabei die Heizung'] : null);
+  }
   verlaufVergleichZeichnen();
   planZeichnen();
   /* Lüften je Fenster */
@@ -212,31 +234,6 @@ function statistikZeichnen() {
   $('gesundListe').replaceChildren(...[
     ...(schlecht.length ? schlecht.map(zeile) : [h('p', { class: 'klein', style: 'margin-top:8px' }, 'Alle Geräte erreichbar, keine Batterie bald leer.')]),
     gut.length ? h('details', { class: 'geraete' }, h('summary', {}, 'Alle anderen Geräte (' + gut.length + '), alles in Ordnung'), ...gut.map(zeile)) : null].filter(Boolean));
-}
-/* Raum in Klammern nur, wenn er nicht schon im Gerätenamen steckt („Fenster Badezimmer“) */
-function mitRaum(name, raum) {
-  if (!raum) return name;
-  const n = name.toLowerCase(), r = raum.toLowerCase();
-  return n.includes(r) || r.split(/[\s/-]+/).some(w => w.length > 3 && n.includes(w)) ? name : name + ' (' + raum + ')';
-}
-
-/* ---------- Schnellzugriff ----------
-   Langer Druck aufs App-Symbol bietet „Abwesend“, „Zurück“ und „Nacht“ an
-   (manifest.webmanifest → shortcuts). Weil so ein Link auch von woanders
-   kommen könnte, fragt die App vor dem Schalten einmal nach. */
-async function aktionAusAdresse() {
-  const a = new URLSearchParams(location.search).get('aktion');
-  if (!a) return;
-  history.replaceState(null, '', location.pathname);
-  if (a === 'abwesend' && await frage('Abwesend einschalten?', 'Alle Heizkörper gehen auf 16 °C. „Zurück“ stellt die jetzigen Werte wieder her.', 'Einschalten')) return abwesendSchalten(true);
-  if (a === 'homeoffice' && await frage('Homeoffice einschalten?', 'Alle Heizkörper gehen auf 16 °C, wie wenn niemand da ist. „Zurück“ stellt die jetzigen Werte wieder her.', 'Einschalten')) return abwesendSchalten(true, 'homeoffice');
-  if (a === 'zurueck' && await frage('Zurück von abwesend?', 'Die Heizkörper bekommen ihre vorherigen Werte zurück.', 'Zurückstellen')) return abwesendSchalten(false);
-  if (a === 'nacht') {
-    if (!daten) await laden();
-    const z = daten && daten.szenen.find(x => /nacht/i.test(x.name));
-    if (!z) return toast('Keine Szene mit „Nacht“ im Namen gefunden.');
-    if (await frage('Szene „' + z.name + '“ auslösen?', 'Die Szene aus der Tuya-App wird ausgeführt.', 'Auslösen')) szene(z);
-  }
 }
 
 /* ---------- Nachts geheizt ----------
@@ -354,7 +351,7 @@ function statistikExport() {
       tageOhneWetter: z.fehlt, kwhJeHeizgradtag: z.jeGt !== null ? rund(z.jeGt, 2) : null })) };
   }
   return {
-    app: 'Heimklima', version: document.querySelector('meta[name="app-version"]')?.content || '', erstellt: iso(Date.now()),
+    app: 'Heimklima', version: APP_VERSION, erstellt: iso(Date.now()),
     hinweise: { temperaturverlauf: 'je Raum ein Wert pro 10 Minuten in °C', heizdauerMinuten: 'Tag → Raum → Minuten mit Soll über Ist',
       nachtsGeheiztMinuten: 'Nacht (Datum des Abends) → Raum → Minuten von 22 bis 6 Uhr', lueften: 'aus 5-Minuten-Messungen, auf etwa 5 Minuten genau' },
     temperaturverlauf: verlauf,
