@@ -20,7 +20,7 @@
  * Telegram-Befehle → Auslöser → Telegram.
  */
 
-var VERSION_ = '2026.12.22-4';
+var VERSION_ = '2026.12.22-5';
 
 function doGet(e) {
   return out_({ ok: true, app: 'heimklima', version: VERSION_ });
@@ -149,7 +149,8 @@ function aktion_(p) {
     case 'stat':          abwesendAufloesen_(); return out_({ ok: true, version: VERSION_, tuya: tuyaStand_() });
     case 'tuyazugang':    return tuyaZugang_(p);
     case 'tuyaloeschen':  return tuyaLoeschen_();
-    case 'geraete':       var gd = geraeteGecacht_(p.frisch === true); gd.praesenz = praesenzMerken_(gd);
+    case 'geraete':       if (p.neu === true) tuyaVergessen_(false);
+                          var gd = geraeteGecacht_(p.frisch === true || p.neu === true); gd.praesenz = praesenzMerken_(gd);
                           gd.aussen = wetter_(); gd.schimmel = schimmelFuerApp_(); gd.fensterSeit = fensterSeit_(); return out_(gd);
     case 'befehl':        return befehl_(p);
     case 'szene':         return szene_(p);
@@ -158,7 +159,7 @@ function aktion_(p) {
     case 'verlauf':       return out_({ ok: true, raeume: verlaufLesen_(), sammeln: sammelnStand_() });
     case 'sammelnan':     return sammelnAn_();
     case 'sammelnaus':    return sammelnAus_();
-    case 'tuyapruefen':   return tuyaPruefen_();
+    case 'tuyapruefen':   return tuyaPruefen_(p.neu === true);
     case 'tgstand':       return out_({ ok: true, telegram: tgStand_() });
     case 'tgzugang':      return tgZugang_(p);
     case 'tgchat':        return tgChat_();
@@ -416,14 +417,26 @@ function tuyaStand_() {
   return { hinterlegt: !!(id && sec), id: id, idEnde: id ? id.slice(-4) : '', secretEnde: sec ? sec.slice(-4) : '', region: props.getProperty('TUYA_REGION') || 'eu', pruefung: pr };
 }
 
-/* Verbindung prüfen: Anmeldung bei Tuya und Anzahl der Geräte im verknüpften Konto */
-function tuyaPruefen_() {
+/* Räume, Szenen und Gerätearten sind 6 Stunden gemerkt. Von Hand aktualisiert
+   (Knopf in der App) holt die App sie neu, etwa wenn ein Gerät in Smart Life einen
+   anderen Raum bekommen hat. mitSkalen: auch die Gerätespezifikationen – das kostet
+   je Thermostat und Sensor einen Abruf, deshalb nur bei „Verbindung prüfen“. */
+function tuyaVergessen_(mitSkalen) {
+  var weg = ['TUYA_RAEUME', 'TUYA_SZENEN', 'TUYA_HEIM', 'TUYA_KATS', 'TUYA_PLAN', 'GERAETE_STAND'];
+  if (mitSkalen) weg.push('TUYA_SPEZ');
+  CacheService.getScriptCache().removeAll(weg);
+}
+
+/* Verbindung prüfen: Anmeldung bei Tuya und Anzahl der Geräte im verknüpften Konto.
+   neu: vom Knopf in der App – dann gilt alles Gemerkte als veraltet. */
+function tuyaPruefen_(neu) {
   var props = PropertiesService.getScriptProperties(), pr;
   try {
     tuyaToken_(true);
     var r = tuya_('GET', '/v1.0/iot-01/associated-users/devices?size=50', null) || {};
     var n = (r.devices || r.list || []).length;
     pr = { ok: true, zeit: Date.now(), geraete: n, mehr: !!r.has_more, fehler: '' };
+    if (neu) tuyaVergessen_(true);
   } catch (e) {
     pr = { ok: false, zeit: Date.now(), geraete: 0, fehler: String(e && e.message || e).replace(/^Tuya: /, '').slice(0, 200) };
   }

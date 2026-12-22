@@ -121,8 +121,9 @@ async function laden(manuell) {
   if (laedt) return;
   laedt = true; $('btnLaden').classList.add('dreht'); $('btnLaden').disabled = true;
   try {
-    /* Von Hand aktualisiert: am Zwischenspeicher des Scripts vorbei frisch von Tuya */
-    const d = await rufen({ action: 'geraete', frisch: !!manuell });
+    /* Von Hand aktualisiert: am Zwischenspeicher des Scripts vorbei frisch von Tuya,
+       samt Räumen und Szenen (sonst erst nach bis zu 6 Stunden) */
+    const d = await rufen({ action: 'geraete', frisch: !!manuell, neu: !!manuell });
     datenSetzen(d, Date.now(), false);
     /* Für den nächsten Start merken: Dann steht sofort der letzte Stand da,
        statt erst auf Tuya zu warten. Enthält nur Gerätenamen und Messwerte. */

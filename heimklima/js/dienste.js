@@ -86,18 +86,23 @@ function tuyaStatusZeigen() {
   $('tsVerb').className = p && !p.ok ? 'offen' : '';
   einstUebersichtZeichnen();
 }
-async function tuyaPruefen() {
+/* neu: vom Knopf – das Script vergisst dann Räume, Szenen und Gerätedaten, und die
+   App lädt gleich neu. Die automatische Prüfung beim Öffnen spart sich das. */
+async function tuyaPruefen(neu) {
   $('btnTuyaPruefen').disabled = true; $('tsVerb').textContent = 'Prüfe …';
-  try { const d = await rufen({ action: 'tuyapruefen' }); tuyaStand = d.tuya; }
+  try {
+    const d = await rufen({ action: 'tuyapruefen', neu: !!neu }); tuyaStand = d.tuya;
+    if (neu && tuyaStand && tuyaStand.pruefung && tuyaStand.pruefung.ok) { await laden(); toast('Verbunden, Räume und Geräte neu geladen'); }
+  }
   catch (e) { toast(e.message); }
   finally { $('btnTuyaPruefen').disabled = false; tuyaStatusZeigen(); }
 }
 /* Beim Öffnen der Einstellungen automatisch prüfen, wenn die letzte Prüfung älter als 10 Minuten ist */
 function tuyaAutoPruefen() {
   const p = tuyaStand && tuyaStand.pruefung;
-  if (!p || Date.now() - p.zeit > 600000) tuyaPruefen();
+  if (!p || Date.now() - p.zeit > 600000) tuyaPruefen(false);
 }
-$('btnTuyaPruefen').addEventListener('click', tuyaPruefen);
+$('btnTuyaPruefen').addEventListener('click', () => tuyaPruefen(true));
 
 /* ---------- Telegram ----------
    Der Bot-Schlüssel geht einmal ans Script und kommt nie zurück. Die App sieht
