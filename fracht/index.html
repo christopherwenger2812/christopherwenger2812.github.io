@@ -12,6 +12,7 @@
   Eine Datei: HTML, CSS, JS. Aufbau des Scripts: CONFIG → Welt → Zustand → Logik → Darstellung → Eingabe → Speichern → Start.
 
   Änderungsprotokoll
+  v1.0.1 (2026-12-22): Fahrzeuge zeigen, warum sie fahren (Auftrag, Einzelfahrt, Linie, heimwärts). Rückfrage vor dem Losschicken einer Einzelfahrt.
   v1.0.0 (2026-12-21): Neubau (ersetzt Kurs & Fracht). Cockpit + 4 Reiter, detaillierte Karte mit Gelände, Tag/Nacht, Wetter,
                        Live-Auftragsbörse, Disposition, Linien mit Vorschau und Ampel, Nachfrage in 5 Stufen, Forschung,
                        Ruf je Kunde, Tages-Herausforderungen, Ereignisse mit Entscheidung, Lkw/Bahn/Schiff/Flugzeug, Eilwaren,
@@ -141,7 +142,7 @@ svg.chart{width:100%;height:auto;display:block}
    Zeit: alle Raten und Kosten je SPIELSTUNDE. 1 Spieltag = 2 echte Stunden (Faktor 12).
    ========================================================= */
 const CONFIG = {
-  VERSION: '1.0.0', GAME_ID: 'wb1', SAVE_KEY: 'weitblick_save', SAVE_VERSION: 1, DEBUG: false, CLOUD_INTERVAL_SEC: 300,
+  VERSION: '1.0.1', GAME_ID: 'wb1', SAVE_KEY: 'weitblick_save', SAVE_VERSION: 1, DEBUG: false, CLOUD_INTERVAL_SEC: 300,
   TIME_FACTOR: 12, START_HOUR: 6, OFFLINE_MAX_H: 12, ECO_STEP_MS: 60000,
   SHIFTS: [{ name: 'Frühschicht', short: 'Früh', icon: '🌅', from: 6, pay: 1 }, { name: 'Spätschicht', short: 'Spät', icon: '🌇', from: 14, pay: 1.1 }, { name: 'Nachtschicht', short: 'Nacht', icon: '🌙', from: 22, pay: 1.25 }],
   SEASON_DAYS: 7, SEASONS: [{ name: 'Frühling', icon: '🌱' }, { name: 'Sommer', icon: '☀️' }, { name: 'Herbst', icon: '🍂' }, { name: 'Winter', icon: '❄️' }],
@@ -1727,6 +1728,17 @@ function viewLine(l) {
 }
 
 /* ---------- 🚚 Fuhrpark & Personal ---------- */
+/* Warum fährt das Fahrzeug? Kurzer Text zum aktuellen Job */
+function jobText(v) {
+  const j = v.job, ph = x => x === 'pickup' ? 'holt ab' : 'liefert';
+  if (v.line) { const l = lineById(v.line); return l ? `● Linie ${esc(l.name)}` : 'Linie'; }
+  if (!j) return v.step && v.step.k === 'drive' && v.step.b === homeCity(v) ? '🏠 heimwärts' : '';
+  if (j.kind === 'order') { const o = orderById(j.oid); return o ? `📦 Auftrag: ${goodLine(o.g, j.qty)} ${cityName(o.from)} → ${cityName(o.to)} (${ph(j.phase)})` : '📦 Auftrag'; }
+  if (j.kind === 'spot') { const fb = BIZ[j.fromBiz], tb = BIZ[j.toBiz]; return `🚚 ${j.auto ? 'Disponent' : 'Einzelfahrt'}: ${goodIcon(j.g)} ${CONFIG.GOODS[j.g].name} ${cityName(fb.city)} → ${cityName(tb.city)} (${j.phase === 'home' ? 'nichts geladen, heimwärts' : ph(j.phase)})`; }
+  if (j.kind === 'move') return `📍 fährt nach ${cityName(j.to)}`;
+  if (j.kind === 'home') return '🏠 heimwärts';
+  return '';
+}
 function vehStatus(v, t) {
   const s = v.step, j = v.job;
   if (v.idleWhy === 'nostaff') return '<span class="bad">wartet auf Personal</span>';
@@ -1735,17 +1747,15 @@ function vehStatus(v, t) {
   if (v.idleWhy === 'fog') return 'wartet: Nebel am Flughafen';
   if (s && s.k === 'broken') return '<span class="bad">Panne</span> in ' + cityName(v.at);
   if (s && s.k === 'maint') return `🔧 Werkstatt ${cityName(v.at)}`;
-  if (s && s.k === 'drive') return `→ ${cityName(s.b)} · ${durText(s.t1 - t)}`;
-  if (s && s.k === 'work') return `lädt in ${cityName(v.at)}`;
-  if (j && j.kind === 'order') return `Auftrag · ${cityName(v.at)}`;
-  if (v.line) return `Linie · ${cityName(v.at)}`;
+  const why = jobText(v), move = s && s.k === 'drive' ? `→ ${cityName(s.b)} · ${durText(s.t1 - t)}` : s && s.k === 'work' ? `lädt/entlädt in ${cityName(v.at)}` : '';
+  if (why || move) return [why, move].filter(Boolean).join(' · ') || `in ${cityName(v.at)}`;
   if (vehIdle(v) && v.at !== homeCity(v)) return `⏸️ frei in ${cityName(v.at)}${v.stay ? '' : ' · dann heim'}`;
   return vehFree(v) ? '🅿️ frei im Depot' : `in ${cityName(v.at)}`;
 }
 function vehRow(v, t, sel) {
   const d = gameDay(t), x = (v.days || {})[d], l = v.line && lineById(v.line);
   return `<button class="lrow" data-act="${sel ? 'vselOne' : 'veh'}" data-id="${v.id}">${sel ? `<input type="checkbox" ${sel.includes(v.id) ? 'checked' : ''} tabindex="-1" style="width:22px;height:22px">` : ''}<span style="color:${l ? l.color : 'var(--muted)'};font-size:18px">${{ road: '🚚', rail: '🚆', water: '🚢', air: '✈️' }[VEH(v).mode]}</span>
-    <div class="g"><div class="t">${esc(v.name)} <span class="s">${CONFIG.CARGO[v.body].icon} ${capOf(v)}</span></div><div class="s">${vehStatus(v, t)}</div></div><div class="n"><b class="${x && x.net < 0 ? 'bad' : ''}">${x ? fmtK(x.net) : '–'}</b><div class="s">🔧 ${Math.round(v.cond)} %</div></div></button>`;
+    <div class="g"><div class="t">${esc(v.name)} <span class="s">${CONFIG.CARGO[v.body].icon} ${capOf(v)}</span></div><div class="s" style="white-space:normal">${vehStatus(v, t)}</div></div><div class="n"><b class="${x && x.net < 0 ? 'bad' : ''}">${x ? fmtK(x.net) : '–'}</b><div class="s">🔧 ${Math.round(v.cond)} %</div></div></button>`;
 }
 function viewFleet() {
   let h = subTabs('fleet', [['veh', `Fahrzeuge (${S.vehicles.length})`], ['staff', `Personal (${S.staff.length})`], ['used', `Gebraucht (${S.used.length})`]]);
@@ -2032,7 +2042,8 @@ const ACTIONS = {
   storeRule(d) { const l = lineById(+d.l), i = +d.i; l.rules[i] = l.rules[i] || {}; const r = l.rules[i]; r.store = r.store || {}; r.store[d.g] = { '': 'in', in: 'out', out: '' }[r.store[d.g] || '']; if (!r.store[d.g]) delete r.store[d.g]; save(); },
   lineAddVeh(d) { if (addLineVeh(+d.l, +d.v)) toast('Fahrzeug fährt jetzt die Linie', 'good'); else toast('Passt nicht zu dieser Linie', 'bad'); },
   lineRemVeh(d) { removeLineVeh(+d.v); },
-  spot(d) { sendSpot(+d.v, +d.f, +d.to, d.g); toast('🚚 Losgeschickt', 'good'); },
+  spot(d) { const v = vehById(+d.v), fb = BIZ[+d.f], tb = BIZ[+d.to], e = v && spotEstimate(v, fb, tb, d.g); if (!v) return;
+    confirmBox('Losschicken?', `<b>${esc(v.name)}</b> holt ${goodIcon(d.g)} ${CONFIG.GOODS[d.g].name} bei ${esc(fb.name)} (${cityName(fb.city)}) und bringt es zu ${esc(tb.name)} (${cityName(tb.city)}).${e ? `<br>≈ ${goodLine(d.g, e.q)} · ${fmtNum(e.h, 1)} Std. · Umsatz ${fmtMoney(e.rev)} · Kosten ${fmtMoney(e.cost)} · <b>Gewinn ${fmtMoney(e.net)}</b>` : ''}<br><span class="small muted">Danach wartet es 1 Std. am Ziel und fährt dann heim.</span>`, 'Losschicken', () => { sendSpot(v.id, fb.i, tb.i, d.g); toast('🚚 Losgeschickt', 'good'); renderAll(); }); return false; },
   vehHome(d) { sendHome(+d.v); }, moveMode(d) { ui.moveVeh = +d.v; ui.tab = null; ui.view = null; setMode('move', 'Zielstadt antippen'); },
   vehSell(d) { const v = vehById(+d.v); confirmBox('Verkaufen?', `${esc(v.name)} für ${fmtMoney(sellValue(v))} verkaufen?`, 'Verkaufen', () => { sellVehicle(v.id); ui.view = null; renderAll(); }, true); return false; },
   vehRename(d) { const v = vehById(+d.v); openModal(`<h2>Umbenennen</h2><input class="inp" id="nm" maxlength="30" value="${esc(v.name)}"><button class="btn full" data-act="renameVeh" data-v="${v.id}">Speichern</button>`); return false; },

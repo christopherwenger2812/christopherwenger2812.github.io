@@ -38,11 +38,12 @@ Version 1.0.0 ersetzt das frühere „Kurs & Fracht“ an derselben Adresse (/fr
 - Eine einzelne HTML-Datei, Vanilla JS, Canvas 2D, keine externen Bibliotheken. Firebase wird nur für den Cloud-Sync nachgeladen.
 - Spielstand im localStorage (`weitblick_save`), versioniert (SAVE_VERSION 1), mit Prüfung beim Laden, Import und Cloud.
 - Cloud-Sync über Firebase (Projekt buehne-6fb88, Sammlung `kursfracht`). Der alte Kurs-&-Fracht-Stand in der Cloud wird beim ersten Abgleich überschrieben.
-- Offline-fähig per Service Worker (`sw.js`, Cache `kursfracht-v22`).
+- Offline-fähig per Service Worker (`sw.js`, Cache `kursfracht-v23`).
 - Debug: `CONFIG.DEBUG = true` zeigt die FPS an und stellt `window.WB` bereit.
 
 ## Änderungsprotokoll
 
+- **1.0.1**: Fahrzeuge zeigen, warum sie fahren (Auftrag, Einzelfahrt, Linie, heimwärts). Vor dem Losschicken einer Einzelfahrt kommt eine Rückfrage mit Strecke und erwartetem Gewinn.
 - **1.0.0**: Komplette Neuentwicklung als Weitblick Logistik.
   - Neue Mechanik: Börse mit Fristen, Linien mit Vorschau und Ampel, Schichtbetrieb, Forschung, Ruf je Kunde, Ereignisse, Tages-Herausforderungen, Wetter, KI-Konkurrenz und Finanzen.
   - Neues Design: Cockpit und 4 Reiter, Hoch- und Querformat.
