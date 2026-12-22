@@ -12,6 +12,7 @@
   Eine Datei: HTML, CSS, JS. Aufbau des Scripts: CONFIG → Welt → Zustand → Logik → Darstellung → Eingabe → Speichern → Start.
 
   Änderungsprotokoll
+  v1.1.0 (2026-12-22): Rückladung vorschlagen, Lieferketten + Lieferanten-Übersicht (Stadt, Fahrzeug, Reiter Waren), faire KI mit allen Waren und Depots, Marktanteil je Linie, Erfolge, Fahrer-Eigenschaften, Tagesbericht, Auftragsserien, Depot-Spezialisierung, Lade-/Entladezeiten. Spielstand v2 (Migration).
   v1.0.1 (2026-12-22): Fahrzeuge zeigen, warum sie fahren (Auftrag, Einzelfahrt, Linie, heimwärts). Rückfrage vor dem Losschicken einer Einzelfahrt.
   v1.0.0 (2026-12-21): Neubau (ersetzt Kurs & Fracht). Cockpit + 4 Reiter, detaillierte Karte mit Gelände, Tag/Nacht, Wetter,
                        Live-Auftragsbörse, Disposition, Linien mit Vorschau und Ampel, Nachfrage in 5 Stufen, Forschung,
@@ -142,7 +143,7 @@ svg.chart{width:100%;height:auto;display:block}
    Zeit: alle Raten und Kosten je SPIELSTUNDE. 1 Spieltag = 2 echte Stunden (Faktor 12).
    ========================================================= */
 const CONFIG = {
-  VERSION: '1.0.1', GAME_ID: 'wb1', SAVE_KEY: 'weitblick_save', SAVE_VERSION: 1, DEBUG: false, CLOUD_INTERVAL_SEC: 300,
+  VERSION: '1.1.0', GAME_ID: 'wb1', SAVE_KEY: 'weitblick_save', SAVE_VERSION: 2, DEBUG: false, CLOUD_INTERVAL_SEC: 300,
   TIME_FACTOR: 12, START_HOUR: 6, OFFLINE_MAX_H: 12, ECO_STEP_MS: 60000,
   SHIFTS: [{ name: 'Frühschicht', short: 'Früh', icon: '🌅', from: 6, pay: 1 }, { name: 'Spätschicht', short: 'Spät', icon: '🌇', from: 14, pay: 1.1 }, { name: 'Nachtschicht', short: 'Nacht', icon: '🌙', from: 22, pay: 1.25 }],
   SEASON_DAYS: 7, SEASONS: [{ name: 'Frühling', icon: '🌱' }, { name: 'Sommer', icon: '☀️' }, { name: 'Herbst', icon: '🍂' }, { name: 'Winter', icon: '❄️' }],
@@ -283,6 +284,7 @@ const CONFIG = {
     { id: 'depot3', br: 'Standorte', name: 'Depot Stufe 3', desc: '16 Stellplätze', fp: 90, req: ['depot2'] },
     { id: 'werkstatt', br: 'Standorte', name: 'Werkstatt', desc: 'Eigene Werkstatt im Depot', fp: 25, req: [] },
     { id: 'werkstatt2', br: 'Standorte', name: 'Werkstatt-Ausbau', desc: 'Werkstatt Stufe 2 und 3', fp: 110, req: ['werkstatt'] },
+    { id: 'spezial', br: 'Standorte', name: 'Depot-Spezialisierung', desc: 'Je Depot: Kühlhaus, Umschlagzentrum oder Tankhof', fp: 100, req: ['depot2'] },
     { id: 'lager', br: 'Standorte', name: 'Umschlaglager', desc: 'Lager im Depot für Umschlag zwischen Linien', fp: 60, req: ['filiale'] },
     // Logistik
     { id: 'route', br: 'Logistik', name: 'Routenwahl', desc: 'Je Linie Autobahn oder mautfreie Landstraße', fp: 20, req: [] },
@@ -297,6 +299,30 @@ const CONFIG = {
     { id: 'marketing', br: 'Verwaltung', name: 'Marketing', desc: 'Ruf wächst 50 % schneller', fp: 80, req: [] },
     { id: 'steuer', br: 'Verwaltung', name: 'Steuerberater', desc: 'Steuersatz 15 % statt 20 %', fp: 150, req: ['kredit'] }
   ],
+  // Fahrer-Eigenschaften (jede Person hat genau eine)
+  TRAITS: {
+    sparsam: { name: 'Sparsam', icon: '⛽', desc: '−10 % Diesel', p: 20 },
+    schnell: { name: 'Flott', icon: '⚡', desc: '+5 % Tempo, +5 % Verschleiß', p: 20 },
+    schonend: { name: 'Schonend', icon: '🛡️', desc: '−15 % Verschleiß', p: 20 },
+    nacht: { name: 'Nachtmensch', icon: '🌙', desc: 'Nachtschicht: +8 % Tempo, kein Nachtzuschlag', p: 15 },
+    lernt: { name: 'Lernfreudig', icon: '📚', desc: '+50 % Erfahrung', p: 15 },
+    sicher: { name: 'Zuverlässig', icon: '✅', desc: '−30 % Pannen', p: 10 }
+  },
+  // Depot-Spezialisierungen (je Depot eine)
+  SPECS: {
+    kuehl: { name: 'Kühlhaus', icon: '❄️', desc: 'Kühl-Fahrzeuge dieses Depots: +15 % Erlös' },
+    umschlag: { name: 'Umschlagzentrum', icon: '🏗️', desc: 'Fahrzeuge dieses Depots laden und entladen 30 % schneller' },
+    tank: { name: 'Tankhof', icon: '⛽', desc: 'Fahrzeuge dieses Depots: −10 % Diesel' }
+  },
+  SPEC_COST: 20000,
+  // Auftragsserien: ein Kunde bietet mehrere Aufträge nacheinander an
+  SERIES_P: 0.15, SERIES_N: 3, SERIES_BONUS: 0.5, SERIES_LIFE_MIN: 40,
+  // Lieferketten: Lieferung an einen gebremsten Verarbeiter gibt Extra-Ruf
+  REP_CHAIN: 1,
+  // Tagesbericht ab so vielen echten Minuten Abwesenheit
+  REPORT_MIN: 10,
+  // Rückladung: Städte im Umkreis der Stopps prüfen
+  BACKHAUL_KM: 90,
   // Finanzen
   LOAN_BASE: 30000, LOAN_STEP: 30000, LOAN_INTEREST_DAY: 0.004, TAX_RATE: 0.2, TAX_RATE_LOW: 0.15, WEEK_DAYS: 7,
   INSURANCE_DAY: 0.003, INSURED_FACTOR: 0.3,
@@ -316,7 +342,7 @@ const CONFIG = {
     { name: 'Kessler Spedition', color: '#7a4fa8', home: 'Dortmund', drive: 0.95 },
     { name: 'Nordost Cargo', color: '#b8891e', home: 'Leipzig', drive: 1.05 }
   ],
-  RIVAL_START: 60000, RIVAL_EFF: 0.85, RIVAL_BACKHAUL: 0.2, RIVAL_MAX_RELS: 12, RIVAL_PER_GOOD: 2, RIVAL_BUY_PER_DAY: 2, RIVAL_LEAD_BRAKE: 1.5, RIVAL_VEH: 't18',
+  RIVAL_START: 60000, RIVAL_EFF: 0.85, RIVAL_BACKHAUL: 0.2, RIVAL_MAX_RELS: 12, RIVAL_PER_GOOD: 2, RIVAL_BUY_PER_DAY: 2, RIVAL_LEAD_BRAKE: 2, RIVAL_VEH: 't18', RIVAL_DIVERSITY: 0.45, RIVAL_DEPOT_MONEY: 70000, RIVAL_MAX_DEPOTS: 5,
   // Firmenauftritt
   COLORS: ['#0f6e6a', '#2f6fb3', '#b8432a', '#7a4fa8', '#b8891e', '#2f7f86', '#a23b72', '#23313a'],
   LINE_COLORS: ['#0f6e6a', '#d98e1f', '#c0473a', '#2f6fb3', '#6a4fa0', '#8a5a2b', '#2e8b57', '#a23b72'],
@@ -617,7 +643,7 @@ function newState() {
     used: [], usedPool: [],
     fin: { days: {}, total: {}, weekStart: 1, taxPaid: 0 }, ledger: [],
     stats: { delivered: 0, onTime: 0, late: 0, km: 0, orders: 0, units: 0 },
-    lastDay: 1, settings: { sound: true, notify: false }, achievements: {}
+    lastDay: 1, settings: { sound: true, notify: false }, achievements: {}, series: []
   };
 }
 function newBizState(b) {
@@ -770,18 +796,19 @@ function startDrive(v, to, t) {
   if (T.mode === 'air' && (fogAt(v.at) || fogAt(to))) { v.step = { k: 'wait', t0: t, t1: t + 5 * 60000 }; v.idleWhy = 'fog'; return true; }
   const r = routeFor(T, v.at, to, vehRouteMode(v)); if (!r) { v.step = null; v.idleWhy = 'noroute'; return true; }
   // Panne?
-  const pB = (CONFIG.BREAKDOWN_BASE + (100 - v.cond) / 100 * CONFIG.BREAKDOWN_COND) * (hasTech('telematik') ? 0.5 : 1) * (T.mode === 'air' ? 0.3 : 1);
+  const tf = traitF(st, sh);
+  const pB = tf.pan * (CONFIG.BREAKDOWN_BASE + (100 - v.cond) / 100 * CONFIG.BREAKDOWN_COND) * (hasTech('telematik') ? 0.5 : 1) * (T.mode === 'air' ? 0.3 : 1);
   if (rand() < pB) { breakdown(v, t); return true; }
   const L = staffLevel(st), nav = T.mode === 'road' && hasTech('navi') ? 1.05 : 1;
-  const dur = ghToMs(r.h / (T.speed * condFactor(v) * L.speed * nav * weatherFactor(T, v.at, to)));
-  v.step = { k: 'drive', a: v.at, b: to, path: r.path, t0: t, t1: t + dur, km: r.km, s: st.id, wf: L.wear };
+  const dur = ghToMs(r.h / (T.speed * condFactor(v) * L.speed * tf.speed * nav * weatherFactor(T, v.at, to)));
+  v.step = { k: 'drive', a: v.at, b: to, path: r.path, t0: t, t1: t + dur, km: r.km, s: st.id, wf: L.wear * tf.wear };
   v.idleWhy = null;
   const eco = T.mode === 'road' && hasTech('eco') ? 0.9 : 1, boost = S.ecoBoost && S.ecoBoost.until > t ? 0.85 : 1;
-  vehBook(v, t, -r.km * (T.costKm - T.maut) * eco * boost, 'fuel', 'Diesel', false);
+  vehBook(v, t, -r.km * (T.costKm - T.maut) * eco * boost * tf.fuel * fuelF(v), 'fuel', 'Diesel', false);
   if (r.kmAB && T.maut) vehBook(v, t, -r.kmAB * T.maut, 'maut', 'Maut', false);
   return true;
 }
-function startWork(v, t, units) { v.step = { k: 'work', c: v.at, t0: t, t1: t + ghToMs((CONFIG.WORK_MIN + units * CONFIG.WORK_PER_UNIT) / 60) }; }
+function startWork(v, t, units) { v.step = { k: 'work', c: v.at, t0: t, t1: t + ghToMs(workH(v, units)) }; }
 function breakdown(v, t) {
   v.step = { k: 'broken', c: v.at, t0: t, t1: t + ghToMs(CONFIG.TOW_WAIT_H) }; v.idleWhy = 'broken';
   addEvent('panne', { vid: v.id });
@@ -791,7 +818,7 @@ function stepDone(v, t, sum) {
   if (s.k === 'drive') {
     v.at = s.b; const wear = s.km * CONFIG.WEAR_PER_KM * ageWear(v) * (s.wf || 1); v.cond = Math.max(0, v.cond - wear);
     v.st.km += s.km; S.stats.km += s.km; vehDay(v, gameDay(t)).km += s.km;
-    if (s.s) { const st = staffById(s.s); if (st) { const lb = staffLevelIdx(st); st.xp = (st.xp || 0) + s.km * (hasTech('schulung') ? 1.5 : 1); const la = staffLevelIdx(st); if (la > lb) sum.msgs.push(`⭐ ${st.name} ist jetzt ${CONFIG.STAFF_LEVELS[la].name}`); } }
+    if (s.s) { const st = staffById(s.s); if (st) { const lb = staffLevelIdx(st); st.xp = (st.xp || 0) + s.km * (hasTech('schulung') ? 1.5 : 1) * traitF(st).xp; const la = staffLevelIdx(st); if (la > lb) sum.msgs.push(`⭐ ${st.name} ist jetzt ${CONFIG.STAFF_LEVELS[la].name}`); } }
     if (v.job) return jobArrive(v, t, sum);
     if (v.line) return lineArrive(v, t, sum);
     return continueVeh(v, t, sum);
@@ -829,8 +856,9 @@ function deliverHere(v, t, sum, allow) {
     for (const b of bizAt(v.at)) {
       if (!b.acc.has(lot.g) || lot.amt <= 0) continue;
       const q = Math.min(lot.amt, inSpace(b, lot.g)); if (q < 0.5) continue;
-      const pay = payFor(b, lot.g, q, lot.from);
-      bizSt(b).stock[lot.g] += q; lot.amt -= q; n += q;
+      const pay = payFor(b, lot.g, q, lot.from) * payF(v), starved = bizMissing(b).includes(lot.g);
+      bizSt(b).stock[lot.g] += q;
+      if (starved) { addRep(b.i, CONFIG.REP_CHAIN); sum.info.push(`🔗 Lieferkette: ${b.name} hat wieder ${CONFIG.GOODS[lot.g].name}`); } lot.amt -= q; n += q;
       vehBook(v, t, pay, 'freight', `${goodIcon(lot.g)} ${fmtInt(q)} ${unitOf(lot.g)} → ${b.name}`);
       addRep(b.i, CONFIG.REP_LINE); S.stats.units += q; v.st.trips++; sum.deliveries++; sum.net += pay; if (sum.floats.length < 30) sum.floats.push([v.at, pay]);
       track('units', q, lot.g, t); track('rev', pay); if (VEH(v).mode !== 'road') track('mode', 1);
@@ -882,7 +910,7 @@ function jobArrive(v, t, sum) {
     const o = orderById(j.oid); if (!o) { v.job = { kind: 'home', phase: 'home' }; continueVeh(v, t, sum); return; }
     if (j.phase === 'pickup') {
       v.load.push({ g: o.g, amt: j.qty, from: o.from, order: o.id });
-      if (VEH(v).mode === 'air') { const wait = (D(o.from, o.apA)) / CONFIG.COURIER_KMH; v.step = { k: 'work', c: v.at, t0: t, t1: t + ghToMs(wait + (CONFIG.WORK_MIN + j.qty * CONFIG.WORK_PER_UNIT) / 60) }; j.after = 'courier1'; return; }
+      if (VEH(v).mode === 'air') { const wait = (D(o.from, o.apA)) / CONFIG.COURIER_KMH; v.step = { k: 'work', c: v.at, t0: t, t1: t + ghToMs(wait + workH(v, j.qty)) }; j.after = 'courier1'; return; }
       startWork(v, t, j.qty); j.after = 'pickup'; return;
     }
     if (j.phase === 'deliver') { startWork(v, t, j.qty); j.after = 'finish'; return; }
@@ -893,7 +921,7 @@ function finishOrderPart(v, t, sum) {
   const j = v.job, o = orderById(j.oid); v.load = v.load.filter(l => l.order !== j.oid);
   if (o) {
     let doneAt = t; if (VEH(v).mode === 'air') { doneAt += ghToMs(D(o.apB, o.to) / CONFIG.COURIER_KMH); vehBook(v, t, -(D(o.from, o.apA) + D(o.apB, o.to)) * CONFIG.COURIER_KM, 'courier', 'Kurier zum/vom Flughafen'); }
-    const late = doneAt > o.deadline, part = j.qty / o.qty, pay = o.pay * part * (late ? (o.kind === 'eil' ? CONFIG.EIL_LATE_PAY : CONFIG.LATE_PAY) : 1);
+    const late = doneAt > o.deadline, part = j.qty / o.qty, pay = o.pay * part * (late ? (o.kind === 'eil' ? CONFIG.EIL_LATE_PAY : CONFIG.LATE_PAY) : 1) * payF(v);
     vehBook(v, t, pay, 'order', `Auftrag ${cityName(o.from)} → ${cityName(o.to)}${late ? ' (zu spät)' : ''}`);
     o.delivered += j.qty; v.st.trips++; sum.deliveries++; sum.net += pay; S.stats.units += j.qty;
     track('units', j.qty, o.g, t); track('rev', pay); if (VEH(v).mode !== 'road') track('mode', 1);
@@ -902,6 +930,7 @@ function finishOrderPart(v, t, sum) {
       S.stats.orders++; if (o.late) { S.stats.late++; sum.late++; addRep(o.cust, CONFIG.REP_LATE); sfx('late'); } else { S.stats.onTime++; addRep(o.cust, CONFIG.REP_ON_TIME); track('orders', 1); }
       sum.msgs.push(`${o.late ? '⏰' : '✅'} Auftrag ${goodIcon(o.g)} ${cityName(o.from)} → ${cityName(o.to)} ${o.late ? 'zu spät' : 'pünktlich'} geliefert`);
       S.orders = S.orders.filter(x => x !== o);
+      if (o.seriesId) seriesStep(o, t, sum);
     }
   }
   v.job = null; v.stay = false; v.pauseUntil = t + ghToMs(CONFIG.RETURN_WAIT_H); continueVeh(v, t, sum);
@@ -921,7 +950,7 @@ function orderEta(v, o, t) {
   if (T.mode === 'air') { const r1 = airRoute(v.at, o.apA) || { h: 0 }, r2 = airRoute(o.apA, o.apB); if (!r2) return Infinity;
     return t + ghToMs((v.at === o.apA ? 0 : r1.h / sp) + D(o.from, o.apA) / CONFIG.COURIER_KMH + r2.h / sp + D(o.apB, o.to) / CONFIG.COURIER_KMH + 2 * CONFIG.WORK_MIN / 60); }
   const r1 = v.at === o.from ? { h: 0 } : routeFor(T, v.at, o.from, 'fast'), r2 = routeFor(T, o.from, o.to, 'fast'); if (!r1 || !r2) return Infinity;
-  return t + ghToMs((r1.h + r2.h) / sp + (2 * CONFIG.WORK_MIN + 2 * capOf(v) * CONFIG.WORK_PER_UNIT) / 60);
+  return t + ghToMs((r1.h + r2.h) / sp + 2 * workH(v, Math.min(capOf(v), o.qty)));
 }
 function acceptOrder(oid, vids) {
   const o = S.board.find(x => x.id === oid), t = nowT(); if (!o) { toast('Auftrag ist nicht mehr da', 'bad'); return false; }
@@ -953,7 +982,8 @@ function genOrder(t) {
     const pay = Math.round(qty * km * CONFIG.GOODS[g].rate * (big ? CONFIG.BIG_PREMIUM : CONFIG.ORDER_PREMIUM) * (1 + CONFIG.REP_PRICE * (lvl - 1)) / 10) * 10;
     const deadlineH = Math.round((km / (CONFIG.KMH * 0.9) * CONFIG.ORDER_SLACK_F + CONFIG.ORDER_SLACK_H + (big ? 8 : 0)) * 2) / 2;
     const life = randInt(CONFIG.BOARD_LIFE_MIN[0], CONFIG.BOARD_LIFE_MIN[1]) * 60000;
-    return { id: nid(), kind: big ? 'gross' : 'fracht', g, qty, from: src.city, to: cust.city, src: src.i, cust: cust.i, pay, deadlineH, minRep, created: t, expires: t + life, rivalAt: rand() < CONFIG.RIVAL_GRAB_P ? t + life * (0.3 + rand() * 0.6) : null, apA: -1, apB: -1 };
+    const o = { id: nid(), kind: big ? 'gross' : 'fracht', g, qty, from: src.city, to: cust.city, src: src.i, cust: cust.i, pay, deadlineH, minRep, created: t, expires: t + life, rivalAt: rand() < CONFIG.RIVAL_GRAB_P ? t + life * (0.3 + rand() * 0.6) : null, apA: -1, apB: -1 };
+    return !big && rand() < CONFIG.SERIES_P ? startSeries(o, t) : o;
   }
   return null;
 }
@@ -972,7 +1002,7 @@ function genEil(t) {
 function boardStep(t, sum) {
   for (const o of S.board.slice()) {
     if (o.rivalAt && t >= o.rivalAt) { S.board = S.board.filter(x => x !== o); const R = pick(CONFIG.RIVALS); sum.info.push(`🏃 ${R.name} hat den Auftrag ${goodIcon(o.g)} ${cityName(o.from)} → ${cityName(o.to)} geschnappt`); const r = S.rivals[CONFIG.RIVALS.indexOf(R)]; r.money += o.pay * 0.35; }
-    else if (t >= o.expires) S.board = S.board.filter(x => x !== o);
+    else if (t >= o.expires) { S.board = S.board.filter(x => x !== o); const sr = o.seriesId && seriesById(o.seriesId); if (sr && sr.done > 0) seriesFail(sr, 'Folgeauftrag nicht angenommen', sum); else if (sr) S.series = S.series.filter(x => x !== sr); }
   }
   for (const o of S.orders) if (!o.warned && t > o.deadline - ghToMs(1) && o.delivered < o.qty) { o.warned = true; sum.info.push(`⏳ Auftrag nach ${cityName(o.to)}: Frist läuft in 1 Spielstunde ab`); }
   if (t >= S.nextBoardAt) { if (S.board.length < CONFIG.BOARD_MAX * (hasTech('boerse') ? 1.5 : 1)) { const o = genOrder(t); if (o) S.board.push(o); } S.nextBoardAt = t + randInt(CONFIG.BOARD_GAP_MIN[0], CONFIG.BOARD_GAP_MIN[1]) * 60000 / (hasTech('boerse') ? 1.4 : 1); }
@@ -982,9 +1012,9 @@ function boardStep(t, sum) {
 function spotEstimate(v, fb, tb, g) {
   const T = VEH(v), cap = capOf(v), r0 = v.at === fb.city ? { km: 0, h: 0, kmAB: 0 } : routeFor(T, v.at, fb.city, 'auto'), r1 = routeFor(T, fb.city, tb.city, 'auto'); if (!r0 || !r1) return null;
   const q = Math.min(cap, bizSt(fb).stock[g] || 0, inSpace(tb, g)); if (q < cap * 0.3) return null;
-  const rev = payFor(tb, g, q, fb.city), h = (r0.h + r1.h) / T.speed + (2 * CONFIG.WORK_MIN + 2 * q * CONFIG.WORK_PER_UNIT) / 60;
+  const rev = payFor(tb, g, q, fb.city), h = (r0.h + r1.h) / T.speed + 2 * workH(v, q);
   const cost = (r0.km + r1.km) * (T.costKm - T.maut) + (r0.kmAB + r1.kmAB) * T.maut + h * (T.fixH + CONFIG.WAGE_H);
-  return { q, rev, cost, h, net: rev - cost };
+  return { q, rev: rev * payF(v), cost, h, net: rev * payF(v) - cost, work: workH(v, q) };
 }
 function dispoOptions(v) {
   const out = [], T = VEH(v), t = nowT();
@@ -1045,7 +1075,7 @@ function lineArrive(v, t, sum) {
 }
 /* Vorschau: erwarteter Gewinn je Tag für ein Fahrzeug vom Typ T/Aufbau body */
 function linePreview(stops, T, body, mode) {
-  const out = { legs: [], rev: 0, cost: 0, h: 0, km: 0, warn: [], util: 0 };
+  const out = { legs: [], rev: 0, cost: 0, h: 0, km: 0, warn: [], util: 0, workH: 0 };
   if (stops.length < 2) return out;
   const n = stops.length, fakeL = { stops, rules: {} }; let loadedKm = 0;
   const cap = T.cap[body] || 0; const goodsAt = stops.map((c, i) => lineLoadGoods(fakeL, i).filter(g => goodCargo(g) === body));
@@ -1058,7 +1088,7 @@ function linePreview(stops, T, body, mode) {
     const free = cap - carry.reduce((a, x) => a + x.q, 0), gs = goodsAt[i];
     for (const g of gs) { const prod = bizAt(c).filter(b => makes(b, g)).reduce((a, b) => a + CONFIG.BIZ[b.type].rate, 0); const q = Math.min(free / gs.length, prod * 6 + 20); if (q > 0) carry.push({ g, q, from: c }); }
     const r = routeFor(T, c, next, mode || 'auto'); if (!r) { out.warn.push(`Kein Weg ${cityName(c)} → ${cityName(next)}`); return out; }
-    if (k >= n) { const ld = carry.reduce((a, x) => a + x.q, 0); out.legs.push({ a: c, b: next, km: r.km, load: ld }); out.km += r.km; out.h += r.h / T.speed + (CONFIG.WORK_MIN + ld * CONFIG.WORK_PER_UNIT) / 60; out.cost += r.km * (T.costKm - T.maut) + r.kmAB * T.maut; loadedKm += r.km * ld / Math.max(1, cap); }
+    if (k >= n) { const ld = carry.reduce((a, x) => a + x.q, 0); out.legs.push({ a: c, b: next, km: r.km, load: ld }); out.km += r.km; const wh = (CONFIG.WORK_MIN + ld * CONFIG.WORK_PER_UNIT) / 60; out.h += r.h / T.speed + wh; out.workH += wh; out.cost += r.km * (T.costKm - T.maut) + r.kmAB * T.maut; loadedKm += r.km * ld / Math.max(1, cap); }
   }
   out.cost += out.h * (T.fixH + CONFIG.WAGE_H * (CONFIG.STAFF_MULT[T.mode] || 1));
   const perDay = 24 / Math.max(0.5, out.h); out.revDay = out.rev * perDay; out.costDay = out.cost * perDay; out.netDay = out.revDay - out.costDay; out.util = out.km ? loadedKm / out.km : 0;
@@ -1134,12 +1164,12 @@ const canRail = (a, b) => a !== b && hasTech('bahn') && stationAt(a, 'bahnhof') 
 function buildRail(a, b) { if (!canRail(a, b)) return; const km = railKm(a, b), c = railCost(km); if (S.money < c) { toast('Zu wenig Geld', 'bad'); return; } book(nowT(), -c, 'invest', `Gleis ${cityName(a)} – ${cityName(b)}`); S.rails.push({ id: nid(), a, b, km }); sfx('coin'); act(); save(); }
 
 /* ---------- Personal ---------- */
-function newApplicant() { const L = pickW(CONFIG.STAFF_LEVELS, x => x.p), i = CONFIG.STAFF_LEVELS.indexOf(L), nx = CONFIG.STAFF_LEVELS[i + 1]; return { id: nid(), name: personName(), xp: randInt(L.km, nx ? Math.round(L.km + (nx.km - L.km) * 0.7) : L.km + 15000) }; }
+function newApplicant() { const L = pickW(CONFIG.STAFF_LEVELS, x => x.p), i = CONFIG.STAFF_LEVELS.indexOf(L), nx = CONFIG.STAFF_LEVELS[i + 1]; return { id: nid(), name: personName(), trait: randTrait(), xp: randInt(L.km, nx ? Math.round(L.km + (nx.km - L.km) * 0.7) : L.km + 15000) }; }
 function genApplicants() { S.applicants = []; for (let k = 0; k < CONFIG.APPLICANTS; k++) S.applicants.push(newApplicant()); }
 function hireApplicant(aid, shift, vid, quiet) {
   const a = aid ? S.applicants.find(x => x.id === aid) : { name: personName(), xp: 0 }; if (!a) return null;
   const cost = hireCost(a.xp); if (S.money < cost) { toast('Zu wenig Geld', 'bad'); return null; }
-  const s = { id: nid(), name: a.name, shift, vehId: null, xp: a.xp, bonus: 0 }; S.staff.push(s); book(nowT(), -cost, 'invest', `Eingestellt: ${s.name}`, !quiet);
+  const s = { id: nid(), name: a.name, shift, vehId: null, xp: a.xp, bonus: 0, trait: a.trait || randTrait() }; S.staff.push(s); book(nowT(), -cost, 'invest', `Eingestellt: ${s.name}`, !quiet);
   if (aid) { S.applicants = S.applicants.filter(x => x !== a); S.applicants.push(newApplicant()); }
   if (vid) assignStaff(s.id, vid); track('staff', 1); act(); save(); return s;
 }
@@ -1287,22 +1317,23 @@ function weatherStep(t, sum) {
 }
 
 /* ---------- KI-Konkurrenz (vereinfachte Relationen) ---------- */
-const rivT = g => CONFIG.VEHICLES[goodCargo(g) === 'car' ? 'semi' : CONFIG.RIVAL_VEH];
+const rivT = g => CONFIG.VEHICLES[['car', 'bulk', 'tank'].includes(goodCargo(g)) ? 'semi' : CONFIG.RIVAL_VEH];   // Massengut im Sattelzug
 function rivalValue(r) { return r.money + r.rels.reduce((a, x) => a + x.veh * rivT(x.g).price * 0.6, 0) + r.depots.length * CONFIG.DEPOT.cost * 0.5; }
 function relEstimate(fb, tb, g) { const T = rivT(g), cap = T.cap[goodCargo(g)], km = D(fb.city, tb.city), hLoop = 2 * km / (CONFIG.KMH * T.speed) + 1.5, trips = 24 / hLoop;
   return trips * (cap * km * CONFIG.GOODS[g].rate * demandF(tb, g) * CONFIG.RIVAL_EFF * (1 + CONFIG.RIVAL_BACKHAUL) - 2 * km * T.costKm) - 24 * (T.fixH + CONFIG.WAGE_H); }
 function rivalNewRel(r) {
-  let best = null;
+  let best = null; const others = {}; for (const o of S.rivals) if (o !== r) for (const x of o.rels) others[x.g] = (others[x.g] || 0) + 1;
   for (const fb of BIZ) { const g = CONFIG.BIZ[fb.type].out; if (!g || CONFIG.GOODS[g].eil || !r.depots.some(c => D(c, fb.city) < 220)) continue;
     if (r.rels.some(x => x.from === fb.i) || r.rels.filter(x => x.g === g).length >= CONFIG.RIVAL_PER_GOOD) continue;
-    for (const tb of BIZ) { if (!tb.acc.has(g)) continue; const km = D(fb.city, tb.city); if (km < 50 || km > 320) continue; const e = relEstimate(fb, tb, g); if (e > 0 && (!best || e > best.e)) best = { fb, tb, g, e, km }; } }
+    const same = r.rels.filter(x => x.g === g).length;   // Abwechslung: eigene und fremde schon gefahrene Waren weniger attraktiv
+    for (const tb of BIZ) { if (!tb.acc.has(g)) continue; const km = D(fb.city, tb.city); if (km < 50 || km > 320) continue; const e0 = relEstimate(fb, tb, g), e = e0 * Math.pow(CONFIG.RIVAL_DIVERSITY, same) * Math.pow(0.8, others[g] || 0); if (e0 > 0 && (!best || e > best.e)) best = { fb, tb, g, e, km }; } }
   if (!best || r.money < rivT(best.g).price) return;
   r.money -= rivT(best.g).price; r.rels.push({ from: best.fb.i, to: best.tb.i, g: best.g, veh: 1, km: best.km, rev: 0, cost: 0, ph: rand() });
 }
 function ecoRivals(dtH) {
   for (const r of S.rivals) for (const rel of r.rels) {
     const T = rivT(rel.g), fb = BIZ[rel.from], tb = BIZ[rel.to], cap = T.cap[goodCargo(rel.g)] * rel.veh * dtH / (2 * rel.km / (CONFIG.KMH * T.speed) + 1.5);
-    const moved = takeStock(fb, rel.g, Math.min(cap, inSpace(tb, rel.g))); bizSt(tb).stock[rel.g] += moved;
+    const moved = takeStock(fb, rel.g, Math.min(cap, inSpace(tb, rel.g))); bizSt(tb).stock[rel.g] += moved; rel.movedDay = (rel.movedDay || 0) + moved;
     const rev = moved * rel.km * CONFIG.GOODS[rel.g].rate * demandF(tb, rel.g) * CONFIG.RIVAL_EFF * CONFIG.RIVALS[r.i].drive * (1 + CONFIG.RIVAL_BACKHAUL);
     const cost = (2 * rel.km * T.costKm * (moved / (T.cap[goodCargo(rel.g)])) + (T.fixH + CONFIG.WAGE_H) * dtH * rel.veh);
     r.money += rev - cost; rel.rev += rev; rel.cost += cost;
@@ -1311,15 +1342,18 @@ function ecoRivals(dtH) {
 function rivalsDay(t) {
   const me = firmValue();
   for (const r of S.rivals) {
-    for (const rel of r.rels) { if (rel.cost > 0 && rel.rev < rel.cost * 0.9 && rel.veh > 0) { rel.veh--; r.money += rivT(rel.g).price * 0.4; S.usedPool.push({ type: CONFIG.RIVAL_VEH, src: r.i }); } rel.rev = 0; rel.cost = 0; }
+    for (const rel of r.rels) { rel.movedY = rel.movedDay || 0; rel.movedDay = 0; if (rel.cost > 0 && rel.rev < rel.cost * 0.9 && rel.veh > 0) { rel.veh--; r.money += rivT(rel.g).price * 0.4; S.usedPool.push({ type: CONFIG.RIVAL_VEH, src: r.i }); } rel.rev = 0; rel.cost = 0; }
     r.rels = r.rels.filter(x => x.veh > 0);
-    const brake = rivalValue(r) > me * CONFIG.RIVAL_LEAD_BRAKE && me > 50000;
+    if (r.money > CONFIG.RIVAL_DEPOT_MONEY && r.depots.length < CONFIG.RIVAL_MAX_DEPOTS && rand() < 0.4) {   // neues Depot dort, wo viele Hersteller noch nicht bedient werden
+      let best = null; for (const c of CITIES) { if (r.depots.includes(c.i) || r.depots.some(x => D(x, c.i) < 120)) continue; const n = BIZ.filter(b => CONFIG.BIZ[b.type].out && !CONFIG.GOODS[CONFIG.BIZ[b.type].out].eil && D(b.city, c.i) < 100 && !r.rels.some(x => x.from === b.i)).length; if (!best || n > best.n) best = { c, n }; }
+      if (best) { r.depots.push(best.c.i); r.money -= CONFIG.DEPOT.cost; r.log.unshift(`Tag ${gameDay(t)}: neues Depot in ${best.c.name}`); r.log = r.log.slice(0, 10); } }
+    const cap = Math.max(me, 60000) * CONFIG.RIVAL_LEAD_BRAKE, brake = rivalValue(r) > cap;   // nicht davonziehen lassen
+    if (brake) { r.money = Math.max(20000, r.money - (rivalValue(r) - cap) * 0.5); if (r.rels.length < 6 && rand() < 0.5) rivalNewRel(r); }   // Ausschüttung, aber weiter neue Waren
     for (let k = 0; k < CONFIG.RIVAL_BUY_PER_DAY && !brake; k++) {
       const grow = r.rels.filter(x => x.veh < 4 && relEstimate(BIZ[x.from], BIZ[x.to], x.g) > 0).sort((a, b) => b.rev - a.rev)[0];
       if (grow && r.money > rivT(grow.g).price * 1.5 && rand() < 0.6) { r.money -= rivT(grow.g).price; grow.veh++; }
       else if (r.rels.length < CONFIG.RIVAL_MAX_RELS) rivalNewRel(r);
     }
-    if (r.money > 150000 && r.depots.length < 4 && rand() < 0.3) { const c = pick(CITIES.filter(c => c.size >= 2 && !r.depots.includes(c.i))); r.depots.push(c.i); r.money -= CONFIG.DEPOT.cost; r.log.unshift(`Tag ${gameDay(t)}: neues Depot in ${c.name}`); r.log.length = Math.min(8, r.log.length); }
   }
 }
 
@@ -1328,10 +1362,10 @@ function ecoStep(t, sum) {
   const dtH = CONFIG.ECO_STEP_MS / REAL_PER_GH, sh = shiftAt(t);
   ecoBiz(dtH); ecoRivals(dtH);
   let fix = 0; for (const v of S.vehicles) fix += VEH(v).fixH * dtH; if (fix) book(t, -fix, 'fix', 'Leasing', false);
-  let wage = 0; for (const s of S.staff) if (s.shift === sh) wage += staffWage(s) * CONFIG.SHIFTS[sh].pay * dtH; if (wage) book(t, -wage, 'wage', 'Löhne', false);
+  let wage = 0; for (const s of S.staff) if (s.shift === sh) wage += staffWage(s) * shiftPay(s, sh) * dtH; if (wage) book(t, -wage, 'wage', 'Löhne', false);
   let rent = 0; for (const d of S.depots) rent += CONFIG.DEPOT.rentH[d.lvl - 1] + CONFIG.STORE.rentH[d.store.lvl] + CONFIG.WS_RENT_H[d.ws]; for (const s of S.stations) rent += CONFIG.STATION[s.type].rentH;
   if (rent) book(t, -rent * dtH, 'rent', 'Miete', false);
-  boardStep(t, sum); eventStep(t, sum); weatherStep(t, sum); autoDispo(t);
+  boardStep(t, sum); eventStep(t, sum); weatherStep(t, sum); autoDispo(t); checkAchievements(t, sum);
   for (const v of S.vehicles) if (!v.step && (v.job || v.line || v.at !== homeCity(v) || v.maintNow)) continueVeh(v, t, sum);
   const day = gameDay(t); if (day > S.lastDay) { for (let d = S.lastDay; d < day; d++) dayEnd(d, t, sum); S.lastDay = day; }
 }
@@ -1363,6 +1397,146 @@ function tickWorld(t) {
 }
 /* Zu lange weg: die Zeit darüber hinaus wird übersprungen (alles verschiebt sich) */
 function skipGap(gap) { S.timeOffset -= gap; }   // „jetzt“ wird zurückgesetzt: über 12 Std. hinaus steht die Spielzeit still
+/* =========================================================
+   4b. ERWEITERUNGEN 1.1: Eigenschaften, Spezialisierung, Ladezeit,
+       Lieferanten, Rückladung, Serien, Erfolge, Konkurrenz-Anteil
+   ========================================================= */
+
+/* ---------- Fahrer-Eigenschaften ---------- */
+const randTrait = () => pickW(Object.keys(CONFIG.TRAITS), k => CONFIG.TRAITS[k].p);
+const traitOf = s => s && CONFIG.TRAITS[s.trait] ? CONFIG.TRAITS[s.trait] : null;
+const traitTag = s => { const T = traitOf(s); return T ? `${T.icon} ${T.name}` : ''; };
+/* Faktoren für die Fahrt: Tempo, Verschleiß, Diesel, Pannen */
+function traitF(s, sh) {
+  const k = s && s.trait, f = { speed: 1, wear: 1, fuel: 1, pan: 1, xp: 1 };
+  if (k === 'sparsam') f.fuel = 0.9;
+  if (k === 'schnell') { f.speed = 1.05; f.wear = 1.05; }
+  if (k === 'schonend') f.wear = 0.85;
+  if (k === 'nacht' && sh === 2) f.speed = 1.08;
+  if (k === 'lernt') f.xp = 1.5;
+  if (k === 'sicher') f.pan = 0.7;
+  return f;
+}
+const shiftPay = (s, sh) => s.trait === 'nacht' && sh === 2 ? 1 : CONFIG.SHIFTS[sh].pay;
+
+/* ---------- Depot-Spezialisierung ---------- */
+const depSpec = v => { if (!roadVeh(v)) return null; const d = depotById(v.depot); return d ? d.spec || null : null; };
+function setSpec(did, spec) {
+  const d = depotById(did); if (!d || !CONFIG.SPECS[spec] || !hasTech('spezial') || d.spec === spec) return;
+  if (S.money < CONFIG.SPEC_COST) { toast('Zu wenig Geld', 'bad'); return; }
+  book(nowT(), -CONFIG.SPEC_COST, 'invest', `${CONFIG.SPECS[spec].name} in ${cityName(d.city)}`); d.spec = spec; act(); save();
+}
+const fuelF = v => depSpec(v) === 'tank' ? 0.9 : 1;
+const payF = v => depSpec(v) === 'kuehl' && v.body === 'cool' ? 1.15 : 1;
+
+/* ---------- Lade-/Entladezeit (Spielstunden) ---------- */
+const workH = (v, units) => (CONFIG.WORK_MIN + units * CONFIG.WORK_PER_UNIT) / 60 * (v && depSpec(v) === 'umschlag' ? 0.7 : 1);
+const gameMin = h => { const m = Math.round(h * 60); return m >= 60 ? `${Math.floor(m / 60)} Std. ${m % 60} Min.` : `${m} Min.`; };
+
+/* ---------- Lieferanten und Abnehmer ---------- */
+function suppliersOf(g, c, n) {
+  return BIZ.filter(b => makes(b, g) && b.city !== c).map(b => ({ b, km: c >= 0 ? D(c, b.city) : 0, stock: bizSt(b).stock[g] || 0 }))
+    .sort((a, b) => a.km - b.km).slice(0, n || 3);
+}
+function consumersOf(g, c, n) {
+  return BIZ.filter(b => b.acc.has(g) && b.city !== c).map(b => ({ b, km: D(c, b.city), k: demandStage(b, g) }))
+    .sort((a, b) => a.km - b.km).slice(0, n || 3);
+}
+/* Gebremste Verarbeiter in der Nähe deiner Depots */
+function starvedNear(km) {
+  const out = []; for (const b of BIZ) { const m = bizMissing(b); if (m.length && S.depots.some(d => D(d.city, b.city) <= km)) out.push({ b, m }); }
+  return out;
+}
+
+/* ---------- Rückladung / besserer Stopp für eine Linie ---------- */
+function lineVehType(l) { const v = lineVehs(l).find(roadVeh); return v ? { T: VEH(v), body: v.body } : { T: CONFIG.VEHICLES.t75, body: 'box' }; }
+function backhaulSuggest(l) {
+  const { T, body } = lineVehType(l), base = linePreview(l.stops, T, body, l.route), n = l.stops.length, out = [];
+  if (n >= 10) return { base, list: [] };
+  for (const C of CITIES) {
+    const c = C.i; if (l.stops.includes(c) || !l.stops.some(s => D(s, c) <= CONFIG.BACKHAUL_KM)) continue;
+    if (!bizAt(c).some(b => (CONFIG.BIZ[b.type].out && goodCargo(CONFIG.BIZ[b.type].out) === body) || [...b.acc].some(g => goodCargo(g) === body))) continue;
+    let best = null;
+    for (let p = 1; p <= n; p++) {
+      const st = l.stops.slice(0, p).concat([c], l.stops.slice(p)), pv = linePreview(st, T, body, l.route); if (pv.warn.some(w => w.startsWith('Kein Weg'))) continue;
+      const gain = pv.netDay - base.netDay; if (gain > 50 && (!best || gain > best.gain)) best = { c, p, gain, pv, goods: lineLoadGoods({ stops: st, rules: {} }, p).filter(g => goodCargo(g) === body), takes: [...new Set(st.flatMap((x, k) => k === p ? [] : lineLoadGoods({ stops: st, rules: {} }, k)))].filter(g => goodCargo(g) === body && bizAt(c).some(b => b.acc.has(g))) };
+    }
+    if (best) out.push(best);
+  }
+  out.sort((a, b) => b.gain - a.gain); return { base, list: out.slice(0, 4) };
+}
+function lineInsertStop(lid, p, c) {
+  const l = lineById(lid); if (!l || l.stops.includes(c) || p < 1 || p > l.stops.length) return;
+  l.stops.splice(p, 0, c);
+  const r = {}; for (const [k, v] of Object.entries(l.rules || {})) r[+k >= p ? +k + 1 : +k] = v; l.rules = r;
+  for (const v of lineVehs(l)) if (v.lineIdx >= p) v.lineIdx++;
+  flowCache.delete(l.id); act(); save();
+}
+
+/* ---------- Auftragsserien ---------- */
+function seriesById(id) { return (S.series || []).find(x => x.id === id); }
+function makeSeriesOrder(s, t, no) {
+  const src = BIZ[s.src], cust = BIZ[s.cust], km = D(src.city, cust.city), lvl = repLevel(cust), qty = s.qty;
+  const pay = Math.round(qty * km * CONFIG.GOODS[s.g].rate * CONFIG.ORDER_PREMIUM * (1 + CONFIG.REP_PRICE * (lvl - 1)) / 10) * 10;
+  const deadlineH = Math.round((km / (CONFIG.KMH * 0.9) * CONFIG.ORDER_SLACK_F + CONFIG.ORDER_SLACK_H) * 2) / 2;
+  return { id: nid(), kind: 'fracht', g: s.g, qty, from: src.city, to: cust.city, src: src.i, cust: cust.i, pay, deadlineH, minRep: 1, created: t, expires: t + CONFIG.SERIES_LIFE_MIN * 60000, rivalAt: null, apA: -1, apB: -1, seriesId: s.id, seriesNo: no };
+}
+/* Aus einem normalen Auftrag eine Serie machen */
+function startSeries(o, t) {
+  const s = { id: nid(), src: o.src, cust: o.cust, g: o.g, qty: o.qty, n: CONFIG.SERIES_N, done: 0, pays: 0 };
+  s.bonus = Math.round(o.pay * s.n * CONFIG.SERIES_BONUS / 10) * 10;
+  S.series.push(s); o.seriesId = s.id; o.seriesNo = 1; o.rivalAt = null; o.expires = Math.max(o.expires, t + CONFIG.SERIES_LIFE_MIN * 60000); return o;
+}
+function seriesFail(s, why, sum) { S.series = S.series.filter(x => x !== s); sum.msgs.push(`❌ Serie für ${BIZ[s.cust].name} geplatzt: ${why}`); }
+/* Wird beim Abschluss eines Auftrags aufgerufen */
+function seriesStep(o, t, sum) {
+  const s = seriesById(o.seriesId); if (!s) return;
+  if (o.late) return seriesFail(s, 'Auftrag zu spät', sum);
+  s.done++; s.pays += o.pay;
+  if (s.done < s.n) { S.board.push(makeSeriesOrder(s, t, s.done + 1)); sum.msgs.push(`🔁 Serie ${BIZ[s.cust].name}: Auftrag ${s.done + 1}/${s.n} ist in der Börse`); return; }
+  book(t, s.bonus, 'order', `Serienbonus ${BIZ[s.cust].name}`); S.stats.series = (S.stats.series || 0) + 1; addRep(s.cust, CONFIG.REP_ON_TIME * 2);
+  sum.msgs.push(`🏅 Serie komplett: +${fmtMoney(s.bonus)} Bonus von ${BIZ[s.cust].name}`); S.series = S.series.filter(x => x !== s);
+}
+
+/* ---------- Erfolge ---------- */
+const ACH = [
+  { id: 'auftrag1', icon: '📦', name: 'Erster Auftrag', desc: '1 Auftrag geliefert', fp: 3, ok: () => S.stats.orders >= 1 },
+  { id: 'auftrag50', icon: '📦', name: 'Stammlieferant', desc: '50 Aufträge geliefert', fp: 20, ok: () => S.stats.orders >= 50 },
+  { id: 'puenktlich25', icon: '⏱️', name: 'Pünktlich wie die Bahn', desc: '25 Aufträge pünktlich', fp: 15, ok: () => S.stats.onTime >= 25 },
+  { id: 'linie1', icon: '🔁', name: 'Fahrplan', desc: 'Erste Linie mit Fahrzeug', fp: 3, ok: () => S.vehicles.some(v => v.line) },
+  { id: 'linie5', icon: '🗺️', name: 'Netzwerker', desc: '5 Linien gleichzeitig', fp: 15, ok: () => S.lines.length >= 5 },
+  { id: 'fz5', icon: '🚚', name: 'Kleiner Fuhrpark', desc: '5 Fahrzeuge', fp: 5, ok: () => S.vehicles.length >= 5 },
+  { id: 'fz10', icon: '🚛', name: 'Flotte', desc: '10 Fahrzeuge', fp: 15, ok: () => S.vehicles.length >= 10 },
+  { id: 'fz25', icon: '🏁', name: 'Großspedition', desc: '25 Fahrzeuge', fp: 40, ok: () => S.vehicles.length >= 25 },
+  { id: 'depot2', icon: '🏭', name: 'Filialist', desc: 'Zweites Depot', fp: 5, ok: () => S.depots.length >= 2 },
+  { id: 'zug', icon: '🚆', name: 'Auf Schienen', desc: 'Erster Zug', fp: 20, ok: () => S.vehicles.some(v => VEH(v).mode === 'rail') },
+  { id: 'schiff', icon: '🚢', name: 'Leinen los', desc: 'Erstes Schiff', fp: 20, ok: () => S.vehicles.some(v => VEH(v).mode === 'water') },
+  { id: 'flug', icon: '✈️', name: 'Abgehoben', desc: 'Erster Frachtflieger', fp: 25, ok: () => S.vehicles.some(v => VEH(v).mode === 'air') },
+  { id: 'ruf5', icon: '⭐', name: 'Lieblingsspedition', desc: 'Ein Kunde mit Ruf-Stufe 5', fp: 25, ok: () => BIZ.some(b => repLevel(b) >= 5) },
+  { id: 'wert100k', icon: '💰', name: 'Sechsstellig', desc: '100.000 € Firmenwert', fp: 10, ok: () => firmValue() >= 100000 },
+  { id: 'wert1m', icon: '💎', name: 'Millionär', desc: '1 Mio. € Firmenwert', fp: 50, ok: () => firmValue() >= 1e6 },
+  { id: 'platz1', icon: '🥇', name: 'Marktführer', desc: 'Platz 1 der Rangliste', fp: 30, ok: () => S.rivals.every(r => rivalValue(r) < firmValue()) },
+  { id: 'km100k', icon: '🛣️', name: 'Vielfahrer', desc: '100.000 km gefahren', fp: 20, ok: () => S.stats.km >= 100000 },
+  { id: 'tech10', icon: '🔬', name: 'Tüftler', desc: '10 Technologien erforscht', fp: 15, ok: () => Object.keys(S.tech).length >= 10 },
+  { id: 'serie1', icon: '🏅', name: 'Serientäter', desc: 'Eine Auftragsserie komplett', fp: 10, ok: () => (S.stats.series || 0) >= 1 }
+];
+function checkAchievements(t, sum) {
+  if (!S.started) return;
+  for (const a of ACH) { if (S.achievements[a.id]) continue; let ok = false; try { ok = a.ok(); } catch (e) { ok = false; }
+    if (ok) { S.achievements[a.id] = gameDay(t); S.fp += a.fp; S.fpTotal += a.fp; sum.msgs.push(`🏆 Erfolg: ${a.name} (+${a.fp} 🔬)`); } }
+}
+
+/* ---------- Konkurrenz an den Stopps einer Linie ---------- */
+function lineRivals(l) {
+  const stops = new Set(l.stops), goods = new Set(l.stops.flatMap((c, i) => lineLoadGoods(l, i))), out = [];
+  for (const r of S.rivals) for (const x of r.rels) { const a = BIZ[x.from].city, b = BIZ[x.to].city; if (goods.has(x.g) && (stops.has(a) || stops.has(b))) out.push({ r, x, a, b }); }
+  return out;
+}
+/* Marktanteil heute: deine Einheiten auf der Linie gegen die der Konkurrenz an deinen Stopps */
+function lineShare(l, t) {
+  const mine = (l.days[gameDay(t)] || {}).units || 0, theirs = lineRivals(l).reduce((a, y) => a + (y.x.movedDay || 0), 0);
+  return mine + theirs > 0 ? mine / (mine + theirs) : null;
+}
 /* =========================================================
    5. DARSTELLUNG: Karte
    ========================================================= */
@@ -1578,6 +1752,8 @@ const curSub = (k, def) => ui.sub[k] || def;
 const ampDot = c => `<span class="amp" style="background:${c === 'g' ? '#2e8b57' : c === 'y' ? '#d9b31f' : '#c0473a'}"></span>`;
 const tagOf = (c, txt) => `<span class="tag ${c}">${txt}</span>`;
 const lockText = id => `🔒 Forschung: ${techName(id)}`;
+const supLine = (x, extra) => `<button class="chip" data-act="city" data-c="${x.b.city}">${CONFIG.BIZ[x.b.type].icon} ${cityName(x.b.city)} · ${fmtInt(x.km)} km${extra ? ' · ' + extra : ''}</button>`;
+const stockTxt = (g, q) => `${fmtInt(q)} ${unitOf(g)}`;
 
 /* ---------- Kopfleiste ---------- */
 function renderHud() {
@@ -1614,6 +1790,7 @@ function viewDetail() {
   if (v.type === 'buy') return viewBuy(v);
   if (v.type === 'city') return viewCity(v.id);
   if (v.type === 'tree') return viewTree();
+  if (v.type === 'good') return viewGood(v.g);
   return back('');
 }
 const back = txt => `<button class="btn sec sm" data-act="back">‹ Zurück</button>${txt ? `<p class="muted">${txt}</p>` : ''}`;
@@ -1627,6 +1804,7 @@ function todos() {
   const low = S.vehicles.filter(v => v.cond < 35); if (low.length) out.push({ c: 'y', txt: `${low.length} Fahrzeug(e) unter 35 % Zustand`, act: 'veh', d: low[0].id });
   const red = S.lines.filter(l => lineAmpel(l, t).c === 'r'); if (red.length) out.push({ c: 'r', txt: `Linie „${red[0].name}“: ${lineAmpel(red[0], t).txt}`, act: 'line', d: red[0].id });
   const late = S.orders.filter(o => t > o.deadline); if (late.length) out.push({ c: 'r', txt: `${late.length} Auftrag/Aufträge über der Frist`, act: 'tab', d: 'orders', sub: ['orders', 'run'] });
+  const sv = starvedNear(120); if (sv.length) out.push({ c: 'y', txt: `${sv.length} Verarbeiter in deiner Nähe stehen still (z. B. ${sv[0].b.name}: ${CONFIG.GOODS[sv[0].m[0]].name} fehlt)`, act: 'city', d: sv[0].b.city });
   const rs = CONFIG.TECH.filter(x => techReady(x) && S.fp >= x.fp); if (rs.length) out.push({ c: 'g', txt: `Forschung bereit: ${rs.slice(0, 2).map(x => x.name).join(', ')}`, act: 'tab', d: 'firm', sub: ['firm', 'tech'] });
   if (S.money < 0) out.push({ c: 'r', txt: 'Kasse im Minus – Kredit aufnehmen oder Kosten senken', act: 'tab', d: 'firm', sub: ['firm', 'fin'] });
   return out;
@@ -1640,7 +1818,7 @@ function viewCockpit() {
     h += `<div class="card event"><b>${E.title(e.data)}</b><div class="small">${E.text(e.data)}</div><div class="chips">${E.opts.map((o, k) => `<button class="chip ${k === 0 ? 'on' : ''}" data-act="event" data-id="${e.id}" data-k="${k}">${esc(o.label(e.data))}</button>`).join('')}</div><div class="small muted">Ohne Antwort in <span data-t="${e.until}"></span>: „${esc(E.opts[E.def].label(e.data))}“</div></div>`; } }
   const td = todos(); h += `<h3>To-dos</h3>`;
   if (!td.length) h += `<p class="small muted">Alles im grünen Bereich.</p>`;
-  for (const x of td.slice(0, 6)) h += `<button class="lrow" data-act="${x.act}" data-t="${x.d}" data-id="${x.d}" ${x.sub ? `data-sk="${x.sub[0]}" data-ss="${x.sub[1]}"` : ''}>${ampDot(x.c)}<div class="g small">${esc(x.txt)}</div><span>›</span></button>`;
+  for (const x of td.slice(0, 6)) h += `<button class="lrow" data-act="${x.act}" data-t="${x.d}" data-id="${x.d}" data-c="${x.d}" ${x.sub ? `data-sk="${x.sub[0]}" data-ss="${x.sub[1]}"` : ''}>${ampDot(x.c)}<div class="g small">${esc(x.txt)}</div><span>›</span></button>`;
   h += `<h3>Tages-Herausforderungen</h3>`;
   for (const c of S.challenges.list) h += `<div class="card"><div class="row"><span class="small">${c.done ? '✅' : '🎯'} ${esc(c.text)}</span><span class="small muted">${c.reward.money ? fmtMoney(c.reward.money) : c.reward.fp + ' 🔬'}</span></div>${c.type !== 'cond' ? bar(c.prog / c.target, c.done ? '#2e8b57' : '') : ''}</div>`;
   if (S.lines.length) { h += `<h3>Linien</h3>`; for (const l of S.lines) { const a = lineAmpel(l, t); h += `<button class="lrow" data-act="line" data-id="${l.id}">${ampDot(a.c)}<div class="g"><div class="t">${esc(l.name)}</div><div class="s">${esc(a.txt)}</div></div><span>›</span></button>`; } }
@@ -1650,7 +1828,7 @@ function viewCockpit() {
 
 /* ---------- 📦 Aufträge & Linien ---------- */
 function viewOrders() {
-  let h = subTabs('orders', [['board', `Börse (${S.board.length})`], ['run', `Laufend (${S.orders.length})`], ['lines', `Linien (${S.lines.length})`]]);
+  let h = subTabs('orders', [['board', `Börse (${S.board.length})`], ['run', `Laufend (${S.orders.length})`], ['lines', `Linien (${S.lines.length})`], ['goods', 'Waren']]);
   const s = curSub('orders', 'board'), t = nowT();
   if (s === 'board') {
     if (!S.board.length) h += `<p class="small muted">Gerade keine Aufträge – neue kommen alle paar Minuten.</p>`;
@@ -1658,10 +1836,11 @@ function viewOrders() {
       const lock = o.minRep > 1 && o.cust >= 0 && repLevel(BIZ[o.cust]) < o.minRep, kind = { fracht: '', gross: '🏗️ Großauftrag · ', eil: '⚡ Eilware · ' }[o.kind] || '';
       const fits = S.vehicles.some(v => vehIdle(v) && orderFits(v, o));
       h += `<button class="card" data-act="order" data-id="${o.id}"><div class="row"><b>${goodIcon(o.g)} ${cityName(o.from)} → ${cityName(o.to)}</b><b class="good">${fmtMoney(o.pay)}</b></div>
-        <div class="small">${kind}${fmtInt(o.qty)} ${unitOf(o.g)} ${CONFIG.GOODS[o.g].name} · ${fmtInt(D(o.from, o.to))} km · Frist ${o.deadlineH} Std.${o.cust >= 0 ? ` · ${esc(BIZ[o.cust].name)} ⭐${repLevel(BIZ[o.cust])}` : ''}</div>
+        ${o.seriesId && seriesById(o.seriesId) ? `<div class="small"><span class="tag y">🔁 Serie ${o.seriesNo}/${seriesById(o.seriesId).n}</span> Bonus ${fmtMoney(seriesById(o.seriesId).bonus)} wenn alle pünktlich</div>` : ''}<div class="small">${kind}${fmtInt(o.qty)} ${unitOf(o.g)} ${CONFIG.GOODS[o.g].name} · ${fmtInt(D(o.from, o.to))} km · Frist ${o.deadlineH} Std.${o.cust >= 0 ? ` · ${esc(BIZ[o.cust].name)} ⭐${repLevel(BIZ[o.cust])}` : ''}</div>
         <div class="small ${lock ? 'bad' : fits ? 'muted' : 'warn'}">${lock ? `🔒 erst ab Ruf-Stufe ${o.minRep}` : fits ? 'Passendes Fahrzeug frei' : `Kein freies Fahrzeug mit ${o.kind === 'eil' ? 'Koffer/Kühl oder Flugzeug' : CONFIG.CARGO[goodCargo(o.g)].name}`} · weg in <span data-t="${o.expires}"></span></div></button>`;
     }
     h += `<p class="small muted">Die Konkurrenz schnappt sich Aufträge – schnell sein lohnt sich. Pünktlich geliefert steigt dein Ruf beim Kunden: mehr Geld je Auftrag und Großaufträge ab Stufe ${CONFIG.REP_BIG}.</p>`;
+  } else if (s === 'goods') { h += viewGoods();
   } else if (s === 'run') {
     if (!S.orders.length) h += `<p class="small muted">Keine laufenden Aufträge.</p>`;
     for (const o of S.orders) { const vs = S.vehicles.filter(v => v.job && v.job.oid === o.id), late = t > o.deadline;
@@ -1675,16 +1854,34 @@ function viewOrders() {
   }
   return h;
 }
+/* Waren-Übersicht: je Ware Lieferanten und Abnehmer */
+function viewGoods() {
+  const ref = S.depots.length ? S.depots[0].city : S.home;
+  let h = `<p class="small muted">Antippen zeigt alle Lieferanten und Abnehmer einer Ware, sortiert nach Entfernung von ${cityName(ref)}.</p>`;
+  for (const g of Object.keys(CONFIG.GOODS)) { if (CONFIG.GOODS[g].eil) continue;
+    const sup = BIZ.filter(b => makes(b, g)), con = BIZ.filter(b => b.acc.has(g)), stock = sup.reduce((a, b) => a + (bizSt(b).stock[g] || 0), 0), hungry = con.filter(b => demandStage(b, g) <= 1).length, near = suppliersOf(g, ref, 1)[0];
+    h += `<button class="lrow" data-act="goodView" data-g="${g}"><span style="font-size:20px">${goodIcon(g)}</span><div class="g"><div class="t">${CONFIG.GOODS[g].name} <span class="s">${CONFIG.CARGO[goodCargo(g)].icon} ${CONFIG.CARGO[goodCargo(g)].name}</span></div><div class="s">${sup.length} Lieferanten (${stockTxt(g, stock)}) · ${con.length} Abnehmer, ${hungry} mit hoher Nachfrage${near ? ` · nächster ${fmtInt(near.km)} km` : ''}</div></div><span>›</span></button>`; }
+  return h;
+}
+function viewGood(g) {
+  const ref = S.depots.length ? S.depots[0].city : S.home, row = (x, right) => `<button class="lrow" data-act="city" data-c="${x.b.city}"><span>${CONFIG.BIZ[x.b.type].icon}</span><div class="g"><div class="t">${esc(x.b.name)}</div><div class="s">${cityName(x.b.city)} · ${fmtInt(x.km)} km</div></div><div class="n">${right}</div></button>`;
+  let h = `${back()}<h2>${goodIcon(g)} ${CONFIG.GOODS[g].name}</h2><div class="small muted">${CONFIG.CARGO[goodCargo(g)].name} · ${fmtNum(CONFIG.GOODS[g].rate)} € je ${unitOf(g)} und km · Entfernung ab ${cityName(ref)}</div>`;
+  h += `<h3>Lieferanten</h3>` + BIZ.filter(b => makes(b, g)).map(b => ({ b, km: D(ref, b.city), stock: bizSt(b).stock[g] || 0 })).sort((a, b) => a.km - b.km).slice(0, 15).map(x => row(x, `${stockTxt(g, x.stock)}${bizMissing(x.b).length ? '<div class="s bad">gebremst</div>' : ''}`)).join('');
+  h += `<h3>Abnehmer</h3>` + BIZ.filter(b => b.acc.has(g)).map(b => ({ b, km: D(ref, b.city), k: demandStage(b, g) })).sort((a, b) => a.k - b.k || a.km - b.km).slice(0, 15).map(x => row(x, `${CONFIG.DEMAND[x.k].icon}<div class="s">×${fmtNum(CONFIG.DEMAND[x.k].f)}</div>`)).join('');
+  return h;
+}
 /* Auftrag annehmen: Fahrzeuge wählen */
 function viewOrderPick(view) {
   const o = S.board.find(x => x.id === view.id); if (!o) return back('Der Auftrag ist weg – zu spät oder von der Konkurrenz geschnappt.');
   const t = nowT(), cands = S.vehicles.filter(v => vehIdle(v) && orderFits(v, o)), pick = view.pick || [];
   let h = `${back()}<h2>${goodIcon(o.g)} ${cityName(o.from)} → ${cityName(o.to)}</h2><div class="small">${fmtInt(o.qty)} ${unitOf(o.g)} ${CONFIG.GOODS[o.g].name} · ${fmtInt(D(o.from, o.to))} km · Frist ${o.deadlineH} Spielstunden · <b class="good">${fmtMoney(o.pay)}</b></div>`;
+  h += `<div class="small muted">⏱️ Laden und Entladen je ca. ${gameMin(workH(null, o.qty))} (Spielzeit)</div>`;
+  if (o.seriesId && seriesById(o.seriesId)) { const sr = seriesById(o.seriesId); h += `<div class="hint">🔁 Serie ${o.seriesNo}/${sr.n} für ${esc(BIZ[sr.cust].name)}: Liefere alle ${sr.n} Aufträge pünktlich, dann gibt es <b>${fmtMoney(sr.bonus)}</b> Bonus. Der nächste erscheint nach der Lieferung in der Börse.</div>`; }
   if (o.kind === 'eil') h += `<div class="hint">⚡ Eilware: per Flugzeug ${cityName(o.apA)} ✈ ${cityName(o.apB)}, Kurier bringt sie zum/vom Flughafen (${fmtMoney((D(o.from, o.apA) + D(o.apB, o.to)) * CONFIG.COURIER_KM)}). Lkw geht auch, ist aber meist zu langsam (zu spät: nur ${Math.round(CONFIG.EIL_LATE_PAY * 100)} %).</div>`;
   h += `<h3>Fahrzeug(e) wählen</h3>`;
   if (!cands.length) h += `<p class="small bad">Kein passendes freies Fahrzeug.</p>`;
   for (const v of cands) { const eta = orderEta(v, o, t), ok = eta <= t + ghToMs(o.deadlineH), on = pick.includes(v.id);
-    h += `<button class="lrow" data-act="pickVeh" data-id="${v.id}"><input type="checkbox" ${on ? 'checked' : ''} tabindex="-1" style="width:22px;height:22px"><div class="g"><div class="t">${esc(v.name)}</div><div class="s">${capOf(v)} ${CONFIG.CARGO[v.body].unit} · in ${cityName(v.at)} · ${staffFor(v, shiftAt(t)) ? '' : '⚠️ ohne Personal · '}Ankunft in ${durText(eta - t)}</div></div>${tagOf(ok ? 'g' : 'r', ok ? 'pünktlich' : 'zu spät')}</button>`; }
+    h += `<button class="lrow" data-act="pickVeh" data-id="${v.id}"><input type="checkbox" ${on ? 'checked' : ''} tabindex="-1" style="width:22px;height:22px"><div class="g"><div class="t">${esc(v.name)}</div><div class="s">${capOf(v)} ${CONFIG.CARGO[v.body].unit} · in ${cityName(v.at)} · ${staffFor(v, shiftAt(t)) ? '' : '⚠️ ohne Personal · '}Ankunft in ${durText(eta - t)} · Laden/Entladen je ${gameMin(workH(v, Math.min(capOf(v), o.qty)))}</div></div>${tagOf(ok ? 'g' : 'r', ok ? 'pünktlich' : 'zu spät')}</button>`; }
   const capSum = pick.reduce((a, id) => a + capOf(vehById(id)), 0);
   h += `<button class="btn full" data-act="accept" data-id="${o.id}" ${capSum >= o.qty ? '' : 'disabled'}>Annehmen (${fmtInt(capSum)}/${fmtInt(o.qty)} ${unitOf(o.g)})</button>`;
   return h;
@@ -1702,7 +1899,7 @@ function viewNewLine() {
   if (!opts.length) h += `<p class="small bad">Für deine Fahrzeuge gibt es hier nichts zu transportieren. Stadt antippen zeigt, was Betriebe herstellen und brauchen.</p>`;
   for (const o of opts.slice(0, 6)) { const p = o.p, c = p.netDay > 0 && p.util >= 0.5 ? 'g' : p.netDay > 0 ? 'y' : 'r';
     h += `<div class="card"><div class="row">${ampDot(c)}<b style="flex:1">${o.T.name} · ${CONFIG.CARGO[o.body].icon} ${CONFIG.CARGO[o.body].name}</b><b class="${p.netDay < 0 ? 'bad' : 'good'}">${fmtK(p.netDay)}/Tag</b></div>
-      <div class="small">Umsatz ${fmtK(p.revDay)} · Kosten ${fmtK(p.costDay)} · ${Math.round(p.util * 100)} % beladen · Runde ${fmtInt(p.km)} km, ${fmtNum(p.h, 1)} Std.</div>${p.warn.slice(0, 3).map(w => `<div class="small warn">⚠️ ${esc(w)}</div>`).join('')}</div>`; }
+      <div class="small">Umsatz ${fmtK(p.revDay)} · Kosten ${fmtK(p.costDay)} · ${Math.round(p.util * 100)} % beladen · Runde ${fmtInt(p.km)} km, ${fmtNum(p.h, 1)} Std. (davon Laden/Entladen ${gameMin(p.workH)})</div>${p.warn.slice(0, 3).map(w => `<div class="small warn">⚠️ ${esc(w)}</div>`).join('')}</div>`; }
   h += `<p class="small muted">Schätzung bei heutiger Nachfrage, ein Fahrzeug, Personal in allen Schichten.</p><button class="btn full" data-act="lineCreate">Linie anlegen</button>`;
   return h;
 }
@@ -1710,6 +1907,17 @@ function viewLine(l) {
   const t = nowT(), a = lineAmpel(l, t), vs = lineVehs(l), d = gameDay(t);
   let h = `${back()}<div class="row"><h2 style="color:${l.color}">● <span style="color:var(--ink)">${esc(l.name)}</span></h2></div><div class="card row">${ampDot(a.c)}<span style="flex:1" class="small">${esc(a.txt)}</span></div>`;
   const days = [d - 2, d - 1, d].map(k => l.days[k]); h += `<table class="t"><tr><th>Tag</th><th class="r">Umsatz</th><th class="r">Kosten</th><th class="r">Gewinn</th><th class="r">beladen</th></tr>${days.map((x, k) => `<tr><td>${d - 2 + k}${k === 2 ? ' (heute)' : ''}</td><td class="r">${x ? fmtK(x.rev) : '–'}</td><td class="r">${x ? fmtK(x.cost) : '–'}</td><td class="r ${x && x.rev - x.cost < 0 ? 'bad' : ''}">${x ? fmtK(x.rev - x.cost) : '–'}</td><td class="r">${x && x.cap ? Math.round(x.load / x.cap * 100) + ' %' : '–'}</td></tr>`).join('')}</table>`;
+  { const { T, body } = lineVehType(l), pv = linePreview(l.stops, T, body, l.route);
+    h += `<div class="small muted">⏱️ Je Runde ${fmtNum(pv.h, 1)} Std., davon Laden/Entladen ${gameMin(pv.workH)} (${T.name}, Spielzeit)</div>`;
+    const u = pv.util, sg = ui.view.sugg;
+    h += `<h3>🔁 Rückladung & bessere Stopps</h3>`;
+    if (!sg) h += `<div class="small ${u < 0.75 ? 'warn' : 'muted'}">Erwartet ${Math.round(u * 100)} % beladen.${u < 0.75 ? ' Leerfahrten kosten Geld.' : ''}</div><button class="btn sec full" data-act="lineSugg" data-l="${l.id}">Zusätzlichen Stopp suchen</button>`;
+    else if (!sg.list.length) h += `<div class="small muted">Kein Stopp im Umkreis von ${CONFIG.BACKHAUL_KM} km bringt mehr Gewinn.</div>`;
+    else for (const x of sg.list) h += `<button class="lrow" data-act="lineIns" data-l="${l.id}" data-p="${x.p}" data-c="${x.c}"><span>＋</span><div class="g"><div class="t">${cityName(x.c)} nach ${cityName(l.stops[x.p - 1])}</div><div class="s">${x.goods.length ? 'lädt ' + x.goods.map(g => goodIcon(g) + ' ' + CONFIG.GOODS[g].name).join(', ') + ' · ' : ''}${x.takes.length ? 'nimmt ab ' + x.takes.map(g => goodIcon(g) + ' ' + CONFIG.GOODS[g].name).join(', ') + ' · ' : ''}${Math.round(sg.base.util * 100)} → ${Math.round(x.pv.util * 100)} % beladen</div></div><div class="n good">+${fmtK(x.gain)}/Tag</div></button>`;
+    const rv = lineRivals(l), sh = lineShare(l, t);
+    if (rv.length) { h += `<h3>Konkurrenz an deinen Stopps</h3>${sh != null ? `<div class="small">Dein Anteil heute: <b>${Math.round(sh * 100)} %</b>${bar(sh)}</div>` : ''}`;
+      for (const y of rv.slice(0, 5)) h += `<div class="small"><span style="color:${CONFIG.RIVALS[y.r.i].color}">■</span> ${CONFIG.RIVALS[y.r.i].name}: ${goodIcon(y.x.g)} ${cityName(y.a)} → ${cityName(y.b)} · ${y.x.veh} Fz. · heute ${fmtInt(y.x.movedDay || 0)} ${unitOf(y.x.g)}</div>`; }
+  }
   h += `<h3>Stopps</h3>`;
   l.stops.forEach((c, i) => { const R = stopRule(l, i), ld = lineLoadGoods({ stops: l.stops, rules: {} }, i), un = [...new Set(bizAt(c).flatMap(b => [...b.acc]))], sd = storeDepot(c);
     h += `<div class="card"><b>${i + 1}. ${cityName(c)}</b>`;
@@ -1747,7 +1955,7 @@ function vehStatus(v, t) {
   if (v.idleWhy === 'fog') return 'wartet: Nebel am Flughafen';
   if (s && s.k === 'broken') return '<span class="bad">Panne</span> in ' + cityName(v.at);
   if (s && s.k === 'maint') return `🔧 Werkstatt ${cityName(v.at)}`;
-  const why = jobText(v), move = s && s.k === 'drive' ? `→ ${cityName(s.b)} · ${durText(s.t1 - t)}` : s && s.k === 'work' ? `lädt/entlädt in ${cityName(v.at)}` : '';
+  const why = jobText(v), move = s && s.k === 'drive' ? `→ ${cityName(s.b)} · ${durText(s.t1 - t)}` : s && s.k === 'work' ? `lädt/entlädt in ${cityName(v.at)} · noch ${durText(s.t1 - t)}` : '';
   if (why || move) return [why, move].filter(Boolean).join(' · ') || `in ${cityName(v.at)}`;
   if (vehIdle(v) && v.at !== homeCity(v)) return `⏸️ frei in ${cityName(v.at)}${v.stay ? '' : ' · dann heim'}`;
   return vehFree(v) ? '🅿️ frei im Depot' : `in ${cityName(v.at)}`;
@@ -1777,11 +1985,14 @@ function viewVeh(v) {
   if (vehIdle(v) && T.mode !== 'air') { const opts = dispoOptions(v); h += `<h3>Nächste lohnende Fahrt</h3>`;
     if (!opts.length) h += `<p class="small muted">Gerade nichts Lohnendes in der Nähe.</p>`;
     const seen = new Set(); for (const o of opts) { const k = o.kind === 'order' ? 'o' + o.o.id : o.fb.city + '-' + o.tb.city + o.g; if (seen.has(k)) continue; seen.add(k); h += o.kind === 'order' ? `<button class="lrow" data-act="order" data-id="${o.o.id}"><span>📦</span><div class="g"><div class="t">Auftrag ${cityName(o.o.from)} → ${cityName(o.o.to)}</div><div class="s">${goodLine(o.o.g, o.o.qty)} · ${o.late ? '⚠️ zu spät' : 'pünktlich'}</div></div><div class="n good">${fmtK(o.net)}</div></button>`
-      : `<button class="lrow" data-act="spot" data-v="${v.id}" data-f="${o.fb.i}" data-to="${o.tb.i}" data-g="${o.g}"><span>🚚</span><div class="g"><div class="t">${cityName(o.fb.city)} → ${cityName(o.tb.city)}</div><div class="s">${goodLine(o.g, o.q)} · ${CONFIG.DEMAND[demandStage(o.tb, o.g)].icon} · ${fmtNum(o.h, 1)} Std.</div></div><div class="n good">${fmtK(o.net)}</div></button>`; } }
+      : `<button class="lrow" data-act="spot" data-v="${v.id}" data-f="${o.fb.i}" data-to="${o.tb.i}" data-g="${o.g}"><span>🚚</span><div class="g"><div class="t">${cityName(o.fb.city)} → ${cityName(o.tb.city)}</div><div class="s" style="white-space:normal">${goodLine(o.g, o.q)} · ${CONFIG.DEMAND[demandStage(o.tb, o.g)].icon} · ${fmtNum(o.h, 1)} Std. · ⏱️ Laden/Entladen je ${gameMin(workH(v, o.q))}</div></div><div class="n good">${fmtK(o.net)}</div></button>`; } }
   if (T.mode === 'air' && vehIdle(v)) h += `<p class="small muted">Flugzeuge fliegen Eilaufträge aus der Börse (⚡).</p>`;
+  if (T.mode !== 'air') { const gs = Object.keys(CONFIG.GOODS).filter(g => !CONFIG.GOODS[g].eil && goodCargo(g) === v.body), list = gs.flatMap(g => suppliersOf(g, -1, 999).map(x => ({ ...x, g, km: x.b.city === v.at ? 0 : D(v.at, x.b.city) }))).sort((a, b) => a.km - b.km).slice(0, 5);
+    if (list.length) { h += `<h3>Lieferanten in der Nähe (${CONFIG.CARGO[v.body].name})</h3>`;
+      for (const x of list) { const c = consumersOf(x.g, x.b.city, 1)[0]; h += `<button class="lrow" data-act="city" data-c="${x.b.city}"><span>${CONFIG.BIZ[x.b.type].icon}</span><div class="g"><div class="t">${esc(x.b.name)} · ${cityName(x.b.city)}</div><div class="s">${goodIcon(x.g)} ${stockTxt(x.g, x.stock)} auf Lager${c ? ` · nächster Abnehmer ${cityName(c.b.city)} (${fmtInt(c.km)} km ${CONFIG.DEMAND[c.k].icon})` : ''}</div></div><div class="n">${fmtInt(x.km)} km</div></button>`; } } }
   if (vehIdle(v) && T.mode !== 'air') { const ls = S.lines.filter(l => canJoinLine(v, l)); if (ls.length) h += `<h3>Auf Linie setzen</h3><div class="chips">${ls.map(l => `<button class="chip" data-act="lineAddVeh" data-l="${l.id}" data-v="${v.id}">● ${esc(l.name)}</button>`).join('')}</div>`; }
   h += `<div class="chips">${v.line ? `<button class="chip" data-act="lineRemVeh" data-v="${v.id}">Von Linie nehmen</button>` : ''}${!v.job || v.job.kind !== 'order' ? `<button class="chip" data-act="vehHome" data-v="${v.id}">🏠 Nach Hause</button>` : ''}${vehIdle(v) && roadVeh(v) ? `<button class="chip" data-act="moveMode" data-v="${v.id}">📍 Zu Stadt fahren</button>` : ''}</div>`;
-  h += `<h3>Personal</h3><table class="plan t"><tr>${CONFIG.SHIFTS.map((s, i) => `<th>${s.icon} ${s.short}${i === shiftAt(t) ? ' •' : ''}</th>`).join('')}</tr><tr>${[0, 1, 2].map(i => { const s = staffFor(v, i); return `<td>${s ? `<button class="slot" data-act="staffInfo" data-s="${s.id}">${esc(s.name.split(' ')[0])} ${staffLevel(s).icon}</button>` : `<button class="slot gap" data-act="applicants" data-v="${v.id}" data-s="${i}">＋</button>`}</td>`; }).join('')}</tr></table>`;
+  h += `<h3>Personal</h3><table class="plan t"><tr>${CONFIG.SHIFTS.map((s, i) => `<th>${s.icon} ${s.short}${i === shiftAt(t) ? ' •' : ''}</th>`).join('')}</tr><tr>${[0, 1, 2].map(i => { const s = staffFor(v, i); return `<td>${s ? `<button class="slot" data-act="staffInfo" data-s="${s.id}">${esc(s.name.split(' ')[0])} ${staffLevel(s).icon}${traitOf(s) ? traitOf(s).icon : ''}</button>` : `<button class="slot gap" data-act="applicants" data-v="${v.id}" data-s="${i}">＋</button>`}</td>`; }).join('')}</tr></table>`;
   h += `<h3>🔧 Wartung & HU</h3><div class="card"><div class="small">Zustand ${Math.round(v.cond)} %${bar(v.cond / 100, v.cond < maintAtOf(v) + 10 ? '#c0473a' : '')}</div><div class="small">Tacho ${fmtInt(odoOf(v))} km · Verschleiß ×${fmtNum(ageWear(v), 1)} · HU an Tag ${v.hu}${huOver(v, t) ? ' <b class="bad">überfällig</b>' : huDue(v, t) ? ' <b class="warn">bald</b>' : ''}</div>
     <div class="small muted">Wartung hier: ${W.name} ≈ ${fmtMoney(maintCost(v, v.at))}${huDue(v, t) ? ` + HU ${fmtMoney(huCost(v, v.at))}` : ''}</div>
     <div class="chips"><span class="small muted" style="align-self:center">automatisch ab</span>${CONFIG.MAINT_STEPS.map(p => `<button class="chip ${maintAtOf(v) === p ? 'on' : ''}" data-act="maintAt" data-v="${v.id}" data-p="${p}">${p} %</button>`).join('')}</div>
@@ -1807,36 +2018,38 @@ function viewUsedList() {
 }
 function viewStaff() {
   const t = nowT(), cur = shiftAt(t), gaps = shiftGaps(S.vehicles);
-  let h = `<p class="small muted">Jetzt ${CONFIG.SHIFTS[cur].icon} ${CONFIG.SHIFTS[cur].name}, Wechsel in <span data-t="${nextShiftStart(t)}"></span>. Fahrzeuge fahren nur mit Personal. Lohn ab ${fmtMoney(CONFIG.WAGE_H)}/Std. (Bahn ×1,4, Schiff ×1,3, Flugzeug ×3).</p>`;
+  let h = `<p class="small muted">Jetzt ${CONFIG.SHIFTS[cur].icon} ${CONFIG.SHIFTS[cur].name}, Wechsel in <span data-t="${nextShiftStart(t)}"></span>. Fahrzeuge fahren nur mit Personal. Lohn ab ${fmtMoney(CONFIG.WAGE_H)}/Std. (Bahn ×1,4, Schiff ×1,3, Flugzeug ×3). Jede Person hat eine Eigenschaft: ${Object.values(CONFIG.TRAITS).map(x => x.icon + ' ' + x.name).join(', ')}.</p>`;
   if (gaps.length) h += `<button class="btn full" data-act="fillGaps">👤 Alle ${gaps.length} Lücken füllen</button>`;
   h += `<h3>Schichtplan</h3><table class="t"><tr><th>Fahrzeug</th>${CONFIG.SHIFTS.map((s, i) => `<th>${s.icon}${i === cur ? '•' : ''}</th>`).join('')}</tr>`;
-  for (const v of S.vehicles) h += `<tr><td class="small">${esc(v.name)}</td>${[0, 1, 2].map(i => { const s = staffFor(v, i); return `<td>${s ? `<button class="slot" data-act="staffInfo" data-s="${s.id}">${esc(s.name.split(' ')[0])} ${staffLevel(s).icon}</button>` : `<button class="slot gap" data-act="applicants" data-v="${v.id}" data-s="${i}">＋</button>`}</td>`; }).join('')}</tr>`;
+  for (const v of S.vehicles) h += `<tr><td class="small">${esc(v.name)}</td>${[0, 1, 2].map(i => { const s = staffFor(v, i); return `<td>${s ? `<button class="slot" data-act="staffInfo" data-s="${s.id}">${esc(s.name.split(' ')[0])} ${staffLevel(s).icon}${traitOf(s) ? traitOf(s).icon : ''}</button>` : `<button class="slot gap" data-act="applicants" data-v="${v.id}" data-s="${i}">＋</button>`}</td>`; }).join('')}</tr>`;
   h += `</table>`;
-  const free = S.staff.filter(s => !s.vehId); if (free.length) { h += `<h3>Ohne Fahrzeug (${free.length})</h3>`; for (const s of free) h += `<button class="lrow" data-act="staffInfo" data-s="${s.id}"><span>${CONFIG.SHIFTS[s.shift].icon}</span><div class="g"><div class="t">${esc(s.name)} ${staffLevel(s).icon}</div><div class="s">${staffLevel(s).name} · ${fmtInt(s.xp)} km</div></div><span>›</span></button>`; }
+  const free = S.staff.filter(s => !s.vehId); if (free.length) { h += `<h3>Ohne Fahrzeug (${free.length})</h3>`; for (const s of free) h += `<button class="lrow" data-act="staffInfo" data-s="${s.id}"><span>${CONFIG.SHIFTS[s.shift].icon}</span><div class="g"><div class="t">${esc(s.name)} ${staffLevel(s).icon}</div><div class="s">${staffLevel(s).name} · ${fmtInt(s.xp)} km${traitOf(s) ? ' · ' + traitTag(s) : ''}</div></div><span>›</span></button>`; }
   h += `<h3>Bewerber</h3>${applicantCards(null, null)}`;
   return h;
 }
 function applicantCards(shift, vid) {
-  const row = a => { const L = staffLevel(a); return `<div class="card"><div class="row"><b>${esc(a.name)} ${L.icon}</b><b>${fmtMoney(hireCost(a.xp))}</b></div><div class="small">${L.name} · ${fmtInt(a.xp)} km · Lohn ×${fmtNum(L.wage)} · Tempo +${Math.round((L.speed - 1) * 100)} % · Verschleiß −${Math.round((1 - L.wear) * 100)} %</div>
+  const row = a => { const L = staffLevel(a); return `<div class="card"><div class="row"><b>${esc(a.name)} ${L.icon}</b><b>${fmtMoney(hireCost(a.xp))}</b></div><div class="small">${L.name} · ${fmtInt(a.xp)} km · Lohn ×${fmtNum(L.wage)} · Tempo +${Math.round((L.speed - 1) * 100)} % · Verschleiß −${Math.round((1 - L.wear) * 100)} %</div><div class="small">${traitOf(a) ? `<b>${traitTag(a)}</b>: ${traitOf(a).desc}` : '🎲 Eigenschaft zeigt sich nach der Einstellung'}</div>
     <div class="chips">${shift != null ? `<button class="chip on" data-act="hireA" data-a="${a.id || ''}" data-s="${shift}" data-v="${vid || ''}">Einstellen</button>` : CONFIG.SHIFTS.map((s, i) => `<button class="chip" data-act="hireA" data-a="${a.id || ''}" data-s="${i}">${s.icon} ${s.short}</button>`).join('')}</div></div>`; };
   return S.applicants.map(row).join('') + row({ id: null, name: 'Neuling (immer verfügbar)', xp: 0 });
 }
 
 /* ---------- 🏢 Firma ---------- */
 function viewFirm() {
-  let h = subTabs('firm', [['sites', 'Standorte'], ['tech', 'Forschung'], ['fin', 'Finanzen'], ['rep', 'Ruf'], ['rank', 'Rangliste']]);
+  let h = subTabs('firm', [['sites', 'Standorte'], ['tech', 'Forschung'], ['fin', 'Finanzen'], ['rep', 'Ruf'], ['rank', 'Rangliste'], ['ach', `Erfolge ${Object.keys(S.achievements).length}/${ACH.length}`]]);
   const s = curSub('firm', 'sites'), t = nowT();
   if (s === 'sites') {
     for (const d of S.depots) { h += `<div class="card"><div class="row"><b>🏭 Depot ${cityName(d.city)}</b><span class="small">Stufe ${d.lvl} · ${slotsUsed(d)}/${slotsMax(d)} Plätze</span></div>
-      <div class="small">Werkstatt ${d.ws ? 'Stufe ' + d.ws : '–'} · Lager ${d.store.lvl ? fmtInt(storeUsed(d)) + '/' + fmtInt(storeCap(d)) : '–'} · Miete ${fmtMoney(CONFIG.DEPOT.rentH[d.lvl - 1] + CONFIG.STORE.rentH[d.store.lvl] + CONFIG.WS_RENT_H[d.ws])}/Std.</div>
+      ${d.spec ? `<div class="small"><b>${CONFIG.SPECS[d.spec].icon} ${CONFIG.SPECS[d.spec].name}</b>: ${CONFIG.SPECS[d.spec].desc}</div>` : ''}<div class="small">Werkstatt ${d.ws ? 'Stufe ' + d.ws : '–'} · Lager ${d.store.lvl ? fmtInt(storeUsed(d)) + '/' + fmtInt(storeCap(d)) : '–'} · Miete ${fmtMoney(CONFIG.DEPOT.rentH[d.lvl - 1] + CONFIG.STORE.rentH[d.store.lvl] + CONFIG.WS_RENT_H[d.ws])}/Std.</div>
       <div class="chips">${d.lvl < 3 ? `<button class="chip" data-act="depotUp" data-d="${d.id}" ${hasTech(d.lvl === 1 ? 'depot2' : 'depot3') ? '' : 'disabled'}>⬆️ Stufe ${d.lvl + 1}: ${fmtMoney(CONFIG.DEPOT.up[d.lvl])}</button>` : ''}
       ${d.ws < 3 ? `<button class="chip" data-act="wsUp" data-d="${d.id}" ${hasTech('werkstatt') && (d.ws === 0 || hasTech('werkstatt2')) ? '' : 'disabled'}>🔧 Werkstatt ${d.ws + 1}: ${fmtMoney(CONFIG.WS_COST[d.ws])}</button>` : ''}
       ${d.store.lvl < 3 ? `<button class="chip" data-act="storeUp" data-d="${d.id}" ${hasTech('lager') ? '' : 'disabled'}>📦 Lager ${d.store.lvl + 1}: ${fmtMoney(CONFIG.STORE.cost[d.store.lvl])}</button>` : ''}
+      ${hasTech('spezial') ? Object.entries(CONFIG.SPECS).map(([k, X]) => `<button class="chip ${d.spec === k ? 'on' : ''}" data-act="specSet" data-d="${d.id}" data-s="${k}">${X.icon} ${X.name}${d.spec === k ? '' : ' ' + fmtK(CONFIG.SPEC_COST)}</button>`).join('') : ''}
       ${hasTech('disponent') ? `<button class="chip ${d.dispo ? 'on' : ''}" data-act="dispoToggle" data-d="${d.id}">🧑‍💼 Disponent ${d.dispo ? 'an' : 'aus'}</button>` : ''}</div></div>`; }
     h += `<button class="btn sec full" data-act="depotMode" ${hasTech('filiale') ? '' : 'disabled'}>＋ Neues Depot (${fmtMoney(CONFIG.DEPOT.cost)}) ${hasTech('filiale') ? '' : '– ' + lockText('filiale')}</button>`;
     if (S.stations.length) { h += `<h3>Bahnhöfe, Liegeplätze, Hangars</h3>`; for (const x of S.stations) h += `<div class="card small">${CONFIG.STATION[x.type].icon} ${CONFIG.STATION[x.type].name} ${cityName(x.city)} · Miete ${fmtMoney(CONFIG.STATION[x.type].rentH)}/Std.</div>`; }
     if (hasTech('bahn')) h += `<button class="btn sec full" data-act="railMode">🛤️ Gleis bauen (zwei Bahnhöfe antippen)</button><p class="small muted">Gleis: ${fmtMoney(CONFIG.RAIL.base)} + ${fmtMoney(CONFIG.RAIL.perKm)}/km, max. ${CONFIG.RAIL.maxKm} km. Bahnhöfe, Liegeplätze und Hangars baust du im Stadtfenster.</p>`;
   } else if (s === 'tech') h += viewTree();
+  else if (s === 'ach') h += ACH.map(a => { const d = S.achievements[a.id]; return `<div class="lrow ${d ? '' : 'muted'}"><span style="font-size:20px;${d ? '' : 'filter:grayscale(1);opacity:.5'}">${a.icon}</span><div class="g"><div class="t">${a.name}</div><div class="s">${a.desc}${d ? ` · Tag ${d}` : ''}</div></div><div class="n">${d ? '✅' : '+' + a.fp + ' 🔬'}</div></div>`; }).join('');
   else if (s === 'fin') h += viewFin();
   else if (s === 'rep') {
     const known = BIZ.filter(b => bizSt(b).rep > 0).sort((a, b) => bizSt(b).rep - bizSt(a).rep);
@@ -1845,7 +2058,7 @@ function viewFirm() {
     for (const b of known.slice(0, 30)) { const l = repLevel(b), nx = CONFIG.REP_LEVELS[l]; h += `<div class="lrow"><span>${CONFIG.BIZ[b.type].icon}</span><div class="g"><div class="t">${esc(b.name)}</div><div class="s">${cityName(b.city)}${nx != null ? ` · ${fmtNum(bizSt(b).rep, 1)}/${nx} bis Stufe ${l + 1}` : ''}</div></div><div class="n">${'⭐'.repeat(l)}</div></div>`; }
   } else {
     const rk = ranking(); h += `<table class="t"><tr><th>#</th><th>Firma</th><th class="r">Firmenwert</th></tr>${rk.map((r, i) => `<tr><td>${i + 1}</td><td>${r.me ? '<b>' : ''}<span style="color:${r.color}">■</span> ${esc(r.name)}${r.me ? '</b>' : ''}</td><td class="r">${fmtK(r.value)}</td></tr>`).join('')}</table>`;
-    for (const r of S.rivals) h += `<div class="card small"><b style="color:${CONFIG.RIVALS[r.i].color}">${CONFIG.RIVALS[r.i].name}</b> · ${r.rels.reduce((a, x) => a + x.veh, 0)} Fahrzeuge auf ${r.rels.length} Relationen · Depots: ${r.depots.map(cityName).join(', ')}</div>`;
+    for (const r of S.rivals) h += `<div class="card small"><b style="color:${CONFIG.RIVALS[r.i].color}">${CONFIG.RIVALS[r.i].name}</b> · ${r.rels.reduce((a, x) => a + x.veh, 0)} Fahrzeuge auf ${r.rels.length} Relationen · Waren: ${[...new Set(r.rels.map(x => x.g))].map(goodIcon).join(' ') || '–'} · Depots: ${r.depots.map(cityName).join(', ')}${r.log[0] ? `<br><span class="muted">${esc(r.log[0])}</span>` : ''}</div>`;
   }
   return h;
 }
@@ -1890,10 +2103,10 @@ function viewCity(c) {
   let h = `<div class="row"><h2>${esc(C.name)}</h2><button class="btn sec sm" data-act="ctxClose">✕</button></div><div class="small muted">${WORLD.regions[C.region].name}${PORTS.has(c) ? ' · ⚓ ' + PORTS.get(c).join(', ') : ''}${AIRPORTS.has(c) ? ' · ✈️ Flughafen' : ''}${weatherAt(c).length ? ' · ' + weatherAt(c).map(w => CONFIG.WEATHER[w.type].icon + ' ' + CONFIG.WEATHER[w.type].name).join(', ') : ''}</div>`;
   for (const b of bizAt(c)) { const d = CONFIG.BIZ[b.type], st = bizSt(b).stock, miss = bizMissing(b);
     h += `<div class="card"><div class="row"><b>${d.icon} ${esc(b.name)}</b><span class="small">${'⭐'.repeat(repLevel(b))}</span></div>`;
-    if (d.out) h += `<div class="small">stellt her: ${goodLine(d.out, st[d.out])} ${bar(st[d.out] / outCap(b))}</div>`;
-    for (const g of b.acc) { const k = demandStage(b, g); h += `<div class="small">braucht ${goodIcon(g)} ${CONFIG.GOODS[g].name}: ${CONFIG.DEMAND[k].icon} ${CONFIG.DEMAND[k].name} (×${fmtNum(CONFIG.DEMAND[k].f)})</div>`; }
+    if (d.out) h += `<div class="small">stellt her: ${goodLine(d.out, st[d.out])} ${bar(st[d.out] / outCap(b))}</div><div class="small muted">↳ Abnehmer: <span class="chips" style="display:inline-flex">${consumersOf(d.out, c, 3).map(x => supLine(x, CONFIG.DEMAND[x.k].icon)).join('')}</span></div>`;
+    for (const g of b.acc) { const k = demandStage(b, g); h += `<div class="small">braucht ${goodIcon(g)} ${CONFIG.GOODS[g].name}: ${CONFIG.DEMAND[k].icon} ${CONFIG.DEMAND[k].name} (×${fmtNum(CONFIG.DEMAND[k].f)})</div><div class="small muted">↳ Lieferanten: <span class="chips" style="display:inline-flex">${suppliersOf(g, c, 3).map(x => supLine(x, stockTxt(g, x.stock))).join('') || 'keine'}</span></div>`; }
     if ((d.in || []).some(g => !b.acc.has(g))) h += `<div class="small muted">bekommt ${(d.in || []).filter(g => !b.acc.has(g)).map(g => CONFIG.GOODS[g].name).join(', ')} aus der eigenen Stadt</div>`;
-    if (miss.length) h += `<div class="small bad">⚠️ Produktion gebremst: ${miss.map(g => CONFIG.GOODS[g].name).join(', ')} fehlt</div>`;
+    if (miss.length) h += `<div class="small bad">⚠️ Produktion gebremst: ${miss.map(g => CONFIG.GOODS[g].name).join(', ')} fehlt – wer liefert, bekommt Extra-Ruf 🔗</div>`;
     h += `</div>`; }
   const vs = S.vehicles.filter(v => v.at === c && (!v.step || v.step.k !== 'drive')); if (vs.length) { h += `<h3>Deine Fahrzeuge hier</h3>`; for (const v of vs) h += vehRow(v, t); }
   const d = depotAt(c); h += `<h3>Bauen</h3><div class="chips">`;
@@ -1911,6 +2124,22 @@ function renderCtx() {
 }
 function ctxVeh(id) { const v = vehById(id); if (!v) { ui.ctx = null; return ''; } const t = nowT();
   return `<div class="row"><b>${esc(v.name)}</b><button class="btn sec sm" data-act="ctxClose">✕</button></div><div class="small">${vehStatus(v, t)}</div>${v.load.length ? `<div class="small">${v.load.map(l => goodLine(l.g, l.amt)).join(', ')}</div>` : ''}<button class="btn sm full" data-act="veh" data-id="${v.id}">Details</button>`; }
+
+/* ---------- Tagesbericht nach Abwesenheit ---------- */
+function showReport(gapMs, sum, money0) {
+  const t = nowT(), diff = S.money - money0, red = S.lines.filter(l => lineAmpel(l, t).c === 'r'), idle = S.vehicles.filter(v => vehIdle(v) && VEH(v).mode !== 'air' && !v.idleWhy).length;
+  const li = x => `<li>${x}</li>`;
+  let h = `<h2>📰 Während du weg warst</h2><p class="small muted">${durText(gapMs)} echte Zeit · ${fmtNum(gapMs / REAL_PER_GH, 1)} Spielstunden</p>
+    <div class="kpis"><div class="kpi"><span>Lieferungen</span><b>${sum.deliveries}</b></div><div class="kpi"><span>Umsatz</span><b>${fmtK(sum.net)}</b></div><div class="kpi"><span>Kasse</span><b class="${diff < 0 ? 'bad' : 'good'}">${diff >= 0 ? '+' : ''}${fmtK(diff)}</b></div></div><ul class="small" style="padding-left:18px">`;
+  for (const l of red) h += li(`🔴 Linie „${esc(l.name)}“: ${esc(lineAmpel(l, t).txt)}`);
+  if (idle) h += li(`⏸️ ${idle} Fahrzeug(e) stehen frei`);
+  if (S.events.length) h += li(`❓ ${S.events.length} Entscheidung(en) offen`);
+  if (sum.late) h += li(`⏰ ${sum.late} Auftrag/Aufträge zu spät`);
+  for (const m of sum.msgs.filter(m => !m.startsWith('📅')).slice(-6)) h += li(esc(m));
+  const days = sum.msgs.filter(m => m.startsWith('📅')); if (days.length) h += li(esc(days[days.length - 1]));
+  h += `</ul><button class="btn full" data-act="modalClose">Weiter</button>`;
+  openModal(h, 'report');
+}
 
 /* ---------- Menü, Start, Anleitung ---------- */
 function showMainMenu() {
@@ -1941,6 +2170,9 @@ function showHelp() {
     <li><b>Personal:</b> Jede Schicht braucht eine Person am Fahrzeug. Erfahrung (km) macht schneller und schont das Fahrzeug, kostet aber mehr Lohn.</li>
     <li><b>Forschung:</b> Umsatz bringt 🔬 Forschungspunkte. Damit schaltest du größere Lkw, Bahn, Schiff, Flugzeug, Werkstatt, Lager und mehr frei.</li>
     <li><b>Bahn/Schiff/Flug:</b> Bahnhof, Liegeplatz oder Hangar im Stadtfenster bauen, dort Fahrzeuge kaufen. Gleise verbinden Bahnhöfe. Flugzeuge fliegen nur Eilwaren (⚡ in der Börse).</li>
+    <li><b>Laden/Entladen:</b> ${CONFIG.WORK_MIN} Min. + ${fmtNum(CONFIG.WORK_PER_UNIT, 1)} Min. je Einheit (Spielzeit). Das Umschlagzentrum macht es 30 % schneller.</li>
+    <li><b>Lieferanten:</b> Stadt antippen zeigt die nächsten Lieferanten und Abnehmer. Unter Aufträge → Waren siehst du alle je Ware. Wer einen gebremsten Verarbeiter beliefert, bekommt Extra-Ruf.</li>
+    <li><b>Serien:</b> 🔁 Manche Kunden bieten 3 Aufträge nacheinander. Alle pünktlich = Bonus.</li>
     <li><b>Wetter:</b> 🌧️ Lkw −10 %, 🌨️ −25 % (Herbst/Winter), 🌫️ Flugzeuge am Boden, Schiffe −20 %, 🌊 Hoch-/Niedrigwasser: Schiffe nur halb beladen.</li>
     <li><b>Wartung & HU:</b> Zustand sinkt mit km. Unter 50 % langsamer, Pannen häufiger. HU alle ${CONFIG.HU_DAYS} Tage – überfällig = Fahrverbot.</li>
     <li><b>Finanzen:</b> Kredit mit Zins, Versicherung gegen Pannenkosten, ${Math.round(CONFIG.TAX_RATE * 100)} % Steuern auf den Wochengewinn.</li></ul>
@@ -2043,7 +2275,7 @@ const ACTIONS = {
   lineAddVeh(d) { if (addLineVeh(+d.l, +d.v)) toast('Fahrzeug fährt jetzt die Linie', 'good'); else toast('Passt nicht zu dieser Linie', 'bad'); },
   lineRemVeh(d) { removeLineVeh(+d.v); },
   spot(d) { const v = vehById(+d.v), fb = BIZ[+d.f], tb = BIZ[+d.to], e = v && spotEstimate(v, fb, tb, d.g); if (!v) return;
-    confirmBox('Losschicken?', `<b>${esc(v.name)}</b> holt ${goodIcon(d.g)} ${CONFIG.GOODS[d.g].name} bei ${esc(fb.name)} (${cityName(fb.city)}) und bringt es zu ${esc(tb.name)} (${cityName(tb.city)}).${e ? `<br>≈ ${goodLine(d.g, e.q)} · ${fmtNum(e.h, 1)} Std. · Umsatz ${fmtMoney(e.rev)} · Kosten ${fmtMoney(e.cost)} · <b>Gewinn ${fmtMoney(e.net)}</b>` : ''}<br><span class="small muted">Danach wartet es 1 Std. am Ziel und fährt dann heim.</span>`, 'Losschicken', () => { sendSpot(v.id, fb.i, tb.i, d.g); toast('🚚 Losgeschickt', 'good'); renderAll(); }); return false; },
+    confirmBox('Losschicken?', `<b>${esc(v.name)}</b> holt ${goodIcon(d.g)} ${CONFIG.GOODS[d.g].name} bei ${esc(fb.name)} (${cityName(fb.city)}) und bringt es zu ${esc(tb.name)} (${cityName(tb.city)}).${e ? `<br>≈ ${goodLine(d.g, e.q)} · ${fmtNum(e.h, 1)} Std. (Laden und Entladen je ${gameMin(e.work)}) · Umsatz ${fmtMoney(e.rev)} · Kosten ${fmtMoney(e.cost)} · <b>Gewinn ${fmtMoney(e.net)}</b>` : ''}<br><span class="small muted">Danach wartet es 1 Std. am Ziel und fährt dann heim.</span>`, 'Losschicken', () => { sendSpot(v.id, fb.i, tb.i, d.g); toast('🚚 Losgeschickt', 'good'); renderAll(); }); return false; },
   vehHome(d) { sendHome(+d.v); }, moveMode(d) { ui.moveVeh = +d.v; ui.tab = null; ui.view = null; setMode('move', 'Zielstadt antippen'); },
   vehSell(d) { const v = vehById(+d.v); confirmBox('Verkaufen?', `${esc(v.name)} für ${fmtMoney(sellValue(v))} verkaufen?`, 'Verkaufen', () => { sellVehicle(v.id); ui.view = null; renderAll(); }, true); return false; },
   vehRename(d) { const v = vehById(+d.v); openModal(`<h2>Umbenennen</h2><input class="inp" id="nm" maxlength="30" value="${esc(v.name)}"><button class="btn full" data-act="renameVeh" data-v="${v.id}">Speichern</button>`); return false; },
@@ -2058,7 +2290,7 @@ const ACTIONS = {
   assignM(d) { assignStaff(+d.s, +d.v); closeModal(); },
   hireA(d) { const s = hireApplicant(d.a ? +d.a : null, +d.s, d.v ? +d.v : null); if (s) { toast(`👤 ${s.name} eingestellt`, 'good'); if (ui.modal) closeModal(); } },
   staffInfo(d) { const s = staffById(+d.s); if (!s) return false; const L = staffLevel(s), v = s.vehId && vehById(s.vehId);
-    openModal(`<h2>${esc(s.name)} ${L.icon}</h2><p class="small">${L.name} · ${fmtInt(s.xp)} km · ${CONFIG.SHIFTS[s.shift].icon} ${CONFIG.SHIFTS[s.shift].name}<br>Lohn ${fmtMoney(staffWage(s))}/Std.${s.bonus ? ` (inkl. +${Math.round(s.bonus * 100)} %)` : ''} · ${v ? 'fährt ' + esc(v.name) : 'ohne Fahrzeug'}</p>
+    openModal(`<h2>${esc(s.name)} ${L.icon}</h2><p class="small">${L.name} · ${fmtInt(s.xp)} km${traitOf(s) ? ` · <b>${traitTag(s)}</b> (${traitOf(s).desc})` : ''} · ${CONFIG.SHIFTS[s.shift].icon} ${CONFIG.SHIFTS[s.shift].name}<br>Lohn ${fmtMoney(staffWage(s))}/Std.${s.bonus ? ` (inkl. +${Math.round(s.bonus * 100)} %)` : ''} · ${v ? 'fährt ' + esc(v.name) : 'ohne Fahrzeug'}</p>
       <h3>Zuteilen</h3><div class="chips">${S.vehicles.filter(x => !staffFor(x, s.shift)).map(x => `<button class="chip" data-act="assignM" data-s="${s.id}" data-v="${x.id}">→ ${esc(x.name)}</button>`).join('') || '<span class="small muted">Kein Fahrzeug mit freier Schicht.</span>'}</div>
       <div class="chips">${v ? `<button class="chip" data-act="unassign" data-s="${s.id}">Abziehen</button>` : ''}<button class="chip" data-act="fire" data-s="${s.id}">Entlassen</button></div><button class="btn sec full" data-act="modalClose">Schließen</button>`); return false; },
   unassign(d) { assignStaff(+d.s, null); closeModal(); },
@@ -2073,6 +2305,11 @@ const ACTIONS = {
   station(d) { const X = CONFIG.STATION[d.type]; confirmBox(`${X.name} bauen?`, `${X.name} in ${cityName(+d.c)} für <b>${fmtMoney(X.cost)}</b>, Miete ${fmtMoney(X.rentH)}/Std.`, 'Bauen', () => { buildStation(d.type, +d.c); renderAll(); }); return false; },
   railMode() { ui.draft = []; ui.tab = null; setMode('rail', 'Ersten Bahnhof antippen'); },
   research(d) { research(d.id); },
+  city(d) { const c = +d.c; if (!(c >= 0)) return; ui.ctx = { k: 'city', id: c }; ui.sel = ui.ctx; ui.tab = null; ui.view = null; centerOn(CITIES[c].x, CITIES[c].y, Math.max(cam.s, fitS * 2.4)); },
+  goodView(d) { ui.view = { type: 'good', g: d.g }; },
+  lineSugg(d) { const l = lineById(+d.l); if (l) { ui.view.sugg = backhaulSuggest(l); if (!ui.view.sugg.list.length) toast('Kein lohnender Zusatzstopp gefunden'); } },
+  lineIns(d) { const l = lineById(+d.l), c = +d.c, p = +d.p; confirmBox('Stopp hinzufügen?', `${cityName(c)} wird nach ${cityName(l.stops[p - 1])} in die Linie „${esc(l.name)}“ eingefügt. Die Fahrzeuge fahren ab dem nächsten Stopp die neue Runde.`, 'Hinzufügen', () => { lineInsertStop(l.id, p, c); ui.view = { type: 'line', id: l.id }; toast('Stopp hinzugefügt', 'good'); renderAll(); }); return false; },
+  specSet(d) { const dp = depotById(+d.d), X = CONFIG.SPECS[d.s]; if (!dp || dp.spec === d.s) return false; confirmBox(`${X.icon} ${X.name}?`, `${X.desc}.<br>Kosten ${fmtMoney(CONFIG.SPEC_COST)}.${dp.spec ? ` Die bisherige Spezialisierung (${CONFIG.SPECS[dp.spec].name}) wird ersetzt.` : ''}`, 'Einrichten', () => { setSpec(dp.id, d.s); renderAll(); }); return false; },
   loan(d) { takeLoan(+d.a); }, repay(d) { repayLoan(+d.a); }, insure() { S.insured = !S.insured; save(); },
   help() { showHelp(); return false; }, sound() { S.settings.sound = !S.settings.sound; save(); showMainMenu(); return false; }, notify() { toggleNotify(); return false; },
   company() { showCompany(); return false; }, coColor(d) { S.company.color = d.c; showCompany(); return false; }, coSave() { const n = ($('coName').value || '').replace(/[<>]/g, '').trim().slice(0, 28); if (n) S.company.name = n; save(); closeModal(); },
@@ -2108,7 +2345,13 @@ function load() {
   return st;
 }
 /* Datenformat-Versionen: hier künftige Migrationen eintragen (v1 → v2 …) */
-const MIGRATIONS = {};
+const MIGRATIONS = {
+  1(st) {   // 1.1: Fahrer-Eigenschaften, Depot-Spezialisierung, Auftragsserien
+    for (const x of (st.staff || []).concat(st.applicants || [])) if (x && !x.trait) x.trait = randTrait();
+    for (const d of st.depots || []) if (d && d.spec === undefined) d.spec = null;
+    if (!Array.isArray(st.series)) st.series = [];
+  }
+};
 function migrate(st) { while (st.v < CONFIG.SAVE_VERSION) { const m = MIGRATIONS[st.v]; if (!m) return null; m(st); st.v++; } return st; }
 /* Prüft und ergänzt einen Spielstand (lokal, Import, Cloud). Gibt null zurück, wenn er nicht passt. */
 function validateState(st) {
@@ -2141,6 +2384,10 @@ function validateState(st) {
   if (st.rivals.length !== CONFIG.RIVALS.length) st.rivals = base.rivals;
   if (st.started && !st.depots.length) return null;
   st.events = st.events.filter(e => obj(e) && EVENTS[e.type]);
+  for (const x of st.staff.concat(st.applicants)) if (obj(x) && !CONFIG.TRAITS[x.trait]) x.trait = randTrait();
+  for (const d of st.depots) if (d.spec && !CONFIG.SPECS[d.spec]) d.spec = null;
+  st.series = st.series.filter(x => obj(x) && BIZ[x.src] && BIZ[x.cust] && CONFIG.GOODS[x.g] && isNum(x.bonus));
+  for (const k of Object.keys(st.achievements)) if (!ACH.some(a => a.id === k)) delete st.achievements[k];
   return st;
 }
 /* ---------- Export und Import ---------- */
@@ -2341,6 +2588,12 @@ function applySum(sum) {
   if (sum.deliveries && document.visibilityState === 'visible') sfx('coin');
   if (sum.deliveries || sum.msgs.length || sum.events) frame.wantPanel = true;
 }
+/* Nachrechnen nach Abwesenheit; ab REPORT_MIN gibt es den Tagesbericht statt einzelner Meldungen */
+function catchUp() {
+  const gap = nowT() - S.ecoT, money0 = S.money, sum = tickWorld(nowT());
+  if (gap >= CONFIG.REPORT_MIN * 60000 && (sum.deliveries || sum.msgs.length)) { showReport(Math.min(gap, CONFIG.OFFLINE_MAX_H * 3600000), sum, money0); frame.wantPanel = true; }
+  else applySum(sum);
+}
 function tick() {
   if (!S.started) return;
   const sum = tickWorld(nowT()); applySum(sum);
@@ -2358,7 +2611,7 @@ function frame(now) {
 }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { paused = true; save(); Cloud.flush(); }
-  else { paused = false; if (S.started) { const sum = tickWorld(nowT()); applySum(sum); if (sum.deliveries > 3) toast(`Während du weg warst: ${sum.deliveries} Lieferungen, ${fmtMoney(sum.net)} Umsatz`, 'good'); } renderAll(); }
+  else { paused = false; if (S.started) catchUp(); renderAll(); }
 });
 addEventListener('pagehide', save);
 addEventListener('resize', () => { resize(); dirty = true; });
@@ -2368,7 +2621,7 @@ function init() {
   S = load() || newState();
   resize(); buildTerrain(); buildNetPaths(); fitView();
   if (S.started) {
-    const sum = tickWorld(nowT()); applySum(sum);
+    catchUp();
     if (!S.applicants.length) genApplicants(); if (!S.challenges.list.length) genChallenges(gameDay(nowT()));
     ui.tab = 'cockpit'; const d = S.depots[0]; if (d) centerOn(CITIES[d.city].x, CITIES[d.city].y, fitS * 2.6);
   } else showStart();

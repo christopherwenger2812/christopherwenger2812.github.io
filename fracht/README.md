@@ -36,13 +36,25 @@ Version 1.0.0 ersetzt das frühere „Kurs & Fracht“ an derselben Adresse (/fr
 ## Technik
 
 - Eine einzelne HTML-Datei, Vanilla JS, Canvas 2D, keine externen Bibliotheken. Firebase wird nur für den Cloud-Sync nachgeladen.
-- Spielstand im localStorage (`weitblick_save`), versioniert (SAVE_VERSION 1), mit Prüfung beim Laden, Import und Cloud.
+- Spielstand im localStorage (`weitblick_save`), versioniert (SAVE_VERSION 2), mit Prüfung beim Laden, Import und Cloud.
 - Cloud-Sync über Firebase (Projekt buehne-6fb88, Sammlung `kursfracht`). Der alte Kurs-&-Fracht-Stand in der Cloud wird beim ersten Abgleich überschrieben.
-- Offline-fähig per Service Worker (`sw.js`, Cache `kursfracht-v23`).
+- Offline-fähig per Service Worker (`sw.js`, Cache `kursfracht-v24`).
 - Debug: `CONFIG.DEBUG = true` zeigt die FPS an und stellt `window.WB` bereit.
 
 ## Änderungsprotokoll
 
+- **1.1.0**:
+  - Rückladung: Die Linie schlägt Zusatzstopps im Umkreis von 90 km vor, mit Mehrgewinn und Beladung.
+  - Lieferanten und Abnehmer stehen im Stadtfenster, im Fahrzeug-Detail und im neuen Reiter Aufträge → Waren.
+  - Lieferketten: Wer einen gebremsten Verarbeiter beliefert, bekommt Extra-Ruf. Das Cockpit meldet still stehende Verarbeiter in der Nähe.
+  - Faire KI: fährt alle Warenarten, baut Depots und teilt sich die Nachfrage. Die Linie zeigt den Marktanteil.
+  - 19 Erfolge mit Forschungspunkten.
+  - Fahrer-Eigenschaften (6 Arten). Bestehende Fahrer bekommen eine zufällige.
+  - Tagesbericht ab 10 Minuten Abwesenheit.
+  - Auftragsserien: 3 Aufträge, Bonus wenn alle pünktlich.
+  - Depot-Spezialisierung: Kühlhaus, Umschlagzentrum, Tankhof.
+  - Lade- und Entladezeiten werden überall angezeigt.
+  - Spielstand-Format v2 mit Migration.
 - **1.0.1**: Fahrzeuge zeigen, warum sie fahren (Auftrag, Einzelfahrt, Linie, heimwärts). Vor dem Losschicken einer Einzelfahrt kommt eine Rückfrage mit Strecke und erwartetem Gewinn.
 - **1.0.0**: Komplette Neuentwicklung als Weitblick Logistik.
   - Neue Mechanik: Börse mit Fristen, Linien mit Vorschau und Ampel, Schichtbetrieb, Forschung, Ruf je Kunde, Ereignisse, Tages-Herausforderungen, Wetter, KI-Konkurrenz und Finanzen.
