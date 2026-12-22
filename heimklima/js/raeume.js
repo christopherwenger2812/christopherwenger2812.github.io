@@ -8,7 +8,7 @@ function zeichnen() {
   if (!daten || ziehen) return;
   standZeigen();
   hinweiseZeigen();
-  if (sicht === 'raeume') raeumeZeichnen(); else if (sicht === 'statistik') statistikZeichnen(); else if (sicht !== 'seiten') seiteZeichnen();
+  if (sicht === 'raeume') raeumeZeichnen(); else if (sicht === 'statistik') statistikZeichnen(); else if (sicht === 'draussen') draussenZeichnen(); else if (sicht !== 'seiten') seiteZeichnen();
   szenenZeigen();
   blattZeichnen();
 }
@@ -22,7 +22,7 @@ function teilZeichnen(r) {
   if (sicht !== 'raeume' && blattRaum !== r.name) return zeichnen();
   const alt = document.getElementById('raum-' + encodeURIComponent(r.name));
   if (alt) alt.replaceWith(alt.classList.contains('plan-raum') ? planKachel(r) : raumZeile(r));
-  else if (sicht !== 'raeume') seiteZeichnen();
+  else if (sicht !== 'raeume' && sicht !== 'draussen') seiteZeichnen();
   blattZeichnen();
   standZeigen(); hinweiseZeigen();
 }
@@ -99,13 +99,21 @@ const FLAMME = () => symbol('M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-3 2-4 2-7 2 1 3
 const BIRNE = () => symbol('M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z', 'birne');
 
 /* Zeile der Liste: Name, Lage, Temperatur, Skala. Antippen öffnet das Blatt. */
+/* Wohlfühl-Ampel und Wand-Feuchte je Raum (Rechnung in gemeinsam.js) */
+const AMPEL_TEXT = { gruen: 'Wohlfühlen: gut', gelb: 'Wohlfühlen: geht so', rot: 'Wohlfühlen: schlecht' };
+function wohlfuehl(r) { return hkWohlfuehl(r.temp, r.feuchte); }
+function wandRisiko(r) { return aussen && r.feuchte !== null ? hkWand(r.temp, r.feuchte, aussen.temp) : null; }
+function ampelPunkt(r) {
+  const w = wohlfuehl(r);
+  return w ? h('span', { class: 'ampel', 'data-ampel': w.ampel, role: 'img', 'aria-label': 'Wohlfühlen: ' + w.text, title: w.text }) : null;
+}
 function raumZeile(r) {
   const lage = raumLage(r), unter = raumUnterzeile(r);
   const lampenAn = r.lampen.filter(g => g.an).length, offline = r.liste.some(g => !g.online);
   return h('button', { class: 'raum', type: 'button', id: 'raum-' + encodeURIComponent(r.name), 'data-lage': lage.art, 'data-k': 'raum:' + r.name,
     'aria-label': r.name + (r.temp !== null ? ', ' + grad(r.temp) + ' °C' : '') + ', ' + unter + (lampenAn ? ', ' + lampenAn + (lampenAn === 1 ? ' Lampe an' : ' Lampen an') : '') + (offline ? ', ein Gerät offline' : ''),
     onclick: () => raumOeffnen(r.name) },
-    h('span', { class: 'raum-text' }, h('span', { class: 'raum-name' }, r.name),
+    h('span', { class: 'raum-text' }, h('span', { class: 'raum-name' }, r.name, ampelPunkt(r)),
       h('span', { class: 'lage' }, unter, r.heizt ? FLAMME() : null, lampenAn ? h('span', { class: 'lampen-an' }, BIRNE(), String(lampenAn)) : null, offline ? h('span', { class: 'aus' }, 'offline') : null)),
     r.temp !== null ? h('span', { class: 'temp zahl' }, grad(r.temp), h('small', {}, '°')) : h('span', { class: 'temp zahl leer' }, '–'),
     skala(r));
@@ -176,6 +184,16 @@ $('blattZu').addEventListener('click', () => $('dlgRaum').close());
 /* Tippen auf den abgedunkelten Rand schließt das Blatt */
 $('dlgRaum').addEventListener('click', e => { if (e.target === $('dlgRaum')) $('dlgRaum').close(); });
 
+/* Wohlfühlen und Schimmelrisiko an der kältesten Stelle der Außenwand */
+function klimaZeile(r) {
+  const w = wohlfuehl(r), wand = wandRisiko(r);
+  if (!w && !wand) return null;
+  return h('div', { class: 'klima-zeile karte-innen' },
+    w ? h('p', {}, ampelPunkt(r), h('b', {}, w.text.charAt(0).toUpperCase() + w.text.slice(1)), ' ', h('span', { class: 'leise' }, 'aus ' + grad(r.temp) + ' °C' + (r.feuchte !== null ? ' und ' + Math.round(r.feuchte) + ' % Feuchte' : ''))) : null,
+    wand ? h('p', { class: 'klein', 'data-stufe': wand.stufe },
+      wand.stufe === 'gefahr' ? 'Schimmelgefahr an kalten Stellen: ' : wand.stufe === 'achtung' ? 'Kalte Stellen werden feucht: ' : 'Kalte Stellen trocken genug: ',
+      'In Ecken und an der Fensterlaibung ist es bei ' + grad(aussen.temp) + ' °C draußen etwa ' + grad(wand.wand) + ' °C kalt, dort ' + wand.rhWand + ' % Feuchte. Schimmel ab 80 %, das heißt hier ab ' + wand.grenze + ' % Raumfeuchte.') : null);
+}
 function raumBlatt(r) {
   const lage = raumLage(r), w = wunschFuer(r.name);
   const seit = r.offen.length ? fensterSeit(r) : null;
@@ -190,6 +208,7 @@ function raumBlatt(r) {
         r.feuchte !== null ? h('span', { class: r.feucht ? 'offen' : '' }, h('b', {}, Math.round(r.feuchte) + ' %'), ' Feuchte' + (r.feucht ? ', lüften' : '')) : null,
         h('span', {}, w ? 'Wunsch ' + (w.min === w.max ? grad(w.min) : grad(w.min) + ' bis ' + grad(w.max)) + ' °C' : 'Kein Wunsch eingestellt'))) : null,
     skala(r, true),
+    klimaZeile(r),
     verlauf ? h('div', { class: 'blatt-verlauf' }, verlaufDiagramm(r.name, 24)) : null,
     r.therms.length ? h('section', { class: 'gruppe', 'aria-label': 'Heizkörper' }, r.therms.map(thermKarte)) : null,
     r.lampen.length ? h('section', { class: 'gruppe', 'aria-label': 'Lampen' }, r.lampen.map(lampenKarte),
@@ -352,11 +371,15 @@ function hinweiseSammeln() {
   if (fehlerMeldung) dazu('alarm', 'Keine Verbindung', fehlerMeldung);
   if (daten) for (const r of daten.raeume.filter(x => x.offen.length && x.heizt))
     dazu('alarm', r.name + ': Fenster offen, heizt', 'Fenster offen im ' + r.name + ' (' + r.offen.map(g => g.name).join(', ') + '), die Heizung läuft dort. Fenster schließen oder Soll senken.', r.name);
+  for (const p of wartungFaellig()) dazu('warm', 'Wartung: ' + p.titel, 'Wartung fällig: ' + p.titel + ' (' + wartungRegel(p) + '). Unter Einstellungen → Wartung abhaken.');
   if (scriptAlt) dazu('alarm', 'Google-Script veraltet', 'Das Google-Script ist veraltet. Unter Einstellungen → Google-Script den Code neu kopieren, im Editor ersetzen und eine neue Version bereitstellen.');
   if (!daten) return li;
   for (const r of daten.raeume) {
     if (r.name === 'Ohne Raum') continue;
     const seit = schimmel.raeume[r.name];
+    const wand = wandRisiko(r);
+    if (wand && wand.stufe === 'gefahr' && !seit && !r.offen.length)
+      dazu('warm', r.name + ': Schimmelgefahr an kalten Stellen', 'Schimmelgefahr im ' + r.name + ': In Ecken und an der Fensterlaibung liegt die Feuchte bei etwa ' + wand.rhWand + ' %. Unter ' + wand.grenze + ' % Raumfeuchte bleibt es dort trocken. Lüften und den Raum nicht auskühlen lassen.', r.name);
     if (seit) { dazu('warm', r.name + ': zu feucht', 'Zu feucht im ' + r.name + ': seit ' + seitText(Date.now() - seit) + ' über ' + schimmel.grenze + ' % Luftfeuchte. Stoßlüften und den Raum nicht auskühlen lassen.', r.name); continue; }
     if (!r.feucht || r.offen.length) continue;
     const rat = lueftRat(r), kurz = r.name + ': ' + Math.round(r.feuchte) + ' % Feuchte';

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="app-version" content="2026.12.22-6">
+<meta name="app-version" content="2026.12.22-8">
 <!-- Nur das Google-Script (leitet auf googleusercontent weiter) und Firebase (Anmeldung, Token, Datenbank) dürfen angesprochen werden.
      script-src ohne 'unsafe-inline': Code kommt nur aus den eigenen Dateien, eingeschleustes Inline-Script läuft nicht.
      style-src braucht 'unsafe-inline' weiter für style-Attribute im Markup (harmlos, kein Code). -->
@@ -168,6 +168,22 @@
       <div id="wunschListe" style="margin-top:6px"></div>
     </div>
 
+    <!-- Wartung: Liste im Script, auf allen Geräten gleich; fällige Punkte auch per Telegram -->
+    <div class="karte" id="wartungKarte" data-seite="wartung" hidden>
+      <h2>Wartung</h2>
+      <p class="leise klein" style="margin-top:4px">Was regelmäßig zu tun ist. Fällige Punkte stehen oben in Heimklima und kommen per Telegram (ab 9 Uhr, danach höchstens einmal pro Woche) mit Knopf „Erledigt“.</p>
+      <div id="wartungListe" style="margin-top:6px"></div>
+      <details class="geraete" id="wartungNeu" style="margin-top:10px">
+        <summary>Punkt hinzufügen</summary>
+        <form id="wartungForm" autocomplete="off" style="display:grid;gap:10px;margin-top:10px">
+          <label class="feld"><span>Was</span><input type="text" id="waTitel" maxlength="60" placeholder="z. B. Rauchmelder testen"></label>
+          <label class="feld"><span>Wann</span><select id="waWann"></select></label>
+          <div class="zeile"><button class="knopf" type="submit" id="btnWaNeu">Hinzufügen</button></div>
+        </form>
+      </details>
+      <p class="meldung" id="mWa" role="status" style="margin-top:8px"></p>
+    </div>
+
     <!-- Verlauf im Script: sammelt auch, wenn die App auf keinem Gerät offen ist -->
     <div class="karte" id="sammelnKarte" data-seite="sammeln" hidden>
       <h2>Verlauf und Statistik im Script</h2>
@@ -291,7 +307,7 @@
 
     <div class="karte" id="autoKarte" data-seite="auto" hidden>
       <h2>Automationen</h2>
-      <p class="leise klein" style="margin-top:4px">Aus der Tuya-App. Hier nur ein- und ausschalten; was sie tun, stellst du in der Tuya-App ein.</p>
+      <p class="leise klein" style="margin-top:4px">Aus der Tuya-App. Tipp auf einen Namen, um zu sehen, wann sie auslöst und was sie tut. Ändern geht nur in der Tuya-App.</p>
       <div id="autoListe" style="margin-top:6px"></div>
     </div>
 
@@ -352,7 +368,14 @@
       <div class="karte" id="statGas" data-tab="gas"><h2>Gas je Heizgradtag</h2>
         <p class="leise klein" style="margin-top:4px">Aus deinen Gaszählerständen in Tagwerk, verrechnet mit der Außentemperatur. Ein Heizgradtag zählt, wie kalt ein Tag war (20 °C minus Tagesmittel, nur Tage unter 15 °C). So vergleichst du kalte und milde Zeiträume fair.</p>
         <div id="gasInhalt"></div></div>
+      <div class="karte" id="statKosten" data-tab="gas" hidden><h2>Heizkosten</h2>
+        <div id="kostenInhalt"></div>
+        <div id="vorjahrInhalt"></div></div>
       <div class="karte" id="statGesund" data-tab="geraete"><h2>Gerätezustand</h2><p class="leise klein" style="margin-top:4px">Batterie mit grober Prognose, Aussetzer der letzten 14 Tage, Tuya-Testzeitraum</p><div id="ablaufInfo"></div><div id="gesundListe"></div></div>
+    </div>
+
+    <div id="draussenAnsicht" hidden>
+      <div id="draussenInhalt"></div>
     </div>
 
     <div id="seitenAnsicht" hidden>
@@ -375,6 +398,7 @@
 <!-- Navigation unten: in Daumenreichweite -->
 <nav class="unten" id="unten" aria-label="Bereiche" hidden>
   <button type="button" data-nav="raeume"><span class="pille"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span>Räume</button>
+  <button type="button" data-nav="draussen"><span class="pille"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-8A6 6 0 0 1 18 9.5a4.3 4.3 0 0 1-.5 8.5z"/></svg></span>Draußen</button>
   <button type="button" data-nav="statistik"><span class="pille"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M6 15l4-5 3 3 5-7"/></svg></span>Statistik</button>
   <button type="button" data-nav="seiten"><span class="pille"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg></span>Seiten</button>
   <button type="button" data-nav="einst" id="btnEinst"><span class="pille"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span>Einstellungen</button>
@@ -427,6 +451,7 @@
 <script src="js/statistik.js"></script>
 <script src="js/seiten.js"></script>
 <script src="js/dienste.js"></script>
+<script src="js/draussen.js"></script>
 <script src="js/abgleich.js"></script>
 <script src="js/start.js"></script>
 </body>

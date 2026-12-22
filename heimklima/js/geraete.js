@@ -140,7 +140,7 @@ async function laden(manuell) {
     if (err.zugang) { schluesselAbgelehnt(); zeigeEinrichtung(); meldung('m2', err.message, 'fehler'); }
   } finally { laedt = false; $('btnLaden').classList.remove('dreht'); $('btnLaden').disabled = false; }
 }
-$('btnLaden').addEventListener('click', () => laden(true));
+$('btnLaden').addEventListener('click', () => { laden(true); if (sicht === 'draussen') draussenLaden(true); });
 
 /* Nach einem Befehl dauert es ein paar Sekunden, bis Tuya den neuen Stand meldet.
    Mehrere Befehle kurz hintereinander lösen nur einen Abruf aus. */

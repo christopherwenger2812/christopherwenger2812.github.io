@@ -27,8 +27,9 @@ function zeigeEinrichtung() {
   $('tgKarte').hidden = !(verbunden && hat);
   $('klimaKarte').hidden = $('warnKarte').hidden = !(verbunden && hat);
   $('fensterAutoKarte').hidden = !(verbunden && hat);
+  $('wartungKarte').hidden = !(verbunden && hat);
   $('ablaufZeile').hidden = !(verbunden && hat);
-  if (verbunden && hat) { sammelnStandHolen(); tgStandHolen(); tuyaAutoPruefen(); klimaLaden(); zustandLaden(); fensterAutosLaden(); }
+  if (verbunden && hat) { sammelnStandHolen(); tgStandHolen(); tuyaAutoPruefen(); klimaLaden(); zustandLaden(); fensterAutosLaden(); wartungLaden(); }
   $('btnFertig').textContent = daten ? 'Zurück' : 'Zu den Räumen';
   /* Ist alles eingerichtet, schrumpfen die Schritte auf eine Zeile mit „Ändern“ */
   const alles = verbunden && hat;
@@ -87,6 +88,10 @@ const EINST_SEITEN = [
     return t.an && t.fehler ? ['offen', 'Fehler'] : t.an ? ['gut', 'Verbunden'] : ['aus', 'Warnung aus']; } },
   { key: 'warnungen', titel: 'Warnungen', text: () => !klima ? ['', ''] : ['', klima.grenze + ' %, ' + grad(klima.warn.kaelte).replace(',0', '') + ' °C'] },
   { key: 'klima', titel: 'Wetter', text: () => !klima ? ['', ''] : ['', klima.ort.replace(/\s*\(.*\)$/, '')] },
+  { gruppe: 'Haus', key: 'wartung', titel: 'Wartung', text: () => {
+    if (!wartung) return ['', ''];
+    const n = wartungFaellig().length;
+    return n ? ['offen', n === 1 ? '1 fällig' : n + ' fällig'] : ['gut', 'Alles erledigt']; } },
   { gruppe: 'Daten', key: 'sammeln', titel: 'Verlauf und Statistik', text: () => {
     const an = !!(sammelnInfo && sammelnInfo.an);
     return !sammelnInfo ? ['', ''] : an && sammelnInfo.fehler ? ['offen', 'Fehler'] : an ? ['gut', 'An'] : ['aus', 'Aus']; } }

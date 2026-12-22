@@ -56,3 +56,67 @@ function hkRaumWerte(geraete) {
   }
   return aus;
 }
+
+/* ---------- Luftfeuchte und Wände ----------
+   Sättigungsdampfdruck nach Magnus (hPa) – Grundlage für Taupunkt, absolute Feuchte
+   und die Feuchte direkt an einer kalten Wand. */
+function hkSaettigung(t) { return 6.112 * Math.exp(17.62 * t / (243.12 + t)); }
+/* Gramm Wasser je m³ Luft. Draußen und drinnen vergleichbar, anders als die relative
+   Feuchte: kalte Luft mit 90 % trägt oft weniger Wasser als warme mit 50 %. */
+function hkAbsFeuchte(t, rh) { return 216.7 * (rh / 100 * hkSaettigung(t)) / (273.15 + t); }
+function hkTaupunkt(t, rh) { var a = Math.log(Math.max(rh, 1) / 100 * hkSaettigung(t) / 6.112); return 243.12 * a / (17.62 - a); }
+
+/* Wie kalt die Außenwand innen ist und wie feucht die Luft direkt daran.
+   fRsi ist der Temperaturfaktor der Wand: 0,7 passt zu einem teilsanierten Haus
+   (80er bis 2000er, Mindestwert der DIN 4108-2 an Wärmebrücken); ungedämmter
+   Altbau liegt eher bei 0,6, gut gedämmter Neubau bei 0,8 und mehr.
+   Schimmel wächst, wenn die Feuchte an der Wand länger über 80 % liegt. */
+var HK_FRSI = 0.7;
+function hkWand(ti, rh, te, frsi) {
+  if (ti === null || rh === null || te === null || !isFinite(ti) || !isFinite(rh) || !isFinite(te) || te >= ti) return null;
+  var f = frsi || HK_FRSI, wand = ti - (1 - f) * (ti - te);
+  var rhWand = Math.min(100, rh * hkSaettigung(ti) / hkSaettigung(wand));
+  var grenze = 80 * hkSaettigung(wand) / hkSaettigung(ti);                 // Raumfeuchte, ab der es an der Wand kritisch wird
+  return { wand: Math.round(wand * 10) / 10, rhWand: Math.round(rhWand), grenze: Math.round(grenze),
+           stufe: rhWand >= 80 ? 'gefahr' : rhWand >= 70 ? 'achtung' : 'gut' };
+}
+
+/* Wohlfühl-Stufe aus Temperatur und Feuchte, angelehnt an das Behaglichkeitsfeld
+   nach Leusden/Freymark (etwa 19–23 °C bei 35–65 %). Gibt die wichtigste Abweichung
+   zurück; ampel: gruen, gelb, rot. */
+function hkWohlfuehl(t, rh) {
+  if (t === null || !isFinite(t)) return null;
+  var r = rh === null || !isFinite(rh) ? null : rh;
+  if (t < 16) return { text: 'kalt', ampel: 'rot' };
+  if (r !== null && r > 70) return { text: t >= 22 ? 'schwül' : 'zu feucht', ampel: 'rot' };
+  if (t > 26) return { text: 'zu warm', ampel: 'rot' };
+  if (r !== null && r < 30) return { text: 'zu trocken', ampel: 'rot' };
+  if (t < 18) return { text: 'kühl', ampel: 'gelb' };
+  if (r !== null && r > 65) return { text: t >= 22 ? 'etwas schwül' : 'etwas feucht', ampel: 'gelb' };
+  if (r !== null && r < 35) return { text: 'etwas trocken', ampel: 'gelb' };
+  if (t > 24) return { text: 'warm', ampel: 'gelb' };
+  return { text: 'behaglich', ampel: 'gruen' };
+}
+
+/* ---------- Wartung ----------
+   Ein Punkt hat entweder einen festen Monat (jedes Jahr, etwa „Heizkörper entlüften“
+   im Oktober) oder einen Abstand in Monaten ab dem letzten Erledigen. Tage als
+   'JJJJ-MM-TT'. Gibt den Tag zurück, ab dem der Punkt fällig ist. */
+function hkTagPlusMonate(tag, monate) {
+  var d = new Date(tag + 'T12:00:00Z'), m = d.getUTCMonth() + monate, j = d.getUTCFullYear() + Math.floor(m / 12);
+  m = ((m % 12) + 12) % 12;
+  var letzter = new Date(Date.UTC(j, m + 1, 0)).getUTCDate();
+  return j + '-' + (m < 9 ? '0' : '') + (m + 1) + '-' + ('0' + Math.min(d.getUTCDate(), letzter)).slice(-2);
+}
+function hkWartungFaellig(p, heute) {
+  if (p.monat >= 1 && p.monat <= 12) {
+    /* Fester Monat: der jüngste Monatserste bis heute, außer es ist schon in den
+       6 Monaten davor erledigt – dann der im nächsten Jahr */
+    var j = Number(heute.slice(0, 4)), mm = (p.monat < 10 ? '0' : '') + p.monat;
+    var stichtag = j + '-' + mm + '-01';
+    if (stichtag > heute) stichtag = (j - 1) + '-' + mm + '-01';
+    if (p.zuletzt && p.zuletzt >= hkTagPlusMonate(stichtag, -6)) stichtag = (Number(stichtag.slice(0, 4)) + 1) + '-' + mm + '-01';
+    return stichtag;
+  }
+  return p.zuletzt ? hkTagPlusMonate(p.zuletzt, Math.max(1, p.monate || 12)) : heute;
+}

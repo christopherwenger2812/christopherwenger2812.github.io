@@ -20,7 +20,7 @@
  * Telegram-Befehle → Auslöser → Telegram.
  */
 
-var VERSION_ = '2026.12.22-6';
+var VERSION_ = '2026.12.22-8';
 
 function doGet(e) {
   return out_({ ok: true, app: 'heimklima', version: VERSION_ });
@@ -177,6 +177,10 @@ function aktion_(p) {
     case 'tgsofort':      return tgSofortSchalten_(p);
     case 'automationen':  return automationen_();
     case 'automation':    return automation_(p);
+    case 'draussen':      return draussen_();
+    case 'wartung':       return out_({ ok: true, wartung: wartungStand_() });
+    case 'wartungspeichern': case 'wartungloeschen': case 'wartungerledigt': case 'wartungzurueck': return wartungAktion_(p);
+    case 'autodetail':    return autoDetail_(p);
     case 'protokoll':     return protokoll_(p);
     case 'statistik':     return statistik_();
     case 'heizplan':      return heizplan_(p);
@@ -555,6 +559,44 @@ function automationen_() {
   }).filter(function (a) { return /^[A-Za-z0-9]{1,40}$/.test(a.id); });
   CacheService.getScriptCache().put('TUYA_AUTOS', JSON.stringify(aus.map(function (a) { return a.id; })), 21600);
   return out_({ ok: true, automationen: aus });
+}
+/* Was eine Automation tut, zum Anzeigen in der App. Nur lesen, nur auf Antippen
+   (ein Tuya-Abruf je Automation, 10 Minuten gemerkt). Zurück kommen nur einfache
+   Werte – Texte daraus macht die App, weil sie die Gerätenamen kennt. */
+function autoWert_(v) { return typeof v === 'number' || typeof v === 'boolean' ? v : String(v == null ? '' : v).slice(0, 40); }
+function autoDetail_(p) {
+  var id = String(p.id || ''), cache = CacheService.getScriptCache(), bekannt = [];
+  if (!/^[A-Za-z0-9]{1,40}$/.test(id)) return out_({ ok: false, error: 'Automation unbekannt.' });
+  var alt = cache.get('AUTO_D_' + id);
+  if (alt && !p.neu) { try { return out_({ ok: true, automation: JSON.parse(alt) }); } catch (e) {} }
+  try { bekannt = JSON.parse(cache.get('TUYA_AUTOS') || '[]'); } catch (e) {}
+  if (bekannt.indexOf(id) === -1) { automationen_(); try { bekannt = JSON.parse(cache.get('TUYA_AUTOS') || '[]'); } catch (e) {} }
+  if (bekannt.indexOf(id) === -1) return out_({ ok: false, error: 'Diese Automation gibt es in Tuya nicht mehr.' });
+  var det = tuya_('GET', '/v1.0/homes/' + heimId_() + '/automations/' + id, null) || {};
+  var bed = (det.conditions || []).slice(0, 20).map(function (c) {
+    var ex = c.expr || (c.display && c.display.expr) || {}, di = c.display || {}, typ = Number(c.entity_type);
+    if (typ === 6) return { art: 'zeit', tage: String(ex.loops || '1111111').slice(0, 7), zeit: String(ex.time || '').slice(0, 5) };
+    if (typ === 1) return { art: 'geraet', id: String(c.entity_id || '').slice(0, 40), code: String(di.code || '').slice(0, 40), op: String(di.operator || '==').slice(0, 4), wert: autoWert_(di.value) };
+    if (typ === 3) return { art: 'wetter', code: String(di.code || '').slice(0, 40), op: String(di.operator || '==').slice(0, 4), wert: autoWert_(di.value) };
+    return { art: 'sonst', typ: typ };
+  });
+  var akt = (det.actions || []).slice(0, 30).map(function (x) {
+    var ep = x.executor_property || {}, art = String(x.action_executor || '');
+    if (art === 'delay') return { art: 'warten', min: (Number(ep.hours) || 0) * 60 + (Number(ep.minutes) || 0), sek: Number(ep.seconds) || 0 };
+    if (art === 'ruleTrigger') return { art: 'szene', id: String(x.entity_id || '').slice(0, 40), name: String(x.entity_name || '').slice(0, 60) };
+    if (art === 'ruleEnable' || art === 'ruleDisable') return { art: art === 'ruleEnable' ? 'autoAn' : 'autoAus', id: String(x.entity_id || '').slice(0, 40), name: String(x.entity_name || '').slice(0, 60) };
+    if (art === 'dpIssue' || art === 'deviceGroupDpIssue' || (!art && x.entity_id && Object.keys(ep).length)) {   // ohne Angabe: wie Gerätebefehl
+      var werte = []; for (var code in ep) if (werte.length < 6) werte.push({ code: String(code).slice(0, 40), wert: autoWert_(ep[code]) });
+      return { art: 'geraet', id: String(x.entity_id || '').slice(0, 40), name: String(x.entity_name || '').slice(0, 60), werte: werte };
+    }
+    return { art: 'sonst', was: art.slice(0, 30) };
+  });
+  var vor = (det.preconditions || []).filter(function (v) { return v && v.cond_type === 'timeCheck'; }).slice(0, 1).map(function (v) {
+    var d = v.display || {}; return { von: String(d.start || '').slice(0, 5), bis: String(d.end || '').slice(0, 5), tage: String(d.loops || '1111111').slice(0, 7) };
+  })[0] || null;
+  var o = { id: id, name: String(det.name || '').slice(0, 60), an: det.enabled !== false, alle: Number(det.match_type) === 2, bedingungen: bed, aktionen: akt, zeitraum: vor };
+  cache.put('AUTO_D_' + id, JSON.stringify(o), 600);
+  return out_({ ok: true, automation: o });
 }
 function automation_(p) {
   var id = String(p.id || ''), bekannt = [];
@@ -1052,7 +1094,7 @@ function wetterOrtSetzen_(p) {
   if (!t || !isFinite(t.latitude) || !isFinite(t.longitude)) return out_({ ok: false, error: 'Diesen Ort kennt die Wettersuche nicht. Bitte den Ortsnamen ohne Postleitzahl eingeben.' });
   var o = { name: String(t.name || name).slice(0, 60) + (t.admin1 ? ' (' + String(t.admin1).slice(0, 40) + ')' : ''), lat: Math.round(t.latitude * 10000) / 10000, lon: Math.round(t.longitude * 10000) / 10000 };
   eigenSetzen_('WETTER_ORT', o);
-  CacheService.getScriptCache().remove('WETTER');
+  CacheService.getScriptCache().removeAll(['WETTER', 'VORHERSAGE', 'LUFT']);
   speicherSchreiben_('GRADTAGE', {});                                 // Gradtage gelten für den alten Ort
   return out_({ ok: true, klima: klimaStand_() });
 }
@@ -1098,6 +1140,151 @@ function schimmelGrenzeSetzen_(p) {
   PropertiesService.getScriptProperties().setProperty('SCHIMMEL_GRENZE', String(g));
   return out_({ ok: true, klima: klimaStand_() });
 }
+
+/* ---------- Draußen ----------
+   Für die Seite „Draußen“ der App: Vorhersage (48 Std., stündlich), Luftqualität und
+   Pollen von Open-Meteo sowie amtliche Warnungen des Deutschen Wetterdienstes. Alles
+   ohne Tuya. Gemerkt: Vorhersage 30 Min., Luft 60 Min., Warnungen 10 Min. – die App
+   kann so oft fragen, wie sie will. */
+function holenJson_(url) {
+  var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: false });
+  if (res.getResponseCode() !== 200) throw new Error('Abruf fehlgeschlagen (' + res.getResponseCode() + ')');
+  return JSON.parse(res.getContentText() || '{}') || {};
+}
+function gemerkt_(schl, sek, fn) {
+  var cache = CacheService.getScriptCache(), alt = cache.get(schl);
+  if (alt) { try { return JSON.parse(alt); } catch (e) {} }
+  var w = fn(), t = JSON.stringify(w);
+  if (t.length < 95000) cache.put(schl, t, sek);
+  return w;
+}
+var zahlOderNull_ = function (x) { var n = Number(x); return x === null || x === undefined || !isFinite(n) ? null : Math.round(n * 10) / 10; };
+function vorhersage_() {
+  var o = wetterOrt_();
+  return gemerkt_('VORHERSAGE', 1800, function () {
+    var d = holenJson_('https://api.open-meteo.com/v1/forecast?latitude=' + o.lat + '&longitude=' + o.lon +
+      '&hourly=temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,wind_speed_10m,wind_gusts_10m,weather_code' +
+      '&forecast_days=2&timezone=Europe%2FBerlin').hourly || {};
+    return (d.time || []).slice(0, 48).map(function (t, i) {
+      return { t: String(t).slice(0, 16), temp: zahlOderNull_((d.temperature_2m || [])[i]), rh: zahlOderNull_((d.relative_humidity_2m || [])[i]),
+               regenP: zahlOderNull_((d.precipitation_probability || [])[i]), regen: zahlOderNull_((d.precipitation || [])[i]),
+               wind: zahlOderNull_((d.wind_speed_10m || [])[i]), boe: zahlOderNull_((d.wind_gusts_10m || [])[i]), code: zahlOderNull_((d.weather_code || [])[i]) };
+    });
+  });
+}
+var POLLEN_ = { alder_pollen: 'Erle', birch_pollen: 'Birke', grass_pollen: 'Gräser', mugwort_pollen: 'Beifuß', ragweed_pollen: 'Ambrosia' };
+function luft_() {
+  var o = wetterOrt_();
+  return gemerkt_('LUFT', 3600, function () {
+    var d = holenJson_('https://air-quality-api.open-meteo.com/v1/air-quality?latitude=' + o.lat + '&longitude=' + o.lon +
+      '&hourly=european_aqi,pm2_5,pm10,' + Object.keys(POLLEN_).join(',') + '&forecast_days=2&timezone=Europe%2FBerlin').hourly || {};
+    return (d.time || []).slice(0, 48).map(function (t, i) {
+      var p = {}; for (var k in POLLEN_) p[POLLEN_[k]] = zahlOderNull_((d[k] || [])[i]);
+      return { t: String(t).slice(0, 16), aqi: zahlOderNull_((d.european_aqi || [])[i]), pm25: zahlOderNull_((d.pm2_5 || [])[i]), pm10: zahlOderNull_((d.pm10 || [])[i]), pollen: p };
+    });
+  });
+}
+
+/* DWD: erst einmal herausfinden, in welcher Gemeinde (Warnzelle) der Wetterort liegt.
+   Die Achsenreihenfolge der Koordinaten ist beim DWD-Geoserver nicht eindeutig
+   dokumentiert, deshalb beide Reihenfolgen. Ergebnis gemerkt, bis der Ort wechselt. */
+var DWD_WFS_ = 'https://maps.dwd.de/geoserver/dwd/ows?service=WFS&version=2.0.0&request=GetFeature&outputFormat=application/json&typeName=';
+function feld_(props, name) { for (var k in props) if (k.toUpperCase() === name) return props[k]; return null; }
+function warnZelle_() {
+  var o = wetterOrt_(), schl = o.lat + ',' + o.lon, z = eigen_('WARN_ZELLE', null);
+  if (z && z.ort === schl && z.id) return z;
+  if (z && z.ort === schl && z.bis > Date.now()) return null;          // nichts gefunden: erst morgen wieder suchen
+  var ebenen = [['dwd:Warngebiete_Gemeinden', 'g'], ['dwd:Warngebiete_Kreise', 'k']], punkte = ['POINT(' + o.lat + ' ' + o.lon + ')', 'POINT(' + o.lon + ' ' + o.lat + ')'];
+  for (var i = 0; i < ebenen.length; i++) for (var j = 0; j < punkte.length; j++) {
+    try {
+      var d = holenJson_(DWD_WFS_ + ebenen[i][0] + '&propertyName=WARNCELLID,NAME&count=3&CQL_FILTER=' + encodeURIComponent('INTERSECTS(THE_GEOM,' + punkte[j] + ')'));
+      var f = (d.features || [])[0], id = f && String(feld_(f.properties || {}, 'WARNCELLID') || '');
+      if (/^\d{6,12}$/.test(id)) { z = { ort: schl, id: id, name: String(feld_(f.properties, 'NAME') || '').slice(0, 60), ebene: ebenen[i][1] }; eigenSetzen_('WARN_ZELLE', z); return z; }
+    } catch (e) {}
+  }
+  eigenSetzen_('WARN_ZELLE', { ort: schl, id: '', bis: Date.now() + 86400000 });
+  return null;
+}
+var DWD_STUFE_ = { Minor: 1, Moderate: 2, Severe: 3, Extreme: 4 };
+function dwdWarnungen_() {
+  var z = warnZelle_();
+  if (!z) return { ort: null, liste: [], fehler: 'Für deinen Wetterort hat der DWD-Server keine Warnzelle gefunden.' };
+  return gemerkt_('DWD_' + z.id, 600, function () {
+    var d = holenJson_(DWD_WFS_ + (z.ebene === 'k' ? 'dwd:Warnungen_Landkreise' : 'dwd:Warnungen_Gemeinden') +
+      '&propertyName=EVENT,HEADLINE,DESCRIPTION,INSTRUCTION,SEVERITY,ONSET,EXPIRES&CQL_FILTER=' + encodeURIComponent("WARNCELLID='" + z.id + "'"));
+    var gesehen = {}, liste = [];
+    (d.features || []).forEach(function (f) {
+      var p = f.properties || {}, kopf = String(feld_(p, 'HEADLINE') || feld_(p, 'EVENT') || '').slice(0, 120), ab = String(feld_(p, 'ONSET') || '').slice(0, 25);
+      if (!kopf || gesehen[kopf + ab]) return;
+      gesehen[kopf + ab] = 1;
+      liste.push({ kopf: kopf, ereignis: String(feld_(p, 'EVENT') || '').slice(0, 60), text: String(feld_(p, 'DESCRIPTION') || '').slice(0, 600),
+                   rat: String(feld_(p, 'INSTRUCTION') || '').slice(0, 400), stufe: DWD_STUFE_[feld_(p, 'SEVERITY')] || 1,
+                   ab: Date.parse(ab) || null, bis: Date.parse(String(feld_(p, 'EXPIRES') || '')) || null });
+    });
+    liste.sort(function (a, b) { return b.stufe - a.stufe || (a.ab || 0) - (b.ab || 0); });
+    return { ort: z.name, liste: liste.slice(0, 8), fehler: '' };
+  });
+}
+function draussen_() {
+  var aus = { ok: true, ort: wetterOrt_().name, jetzt: wetter_(), stunden: [], luft: [], warnungen: { ort: null, liste: [], fehler: '' } };
+  /* Jeder Teil für sich: fällt der DWD aus, kommen Vorhersage und Pollen trotzdem */
+  try { aus.stunden = vorhersage_(); } catch (e) { aus.vorhersageFehler = 'Vorhersage gerade nicht abrufbar.'; }
+  try { aus.luft = luft_(); } catch (e) { aus.luftFehler = 'Luftqualität gerade nicht abrufbar.'; }
+  try { aus.warnungen = dwdWarnungen_(); } catch (e) { aus.warnungen = { ort: null, liste: [], fehler: 'DWD-Warnungen gerade nicht abrufbar.' }; }
+  return out_(aus);
+}
+
+/* ---------- Wartung ----------
+   Liste in der Script-Eigenschaft WARTUNG, damit sie auf allen Geräten gleich ist.
+   Fällige Punkte kommen per Telegram (ab 9 Uhr, danach höchstens alle 7 Tage
+   wieder) mit Knopf „Erledigt“. Fälligkeit rechnet gemeinsam.js (hkWartungFaellig). */
+var WARTUNG_VORGABE_ = [
+  { id: 'entlueften', titel: 'Heizkörper entlüften', monat: 10, monate: 12 },
+  { id: 'kalibrieren', titel: 'Thermostate kalibrieren', monat: 9, monate: 12 },
+  { id: 'batterien', titel: 'Batterien prüfen', monat: 0, monate: 6 }
+];
+function wartungLesen_() {
+  var l = eigen_('WARTUNG', null);
+  if (!Array.isArray(l)) l = WARTUNG_VORGABE_.map(function (p) { return { id: p.id, titel: p.titel, monat: p.monat, monate: p.monate, zuletzt: '', verlauf: [] }; });
+  return l.filter(function (p) { return p && /^[a-z0-9]{1,20}$/.test(p.id); });
+}
+function wartungStand_() {
+  var heute = tag_(Date.now());
+  return wartungLesen_().map(function (p) { return { id: p.id, titel: p.titel, monat: p.monat, monate: p.monate, zuletzt: p.zuletzt, verlauf: p.verlauf || [], faellig: hkWartungFaellig(p, heute) }; });
+}
+function wartungAktion_(p) {
+  var l = wartungLesen_(), heute = tag_(Date.now()), was = String(p.action);
+  var punkt = l.filter(function (x) { return x.id === String(p.id || ''); })[0];
+  if (was === 'wartungspeichern') {
+    var titel = String(p.titel || '').trim().slice(0, 60), monat = Math.round(Number(p.monat) || 0), monate = Math.round(Number(p.monate) || 12);
+    if (titel.length < 2) return out_({ ok: false, error: 'Bitte einen Namen eingeben.' });
+    if (monat < 0 || monat > 12 || monate < 1 || monate > 60) return out_({ ok: false, error: 'Monat 1–12 oder Abstand 1–60 Monate.' });
+    if (punkt) { punkt.titel = titel; punkt.monat = monat; punkt.monate = monat ? 12 : monate; }
+    else { if (l.length >= 30) return out_({ ok: false, error: 'Mehr als 30 Punkte gehen nicht.' }); l.push({ id: Utilities.getUuid().replace(/-/g, '').slice(0, 12), titel: titel, monat: monat, monate: monat ? 12 : monate, zuletzt: '', verlauf: [] }); }
+  } else if (!punkt) return out_({ ok: false, error: 'Diesen Wartungspunkt gibt es nicht mehr.' });
+  else if (was === 'wartungloeschen') l = l.filter(function (x) { return x !== punkt; });
+  else if (was === 'wartungerledigt') {
+    var tag = /^\d{4}-\d{2}-\d{2}$/.test(String(p.tag || '')) && p.tag <= heute ? p.tag : heute;
+    punkt.zuletzt = tag; punkt.verlauf = [tag].concat((punkt.verlauf || []).filter(function (x) { return x !== tag; })).sort().reverse().slice(0, 10);
+    delete punkt.gemeldet;
+  } else if (was === 'wartungzurueck') {                                 // letztes „Erledigt“ zurücknehmen
+    punkt.verlauf = (punkt.verlauf || []).slice(1); punkt.zuletzt = punkt.verlauf[0] || '';
+  }
+  eigenSetzen_('WARTUNG', l);
+  return out_({ ok: true, wartung: wartungStand_() });
+}
+function wartungPruefen_() {
+  var jetzt = Date.now(), heute = tag_(jetzt), stunde = Number(Utilities.formatDate(new Date(jetzt), TZ_, 'H'));
+  if (stunde < 9 || stunde >= 21 || nachtruheJetzt_()) return;
+  var l = wartungLesen_(), faellig = l.filter(function (p) { return hkWartungFaellig(p, heute) <= heute && !(p.gemeldet && p.gemeldet > hkTagMinusTage_(heute, 7)); });
+  if (!faellig.length) return;
+  var r = tgSenden_('wartung', faellig.map(function (p) { return '🔧 <b>' + esc_(p.titel) + '</b>' + (p.zuletzt ? ', zuletzt am ' + p.zuletzt.split('-').reverse().join('.') : ', noch nie erledigt'); }).join('\n'),
+    tgReihen_(faellig.slice(0, 6).map(function (p) { return tgKnopfMerken_('✅ ' + p.titel, { a: 'wartung', id: p.id }); }), 1).concat([[TG_KNOPF_IGNORIEREN_]]));
+  if (!r.ok) throw new Error(r.error);
+  faellig.forEach(function (p) { p.gemeldet = heute; });
+  eigenSetzen_('WARTUNG', l);
+}
+function hkTagMinusTage_(tag, n) { return tag_(new Date(tag + 'T12:00:00Z').getTime() - n * 86400000); }
 
 /* ---------- Gerätezustand ----------
    Batteriestand einmal am Tag je Gerät (60 Tage) für eine grobe Prognose, und
@@ -1544,6 +1731,7 @@ function tgKnopf_(daten) {
   if (k.a === 'warm') return tgRaumSoll_(k.raum, k.grad);
   if (k.a === 'szene') return tgSzeneAusloesen_(k.id, k.name);
   if (k.a === 'verlauf') return tgVerlauf_(k.raum);
+  if (k.a === 'wartung') { var w = intern_(wartungAktion_({ action: 'wartungerledigt', id: k.id })); return w.ok ? { kurz: 'Erledigt', kopf: 'wartung', html: '✅ Als erledigt eingetragen.' } : w.error; }
   return null;
 }
 
@@ -1905,6 +2093,7 @@ function waechter() {
   };
   /* Telegram-Befehle zuerst und ohne Tuya-Abruf – sie brauchen nur bei Bedarf Geräte */
   if (chatDa) { try { tgBefehle_(); props.deleteProperty('BEFEHL_FEHLER'); } catch (e0) { props.setProperty('BEFEHL_FEHLER', String(e0 && e0.message || e0).slice(0, 300)); } }
+  if (chatDa) merke('WARTUNG_FEHLER', wartungPruefen_);
   /* Boost-Ende (und einmalig das frühere „Abwesend“): brauchen Tuya nur, wenn etwas fällig ist */
   if (zeitAuftrag) merke('ZEIT_FEHLER', function () {
     var z = boostPruefen_(), a = abwesendAufloesen_();
@@ -2002,7 +2191,7 @@ var TG_TASTEN_ = { keyboard: [[{ text: '/status' }, { text: '/fenster' }, { text
 var TG_KOPF_ = {
   status: '🏠 Status', warnung: '⚠️ Achtung', fenster: '🪟 Fenster', kalt: '❄️ Zu kalt', feucht: '💧 Luftfeuchte', geraete: '🔋 Geräte',
   bericht: '📊 Wochenbericht', morgen: '☀️ Guten Morgen', abend: '🌙 Guten Abend', heizung: '🔥 Heizung', licht: '💡 Licht',
-  szene: '▶️ Szene', automation: '⚙️ Automationen', tuya: '📅 Tuya', info: 'ℹ️ Heimklima', test: '✅ Heimklima'
+  szene: '▶️ Szene', wartung: '🔧 Wartung', automation: '⚙️ Automationen', tuya: '📅 Tuya', info: 'ℹ️ Heimklima', test: '✅ Heimklima'
 };
 /* Telegram liest die Nachricht als HTML. Alles, was nicht vom Script selbst kommt
    (Namen aus Tuya, Fehlertexte), muss geschützt werden, sonst bricht ein „<“ im

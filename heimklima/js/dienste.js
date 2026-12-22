@@ -334,8 +334,10 @@ $('btnFensterRegel').addEventListener('click', async () => {
 });
 
 /* ---------- Automationen der Tuya-App ----------
-   Nur ein- und ausschalten; was sie tun, bleibt in der Tuya-App. */
+   Ein- und ausschalten; ändern geht nur in der Tuya-App. Was eine Automation tut,
+   holt die App erst beim Antippen des Namens (ein Tuya-Abruf je Automation). */
 let autos = null, autosZeit = 0;
+const autoDetails = new Map(), autoAuf = new Set();
 async function automationenLaden(erzwingen) {
   if (!erzwingen && Date.now() - autosZeit < 300000) return autosZeichnen();
   autosZeit = Date.now();
@@ -356,6 +358,75 @@ function autoGruppe(name) {
   const erstes = name.split(/\s+/)[0];
   return erstes.length > 3 ? erstes : 'Weitere';
 }
+async function autoUmschalten(a) {
+  if (autoAuf.has(a.id)) { autoAuf.delete(a.id); return autosZeichnen(); }
+  autoAuf.add(a.id); autosZeichnen();
+  if (autoDetails.has(a.id) && !autoDetails.get(a.id).fehler) return;
+  autoDetails.set(a.id, { laedt: true }); autosZeichnen();
+  try { const d = await rufen({ action: 'autodetail', id: a.id }); autoDetails.set(a.id, d.automation || { fehler: 'Keine Angaben.' }); }
+  catch (e) { autoDetails.set(a.id, { fehler: e.message }); }
+  autosZeichnen();
+}
+/* Tage als „Mo–Fr“, „täglich“ oder „Mo, Mi, Sa“. Tuya zählt ab Sonntag. */
+function autoTage(loops) {
+  const t = String(loops || '1111111').padEnd(7, '0'), kurz = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+  const mo = [1, 2, 3, 4, 5, 6, 0].filter(i => t[i] === '1');
+  if (mo.length === 7) return 'täglich';
+  if (mo.join() === '1,2,3,4,5') return 'Mo–Fr';
+  if (mo.join() === '6,0') return 'Sa und So';
+  return mo.map(i => kurz[i]).join(', ') || 'nie';
+}
+/* Ein Wert in Worten. Zahlen mit Skala (215 = 21,5 °C) rechnet die Skala des Geräts um */
+const AUTO_CODES = {
+  temp_set: ['Soll-Temperatur', 'temp'], temp_current: ['Temperatur', 'temp'], va_temperature: ['Temperatur', 'temp'], temp: ['Außentemperatur', 'grad'],
+  va_humidity: ['Luftfeuchte', 'prozent'], humidity_value: ['Luftfeuchte', 'prozent'], humidity: ['Außenfeuchte', 'prozent'],
+  doorcontact_state: ['Fenster', 'fenster'], presence_state: ['Anwesenheit', 'praesenz'], pir: ['Bewegung', 'bewegung'],
+  switch_led: ['Licht', 'anaus'], switch: ['Schalter', 'anaus'], switch_1: ['Schalter', 'anaus'], window_check: ['Fenster-Erkennung', 'anaus'],
+  child_lock: ['Kindersicherung', 'anaus'], bright_value: ['Helligkeit', 'roh'], bright_value_v2: ['Helligkeit', 'roh'], mode: ['Modus', 'modus'], condition: ['Wetter', 'roh']
+};
+const AUTO_MODI = { auto: 'Automatik', manual: 'Manuell', holiday: 'Urlaub', eco: 'Eco', comfort: 'Komfort', temp_auto: 'Automatik', temp_manual: 'Manuell' };
+function autoWertText(code, wert, gid) {
+  const [name, art] = AUTO_CODES[code] || [code, 'roh'], g = daten && daten.nachId.get(gid);
+  let w;
+  if (art === 'temp' && Number.isFinite(wert)) {
+    const sk = g && g.sp[code] && Number.isFinite(Number(g.sp[code].scale)) ? Math.pow(10, Number(g.sp[code].scale)) : (wert > 60 ? 10 : 1);
+    w = grad(wert / sk) + ' °C';
+  } else if (art === 'grad' && Number.isFinite(wert)) w = grad(wert) + ' °C';
+  else if (art === 'prozent' && Number.isFinite(wert)) w = (wert > 100 ? wert / 10 : wert) + ' %';
+  else if (art === 'fenster') w = wert === true || wert === 'true' ? 'offen' : 'zu';
+  else if (art === 'praesenz') w = wert === 'presence' ? 'jemand da' : wert === 'none' ? 'niemand da' : String(wert);
+  else if (art === 'bewegung') w = wert === 'pir' ? 'erkannt' : 'keine';
+  else if (art === 'anaus') w = wert === true ? 'an' : wert === false ? 'aus' : String(wert);
+  else if (art === 'modus') w = AUTO_MODI[wert] || String(wert);
+  else w = String(wert);
+  return { name, w };
+}
+const AUTO_OP = { '==': 'ist', '<': 'unter', '>': 'über', '<=': 'höchstens', '>=': 'mindestens', '!=': 'ist nicht' };
+function autoGeraetName(id, ersatz) { const g = daten && daten.nachId.get(id); return g ? g.name + (g.raum ? ' (' + g.raum + ')' : '') : ersatz || 'Gerät'; }
+function autoBedingung(b) {
+  if (b.art === 'zeit') return autoTage(b.tage) + ' um ' + b.zeit + ' Uhr';
+  if (b.art === 'geraet') { const t = autoWertText(b.code, b.wert, b.id); return autoGeraetName(b.id) + ': ' + t.name + ' ' + (AUTO_OP[b.op] || b.op) + ' ' + t.w; }
+  if (b.art === 'wetter') { const t = autoWertText(b.code, b.wert, ''); return 'Wetter: ' + t.name + ' ' + (AUTO_OP[b.op] || b.op) + ' ' + t.w; }
+  return 'Bedingung, die Heimklima nicht kennt (Typ ' + b.typ + ')';
+}
+function autoAktion(x) {
+  if (x.art === 'warten') return 'Warten: ' + (x.min ? x.min + ' Min.' : '') + (x.sek ? ' ' + x.sek + ' Sek.' : '');
+  if (x.art === 'szene') { const z = daten && daten.szenen.find(s => s.id === x.id); return 'Szene „' + (z ? z.name : x.name || 'unbekannt') + '“ auslösen'; }
+  if (x.art === 'autoAn' || x.art === 'autoAus') { const z = autos && autos.find(s => s.id === x.id); return 'Automation „' + (z ? z.name : x.name || 'unbekannt') + '“ ' + (x.art === 'autoAn' ? 'einschalten' : 'ausschalten'); }
+  if (x.art === 'geraet') return autoGeraetName(x.id, x.name) + ': ' + x.werte.map(v => { const t = autoWertText(v.code, v.wert, x.id); return t.name + ' ' + t.w; }).join(', ');
+  return 'Aktion, die Heimklima nicht kennt (' + x.was + ')';
+}
+function autoDetailBox(a) {
+  const d = autoDetails.get(a.id);
+  if (!d || d.laedt) return h('p', { class: 'auto-detail leise klein' }, 'Wird geladen …');
+  if (d.fehler) return h('p', { class: 'auto-detail klein offen' }, d.fehler);
+  const liste = (titel, zeilen) => zeilen.length ? [h('p', { class: 'auto-titel klein' }, titel), h('ul', { class: 'auto-liste' }, ...zeilen.map(z => h('li', {}, z)))] : [];
+  const wann = d.bedingungen.map(autoBedingung);
+  return h('div', { class: 'auto-detail' },
+    ...liste(wann.length > 1 ? (d.alle ? 'Wenn alles zutrifft' : 'Wenn eins davon zutrifft') : 'Wenn', wann.length ? wann : ['Nur per Hand (keine Bedingung)']),
+    ...(d.zeitraum ? liste('Nur', [autoTage(d.zeitraum.tage) + ' zwischen ' + d.zeitraum.von + ' und ' + d.zeitraum.bis + ' Uhr']) : []),
+    ...liste('Dann', d.aktionen.map(autoAktion)));
+}
 function autosZeichnen() {
   $('autoKarte').hidden = !(autos && autos.length);
   einstUebersichtZeichnen();
@@ -366,15 +437,73 @@ function autosZeichnen() {
   $('autoListe').replaceChildren(...namen.map(k => {
     const l = gruppen.get(k), an = l.filter(a => a.an).length;
     const d = h('details', { class: 'geraete' }, h('summary', {}, k + ': ' + an + ' von ' + l.length + ' an'),
-      ...l.map(a => h('div', { class: 'zeile-auto' }, h('span', {}, a.name),
+      ...l.map(a => h('div', { class: 'auto' }, h('div', { class: 'zeile-auto' },
+        h('button', { class: 'auto-name', type: 'button', 'aria-expanded': String(autoAuf.has(a.id)), onclick: () => autoUmschalten(a) }, a.name),
         h('button', { class: 'schalter', type: 'button', role: 'switch', 'aria-checked': String(a.an), 'aria-label': 'Automation ' + a.name,
           onclick: async () => {
             const neu = !a.an; a.an = neu; autosZeichnen();
             try { await rufen({ action: 'automation', id: a.id, an: neu }); toast('„' + a.name + '“ ' + (neu ? 'eingeschaltet' : 'ausgeschaltet')); }
             catch (e) { a.an = !neu; autosZeichnen(); toast(e.message); }
-          } }))));
+          } })), autoAuf.has(a.id) ? autoDetailBox(a) : '')));
     if (autosOffen.has(k)) d.open = true;
     d.addEventListener('toggle', () => { if (d.open) autosOffen.add(k); else autosOffen.delete(k); });
     return d;
   }));
 }
+
+/* ---------- Wartung ----------
+   Die Liste steht im Script (auf allen Geräten gleich). Fällig rechnet gemeinsam.js
+   genauso wie das Script, damit App und Telegram dasselbe sagen. */
+let wartung = null;
+const MONATE_LANG = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+const heuteTag = () => { const p = berlinJetzt(); return p.tag; };
+function wartungNorm(l) {
+  return (Array.isArray(l) ? l : []).slice(0, 30).filter(p => p && /^[a-z0-9]{1,20}$/.test(p.id)).map(p => ({
+    id: p.id, titel: String(p.titel || '').slice(0, 60), monat: Math.max(0, Math.min(12, Number(p.monat) || 0)), monate: Math.max(1, Math.min(60, Number(p.monate) || 12)),
+    zuletzt: /^\d{4}-\d{2}-\d{2}$/.test(p.zuletzt) ? p.zuletzt : '', verlauf: (Array.isArray(p.verlauf) ? p.verlauf : []).filter(t => /^\d{4}-\d{2}-\d{2}$/.test(t)).slice(0, 10) }));
+}
+function wartungFaellig() { const heute = heuteTag(); return (wartung || []).filter(p => hkWartungFaellig(p, heute) <= heute); }
+async function wartungLaden() {
+  try { const d = await rufen({ action: 'wartung' }); wartung = wartungNorm(d.wartung); }
+  catch (e) { if (/Unbekannte Aktion/.test(e.message)) { wartung = null; $('wartungKarte').hidden = true; } }
+  wartungZeichnen(); hinweiseZeigen();
+}
+async function wartungAktion(p, ok) {
+  meldung('mWa', '');
+  try { const d = await rufen(p); wartung = wartungNorm(d.wartung); if (ok) toast(ok); }
+  catch (e) { meldung('mWa', e.message, 'fehler'); }
+  wartungZeichnen(); hinweiseZeigen();
+}
+const datumKurz = t => t.split('-').reverse().join('.');
+function wartungRegel(p) { return p.monat ? 'jedes Jahr im ' + MONATE_LANG[p.monat - 1] : p.monate === 12 ? 'jährlich' : 'alle ' + p.monate + ' Monate'; }
+function wartungZeichnen() {
+  einstUebersichtZeichnen();
+  if (!wartung) return;
+  const heute = heuteTag();
+  $('wartungListe').replaceChildren(...[...wartung].sort((a, b) => hkWartungFaellig(a, heute) < hkWartungFaellig(b, heute) ? -1 : 1).map(p => {
+    const ab = hkWartungFaellig(p, heute), faellig = ab <= heute;
+    return h('div', { class: 'wartung', 'data-faellig': String(faellig) },
+      h('div', { class: 'steuer-kopf' }, h('b', {}, p.titel), h('span', { class: faellig ? 'offen klein' : 'leise klein' }, faellig ? 'fällig' : 'ab ' + datumKurz(ab))),
+      h('p', { class: 'leise klein' }, wartungRegel(p) + (p.zuletzt ? ', zuletzt ' + datumKurz(p.zuletzt) : ', noch nie erledigt')),
+      p.verlauf.length > 1 ? h('details', { class: 'mehr klein' }, h('summary', {}, 'Verlauf'), h('p', { class: 'leise' }, p.verlauf.map(datumKurz).join(', '))) : null,
+      h('div', { class: 'zeile' },
+        h('button', { class: faellig ? 'knopf haupt' : 'knopf', type: 'button', onclick: () => wartungAktion({ action: 'wartungerledigt', id: p.id }, '„' + p.titel + '“ erledigt') }, 'Erledigt'),
+        /* Zurücknehmen nur kurz nach dem Abhaken: zum Korrigieren eines Fehltipps */
+        p.zuletzt && p.zuletzt >= hkTagPlusMonate(heute, -1) ? h('button', { class: 'knopf', type: 'button', onclick: () => wartungAktion({ action: 'wartungzurueck', id: p.id }, 'Zurückgenommen') }, 'Zurücknehmen') : null,
+        h('button', { class: 'knopf weg', type: 'button', onclick: async () => { if (await frage('„' + p.titel + '“ löschen?', 'Der Punkt und sein Verlauf werden entfernt.', 'Löschen')) wartungAktion({ action: 'wartungloeschen', id: p.id }, 'Gelöscht'); } }, 'Löschen')));
+  }));
+}
+/* Auswahl „Wann“: fester Monat oder Abstand */
+(function () {
+  const s = $('waWann');
+  MONATE_LANG.forEach((m, i) => s.add(new Option('Jedes Jahr im ' + m, 'm' + (i + 1))));
+  [1, 3, 6, 12, 24].forEach(n => s.add(new Option(n === 1 ? 'Jeden Monat' : n === 12 ? 'Jährlich (ab Erledigen)' : 'Alle ' + n + ' Monate', 'a' + n)));
+  s.value = 'a12';
+})();
+$('wartungForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const titel = $('waTitel').value.trim(), w = $('waWann').value;
+  if (titel.length < 2) return meldung('mWa', 'Bitte eintragen, was zu tun ist.', 'fehler');
+  await wartungAktion({ action: 'wartungspeichern', titel, monat: w[0] === 'm' ? Number(w.slice(1)) : 0, monate: w[0] === 'a' ? Number(w.slice(1)) : 12 }, 'Hinzugefügt');
+  $('waTitel').value = ''; $('wartungNeu').open = false;
+});

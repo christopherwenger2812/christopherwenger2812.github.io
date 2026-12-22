@@ -42,7 +42,8 @@ function dashNorm(d) {
     lszenen[id] = { an: ok(z.an) ? z.an : null, aus: ok(z.aus) ? z.aus : null };
   }
   /* grundriss: Lage der Räume in der Grundriss-Ansicht (js/grundriss.js) */
-  return { v: 1, seiten, ohne, wunsch, lszenen, grundriss: planNorm(d && d.grundriss) };
+  /* kosten: Gastarif für die Heizkosten (js/statistik.js), sonst null */
+  return { v: 1, seiten, ohne, wunsch, lszenen, grundriss: planNorm(d && d.grundriss), kosten: kostenNorm(d && d.kosten) };
 }
 
 const lokal = lesen(DASH_LOKAL, {});
@@ -93,7 +94,7 @@ async function dashSpeichernJetzt() {
 
 function aktSeite() { return dash.seiten.find(x => x.id === sicht) || null; }
 /* Feste Ansichten: Räume, Statistik und „seiten“ (Eigene Seiten, solange es keine gibt) */
-function festeSicht(id) { return id === 'raeume' || id === 'statistik' || id === 'seiten'; }
+function festeSicht(id) { return id === 'raeume' || id === 'statistik' || id === 'draussen' || id === 'seiten'; }
 const LETZTE_SEITE = 'heimklima_seite';
 
 /* Die Leiste zeigt nur noch die eigenen Seiten – Räume und Statistik stehen unten */
@@ -112,10 +113,12 @@ function leisteZeichnen() {
 function sichtWechseln(id) {
   sicht = id; bearbeiten = false; schreiben(SICHT, id);
   if (!festeSicht(id)) schreiben(LETZTE_SEITE, id);
-  $('raumAnsicht').hidden = id !== 'raeume'; $('statistikAnsicht').hidden = id !== 'statistik'; $('seitenAnsicht').hidden = id === 'raeume' || id === 'statistik';
-  $('kopfTitel').textContent = id === 'raeume' ? 'Heimklima' : id === 'statistik' ? 'Statistik' : 'Seiten';
+  $('raumAnsicht').hidden = id !== 'raeume'; $('statistikAnsicht').hidden = id !== 'statistik'; $('draussenAnsicht').hidden = id !== 'draussen';
+  $('seitenAnsicht').hidden = id === 'raeume' || id === 'statistik' || id === 'draussen';
+  $('kopfTitel').textContent = id === 'raeume' ? 'Heimklima' : id === 'statistik' ? 'Statistik' : id === 'draussen' ? 'Draußen' : 'Seiten';
   $('btnStatExport').hidden = id !== 'statistik';
   if (id === 'statistik') statistikLaden();
+  if (id === 'draussen') draussenLaden();
   leisteZeichnen(); zeichnen();
   if (!daten) { hinweiseZeigen(); szenenZeigen(); }
   window.scrollTo(0, 0);
@@ -125,6 +128,8 @@ function zeigeAnsicht() {
   $('einrichtung').hidden = true; $('ansicht').hidden = false;
   $('btnLaden').hidden = false;
   sichtWechseln(sicht);
+  /* Warnpunkt am Reiter „Draußen“ und fällige Wartung als Hinweis; beides selten neu geholt */
+  draussenLaden(); if (!wartung) wartungLaden();
 }
 
 /* ---------- Navigation unten ----------
@@ -134,7 +139,7 @@ function navZeigen() {
   const bereit = !!(cfg.key && tuyaStand && tuyaStand.hinterlegt) || !!daten;
   $('unten').hidden = !bereit;
   document.body.classList.toggle('mit-nav', bereit);
-  const aktiv = !$('einrichtung').hidden ? 'einst' : sicht === 'raeume' || sicht === 'statistik' ? sicht : 'seiten';
+  const aktiv = !$('einrichtung').hidden ? 'einst' : sicht === 'raeume' || sicht === 'statistik' || sicht === 'draussen' ? sicht : 'seiten';
   document.querySelectorAll('#unten [data-nav]').forEach(b => { if (b.dataset.nav === aktiv) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
 }
 document.querySelectorAll('#unten [data-nav]').forEach(b => b.addEventListener('click', () => {

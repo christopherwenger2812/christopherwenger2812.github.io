@@ -82,6 +82,10 @@ svg{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-l
   border-bottom:1px solid var(--linie);padding:12px 4px 14px;cursor:pointer;color:inherit}
 .raum-text{display:flex;flex-direction:column;gap:1px;min-width:0}
 .raum .raum-name{font-weight:650;font-size:17px;overflow-wrap:anywhere;line-height:1.25}
+.ampel{display:inline-block;width:9px;height:9px;border-radius:50%;margin-left:8px;vertical-align:middle;background:var(--leise)}
+.ampel[data-ampel=gruen]{background:var(--passend)}.ampel[data-ampel=gelb]{background:var(--warm)}.ampel[data-ampel=rot]{background:var(--alarm)}
+.klima-zeile{margin-top:12px;display:grid;gap:6px}.klima-zeile .ampel{margin:0 8px 0 0}
+.klima-zeile [data-stufe=gefahr]{color:var(--alarm)}.klima-zeile [data-stufe=achtung]{color:var(--warm)}.klima-zeile [data-stufe=gut]{color:var(--leise)}
 .raum .lage{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:14px;font-weight:550;color:var(--leise)}
 .raum .temp{font-size:42px;line-height:.95;text-align:right}
 .raum .temp small,.gross-wert .temp small,.gross small,.mittel small{font-size:.5em;vertical-align:top;line-height:1.3;color:inherit;margin-left:1px}
@@ -125,9 +129,9 @@ svg{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-l
 
 /* Navigation unten */
 .unten{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--grund);border-top:1px solid var(--linie);
-  display:grid;grid-template-columns:repeat(4,1fr);padding:4px max(8px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
-.unten button{border:0;background:none;display:grid;justify-items:center;gap:2px;padding:4px 0;min-height:54px;font-size:12.5px;color:var(--leise);cursor:pointer}
-.unten .pille{display:grid;place-items:center;padding:3px 18px;border-radius:14px}
+  display:grid;grid-template-columns:repeat(5,1fr);padding:4px max(8px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+.unten button{position:relative;border:0;background:none;display:grid;justify-items:center;gap:2px;padding:4px 0;min-height:54px;font-size:12px;letter-spacing:-.1px;color:var(--leise);cursor:pointer}
+.unten .pille{display:grid;place-items:center;padding:3px 14px;border-radius:14px}
 .unten svg{width:22px;height:22px}
 .unten button[aria-current=page]{color:var(--tinte);font-weight:700}
 .unten button[aria-current=page] .pille{background:var(--flaeche-2)}
@@ -292,6 +296,12 @@ button:disabled{opacity:.45;cursor:default}
 .lampe-kopf:focus-visible{outline:3px solid var(--fokus);outline-offset:3px;border-radius:6px}
 .zeile-auto{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--linie)}
 .zeile-auto:first-child{border-top:0}
+.auto{border-top:1px solid var(--linie)}.auto:first-of-type{border-top:0}.auto .zeile-auto{border-top:0}
+.auto-name{flex:1;min-height:44px;text-align:left;background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-decoration-color:var(--linie);text-underline-offset:4px}
+.auto-name[aria-expanded=true]{font-weight:600;text-decoration:none}
+.auto-detail{margin:0 0 12px;padding:10px 12px;border-radius:var(--r-klein);background:var(--grund)}
+.auto-titel{font-weight:600;margin-top:6px}.auto-titel:first-child{margin-top:0}
+.auto-liste{margin:2px 0 0;padding-left:18px;display:grid;gap:2px}
 
 /* Statistik: oben eine Kennzahl, darunter die Karten des gewählten Reiters */
 .kennzahl{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin:0 2px 14px}
@@ -414,3 +424,26 @@ dialog:not(.blatt) h2{margin-bottom:12px}
 .gruppe-wz{display:inline-flex;gap:6px}
 .plan-werkzeug .wz{width:44px;height:44px;font-size:15px}
 .plan-rest{margin-top:10px;display:grid;gap:8px}
+
+/* ---------- Draußen ---------- */
+.unten button.mit-marke .pille::after{content:"";position:absolute;top:6px;right:calc(50% - 22px);width:9px;height:9px;border-radius:50%;background:var(--alarm);border:2px solid var(--grund)}
+#draussenInhalt{display:grid;gap:12px}#draussenInhalt>.karte{min-width:0}
+.draussen-jetzt .gross-wert{margin-top:0}
+.warnung{margin-top:10px;padding:10px 12px;border-radius:var(--r-klein);background:var(--grund);border-left:4px solid var(--warm);display:grid;gap:4px}
+.warnung[data-stufe="1"]{border-left-color:var(--leise)}.warnung[data-stufe="3"],.warnung[data-stufe="4"]{border-left-color:var(--alarm)}
+.lueft-zeit{font-size:34px;font-weight:700;line-height:1.1;margin-top:8px}
+#draussenInhalt [data-stufe=achtung]{color:var(--warm)}
+#draussenInhalt dd[data-art=passend]{color:var(--passend)}#draussenInhalt dd[data-art=warm]{color:var(--warm)}#draussenInhalt dd[data-art=alarm]{color:var(--alarm)}
+.stunden{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(56px,1fr);gap:4px;overflow-x:auto;margin-top:10px;padding-bottom:4px;scroll-snap-type:x proximity}
+.stunde{display:grid;justify-items:center;gap:2px;padding:8px 2px;border-radius:var(--r-klein);background:var(--grund);font-size:13px;scroll-snap-align:start}
+.stunde b{font-size:18px}.stunde .regen{color:var(--kalt);font-weight:650}
+
+/* ---------- Heizkosten ---------- */
+.kosten-ergebnis{font-size:24px;font-weight:700;line-height:1.2;margin-top:10px}
+.kosten-ergebnis[data-art=warm]{color:var(--warm)}.kosten-ergebnis[data-art=passend]{color:var(--passend)}
+.balken.kosten .b[data-art=geschaetzt] .fill,.balken.kosten .b[data-art=prognose] .fill{background:var(--leise);opacity:.45}
+.unter-titel{font-size:16px;margin-top:18px;padding-top:14px;border-top:1px solid var(--linie)}
+
+/* ---------- Wartung ---------- */
+.wartung{display:grid;gap:6px;padding:12px 0;border-top:1px solid var(--linie)}.wartung:first-child{border-top:0}
+.wartung .zeile{flex-wrap:nowrap;gap:8px}.wartung .knopf{min-height:40px;padding:6px 14px;font-size:14.5px}

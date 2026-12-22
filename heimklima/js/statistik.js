@@ -295,6 +295,7 @@ function gasZeitraeume(g, st, gradTage) {
 }
 function gasZeichnen() {
   const box = $('gasInhalt'), g = tagwerkGas();
+  $('statKosten').hidden = true;
   if (!g || g.staende.length < 2) {
     box.replaceChildren(h('p', { class: 'klein', style: 'margin-top:8px' }, !g ? 'Auf diesem Gerät gibt es in Tagwerk keinen Gaszähler. Leg ihn in Tagwerk unter Zähler an und trag Ablesungen ein, dann rechnet Heimklima hier mit.'
       : 'In Tagwerk steht erst ' + (g.staende.length ? 'eine Ablesung' : 'keine Ablesung') + ' für „' + g.name + '“. Ab zwei Ablesungen geht es los.'));
@@ -304,7 +305,9 @@ function gasZeichnen() {
   const grenze = tagPlus(new Date().toISOString().slice(0, 10), -1095);
   const st = g.staende.filter(x => x.tag >= grenze);
   if (st.length < 2) { box.replaceChildren(h('p', { class: 'klein' }, 'Die Ablesungen sind älter als 3 Jahre.')); return; }
-  const von = st[0].tag, bis = st[st.length - 1].tag;
+  /* Wetter ab der ersten Ablesung bzw. dem Vorjahr des Abrechnungsjahres bis heute (für Schätzung und Prognose) */
+  const heute = new Date().toISOString().slice(0, 10), vjStart = tagPlus(abrechnungsJahr(dash.kosten ? dash.kosten.start : 1, heute).von, -366);
+  const von = st[0].tag < vjStart ? st[0].tag : vjStart, bis = heute;
   if (!gasGrad || gasGrad.von !== von || gasGrad.bis !== bis) { box.replaceChildren(h('p', { class: 'leise klein', style: 'margin-top:8px' }, 'Hole Außentemperaturen …')); gasGradHolen(von, bis); return; }
   if (gasGrad.fehler) { box.replaceChildren(h('p', { class: 'klein offen', style: 'margin-top:8px' }, gasGrad.fehler)); return; }
   const zeitraeume = gasZeitraeume(g, st, gasGrad.tage);
@@ -324,6 +327,134 @@ function gasZeichnen() {
       z.jeGt !== null ? h('div', { class: 'spur', role: 'img', 'aria-label': zahl(z.jeGt, 1) + ' kWh je Heizgradtag' }, h('div', { class: 'fill', style: 'width:' + Math.max(1, z.jeGt / max * 100).toFixed(1) + '%' })) : h('span', { class: 'leise klein' }, z.gt < 20 ? 'kaum Heizbedarf' : 'Wetterdaten fehlen'),
       h('span', { class: 'wert' }, z.jeGt !== null ? zahl(z.jeGt, 1) : '–', h('span', { style: 'display:block;font-size:11.5px' }, zahl(z.m3, 1) + ' m³, ' + zahl(z.gt) + ' Gt'))))),
     h('p', { class: 'leise klein', style: 'margin-top:10px' }, 'Zähler „' + g.name + '“, ' + zahl(g.faktor, 2) + ' kWh je m³ (Faktor aus Tagwerk). Außentemperatur von Open-Meteo' + (gasGrad.ort ? ' für ' + gasGrad.ort : '') + '.'));
+  const mod = gasModell(zeitraeume);
+  $('kostenInhalt').replaceChildren(...kostenKarte(g, st, mod));
+  $('vorjahrInhalt').replaceChildren(...(vorjahrKarte(g, st, mod) || []));
+  $('statKosten').hidden = false;
+}
+
+
+/* ---------- Heizkosten und Vorjahresvergleich ----------
+   Modell je Tag: kWh = Grundlast + k × Heizgradtage. Die Grundlast ist Warmwasser
+   und Kochen, k der Heizanteil. Beides wird aus den Ableseabständen geschätzt
+   (kleinste Quadrate); mit zu wenigen Ablesungen gibt es nur k. Damit lässt sich
+   der gemessene Verbrauch eines Abstands auf seine Tage verteilen (kalte Tage
+   bekommen mehr), die Zeit seit der letzten Ablesung schätzen und der Rest des
+   Abrechnungsjahres mit dem Wetter vom Vorjahr hochrechnen. */
+function gasModell(zr) {
+  const ok = zr.filter(z => z.fehlt <= z.tage / 5);
+  if (!ok.length) return null;
+  const st = ok.reduce((s, z) => s + z.tage * z.tage, 0), sg = ok.reduce((s, z) => s + z.tage * z.gt, 0), gg = ok.reduce((s, z) => s + z.gt * z.gt, 0);
+  const sk = ok.reduce((s, z) => s + z.tage * z.kwh, 0), gk = ok.reduce((s, z) => s + z.gt * z.kwh, 0), det = st * gg - sg * sg;
+  if (ok.length >= 3 && det > 1e-6) {
+    const grund = (sk * gg - gk * sg) / det, k = (st * gk - sg * sk) / det;
+    if (grund >= 0 && k > 0) return { grund, k };
+  }
+  const kwh = ok.reduce((s, z) => s + z.kwh, 0), gt = ok.reduce((s, z) => s + z.gt, 0), tage = ok.reduce((s, z) => s + z.tage, 0);
+  return gt > 0 ? { grund: 0, k: kwh / gt } : { grund: kwh / tage, k: 0 };
+}
+/* Heizgradtage eines Tages; fehlt das Wetter (Zukunft, heute), gilt derselbe Tag im Vorjahr */
+function gtTag(gradTage, t) {
+  for (const x of [t, tagPlus(t, -364), tagPlus(t, -728)]) { const m = gradTage[x]; if (Number.isFinite(m)) return m < 15 ? 20 - m : 0; }
+  return null;
+}
+/* kWh je Tag: gemessen (auf die Tage des Abstands verteilt) oder geschätzt */
+function gasTage(st, gradTage, mod, g, bis) {
+  const aus = {}, schaetz = t => { const x = gtTag(gradTage, t); return x === null ? null : mod.grund + mod.k * x; };
+  for (let i = 1; i < st.length; i++) {
+    const a = st[i - 1], b = st[i];
+    if (b.wert < a.wert) continue;
+    const kwh = (b.wert - a.wert) * g.faktor, tage = [];
+    for (let t = a.tag; t < b.tag; t = tagPlus(t, 1)) tage.push([t, schaetz(t)]);
+    const summe = tage.reduce((s, [, x]) => s + (x ?? 0), 0);
+    for (const [t, x] of tage) aus[t] = { kwh: summe > 0 ? kwh * (x ?? 0) / summe : kwh / tage.length, gemessen: true };
+  }
+  for (let t = st.length ? st[st.length - 1].tag : bis; t <= bis; t = tagPlus(t, 1)) if (!aus[t]) { const x = schaetz(t); if (x !== null) aus[t] = { kwh: x, gemessen: false }; }
+  return aus;
+}
+const KOSTEN_MONATE = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+function abrechnungsJahr(start, heute) {
+  const j = Number(heute.slice(0, 4)), mm = String(start).padStart(2, '0');
+  let von = j + '-' + mm + '-01'; if (von > heute) von = (j - 1) + '-' + mm + '-01';
+  return { von, bis: tagPlus(hkTagPlusMonate(von, 12), -1) };
+}
+function kostenKarte(g, st, mod) {
+  const k = dash.kosten, heute = new Date().toISOString().slice(0, 10), zahl = (x, n) => x.toLocaleString('de-DE', { minimumFractionDigits: n || 0, maximumFractionDigits: n || 0 });
+  const form = kostenForm();
+  if (!k) return [h('p', { class: 'klein', style: 'margin-top:8px' }, 'Trag deinen Gastarif ein (steht auf der letzten Abrechnung), dann rechnet Heimklima Kosten und Nachzahlung hoch.'), form];
+  if (!mod) return [h('p', { class: 'klein' }, 'Für die Hochrechnung fehlen noch Ablesungen mit Wetterdaten.'), form];
+  const aj = abrechnungsJahr(k.start, heute), tage = gasTage(st, gasGrad.tage, mod, g, aj.bis);
+  const letzteAbl = st[st.length - 1].tag, monate = [];
+  for (let m = 0; m < 12; m++) {
+    const von = hkTagPlusMonate(aj.von, m), bis = tagPlus(hkTagPlusMonate(aj.von, m + 1), -1);
+    let kwh = 0, art = 'gemessen', fehlt = 0;
+    for (let t = von; t <= bis; t = tagPlus(t, 1)) { const x = tage[t]; if (!x) { fehlt++; continue; } kwh += x.kwh; if (!x.gemessen) art = t > heute ? 'prognose' : 'geschaetzt'; }
+    if (fehlt > 3) art = 'luecke';
+    monate.push({ von, kwh, art, euro: kwh * k.preis / 100 + k.grund });
+  }
+  if (monate.some(x => x.art === 'luecke')) return [h('p', { class: 'klein' }, 'Für das Abrechnungsjahr ab ' + aj.von.split('-').reverse().join('.') + ' fehlen Ablesungen oder Wetterdaten. Trag in Tagwerk eine Ablesung von vor dem ' + aj.von.split('-').reverse().join('.') + ' ein.'), form];
+  const jahrKwh = monate.reduce((s, x) => s + x.kwh, 0), jahrEuro = monate.reduce((s, x) => s + x.euro, 0), abschl = 12 * k.abschlag, diff = jahrEuro - abschl;
+  const bisher = monate.filter(x => x.von <= heute).reduce((s, x) => s + x.euro, 0), max = Math.max(...monate.map(x => x.euro), 1);
+  return [
+    h('p', { class: 'kosten-ergebnis', 'data-art': k.abschlag ? (diff > 0 ? 'warm' : 'passend') : '' },
+      k.abschlag ? (Math.abs(diff) < 25 ? 'Passt etwa zum Abschlag' : diff > 0 ? 'Voraussichtlich ' + zahl(diff) + ' € Nachzahlung' : 'Voraussichtlich ' + zahl(-diff) + ' € Guthaben') : 'Etwa ' + zahl(jahrEuro) + ' € im Jahr'),
+    h('p', { class: 'klein' }, 'Abrechnungsjahr ' + aj.von.split('-').reverse().join('.') + ' bis ' + aj.bis.split('-').reverse().join('.') + ': etwa ' + zahl(jahrKwh) + ' kWh, ' + zahl(jahrEuro) + ' €' +
+      (k.abschlag ? ', Abschläge ' + zahl(abschl) + ' €' : '') + '. Bisher ' + zahl(bisher) + ' €.'),
+    h('div', { class: 'balken kosten' }, monate.map(x => h('div', { class: 'b', 'data-art': x.art },
+      h('span', {}, KOSTEN_MONATE[Number(x.von.slice(5, 7)) - 1] + ' ' + x.von.slice(2, 4)),
+      h('div', { class: 'spur', role: 'img', 'aria-label': zahl(x.euro) + ' Euro, ' + (x.art === 'gemessen' ? 'gemessen' : x.art === 'prognose' ? 'Prognose' : 'geschätzt') }, h('div', { class: 'fill', style: 'width:' + Math.max(1, x.euro / max * 100).toFixed(1) + '%' })),
+      h('span', { class: 'wert' }, zahl(x.euro) + ' €')))),
+    h('p', { class: 'leise klein', style: 'margin-top:8px' }, 'Kräftige Balken: gemessen (bis zur letzten Ablesung am ' + letzteAbl.split('-').reverse().join('.') + '). Blasse: geschätzt mit dem Wetter, für die Zukunft mit dem Wetter vom Vorjahr. ' +
+      'Grundlast etwa ' + zahl(mod.grund, 1) + ' kWh am Tag (Warmwasser, Kochen), dazu ' + zahl(mod.k, 1) + ' kWh je Heizgradtag.'),
+    form];
+}
+/* Vorjahr: dieselben Tage (Abrechnungsjahresbeginn bis letzte Ablesung) ein Jahr früher.
+   Wetterbereinigt heißt: der Heizanteil des Vorjahres auf die Heizgradtage von jetzt
+   umgerechnet, die Grundlast bleibt. So zählt nur, was ihr anders gemacht habt. */
+function vorjahrKarte(g, st, mod) {
+  if (!mod) return null;
+  const heute = new Date().toISOString().slice(0, 10), start = dash.kosten ? dash.kosten.start : 1, aj = abrechnungsJahr(start, heute);
+  const bis = tagPlus(st[st.length - 1].tag, -1), vjVon = tagPlus(aj.von, -364 - (aj.von.slice(5) === '03-01' ? 1 : 0)), vjBis = tagPlus(bis, -364);
+  const zahl = (x, n) => x.toLocaleString('de-DE', { minimumFractionDigits: n || 0, maximumFractionDigits: n || 0 });
+  const tage = gasTage(st, gasGrad.tage, mod, g, bis);
+  const summe = (von, b) => { let kwh = 0, gt = 0, fehlt = 0, n = 0; for (let t = von; t <= b; t = tagPlus(t, 1)) { n++; const x = tage[t], m = gasGrad.tage[t]; if (!x || !x.gemessen || !Number.isFinite(m)) { fehlt++; continue; } kwh += x.kwh; gt += m < 15 ? 20 - m : 0; } return { kwh, gt, fehlt, n }; };
+  const jetzt = summe(aj.von, bis), vj = summe(vjVon, vjBis);
+  const kopf = h('h3', { class: 'unter-titel' }, 'Vergleich mit dem Vorjahr');
+  if (bis < aj.von || jetzt.n < 14) return [kopf, h('p', { class: 'leise klein' }, 'Das Abrechnungsjahr hat gerade erst angefangen. Ab etwa zwei Wochen mit Ablesungen gibt es einen Vergleich.')];
+  if (vj.fehlt > vj.n / 10 || jetzt.fehlt > jetzt.n / 10) return [kopf, h('p', { class: 'leise klein' }, 'Für den Vergleich fehlen Ablesungen aus dem Vorjahr (' + vjVon.split('-').reverse().join('.') + ' bis ' + vjBis.split('-').reverse().join('.') + ').')];
+  const grundVj = mod.grund * vj.n, bereinigt = grundVj + (vj.kwh - grundVj) * (vj.gt > 0 ? jetzt.gt / vj.gt : 1);
+  const roh = Math.round((jetzt.kwh - vj.kwh) / vj.kwh * 100), ber = Math.round((jetzt.kwh - bereinigt) / bereinigt * 100), kaelte = vj.gt > 0 ? Math.round((jetzt.gt - vj.gt) / vj.gt * 100) : 0;
+  const pz = x => x === 0 ? 'gleich viel' : Math.abs(x) + ' % ' + (x < 0 ? 'weniger' : 'mehr');
+  return [kopf,
+    h('p', { class: 'kosten-ergebnis', 'data-art': ber <= -3 ? 'passend' : ber >= 3 ? 'warm' : '' }, ber <= -3 ? Math.abs(ber) + ' % gespart' : ber >= 3 ? Math.abs(ber) + ' % mehr verbraucht' : 'Etwa wie im Vorjahr', h('span', { class: 'klein leise' }, ' wetterbereinigt')),
+    h('p', { class: 'klein' }, 'Vom ' + aj.von.split('-').reverse().join('.') + ' bis ' + bis.split('-').reverse().join('.') + ': ' + zahl(jetzt.kwh) + ' kWh, im Vorjahr ' + zahl(vj.kwh) + ' kWh (' + pz(roh) + '). ' +
+      'Das Wetter war ' + (kaelte === 0 ? 'gleich kalt' : Math.abs(kaelte) + ' % ' + (kaelte < 0 ? 'milder' : 'kälter')) + ' (' + zahl(jetzt.gt) + ' statt ' + zahl(vj.gt) + ' Heizgradtage). Bei gleichem Wetter hättet ihr ' + pz(ber) + ' verbraucht.')];
+}
+/* Tarif: im Dashboard-Dokument, damit er auf allen Geräten gleich ist */
+function kostenForm() {
+  const k = dash.kosten || { preis: '', grund: '', abschlag: '', start: 1 };
+  const feld = (id, text, wert, einheit, schritt) => h('label', { class: 'feld' }, h('span', {}, text + ' (' + einheit + ')'),
+    h('input', { type: 'number', id, inputmode: 'decimal', step: schritt, min: '0', value: wert === '' ? '' : String(wert) }));
+  const monat = h('select', { id: 'koStart' }, KOSTEN_MONATE.map((m, i) => { const o = h('option', { value: String(i + 1) }, ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'][i]); if (i + 1 === k.start) o.selected = true; return o; }));
+  const f = h('form', { id: 'koForm', autocomplete: 'off', style: 'display:grid;gap:10px;margin-top:10px' },
+    feld('koPreis', 'Arbeitspreis', k.preis, 'Cent je kWh', '0.01'), feld('koGrund', 'Grundpreis', k.grund, '€ je Monat', '0.01'),
+    feld('koAbschlag', 'Abschlag', k.abschlag, '€ je Monat', '1'), h('label', { class: 'feld' }, h('span', {}, 'Abrechnungsjahr beginnt im'), monat),
+    h('div', { class: 'zeile' }, h('button', { class: 'knopf', type: 'submit' }, 'Tarif speichern')));
+  f.addEventListener('submit', e => {
+    e.preventDefault();
+    const n = id => Number(String($(id).value).replace(',', '.'));
+    const neu = kostenNorm({ preis: n('koPreis'), grund: n('koGrund') || 0, abschlag: n('koAbschlag') || 0, start: n('koStart') });
+    if (!neu) return toast('Bitte einen Arbeitspreis zwischen 1 und 100 Cent je kWh eintragen.');
+    dash.kosten = neu; dashGeaendert(); toast('Tarif gespeichert'); gasZeichnen();
+  });
+  return h('details', { class: 'geraete', open: !dash.kosten ? true : null }, h('summary', {}, dash.kosten ? 'Tarif: ' + String(dash.kosten.preis).replace('.', ',') + ' ct/kWh, ' + String(dash.kosten.abschlag).replace('.', ',') + ' € Abschlag' : 'Tarif eintragen'), f);
+}
+function kostenNorm(k) {
+  if (!k || typeof k !== 'object') return null;
+  const preis = Number(k.preis), grund = Number(k.grund), abschlag = Number(k.abschlag), start = Math.round(Number(k.start));
+  if (!(preis >= 1 && preis <= 100) || !(grund >= 0 && grund <= 200) || !(abschlag >= 0 && abschlag <= 2000) || !(start >= 1 && start <= 12)) return null;
+  const r = x => Math.round(x * 100) / 100;
+  return { preis: r(preis), grund: r(grund), abschlag: r(abschlag), start };
 }
 
 /* ---------- Export ----------
