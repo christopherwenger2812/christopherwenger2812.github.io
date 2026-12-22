@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="app-version" content="2026.12.22-1">
+<meta name="app-version" content="2026.12.22-2">
 <!-- Nur das Google-Script (leitet auf googleusercontent weiter) und Firebase (Anmeldung, Token, Datenbank) dürfen angesprochen werden.
      script-src ohne 'unsafe-inline': Code kommt nur aus den eigenen Dateien, eingeschleustes Inline-Script läuft nicht.
      style-src braucht 'unsafe-inline' weiter für style-Attribute im Markup (harmlos, kein Code). -->
@@ -218,7 +218,7 @@
           <dt>/aus</dt><dd>Alle Lampen aus</dd>
           <dt>/licht Küche an</dt><dd>Lampen eines Raums an oder aus</dd>
           <dt>/szene Nacht</dt><dd>Eine Tuya-Szene auslösen</dd>
-          <dt>/stumm 2h</dt><dd>Warnungen pausieren (Frost kommt trotzdem), /laut beendet das</dd>
+          <dt>/stumm 2h</dt><dd>Warnungen pausieren (Kältewarnung kommt trotzdem), /laut beendet das</dd>
           <dt>/bericht</dt><dd>Wochenbericht jetzt</dd>
           <dt>/geraete</dt><dd>Batterien, Aussetzer, Tuya-Ablauf</dd>
         </dl>
@@ -233,9 +233,23 @@
         <label class="feld"><span>Ort</span><input type="text" id="klOrt" maxlength="60" spellcheck="false" placeholder="z. B. Freudenberg"></label>
         <div class="zeile"><button class="knopf" type="submit" id="btnKlOrt">Ort übernehmen</button></div>
       </form>
-      <div class="steuer" style="margin-top:14px">
-        <div class="steuer-kopf"><span class="name">Schimmel-Warnung ab<span class="art">Luftfeuchte, die 3 Stunden am Stück überschritten wird</span></span>
-          <span class="soll"><button type="button" id="klWeniger" aria-label="Grenze senken">−</button><output id="klGrenze">65 %</output><button type="button" id="klMehr" aria-label="Grenze erhöhen">+</button></span></div>
+      <h3 class="klein" style="margin-top:16px;font-weight:650">Warnungen per Telegram</h3>
+      <p class="leise klein" style="margin-top:4px">Heimklima prüft alle 5 Minuten. Eine Nachricht kommt erst, wenn der Wert so lange am Stück überschritten ist, je Raum höchstens eine am Tag. Die Kältewarnung kommt auch bei /stumm.</p>
+      <div class="steuer" style="margin-top:10px">
+        <div class="steuer-kopf"><span class="name">Zu feucht ab<span class="art">Luftfeuchte im Raum, auch Hinweis in der App</span></span>
+          <span class="soll"><button type="button" id="klWeniger" aria-label="Feuchtegrenze senken">−</button><output id="klGrenze">65 %</output><button type="button" id="klMehr" aria-label="Feuchtegrenze erhöhen">+</button></span></div>
+      </div>
+      <div class="steuer" style="margin-top:10px">
+        <div class="steuer-kopf"><span class="name">Feuchte länger als<span class="art">So lange muss es am Stück zu feucht sein</span></span>
+          <span class="soll"><button type="button" data-warn="feuchteMin" data-um="-10" aria-label="Dauer Feuchte kürzer">−</button><output id="wFeuchteMin">30 Min.</output><button type="button" data-warn="feuchteMin" data-um="10" aria-label="Dauer Feuchte länger">+</button></span></div>
+      </div>
+      <div class="steuer" style="margin-top:10px">
+        <div class="steuer-kopf"><span class="name">Zu kalt unter<span class="art">Raumtemperatur</span></span>
+          <span class="soll"><button type="button" data-warn="kaelte" data-um="-0.5" aria-label="Kältegrenze senken">−</button><output id="wKaelte">15 °C</output><button type="button" data-warn="kaelte" data-um="0.5" aria-label="Kältegrenze erhöhen">+</button></span></div>
+      </div>
+      <div class="steuer" style="margin-top:10px">
+        <div class="steuer-kopf"><span class="name">Kälte länger als<span class="art">So lange muss es am Stück zu kalt sein</span></span>
+          <span class="soll"><button type="button" data-warn="kaelteMin" data-um="-10" aria-label="Dauer Kälte kürzer">−</button><output id="wKaelteMin">30 Min.</output><button type="button" data-warn="kaelteMin" data-um="10" aria-label="Dauer Kälte länger">+</button></span></div>
       </div>
       <p class="meldung" id="mKl" role="status" style="margin-top:8px"></p>
     </div>
@@ -328,6 +342,8 @@
       <div class="karte" id="statGas"><h2>Gasverbrauch je Heizgradtag</h2>
         <p class="leise klein" style="margin-top:4px">Aus deinen Gaszählerständen in Tagwerk, verrechnet mit der Außentemperatur. Ein Heizgradtag zählt, wie kalt ein Tag war (20 °C minus Tagesmittel, nur Tage unter 15 °C). So vergleichst du kalte und milde Zeiträume fair.</p>
         <div id="gasInhalt"></div></div>
+      <div class="karte" id="statExport"><h2>Export</h2><p class="leise klein" style="margin-top:4px">Temperaturverlauf, Heizdauer, nachts geheizt, Lüften und Gas je Heizgradtag als JSON-Datei. Gespeichert wird, was dieses Gerät gerade kennt.</p>
+        <div class="zeile" style="margin-top:10px"><button class="knopf" type="button" id="btnStatExport">Statistik exportieren</button></div></div>
       <div class="karte" id="statGesund"><h2>Gerätezustand</h2><p class="leise klein" style="margin-top:4px">Batterie mit grober Prognose, Aussetzer der letzten 14 Tage, Tuya-Testzeitraum</p><div id="ablaufInfo"></div><div id="gesundListe"></div></div>
     </div>
 

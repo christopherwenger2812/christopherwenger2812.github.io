@@ -78,7 +78,7 @@ const EINST_SEITEN = [
     : [fensterRegel || fensterAutos.some(x => x.an) ? 'gut' : 'aus', (fensterRegel ? '5 °C halten an' : '5 °C halten aus') + ', Tuya-Automation in ' + fensterAutos.filter(x => x.an).length + ' von ' + fensterAutos.length + ' Räumen'] },
   { key: 'auto', titel: 'Automationen', text: () => ['', autos ? autos.filter(a => a.an).length + ' von ' + autos.length + ' an' : 'Aus der Tuya-App'] },
   { gruppe: 'Messen und Benachrichtigen', key: 'klima', titel: 'Wetter und Raumklima', text: () => !klima ? ['', 'Stand wird geladen']
-    : ['', (klima.aussen ? 'Draußen ' + grad(klima.aussen.temp) + ' °C in ' : 'Ort: ') + klima.ort + ', Schimmel ab ' + klima.grenze + ' %'] },
+    : ['', (klima.aussen ? 'Draußen ' + grad(klima.aussen.temp) + ' °C in ' : 'Ort: ') + klima.ort + ', Warnung ab ' + klima.grenze + ' % und unter ' + grad(klima.warn.kaelte) + ' °C'] },
   { key: 'sammeln', titel: 'Verlauf und Statistik', text: () => {
     const an = !!(sammelnInfo && sammelnInfo.an);
     return [!sammelnInfo ? '' : an && !sammelnInfo.fehler ? 'gut' : an ? 'offen' : 'aus', !sammelnInfo ? 'Stand wird geladen' : an ? (sammelnInfo.fehler ? 'An, letzte Messung fehlgeschlagen' : 'An, misst alle 5 Minuten') : 'Aus']; } },

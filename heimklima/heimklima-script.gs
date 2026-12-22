@@ -14,7 +14,7 @@
  * Script-Eigenschaften. Zurück an die App gehen sie nie.
  */
 
-var VERSION_ = '2026.12.22-1';
+var VERSION_ = '2026.12.22-2';
 
 function doGet(e) {
   return out_({ ok: true, app: 'heimklima', version: VERSION_ });
@@ -173,6 +173,7 @@ function aktion_(p) {
     case 'klima':         return out_({ ok: true, klima: klimaStand_() });
     case 'wetterort':     return wetterOrtSetzen_(p);
     case 'schimmelgrenze': return schimmelGrenzeSetzen_(p);
+    case 'warnwerte': return warnWerteSetzen_(p);
     case 'zustand':       return zustand_();
     case 'tuyaablauf':    return tuyaAblauf_(p);
     case 'berichtan':     return berichtSchalten_(true);
@@ -735,21 +736,62 @@ function niemandPruefen_(praes, lage) {
   props.setProperty('NIEMAND_GEMELDET', String(praes.zuletzt));
 }
 
-/* ---------- Frostwarnung ----------
-   Fällt ein Raum unter 14 °C (z. B. Fenster offen im Urlaub), kommt eine
-   Nachricht – je Raum höchstens eine am Tag. */
-var FROST_GRAD_ = 14;
-function frostPruefen_(d) {
-  var props = PropertiesService.getScriptProperties(), heute = tag_(Date.now());
-  var stand = {}; try { stand = JSON.parse(props.getProperty('FROST_STAND') || '{}'); } catch (e) {}
+/* ---------- Warnwerte ----------
+   Kälte- und Feuchte-Warnung melden erst, wenn der Wert eine Weile am Stück
+   über- bzw. unterschritten ist – kurzes Lüften oder Duschen soll nicht gleich
+   eine Nachricht auslösen. Grenze und Dauer stellt Christopher in der App ein. */
+var WARN_VORGABE_ = { feuchteMin: 30, kaelte: 15, kaelteMin: 30 };
+function warnWerte_() {
+  var w = {}; try { w = JSON.parse(PropertiesService.getScriptProperties().getProperty('WARN_WERTE') || '{}') || {}; } catch (e) {}
+  var o = {};
+  o.feuchteMin = minutenOk_(w.feuchteMin) ? Number(w.feuchteMin) : WARN_VORGABE_.feuchteMin;
+  o.kaelteMin = minutenOk_(w.kaelteMin) ? Number(w.kaelteMin) : WARN_VORGABE_.kaelteMin;
+  o.kaelte = isFinite(w.kaelte) && w.kaelte >= 10 && w.kaelte <= 20 ? Number(w.kaelte) : WARN_VORGABE_.kaelte;
+  return o;
+}
+function minutenOk_(m) { return typeof m === 'number' && isFinite(m) && m >= 10 && m <= 360 && m % 5 === 0; }
+function warnWerteSetzen_(p) {
+  var w = warnWerte_();
+  if (p.feuchteMin !== undefined) { if (!minutenOk_(Number(p.feuchteMin))) return out_({ ok: false, error: 'Die Dauer muss zwischen 10 und 360 Minuten liegen.' }); w.feuchteMin = Number(p.feuchteMin); }
+  if (p.kaelteMin !== undefined) { if (!minutenOk_(Number(p.kaelteMin))) return out_({ ok: false, error: 'Die Dauer muss zwischen 10 und 360 Minuten liegen.' }); w.kaelteMin = Number(p.kaelteMin); }
+  if (p.kaelte !== undefined) {
+    var k = Math.round(Number(p.kaelte) * 2) / 2;
+    if (!isFinite(k) || k < 10 || k > 20) return out_({ ok: false, error: 'Die Kältegrenze muss zwischen 10 und 20 °C liegen.' });
+    w.kaelte = k;
+  }
+  PropertiesService.getScriptProperties().setProperty('WARN_WERTE', JSON.stringify(w));
+  return out_({ ok: true, klima: klimaStand_() });
+}
+/* „30 Minuten“, „2 Stunden“, „1:30 Stunden“ für Nachrichten */
+function dauerText_(ms) {
+  var min = Math.floor(ms / 60000);
+  if (min < 60) return min + ' Minuten';
+  var st = Math.floor(min / 60), r = min % 60;
+  return r < 5 ? st + (st === 1 ? ' Stunde' : ' Stunden') : st + ':' + (r < 10 ? '0' : '') + r + ' Stunden';
+}
+
+/* ---------- Kältewarnung ----------
+   Liegt ein Raum länger als die eingestellte Dauer (Vorgabe 30 Minuten) unter
+   der Grenze (Vorgabe 15 °C), kommt eine Nachricht – je Raum höchstens eine am
+   Tag. Ersetzt die frühere Frostwarnung (14 °C sofort) und kommt wie sie auch
+   bei /stumm durch, weil ein auskühlender Raum (Fenster offen im Urlaub) zählt. */
+function kaeltePruefen_(d) {
+  var props = PropertiesService.getScriptProperties(), jetzt = Date.now(), heute = tag_(jetzt), w = warnWerte_();
+  var stand = {}; try { stand = JSON.parse(props.getProperty('KAELTE_STAND') || '{}') || {}; } catch (e) {}
   var temps = raumTemperaturen_(d), neu = {}, meldungen = [];
   for (var r in temps) {
-    if (temps[r] >= FROST_GRAD_) continue;
-    if (stand[r] === heute) { neu[r] = heute; continue; }
-    meldungen.push('Frostgefahr: ' + r + ' hat nur noch ' + komma_(temps[r]) + ' °C.'); neu[r] = heute;
+    if (temps[r] >= w.kaelte) continue;
+    var alt = stand[r] || {}, e = { seit: Number(alt.seit) || jetzt };
+    if (alt.gemeldet) e.gemeldet = alt.gemeldet;
+    if (jetzt - e.seit >= w.kaelteMin * 60000 && e.gemeldet !== heute) {
+      meldungen.push('Zu kalt im ' + r + ': seit ' + dauerText_(jetzt - e.seit) + ' unter ' + komma_(w.kaelte) + ' °C (jetzt ' + komma_(temps[r]) + ' °C). Fenster offen oder Heizung aus?');
+      e.gemeldet = heute;
+    }
+    neu[r] = e;
   }
   if (meldungen.length) { var res = tgSenden_('Heimklima', meldungen.join('\n')); if (!res.ok) throw new Error(res.error); }
-  props.setProperty('FROST_STAND', JSON.stringify(neu));
+  props.setProperty('KAELTE_STAND', JSON.stringify(neu));
+  props.deleteProperty('FROST_STAND');                                 // Stand der alten Frostwarnung, wird nicht mehr gebraucht
 }
 
 /* ---------- Heizplan ----------
@@ -1005,10 +1047,9 @@ function wetterOrtSetzen_(p) {
 }
 
 /* ---------- Schimmel ----------
-   Liegt die Luftfeuchte eines Raums ununterbrochen 3 Stunden über der Grenze
-   (Vorgabe 65 %), gilt Schimmelgefahr: Hinweis in der App und mit Push eine
-   Telegram-Nachricht, je Raum höchstens eine am Tag. */
-var SCHIMMEL_STD_ = 3;
+   Liegt die Luftfeuchte eines Raums länger als die eingestellte Dauer (Vorgabe
+   30 Minuten, siehe Warnwerte) über der Grenze (Vorgabe 65 %): Hinweis in der
+   App und mit Push eine Telegram-Nachricht, je Raum höchstens eine am Tag. */
 function schimmelGrenze_() {
   var g = Number(PropertiesService.getScriptProperties().getProperty('SCHIMMEL_GRENZE') || 65);
   return isFinite(g) && g >= 50 && g <= 90 ? g : 65;
@@ -1018,13 +1059,13 @@ function schimmelStand_() {
 }
 function schimmelPruefen_(lage, pushAn) {
   var props = PropertiesService.getScriptProperties(), jetzt = Date.now(), heute = tag_(jetzt), grenze = schimmelGrenze_();
-  var stand = schimmelStand_(), neu = {}, meldungen = [];
+  var stand = schimmelStand_(), neu = {}, meldungen = [], dauer = warnWerte_().feuchteMin * 60000;
   for (var r in lage.feuchte) {
     if (lage.feuchte[r] < grenze) continue;
     var alt = stand[r] || {}, e = { seit: alt.seit || jetzt };
     if (alt.gemeldet) e.gemeldet = alt.gemeldet;
-    if (pushAn && jetzt - e.seit >= SCHIMMEL_STD_ * 3600000 && e.gemeldet !== heute) {
-      meldungen.push('Schimmelgefahr im ' + r + ': seit ' + Math.floor((jetzt - e.seit) / 3600000) + ' Stunden über ' + grenze + ' % Luftfeuchte (jetzt ' + lage.feuchte[r] + ' %). Stoßlüften und den Raum nicht auskühlen lassen.');
+    if (pushAn && jetzt - e.seit >= dauer && e.gemeldet !== heute) {
+      meldungen.push('Zu feucht im ' + r + ': seit ' + dauerText_(jetzt - e.seit) + ' über ' + grenze + ' % Luftfeuchte (jetzt ' + lage.feuchte[r] + ' %). Stoßlüften und den Raum nicht auskühlen lassen.');
       e.gemeldet = heute;
     }
     neu[r] = e;
@@ -1032,15 +1073,15 @@ function schimmelPruefen_(lage, pushAn) {
   if (meldungen.length) { var res = tgSenden_('Heimklima', meldungen.join('\n')); if (!res.ok) throw new Error(res.error); }
   props.setProperty('SCHIMMEL_STAND', JSON.stringify(neu));
 }
-/* Für die App: Räume, die seit mindestens 3 Stunden über der Grenze liegen */
+/* Für die App: Räume, die schon die eingestellte Dauer über der Grenze liegen */
 function schimmelFuerApp_() {
-  var st = schimmelStand_(), aus = {}, jetzt = Date.now();
-  for (var r in st) if (st[r] && jetzt - st[r].seit >= SCHIMMEL_STD_ * 3600000) aus[r] = st[r].seit;
+  var st = schimmelStand_(), aus = {}, jetzt = Date.now(), dauer = warnWerte_().feuchteMin * 60000;
+  for (var r in st) if (st[r] && jetzt - st[r].seit >= dauer) aus[r] = st[r].seit;
   return { grenze: schimmelGrenze_(), raeume: aus };
 }
 function klimaStand_() {
   var o = wetterOrt_();
-  return { ort: o.name, grenze: schimmelGrenze_(), aussen: wetter_() };
+  return { ort: o.name, grenze: schimmelGrenze_(), warn: warnWerte_(), aussen: wetter_() };
 }
 function schimmelGrenzeSetzen_(p) {
   var g = Math.round(Number(p.grenze));
@@ -1354,7 +1395,7 @@ function fensterRegelSchalten_(an) {
 /* ---------- Boost, Urlaub, Stumm ----------
    Boost: ein Raum für eine Weile wärmer, danach zurück. Urlaub: Abwesend mit
    Rückkehr; 2 Stunden vorher stellt das Script die alten Werte wieder her.
-   Stumm: Warnungen pausieren (Frost kommt trotzdem). Alles im Wächter geprüft. */
+   Stumm: Warnungen pausieren (Kältewarnung kommt trotzdem). Alles im Wächter geprüft. */
 var VORHEIZ_STD_ = 2;
 function boostLesen_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('BOOST') || '[]') || []; } catch (e) { return []; } }
 function boostPruefen_() {
@@ -1557,7 +1598,7 @@ function tgStumm_(dauer) {
   if (min < 5 || min > 24 * 60) return 'Bitte zwischen 5 Minuten und 24 Stunden.';
   var bis = Date.now() + min * 60000;
   PropertiesService.getScriptProperties().setProperty('STUMM_BIS', String(bis));
-  return 'Warnungen pausiert bis ' + Utilities.formatDate(new Date(bis), TZ_, 'HH:mm') + ' Uhr (Frostgefahr kommt trotzdem). /laut beendet die Pause.';
+  return 'Warnungen pausiert bis ' + Utilities.formatDate(new Date(bis), TZ_, 'HH:mm') + ' Uhr (die Kältewarnung kommt trotzdem). /laut beendet die Pause.';
 }
 function tgGeraete_() {
   var d = geraeteGecacht_(false), z = speicherLesen_('ZUSTAND', { batt: {}, off: {} }), zeilen = [];
@@ -1646,7 +1687,7 @@ function waechter() {
   if (!sammelnAn && !pushAn && !morgenAn && !berichtAn && !autosDa) { lock.releaseLock(); return; }
   try {
     var d = geraeteGecacht_(true), lage = lage_(d);
-    /* Stumm: Warnungen pausieren, Frost ausgenommen */
+    /* Stumm: Warnungen pausieren, Kältewarnung ausgenommen */
     var warnAn = pushAn && !stumm_();
     if (autosDa) merke('AUTO_FEHLER', function () { var z = fensterRueckstellen_(d); if (z.length && warnAn) tgSenden_('Heimklima', 'Fenster zu: ' + z.join(', ') + '.'); });
     merke('REGEL_FEHLER', function () { var z = fensterRegel_(d, lage); if (z.length && warnAn) tgSenden_('Heimklima', z.join('\n')); });
@@ -1655,7 +1696,7 @@ function waechter() {
     var praes = praesenzMerken_(d);
     merke(pushAn ? 'PUSH_FEHLER' : 'SAMMELN_FEHLER', function () {
       fensterVerfolgen_(d, lage, warnAn, sammelnAn); gesundheit_(d, warnAn);
-      if (pushAn) { if (warnAn) { niemandPruefen_(praes, lage); ablaufPruefen_(); } frostPruefen_(d); props.setProperty('PUSH_ZULETZT', String(Date.now())); }
+      if (pushAn) { if (warnAn) { niemandPruefen_(praes, lage); ablaufPruefen_(); } kaeltePruefen_(d); props.setProperty('PUSH_ZULETZT', String(Date.now())); }
     });
     if (morgenAn) merke('MORGEN_FEHLER', function () { morgen_(d, lage); });
     if (berichtAn) merke('BERICHT_FEHLER', function () { berichtPruefen_(); });

@@ -165,12 +165,15 @@ async function klimaLaden() {
 function klimaSetzen(k) {
   if (!k || typeof k !== 'object') return;
   const a = k.aussen && Number.isFinite(k.aussen.temp) ? k.aussen : null;
-  klima = { ort: String(k.ort || '').slice(0, 80), grenze: Number.isFinite(k.grenze) ? k.grenze : 65, aussen: a };
+  const w = k.warn && typeof k.warn === 'object' ? k.warn : {};
+  klima = { ort: String(k.ort || '').slice(0, 80), grenze: Number.isFinite(k.grenze) ? k.grenze : 65, aussen: a,
+    warn: { feuchteMin: Number.isFinite(w.feuchteMin) ? w.feuchteMin : 30, kaelte: Number.isFinite(w.kaelte) ? w.kaelte : 15, kaelteMin: Number.isFinite(w.kaelteMin) ? w.kaelteMin : 30 } };
   $('klAussen').textContent = a ? 'Gerade in ' + klima.ort + ': ' + grad(a.temp) + ' °C' + (Number.isFinite(a.feuchte) ? ', ' + a.feuchte + ' % Luftfeuchte' : '') + '.'
     : 'Ort: ' + klima.ort + '. Gerade kein Wetterwert (Open-Meteo nicht erreichbar).';
   if (document.activeElement !== $('klOrt')) $('klOrt').value = klima.ort.replace(/\s*\(.*\)$/, '');
   $('klGrenze').textContent = klima.grenze + ' %';
   $('klWeniger').disabled = klima.grenze <= 50; $('klMehr').disabled = klima.grenze >= 90;
+  warnWerteZeigen();
   einstUebersichtZeichnen();
 }
 $('klForm').addEventListener('submit', async e => {
@@ -197,6 +200,35 @@ function grenzeAendern(um) {
 }
 $('klWeniger').addEventListener('click', () => grenzeAendern(-5));
 $('klMehr').addEventListener('click', () => grenzeAendern(5));
+
+/* Warnwerte: Dauer für Feuchte und Kälte, Kältegrenze. Wie bei der Feuchtegrenze
+   erst nach kurzer Pause speichern, damit mehrfaches Tippen ein Aufruf bleibt. */
+const WARN_BEREICH = { feuchteMin: [10, 360], kaelteMin: [10, 360], kaelte: [10, 20] };
+const minText = m => m < 60 ? m + ' Min.' : (m % 60 ? Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') : m / 60) + ' Std.';
+function warnWerteZeigen() {
+  const w = klima.warn;
+  $('wFeuchteMin').textContent = minText(w.feuchteMin);
+  $('wKaelteMin').textContent = minText(w.kaelteMin);
+  $('wKaelte').textContent = grad(w.kaelte) + ' °C';
+  for (const b of document.querySelectorAll('[data-warn]')) {
+    const [min, max] = WARN_BEREICH[b.dataset.warn], um = Number(b.dataset.um);
+    b.disabled = um < 0 ? w[b.dataset.warn] <= min : w[b.dataset.warn] >= max;
+  }
+}
+let warnZeit = 0;
+for (const b of document.querySelectorAll('[data-warn]')) b.addEventListener('click', () => {
+  if (!klima) return;
+  const k = b.dataset.warn, [min, max] = WARN_BEREICH[k];
+  klima.warn[k] = Math.max(min, Math.min(max, Math.round((klima.warn[k] + Number(b.dataset.um)) * 2) / 2));
+  warnWerteZeigen();
+  clearTimeout(warnZeit);
+  warnZeit = setTimeout(async () => {
+    try {
+      const d = await rufen({ action: 'warnwerte', feuchteMin: klima.warn.feuchteMin, kaelte: klima.warn.kaelte, kaelteMin: klima.warn.kaelteMin });
+      klimaSetzen(d.klima); meldung('mKl', 'Gespeichert.', 'ok');
+    } catch (err) { meldung('mKl', err.message, 'fehler'); klimaLaden(); }
+  }, 700);
+});
 
 /* ---------- Gerätezustand ----------
    Batterieprognose und Aussetzer aus dem Script, dazu das Ende des Tuya-Testzeitraums */

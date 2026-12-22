@@ -410,6 +410,8 @@ function autosZeichnen() {
 }
 
 const FROST_GRAD = 14, NIEMAND_STD = 2;
+/* „40 Minuten“ bzw. „3 Stunden“ für die Feuchte-Hinweise */
+const seitText = ms => { const m = Math.max(1, Math.floor(ms / 60000)); return m < 60 ? m + ' Minuten' : Math.floor(m / 60) + (m < 120 ? ' Stunde' : ' Stunden'); };
 /* Wunschtemperatur je Raum: eigene Einstellung, sonst die Vorgabe aus deinen Werten
    (Wohnzimmer 18–20 °C, Schlafzimmer 18 °C). null = kein Wunsch. */
 function wunschStandard(raum) {
@@ -446,7 +448,7 @@ function hinweiseZeigen() {
   }
   for (const r of daten.raeume) {
     const seit = schimmel.raeume[r.name];
-    if (seit) { li.push(['warm', 'Schimmelgefahr im ' + r.name + ': seit ' + Math.max(3, Math.floor((Date.now() - seit) / 3600000)) + ' Stunden über ' + schimmel.grenze + ' % Luftfeuchte. Stoßlüften und den Raum nicht auskühlen lassen.']); continue; }
+    if (seit) { li.push(['warm', 'Zu feucht im ' + r.name + ': seit ' + seitText(Date.now() - seit) + ' über ' + schimmel.grenze + ' % Luftfeuchte. Stoßlüften und den Raum nicht auskühlen lassen.']); continue; }
     if (!r.feucht || r.offen.length) continue;
     const rat = lueftRat(r);
     li.push(rat ? [rat.lohnt ? 'gut' : 'warm', 'Hohe Luftfeuchte im ' + r.name + ' (' + Math.round(r.feuchte) + ' %). ' + rat.text]

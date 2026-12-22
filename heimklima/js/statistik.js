@@ -282,6 +282,20 @@ async function gasGradHolen(von, bis) {
   catch (e) { gasGrad = { von, bis, tage: {}, fehler: e.message }; }
   finally { gasGradHolt = false; if (sicht === 'statistik') gasZeichnen(); }
 }
+/* Je Ableseabstand: m³, kWh, Heizgradtage. Unter 3 Tagen oder bei Zählerrücksprung
+   wird der Abstand übersprungen; je Heizgradtag nur mit genug Wetterdaten. */
+function gasZeitraeume(g, st, gradTage) {
+  const zeitraeume = [];
+  for (let i = 1; i < st.length; i++) {
+    const a = st[i - 1], b = st[i], tage = Math.round((new Date(b.tag) - new Date(a.tag)) / 86400000);
+    if (tage < 3 || b.wert < a.wert) continue;
+    let gt = 0, fehlt = 0;
+    for (let t = a.tag; t < b.tag; t = tagPlus(t, 1)) { const m = gradTage[t]; if (!Number.isFinite(m)) { fehlt++; continue; } if (m < 15) gt += 20 - m; }
+    const m3 = b.wert - a.wert, kwh = m3 * g.faktor;
+    zeitraeume.push({ von: a.tag, bis: b.tag, tage, m3, kwh, gt, fehlt, jeGt: gt >= 20 && fehlt <= tage / 5 ? kwh / gt : null });
+  }
+  return zeitraeume;
+}
 function gasZeichnen() {
   const box = $('gasInhalt'), g = tagwerkGas();
   if (!g || g.staende.length < 2) {
@@ -296,15 +310,7 @@ function gasZeichnen() {
   const von = st[0].tag, bis = st[st.length - 1].tag;
   if (!gasGrad || gasGrad.von !== von || gasGrad.bis !== bis) { box.replaceChildren(h('p', { class: 'leise klein', style: 'margin-top:8px' }, 'Hole Außentemperaturen …')); gasGradHolen(von, bis); return; }
   if (gasGrad.fehler) { box.replaceChildren(h('p', { class: 'klein offen', style: 'margin-top:8px' }, gasGrad.fehler)); return; }
-  const zeitraeume = [];
-  for (let i = 1; i < st.length; i++) {
-    const a = st[i - 1], b = st[i], tage = Math.round((new Date(b.tag) - new Date(a.tag)) / 86400000);
-    if (tage < 3 || b.wert < a.wert) continue;
-    let gt = 0, fehlt = 0;
-    for (let t = a.tag; t < b.tag; t = tagPlus(t, 1)) { const m = gasGrad.tage[t]; if (!Number.isFinite(m)) { fehlt++; continue; } if (m < 15) gt += 20 - m; }
-    const m3 = b.wert - a.wert, kwh = m3 * g.faktor;
-    zeitraeume.push({ von: a.tag, bis: b.tag, tage, m3, kwh, gt, fehlt, jeGt: gt >= 20 && fehlt <= tage / 5 ? kwh / gt : null });
-  }
+  const zeitraeume = gasZeitraeume(g, st, gasGrad.tage);
   if (!zeitraeume.length) { box.replaceChildren(h('p', { class: 'klein' }, 'Die Ablesungen liegen zu dicht beieinander (mindestens 3 Tage Abstand).')); return; }
   const datum = t => t.split('-').reverse().join('.').replace(/^(\d\d\.\d\d\.)\d\d(\d\d)$/, '$1$2');
   const zahl = (x, n) => x.toLocaleString('de-DE', { maximumFractionDigits: n || 0 });
@@ -322,3 +328,47 @@ function gasZeichnen() {
       h('span', { class: 'wert' }, z.jeGt !== null ? zahl(z.jeGt, 1) : '–', h('span', { style: 'display:block;font-size:11.5px' }, zahl(z.m3, 1) + ' m³, ' + zahl(z.gt) + ' Gt'))))),
     h('p', { class: 'leise klein', style: 'margin-top:10px' }, 'Zähler „' + g.name + '“, ' + zahl(g.faktor, 2) + ' kWh je m³ (Faktor aus Tagwerk). Außentemperatur von Open-Meteo' + (gasGrad.ort ? ' für ' + gasGrad.ort : '') + '.'));
 }
+
+/* ---------- Export ----------
+   Alles, was die Statistik zeigt, als JSON-Datei zum Auswerten oder Aufheben.
+   Zeiten als ISO-Text, damit Excel, Python & Co. sie ohne Umrechnen lesen.
+   Keine Zugangsdaten, keine Geräte-IDs – nur Raumnamen, Werte und Zeiten. */
+const iso = ms => new Date(ms).toISOString();
+const rund = (x, n) => Math.round(x * 10 ** n) / 10 ** n;
+function statistikExport() {
+  const v = verlaufHolen(), verlauf = {};
+  for (const [raum, pkt] of Object.entries(v)) {
+    if (!Array.isArray(pkt)) continue;
+    verlauf[raum] = pkt.filter(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])).map(p => ({ zeit: iso(p[0] * 600000), temp: p[1] }));
+  }
+  const lf = ((stat && stat.lueften) || []).map(e => ({ fenster: String(e.name || ''), raum: String(e.raum || ''), von: iso(e.von), bis: iso(e.bis),
+    minuten: Math.round((e.bis - e.von) / 60000), heizungLief: !!e.geheizt,
+    feuchteVorher: Number.isFinite(e.fVor) ? e.fVor : null, feuchteNachher: Number.isFinite(e.fNach) ? e.fNach : null }));
+  /* Gas nur, wenn die Außentemperaturen für genau diese Ablesungen schon geholt sind */
+  let gas = null;
+  const g = tagwerkGas();
+  if (g && g.staende.length >= 2 && gasGrad && !gasGrad.fehler) {
+    const st = g.staende.filter(x => x.tag >= gasGrad.von && x.tag <= gasGrad.bis);
+    gas = { zaehler: g.name, kwhJeM3: g.faktor, ort: gasGrad.ort || null, zeitraeume: gasZeitraeume(g, st, gasGrad.tage).map(z => ({
+      von: z.von, bis: z.bis, tage: z.tage, m3: rund(z.m3, 3), kwh: rund(z.kwh, 1), heizgradtage: rund(z.gt, 1),
+      tageOhneWetter: z.fehlt, kwhJeHeizgradtag: z.jeGt !== null ? rund(z.jeGt, 2) : null })) };
+  }
+  return {
+    app: 'Heimklima', version: document.querySelector('meta[name="app-version"]')?.content || '', erstellt: iso(Date.now()),
+    hinweise: { temperaturverlauf: 'je Raum ein Wert pro 10 Minuten in °C', heizdauerMinuten: 'Tag → Raum → Minuten mit Soll über Ist',
+      nachtsGeheiztMinuten: 'Nacht (Datum des Abends) → Raum → Minuten von 22 bis 6 Uhr', lueften: 'aus 5-Minuten-Messungen, auf etwa 5 Minuten genau' },
+    temperaturverlauf: verlauf,
+    heizdauerMinuten: (stat && stat.heizdauer) || {},
+    nachtsGeheiztMinuten: (stat && stat.heiznacht) || {},
+    lueften: lf,
+    gas
+  };
+}
+$('btnStatExport').addEventListener('click', () => {
+  const inhalt = statistikExport();
+  const url = URL.createObjectURL(new Blob([JSON.stringify(inhalt, null, 2)], { type: 'application/json' }));
+  const a = h('a', { href: url, download: 'heimklima-statistik-' + new Date().toLocaleDateString('sv-SE') + '.json' });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);                  // Android braucht die Adresse noch kurz nach dem Klick
+  toast(inhalt.gas ? 'Statistik exportiert' : 'Statistik exportiert, ohne Gas (keine Zählerdaten auf diesem Gerät)');
+});

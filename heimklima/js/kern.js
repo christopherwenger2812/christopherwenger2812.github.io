@@ -2,7 +2,7 @@
 /* Heimklima: Räume mit Steuerung für Heizkörper und Lampen, dazu eigene Dashboards.
    Alle Gerätedaten kommen über das eigene Google-Script von der Tuya-Cloud. */
 
-const SCRIPT_MIN = '2026.12.22-1';      // ältere Scripts kennen u. a. Tuya-Raumreihenfolge, Außentemperatur, Schimmel, Wochenbericht und Gerätezustand nicht
+const SCRIPT_MIN = '2026.12.22-2';      // ältere Scripts kennen u. a. Tuya-Raumreihenfolge, Außentemperatur, Schimmel, Wochenbericht und Gerätezustand nicht
 const SPEICHER = 'heimklima_cfg', DASH_LOKAL = 'heimklima_dash', VERLAUF = 'heimklima_verlauf', SICHT = 'heimklima_sicht';
 const CFG_STAND = 'heimklima_cfgstand', ABGELEHNT = 'heimklima_abgelehnt', FB_SPEICHER = 'heimklima_fb', FB_STAND = 'heimklima_fbstand';
 const $ = id => document.getElementById(id);
