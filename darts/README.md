@@ -1,215 +1,86 @@
-# Oche Stars · Darts-Karriere
+# Checkout: Darts-Karriere
 
-Darts-Karrierespiel fürs Handy: vom Jugend-Cup mit 8 Jahren bis zum WM-Titel und darüber hinaus. Das ganze Spiel steckt in einer einzigen HTML-Datei und läuft direkt im Browser, ohne Server und ohne Anmeldung.
+Darts-Karrierespiel fürs Handy, vom ersten Jugendturnier bis zur Weltmeisterschaft. Das ganze Spiel steckt in einer HTML-Datei und läuft im Browser. Checkout ist der Neuaufbau von „Oche Stars“ (Version 1 bis 39).
 
 **Spielen:** https://christopherwenger2812.github.io/darts/
 
----
+## Werfen: ruhige Hand
 
-## Werfen
+1. Finger aufs Board legen. Das Fadenkreuz erscheint etwas über dem Finger.
+2. Das Fadenkreuz driftet. Mit kleinen Bewegungen dagegenhalten.
+3. Der Treffer-Kreis zieht sich zusammen und wird blau: der beste Moment. Zu langes Halten macht die Hand zittrig.
+4. Loslassen wirft. Der Dart landet zufällig im Kreis.
 
-- **Fadenkreuz mit Timing-Ring:** Finger aufs Board legen und loslassen, wenn der Ring grün und eng ist („Perfekt!“). Alternativ Wisch-Steuerung; mit Maus oder Stift zielt das Fadenkreuz direkt auf den Klickpunkt.
-- **Lupe** für das Zielfeld, **Wurfanimation** mit Flugbahn, Drehung und nachzitterndem Dart.
-- **Wurfrhythmus:** Gleichmäßiges Werfen bringt dich in den Flow, langes Zögern macht nervös. Nerven wirken nur beim echten Finish-Doppel.
-- **Checkout-Wege** für Double-, Single- und Master-Out. Das Ziel leuchtet auf dem Board.
-- **Caller-Stimme** aus Sprachdateien (unabhängig vom Browser) oder mit der Gerätestimme.
-- **Bounce-outs, Robin Hoods**, Matchdart in Zeitlupe und Highlights nach jedem Match.
-- **Balance:** Spieler und KI streuen nach denselben Werten. Perfektes Timing entspricht einem KI-Gegner mit gleichem OVR.
+Am PC: Maustaste halten und loslassen, oder Leertaste halten und mit den Pfeiltasten zielen.
+
+| Wert | Wirkung |
+|---|---|
+| Präzision | Größe des Kreises, Ruhe des Fadenkreuzes |
+| Konstanz | Länge der ruhigen Phase |
+| Scoring | kleinerer Kreis auf Triple-Feldern |
+| Doppel | kleinerer Kreis beim Checken |
+| Nerven | weniger Drift und Zittern unter Druck |
+| Ausdauer | weniger Ermüdung in langen Matches |
 
 ## Karriere
 
-- **Spielerkarte** mit Portrait und 6 Werten: Präzision, Konstanz, Scoring, Doppel, Nerven, Ausdauer. Spielstil zum Start: Scoring-Maschine, Finisher, Eiskalt oder Allrounder.
-- **Charakter-Editor:** Hautton, Gesichtsform, Augenfarbe, Frisur, Bart, Brille, Shirt. Dazu Spitzname, Heimatstadt und Geburtstag.
-- **Saison mit 24 Wochen**, Turniere an echten Tagen mit Datum.
-- **Bis zu 720 erfundene Spieler** aus über 40 Nationen mit fester Altersstruktur: Sie altern, entwickeln sich und hören je nach Alter und Leistung auf. Jedes Jahr rückt ein neuer Nachwuchsjahrgang nach.
-- **Zwei Verbände**, die PDL und der Welt-Darts-Bund (WDB), sowie ein eigener Jugendbereich, siehe unten.
+- **Drei Termine pro Woche:** Turnier (1 bis 3 Termine), Training, Pause, Sponsor und Medien, Ligaspiel, Lernen. Bis 16 belegt die Schule einen Termin.
+- **193 Turniere** im Kalender mit 24 Wochen: Jugend, Junior Tour, Amateure, Development und Challenge Tour, Q-School, Pro Tour, Euro Tour, Majors, WDB, Nationen-Cups, Frauen-Turniere.
+- **Alle eigenen Matches spielst du selbst.** Gegner-Aufnahmen lassen sich mit dem Schnellvorlauf abkürzen. Ein laufendes Karriere-Match geht beim Schließen der App nicht verloren.
+- **Training** verbessert die geübten Werte direkt. Talent und Alter begrenzen das Tempo. Seltene Skillpunkte schalten 12 Spezial-Fähigkeiten frei.
+- **Tour Card** für 2 Saisons, Verlust außerhalb der Top 64.
+- **Rivalen** entstehen aus engen Spielen und kühlen wieder ab. Interviews mit Folgen, Ereignisse, Schlagzeilen.
+- Vereinsligen, Darts-Werkstatt, Walk-on (auch mit eigener Musik), Caller, Album, Saison-Gala, Weltrekorde, Erfolge.
 
-### PDL: Weg zum Profi
+## Ohne Karriere
 
-Lokal- und Amateurturniere, Development Tour, Challenge Tour, Q-School, Tour Card und Profi-Tour.
-
-| Turnier | Teilnehmer | Qualifikation |
-|---|---|---|
-| Weltmeisterschaft | 128 | Weltrangliste, ProTour, Challenge/Development, WDB, Quali |
-| Kingdom Open | 160 | Einstieg je nach Rang in Runde 1 bis 4 |
-| Masters | 32 + Vorrunde | Top 24 gesetzt |
-| Euro Tour | 48 | Top 16 + ProTour + Quali |
-| Floor-Events | 128 | alle Tour-Card-Spieler |
-| Matchplay / Grand Prix | 32 | Top 16 Welt + 16 ProTour |
-| Tour Finals | 64 | Top 64 ProTour |
-| Euro Championship | 32 | Top 32 Euro-Tour-Rangliste |
-| Grand Slam | 32 | Turniersieger + Rangliste, Gruppenphase |
-| World Series + Finals | 16 / 24 | Top 8 + Gastregion |
-| Liga der Besten | 8 | 12 Liga-Abende + Playoffs |
-| Q-School | 64 | Halbfinalisten bekommen die Tour Card |
-
-Dazu kommen die Frauen-Serie mit eigener Rangliste, Amateur-Serie und Amateur-WM sowie die Partner-Touren in 10 Regionen mit WM-Startplatz.
-
-### WDB: zweiter Verband
-
-Nur für Spieler ohne Tour Card. Die Ranglisten gelten jeweils eine Saison.
-
-| Bereich | Turniere |
-|---|---|
-| Herren | Bronze-, Silber-, Gold- und Platin-Turniere, World Masters, WM-Qualifikation, WDB-WM (Sieger spielt die PDL-WM) |
-| Frauen | eigene Turniere und Rangliste, WDB-Frauen-WM |
-| Jugend | WDB Youth Masters und WDB-Jugend-WM, getrennt in U14 und U18 |
-| Nationen | Nationen-Cup (ungerade Saisons), Kontinental-Cups (gerade Saisons), jeweils mit Medaillenspiegel |
-
-### Jugend
-
-| Altersklasse | Alter | Modus |
-|---|---|---|
-| U11 | 8–10 | 301 Single-Out |
-| U13 | 11–12 | 301 |
-| U15 | 13–14 | 501 |
-| U18 | 15–17 | 501 |
-
-- Je Altersklasse: Stadtmeisterschaft, nationale Cups, Jugend-Team-Cup, Jugend-Doppel, Jugend-EM (mit Qualifikation) und Jugend-WM.
-- **Junior Tour** in zwei Divisionen: U14 (10–13, 301 Single-Out) und U18 (14–17, 501), jeweils mit Super 16 und Junior World Masters.
-- **Schule bis 16:** Klassenarbeiten, Zeugnisse mit Taschengeld. Bei schlechten Noten gibt es keine Auslandsturniere.
-
-### Verein
-
-- Fünf Erwachsenen-Ligen (Kreisliga bis Bundesliga) und Jugendligen U11 bis U18, jeweils mit Auf- und Abstieg.
-- Ligaspiel jede Woche selbst spielen. Vereinskader mit Alter und OVR, Doppelpartner aus dem eigenen Verein.
-- Mit Tour Card nur noch in Bundesliga oder Oberliga.
-
-### Rund um die Karriere
-
-- Sponsoren, Manager, Ausrüsterverträge, Trainer und Top-Trainer, Trainingsraum mit 9 Stufen, eigene Kneipe, Darts-Akademie.
-- Form, Frische, Verletzungen, Erzrivalen, Pressekonferenzen, Social-Media-Feed, Story-Momente mit Entscheidungen.
-- Saisonziele passend zu OVR und Status, Saisonvorschau, Saison-Gala, Talent-Scout, Weltrekorde.
-- **Karriereende:** Hall of Fame, TV-Experte oder Trainer eines eigenen Nachwuchsspielers.
-
-## Sammeln und Anpassen
-
-- **Darts-Werkstatt:** Gewicht, Griff, Form und Wolfram-Anteil wirken auf die Werte.
-- **Ausrüstung:** Barrels, Shafts und Flights mit kleinen Boni, Trikot-Designer.
-- **Walk-on** mit Hallen-Intro, Einlauf, Pyro und Face-off, auch mit eigener Musik als Datei.
-- **Kartenalbum** mit besiegten Gegnern, 24 Erfolge, Trophäenschrank, Fotoalbum.
-
-## Training und Modi
-
-- Trainings: Around the Clock, Bob's 27, 121-Checkout, Scoring-Drill, Shanghai, Halve-It, Doppel-Training.
-- Tages-Challenge, Geister-Duell gegen den eigenen besten Leg.
-- **Schnelles Spiel:** 501, 301, Cricket, Killer, Bermuda, Around the World, gegen die KI oder zu zweit.
-- **Party-Turnier** für 3 bis 8 Personen an einem Handy.
-- **Statistik-Center** mit Karriere-Kennzahlen, Trefferbild, Doppelquote und persönlichen Tipps, dazu die Match-Analyse.
-
-## Einstellungen
-
-Sortiert in die Kategorien Spiel, Steuerung, Darstellung, Ton, Profil sowie Speichern & Cloud.
-
-- Schwierigkeit (Leicht, Normal, Profi), Matchlänge (Kurz oder Original)
-- Fadenkreuz-Abstand, Links- oder Rechtshänder, Wisch-Steuerung
-- Caller: Sprachdateien oder Gerätestimme, eigene Walk-on-Musik
-- Spitzname und Heimatstadt ändern
-- Farbenblind-Modus, große Schrift, reduzierte Animationen, Vibration
-- Spielstand exportieren und importieren, Fehlerprotokoll, Speicheranzeige
-
-## Als App installieren
-
-1. https://christopherwenger2812.github.io/darts/ in **Chrome** öffnen.
-2. Oben rechts auf **⋮** tippen und **„App installieren“** bzw. **„Zum Startbildschirm hinzufügen“** wählen.
-
-Nach dem ersten Öffnen läuft das Spiel auch offline.
+Schnelles Spiel gegen die KI und 2-Spieler-Match mit 501, 301, 701, Cricket, Killer, Bermuda und Around the World, dazu Geister-Duell und Party-Turnier für 3 bis 8 Personen.
 
 ## Spielstand
 
-- **Mehrere Karrieren:** Unter Einstellungen → Speichern & Cloud → „Karrieren verwalten“ (oder auf dem Startbildschirm) startest du weitere Karrieren und wechselst zwischen ihnen.
-- Der Spielstand liegt im Browser des Geräts. Mit dem **Cloud-Speicher** (siehe unten) wird er zusätzlich in deinem Firebase-Projekt gesichert.
-- Updates löschen den Spielstand nicht. Zum Saisonstart wird automatisch eine Sicherung angelegt.
-- **Gerät wechseln:** Einstellungen → „Spielstand exportieren“, Code oder Datei auf dem neuen Gerät über „Spielstand importieren“ laden.
-- Wer die Browserdaten löscht, löscht den Spielstand. Darum ab und zu exportieren.
-
-## Cloud-Speicher (Firebase)
-
-Seit Version 39 nutzt Oche Stars das gemeinsame Firebase-Projekt der Spiele. Du meldest dich unter **Einstellungen → Daten → Cloud-Speicher** mit demselben Konto an wie bei den anderen Spielen. Alle Karrieren werden zwischen deinen Geräten abgeglichen. Die Einrichtung der Firestore-Regeln steht in der Projekt-Anleitung, nicht in diesem öffentlichen Repo.
-
-Der `apiKey` im Spiel ist kein Geheimnis, geschützt werden die Daten durch die Anmeldung und die Regeln. Das Passwort wird nicht auf dem Gerät gespeichert.
+- Der Spielstand liegt im Browser. Zum Saisonstart wird automatisch eine Sicherung angelegt.
+- **Stände aus Oche Stars 3.x** werden beim ersten Start übernommen. Der alte Stand bleibt unverändert auf dem Gerät.
+- **Datei oder Code:** Mehr, Spielstand sichern und laden. Codes aus 3.x funktionieren auch.
+- **Cloud:** Mehr, Cloud. Gleiches Konto wie bei den anderen Spielen. Der weiter fortgeschrittene Stand gewinnt.
 
 ## Dateien
 
 ```
 darts/
 ├── index.html             das Spiel
-├── sw.js                  Offline-Cache
-├── manifest.webmanifest   App-Manifest (Name, Icon, Bereich /darts/)
-├── icon-192.png
-├── icon-512.png
+├── sw.js                  Offline-Speicher (folgt der Version)
+├── manifest.webmanifest   App-Name und Icons
+├── icon-192.png, icon-512.png
 ├── README.md
-└── audio/caller/          optional: Caller-Sprachdateien (MP3) + index.json
+└── audio/caller/          Caller-Sprachdateien (unverändert)
 ```
+
+## Nachjustieren
+
+Alle Balancing-Werte stehen im Block `CONFIG` am Anfang des Scripts:
+
+| Block | Inhalt |
+|---|---|
+| `SIGMA`, `SIGMA_D` | Streuung je Stärke, für dich und die KI |
+| `AIM` | Wurf-Steuerung: `hand` (dein Kreis gegenüber der KI), `settle` (Zeit bis ruhig), `calmBase` und `calmKon` (ruhige Phase), `driftBase` und `driftPra` (Drift), `offset` (Abstand zum Finger) |
+| `PRESSURE` | Druck beim Checken, im Entscheidungsleg, im Finale |
+| `WEEK` | Termine, Frische, Medien |
+| `GROW` | Zuwachs durch Training und Matches |
+| `RIVAL`, `SIM`, `MONEY`, `MIGRATE` | Rivalen, Gegner-Entwicklung, Geld, Übernahme aus 3.x |
+
+https://christopherwenger2812.github.io/darts/?debug=1 zeigt FPS, Streuung, Drift und Speicherzeit.
 
 ## Update einspielen
 
-1. Auf GitHub den Ordner `darts/` öffnen.
-2. **Add file → Upload files**, die geänderten Dateien hochladen (meist nur `index.html`; `sw.js` muss seit Version 37 nicht mehr geändert werden), dann **Commit changes**.
-3. Nach ein bis zwei Minuten ist die Version online. Die App einmal schließen und neu öffnen. Nach dem Update zeigt das Spiel „Neu in Version …“.
-
-Die `index.html` für GitHub muss oben die Manifest- und Icon-Links enthalten. Die Versionen für GitHub haben sie schon drin.
-
-## Eigene Caller-Aufnahmen
-
-Im Ordner `audio/caller/` liegt je Ansage eine MP3-Datei:
-
-- `1.mp3` bis `180.mp3` für die Punkte
-- `noscore`, `gameon`, `ladies`, `gs_leg`, `gs_set`, `gs_match`, `gameshot`, `welcome`, `andnow`, `require`, `nine_try`, `nine`, `caller`
-
-Eigene Aufnahmen ersetzen einfach die Dateien mit gleichem Namen. `index.json` listet alle vorhandenen Dateien. GitHub lädt höchstens 100 Dateien pro Upload hoch und entpackt keine ZIPs, darum in mehreren Durchgängen hochladen. Ob alles da ist, zeigen die Einstellungen mit „Sprachdateien gefunden“.
-
-## Debug-Modus
-
-https://christopherwenger2812.github.io/darts/?debug=1 zeigt oben links FPS, die Dauer der letzten Aktion und des letzten Speicherns sowie die Größe des Spielstands. Dauerhaft: `CONFIG.DEBUG` oben im Script auf `true` setzen. Balancing-Werte stehen im selben `CONFIG`-Block: `DIFF` (Schwierigkeit), `SIGMA` (KI-Streuung), `AIM` (Zielen, Timing-Ring), `CAREER` (XP, Level, Frische, Verletzungen, Einkommen) und `SIM` (Gegner-Simulation, Karriereende der KI-Spieler). Die Turniere selbst (Feldgröße, Preisgeld, Startgeld) stehen als Tabellen im Abschnitt „Spielwelt-Daten“.
-
-## Aufbau des Scripts
-
-Das Script ist nach Themen geordnet, ein Inhaltsverzeichnis steht am Anfang:
-1 Konfiguration, Version, Fehlerprotokoll · 2 Kern (Board, Wurf, Checkout) · 3 Spielwelt-Daten · 4 Spielzustand & Hilfsfunktionen · 5 Karriere · 6 Match · 7 Oberfläche · 8 Speichern, Laden, Cloud · 9 Eingabe & Aktionen · 10 Debug & Start
+Auf GitHub im Ordner `darts/` die geänderten Dateien hochladen. Bei jeder neuen Version `VERSION` am Anfang des Scripts erhöhen, der Offline-Speicher folgt automatisch.
 
 ## Hinweise
 
-- Alle Spieler-, Turnier-, Verbands- und Markennamen sind **erfunden**. Städte sind echt.
-- Ohne eigene Musikdatei spielt beim Walk-on ein im Browser erzeugter Beat.
-- Das Spiel nutzt die Schriften des Geräts und lädt nichts von fremden Servern.
+Alle Spieler, Turniere, Verbände und Marken sind erfunden, die Städte sind echt. Grafik und Ton entstehen im Browser, es wird nichts von fremden Servern geladen.
 
----
-
-## Versionsverlauf
+## Versionen
 
 | Version | Neu |
 |---|---|
-| 39 | Cloud-Speicher ins gemeinsame Spiele-Projekt umgezogen (gleiches Konto wie bei den anderen Spielen), nach dem Anmelden werden alle Karrieren des Geräts hochgeladen |
-| 38 | Code nach Themen geordnet statt nach Versionen, Balancing-Werte für Karriere und Simulation im CONFIG; Spielverhalten unverändert |
-| 37 | Wochen überspringen ~11× schneller, Fix: Schnelles Spiel gegen den gewählten Gegner, Querformat-Hinweis im Match, CONFIG mit Balancing-Werten, Debug-Anzeige (`?debug=1`), Offline-Cache folgt automatisch der Version |
-| 36.1 | Cloud-Abgleich: weiter fortgeschrittener Stand gewinnt, keine Überschreibung mit älteren Ständen |
-| 36 | Einstellungen in Kategorien, mehrere Karrieren, Cloud mit allen Karrieren und „Immer neuesten Stand“, Vereinsliga auf der Startseite, Tipps im Statistik-Center |
-| 35.1 | Oche-Stars-Firebase-Projekt fest eingetragen |
-| 35 | Cloud-Speicher mit Firebase für mehrere Geräte |
-| 34 | Spielerpool bis 720 mit fester Altersstruktur, Karriereende nach Alter und Leistung, jährlicher Nachwuchsjahrgang, immer 128 Tour Cards |
-| 33 | WDB Youth Masters und WDB-Jugend-WM in U14 (301 Single-Out) und U18 (501) getrennt, eigene Ranglisten |
-| 32 | WDB-Ausbau: Bronze-Turniere, Frauen, Jugend, WM-Quali, Nationen- und Kontinental-Cups; neue Ranglisten-Übersicht |
-| 31 | Team-OVR im Doppel, Vereinskader, Spitzname änderbar |
-| 30 | Geburtstag, Schule, vollere Frisuren, Caller aus Sprachdateien, eigene Walk-on-Musik, neuer Walk-on und neue Wurfanimation |
-| 29 | Gegner-OVR inkl. Schwierigkeit, Checkout-Wege für Single-/Master-Out, scrollbare Dialoge |
-| 28 | Junior Tour in U14 und U18 |
-| 27 | U11 spielt Single-Out, Jugend-Team-Cup, Jugend-Doppel |
-| 26 | U11 und U13 spielen 301 |
-| 25 | Doppel und Bull unter OVR 50 besser zu treffen |
-| 24 | Mit Tour Card nur Bundesliga oder Oberliga |
-| 23 | Heimatstadt, wechselnde Turnierstädte |
-| 22 | OVR unter 50 macht mehr Unterschied |
-| 21 | Fünf Erwachsenen-Ligen, Jugendligen U11 bis U18 |
-| 20 | Sicherheitsprüfung, Aufräumen, Ranglistensuche, Tastatur, „Neu in Version“ |
-| 19 | Zweiter Verband (WDB), Jugend-EM-Quali, Ausrüster, Trainer, Vereinsligen, Presse, Gala, Analyse, Weltrekorde |
-| 18 | Kalender und Ranglisten gefiltert, Turnier-Detailseite |
-| 17 | XP-Balken, Turniere an Tagen, OVR-Saisonziele, neue Avatare; 17.1/17.2 Zielen und Balance |
-| 16 | Stadtmeisterschaften, Euro-Tour-Freiplätze für Amateure, Lokalmatador |
-| 15 | Kartenalbum, Werkstatt, 2-Jahres-Rangliste, Live-Ticker, Gala, neue Generation, Party-Turnier, offline spielen |
-| 14 | Balance: Spieler streut wie die KI |
-| 13 | Neuer Name Oche Stars, Amateur-Serie, Jugend in 4 Altersklassen, Start ab 8 |
-| 12 | Volle Euro Tour, Floor-Events, World Series, Frauen-Serie, Partner-Touren |
-| 11 | Fehlerbehebungen, Sicherheit, automatische Sicherung |
-| 10 | Neues Menü, Walk-on in 4 Akten, Publikum, Spielstand als Datei |
-| 9 | Neues Design, Charakter-Editor, Gegnerkarten, Ausbullen, Nachwuchssystem |
+| 4.0.0 | Neuaufbau als „Checkout“: neue Oberfläche, Wurf-Steuerung „ruhige Hand“, Wochenplanung, neue Entwicklung, wechselnde Rivalen, Übernahme der Stände aus 3.x |
+| 1 bis 39 | „Oche Stars“ |
