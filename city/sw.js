@@ -1,6 +1,6 @@
-/* Horizont City: Offline-Speicher. Das Spiel wird beim ersten Öffnen gespeichert und läuft danach auch ohne Internet.
-   Bei jedem Update den Cache-Namen hochzählen. */
-const CACHE = 'horizont-city-v24';
+/* Kachelstadt: Offline-Speicher. Das Spiel wird beim ersten Öffnen gespeichert und läuft danach auch ohne Internet.
+   Bei jedem Update den Cache-Namen hochzählen. Alte Caches von Horizont City (früher unter /city/) werden mit entfernt. */
+const CACHE = 'kachelstadt-v2';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -10,7 +10,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter((k) => k.startsWith('horizont-city-') && k !== CACHE).map((k) => caches.delete(k)));
+    await Promise.all(keys.filter((k) => (k.startsWith('kachelstadt-') || k.startsWith('horizont-city-')) && k !== CACHE).map((k) => caches.delete(k)));
     await self.clients.claim();
   })());
 });
