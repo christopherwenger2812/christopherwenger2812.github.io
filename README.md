@@ -6,7 +6,7 @@ Meine persönlichen Web-Apps, gehostet auf GitHub Pages. Jede App liegt in einem
 |---|---|---|---|
 | **Tagwerk** (früher Alltag) | Heute, Kalender, Aufgaben, Einkauf, Rezepte, Geburtstage, Haushaltsbuch, Verbrauch und Tresor in einer App | https://christopherwenger2812.github.io/alltag/ | [alltag/README.md](alltag/README.md) |
 | **Heimklima** | Raumklima, Thermostate und Fenster über die Tuya-Cloud (mit eigenem Google-Script) | https://christopherwenger2812.github.io/heimklima/ | – |
-| **Oche Stars** | Darts-Karrierespiel | https://christopherwenger2812.github.io/darts/ | [darts/README.md](darts/README.md) |
+| **Checkout** (früher Oche Stars) | Darts-Karrierespiel | https://christopherwenger2812.github.io/darts/ | [darts/README.md](darts/README.md) |
 | **Kachelstadt** | Städtebau auf dem Raster (ersetzt Horizont City) | https://christopherwenger2812.github.io/city/ | [city/README.md](city/README.md) |
 | **Kickoff Club Manager** | Fußball-Manager im Stil von Top Eleven | https://christopherwenger2812.github.io/kickoff/ | [kickoff/README.md](kickoff/README.md) |
 | **Applaus im Grünen** | Aufbauspiel in Wochenrunden über das Vereinsleben auf der Freilichtbühne | https://christopherwenger2812.github.io/buehne/ | [buehne/README.md](buehne/README.md) |
@@ -39,7 +39,7 @@ Die Startseite https://christopherwenger2812.github.io/ verlinkt auf alle Apps.
 │   ├── sw.js
 │   └── Icons (.png)
 │
-├── darts/                  Oche Stars
+├── darts/                  Checkout (früher Oche Stars)
 │   ├── index.html          das komplette Spiel in einer Datei
 │   ├── manifest.webmanifest
 │   ├── sw.js               Offline-Cache, Name wird bei jedem Update hochgezählt

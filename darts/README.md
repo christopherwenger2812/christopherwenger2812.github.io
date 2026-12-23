@@ -30,6 +30,7 @@ Am PC: Maustaste halten und loslassen, oder Leertaste halten und mit den Pfeilta
 - **Training** verbessert die geübten Werte direkt. Talent und Alter begrenzen das Tempo. Seltene Skillpunkte schalten 12 Spezial-Fähigkeiten frei.
 - **Tour Card** für 2 Saisons, Verlust außerhalb der Top 64.
 - **Rivalen** entstehen aus engen Spielen und kühlen wieder ab. Interviews mit Folgen, Ereignisse, Schlagzeilen.
+- **Umfeld:** Trainer mit Wochengehalt, Trainingsraum mit 9 Stufen, Nachwuchs-Akademie (bis 17) und eigene Darts-Akademie mit Zusatztraining, Kneipe, Manager und Packs (3 pro Saison).
 - Vereinsligen, Darts-Werkstatt, Walk-on (auch mit eigener Musik), Caller, Album, Saison-Gala, Weltrekorde, Erfolge.
 
 ## Ohne Karriere
@@ -66,6 +67,7 @@ Alle Balancing-Werte stehen im Block `CONFIG` am Anfang des Scripts:
 | `PRESSURE` | Druck beim Checken, im Entscheidungsleg, im Finale |
 | `WEEK` | Termine, Frische, Medien |
 | `GROW` | Zuwachs durch Training und Matches |
+| `TEAM`, `PACKS` | Trainer, Trainingsraum, Akademien, Kneipe, Manager, Packs |
 | `RIVAL`, `SIM`, `MONEY`, `MIGRATE` | Rivalen, Gegner-Entwicklung, Geld, Übernahme aus 3.x |
 
 https://christopherwenger2812.github.io/darts/?debug=1 zeigt FPS, Streuung, Drift und Speicherzeit.
@@ -82,5 +84,6 @@ Alle Spieler, Turniere, Verbände und Marken sind erfunden, die Städte sind ech
 
 | Version | Neu |
 |---|---|
+| 4.1.0 | Wieder dabei: Trainer, Trainingsraum, Akademien, Kneipe, Manager und Packs |
 | 4.0.0 | Neuaufbau als „Checkout“: neue Oberfläche, Wurf-Steuerung „ruhige Hand“, Wochenplanung, neue Entwicklung, wechselnde Rivalen, Übernahme der Stände aus 3.x |
 | 1 bis 39 | „Oche Stars“ |

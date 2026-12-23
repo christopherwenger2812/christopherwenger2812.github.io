@@ -38,11 +38,19 @@ Version 1.0.0 ersetzt das frühere „Kurs & Fracht“ an derselben Adresse (/fr
 - Eine einzelne HTML-Datei, Vanilla JS, Canvas 2D, keine externen Bibliotheken. Firebase wird nur für den Cloud-Sync nachgeladen.
 - Spielstand im localStorage (`weitblick_save`), versioniert (SAVE_VERSION 2), mit Prüfung beim Laden, Import und Cloud.
 - Cloud-Sync über Firebase (Projekt buehne-6fb88, Sammlung `kursfracht`). Der alte Kurs-&-Fracht-Stand in der Cloud wird beim ersten Abgleich überschrieben.
-- Offline-fähig per Service Worker (`sw.js`, Cache `kursfracht-v27`).
+- Offline-fähig per Service Worker (`sw.js`, Cache `kursfracht-v29`).
 - Debug: `CONFIG.DEBUG = true` zeigt die FPS an und stellt `window.WB` bereit.
 
 ## Änderungsprotokoll
 
+- **1.3.1**: HU läuft automatisch. Im Fälligkeitsfenster (2 Tage) wird sie an der eigenen Werkstatt gemacht, wenn die Linie oder das Heimatdepot eine hat, sonst spätestens am letzten Tag vor Ort zusammen mit einer Wartung. Eine abgelaufene HU wird sofort gemacht, das Fahrzeug bleibt nicht mehr stehen.
+- **1.3.0**:
+  - Faire Bewertung der KI: Ihre Fahrzeuge altern, verschleißen und werden wie deine bewertet. Die KI zahlt Steuer, Wartung und Depotmiete. Sie wird schon ab dem 1,3-fachen deines Werts gebremst statt ab dem 2-fachen.
+  - Rangliste neu: Platz und Abstand zum Vordermann, Trend seit gestern, Aufschlüsselung des Firmenwerts, Verlauf als Diagramm, Kennzahlen-Vergleich, aufklappbare KI-Firmen mit Depots und Relationen.
+  - Forschung als Baum je Bereich. Mit Forschungsziel (Weg, Fortschritt, Meldung bei genug Punkten) und geschätztem Nutzen für die eigene Firma.
+  - 10 neue Technologien: Hybridantrieb, Aerodynamik, Vorausschauende Wartung, Mautbox, Disponent Plus, Schnellumschlag, Kühlkette, Schichtplanung, Key-Account, Flottenrabatt.
+  - Erfolge: 45 Stück in 15 Reihen mit Bronze, Silber und Gold, Fortschrittsbalken und Kategorien. Silber bringt zusätzlich Geld, Gold Geld und dauerhaft +1 % Erlös (höchstens +12 %). Bisherige Erfolge werden übernommen.
+  - Spielstand-Version 3 mit Migration.
 - **1.2.1**: Betriebskarten im Stadtfenster übersichtlicher. Sie zeigen Produktion und Bedarf pro Tag, das Lager, die abgeholten und gelieferten Mengen (du / Konkurrenz, gestern bzw. heute bisher), die noch freie Menge und kompakte Links zu Lieferanten und Abnehmern.
 - **1.2.0**:
   - Linien-Finder (Aufträge → Linien): beste Linien je Fahrzeugtyp und Umkreis, direkt anlegen oder Fahrzeug kaufen und einsetzen.
