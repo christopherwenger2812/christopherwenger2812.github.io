@@ -38,11 +38,22 @@ Version 1.0.0 ersetzt das frühere „Kurs & Fracht“ an derselben Adresse (/fr
 - Eine einzelne HTML-Datei, Vanilla JS, Canvas 2D, keine externen Bibliotheken. Firebase wird nur für den Cloud-Sync nachgeladen.
 - Spielstand im localStorage (`weitblick_save`), versioniert (SAVE_VERSION 2), mit Prüfung beim Laden, Import und Cloud.
 - Cloud-Sync über Firebase (Projekt buehne-6fb88, Sammlung `kursfracht`). Der alte Kurs-&-Fracht-Stand in der Cloud wird beim ersten Abgleich überschrieben.
-- Offline-fähig per Service Worker (`sw.js`, Cache `kursfracht-v32`).
+- Offline-fähig per Service Worker (`sw.js`, Cache `kursfracht-v33`).
 - Debug: `CONFIG.DEBUG = true` zeigt die FPS an und stellt `window.WB` bereit.
 
 ## Änderungsprotokoll
 
+- **1.6.0** (Spielstand v4 mit Migration):
+  - Lager: neue Stopp-Regel „Puffer“ (einlagern nur, wenn der Abnehmer voll ist). Das Lager gibt automatisch an Abnehmer in seiner Stadt ab, sobald die Nachfrage hoch ist, und bedient Lieferverträge dort.
+  - Exklusiv-Verträge: Wer einen Verarbeiter 3 Tage in Folge mit mindestens 25 % seines Bedarfs (und mehr als die Konkurrenz) beliefert, bekommt ihn 7 Tage exklusiv mit +20 % Erlös.
+  - Ausschreibungen alle 3 Tage: Angebot in 3 Preisstufen (Günstig 80 %, Normal 50 %, Teuer 20 % Chance). Gewonnen = 5-Tage-Liefervertrag.
+  - Dieselpreis schwankt täglich um ±15 % (gilt auch für die KI), mit Vorschau für morgen. Mit Tankhof Vorrat kaufen (bis 3 Tage).
+  - Fahrer-Moral: Nachtschicht und lange Strecken senken sie, Ruhe, freie Tage und Pausenraum (15.000 €) heben sie. Unter 50 % langsamer, unter 20 % Kündigung nach Vorwarnung. Prämie 500 € (+25).
+  - Flotten-Automatik: ersetzt täglich das älteste Fahrzeug ab einstellbarer km-Grenze, wenn ein Kassen-Rest bleibt.
+  - Wochenbericht am Steuertag mit Schlagzeilen und Wochenziel (+20.000 €).
+  - Kampagne mit 6 Kapiteln (Firma → Kampagne), Fortschritt auch im Cockpit.
+  - Linien-Finder neu, optional mit 3 Stopps (bester Rückladungs-Stopp).
+  - Karte: neue Ansicht „Chancen“ (Ebenen-Knopf), grüne Kreise zeigen unbediente Nachfrage.
 - **1.5.0**:
   - Löhne werden jetzt dem Fahrzeug und seiner Linie zugerechnet. Die Gewinne in Fuhrpark, Linien und Finanzen passen damit zusammen (Unterschied nur noch Depotmiete und Personal ohne Fahrzeug).
   - Filter (nur für die Sitzung): Linien (Ampel, Ware, Fahrzeugtyp, Suche), Fahrzeuge (Status, Typ, Aufbau, Depot, unter 50 %), Börse (Aufbau, passendes freies Fahrzeug, Mindestgewinn, Umkreis), Personal (Schicht, Stufe, Eigenschaft, ohne Fahrzeug, Suche), Ruf (Sterne, Suche).
