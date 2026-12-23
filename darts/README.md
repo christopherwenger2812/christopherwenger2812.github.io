@@ -125,30 +125,9 @@ Nach dem ersten Öffnen läuft das Spiel auch offline.
 
 ## Cloud-Speicher (Firebase)
 
-Einmalig einrichten in der [Firebase-Konsole](https://console.firebase.google.com/):
+Seit Version 39 nutzt Oche Stars das gemeinsame Firebase-Projekt der Spiele. Du meldest dich unter **Einstellungen → Daten → Cloud-Speicher** mit demselben Konto an wie bei den anderen Spielen. Alle Karrieren werden zwischen deinen Geräten abgeglichen. Die Einrichtung der Firestore-Regeln steht in der Projekt-Anleitung, nicht in diesem öffentlichen Repo.
 
-1. **Projekt hinzufügen**, Name z. B. `oche-stars`, Google Analytics kann aus bleiben.
-2. **Authentication → Jetzt starten → Anbieter „E-Mail/Passwort“** aktivieren.
-3. **Firestore Database → Datenbank erstellen**, Standort `europe-west3` (Frankfurt), im Produktionsmodus starten.
-4. Unter **Firestore → Regeln** diese Regeln einfügen und veröffentlichen:
-
-```
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /saves/{uid}/{rest=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
-    }
-  }
-}
-```
-
-5. **Projekteinstellungen → Allgemein → Deine Apps → Web-App (</>)** hinzufügen. Den angezeigten Block `firebaseConfig` kopieren.
-6. Das Projekt `oche-stars` ist im Spiel schon fest eingetragen. Unter **Einstellungen → Cloud-Speicher** einfach mit E-Mail und Passwort **Konto erstellen**.
-7. Auf weiteren Geräten **Anmelden**.
-8. Mit „Immer neuesten Stand nehmen“ lädt das Spiel beim Start und beim Zurückkehren in die App automatisch den neueren Stand jeder Karriere. Alle Karrieren liegen in der Cloud unter `saves/<Benutzer>/k/<Karriere>`. Das Spiel bietet den Cloud-Stand dann zum Laden an.
-
-Der `apiKey` in der Konfiguration ist kein Geheimnis. Geschützt werden die Daten durch die Anmeldung und die Regeln: Jeder kann nur seinen eigenen Spielstand lesen und schreiben. Das Passwort wird nicht auf dem Gerät gespeichert.
+Der `apiKey` im Spiel ist kein Geheimnis, geschützt werden die Daten durch die Anmeldung und die Regeln. Das Passwort wird nicht auf dem Gerät gespeichert.
 
 ## Dateien
 
@@ -201,6 +180,7 @@ Das Script ist nach Themen geordnet, ein Inhaltsverzeichnis steht am Anfang:
 
 | Version | Neu |
 |---|---|
+| 39 | Cloud-Speicher ins gemeinsame Spiele-Projekt umgezogen (gleiches Konto wie bei den anderen Spielen), nach dem Anmelden werden alle Karrieren des Geräts hochgeladen |
 | 38 | Code nach Themen geordnet statt nach Versionen, Balancing-Werte für Karriere und Simulation im CONFIG; Spielverhalten unverändert |
 | 37 | Wochen überspringen ~11× schneller, Fix: Schnelles Spiel gegen den gewählten Gegner, Querformat-Hinweis im Match, CONFIG mit Balancing-Werten, Debug-Anzeige (`?debug=1`), Offline-Cache folgt automatisch der Version |
 | 36.1 | Cloud-Abgleich: weiter fortgeschrittener Stand gewinnt, keine Überschreibung mit älteren Ständen |
