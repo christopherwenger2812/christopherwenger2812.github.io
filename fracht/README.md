@@ -38,11 +38,17 @@ Version 1.0.0 ersetzt das frühere „Kurs & Fracht“ an derselben Adresse (/fr
 - Eine einzelne HTML-Datei, Vanilla JS, Canvas 2D, keine externen Bibliotheken. Firebase wird nur für den Cloud-Sync nachgeladen.
 - Spielstand im localStorage (`weitblick_save`), versioniert (SAVE_VERSION 2), mit Prüfung beim Laden, Import und Cloud.
 - Cloud-Sync über Firebase (Projekt buehne-6fb88, Sammlung `kursfracht`). Der alte Kurs-&-Fracht-Stand in der Cloud wird beim ersten Abgleich überschrieben.
-- Offline-fähig per Service Worker (`sw.js`, Cache `kursfracht-v29`).
+- Offline-fähig per Service Worker (`sw.js`, Cache `kursfracht-v30`).
 - Debug: `CONFIG.DEBUG = true` zeigt die FPS an und stellt `window.WB` bereit.
 
 ## Änderungsprotokoll
 
+- **1.4.0**: Alle Übersichten im Leitstand-Stil überarbeitet.
+  - Dunkle Leitstand-Leiste in Cockpit, Aufträge, Fuhrpark und Firma: Kasse (mit Stand am Steuertag), Gewinn heute/gestern, Kredit mit Zins, Steuer-Schätzung mit Termin.
+  - Cockpit: „Jetzt erledigen“ (Entscheidungen und To-dos nach Dringlichkeit, auch Fahrzeuge unter 50 % und bald fällige HU), Gewinn der letzten 7 Tage als Diagramm, Flotten-Ampel, kompakte Tagesziele, Top-3-Linien und Linien mit Hinweis.
+  - Aufträge: Börse mit Gewinn-Schätzung, passenden freien Fahrzeugen und Sortierung nach Gewinn, Ablauf oder Strecke. Linien mit Kennzahlen, Vergleichsdiagramm (Gewinn und Auslastung), Auslastungsbalken und Trend.
+  - Fuhrpark: Kennzahlen (Gewinn gestern, je Fahrzeug, Ø Zustand, nächste HU), Flotten-Ampel, Gewinn je Fahrzeug als Balken, einklappbare Gruppen, kompakte Zeilen mit Zustandsbalken. Personal mit offenen Schichten und Lohnkosten pro Tag.
+  - Firma: Standort-Karten mit Ausbau, Belegung, Werkstatt, Lager, Disponent und Miete. Finanzen mit Gewinn-Verlauf (14 Tage), Einnahmen und Kosten nach Art, Steuer-Vorschau. Ruf mit Verteilung der Stufen und Fortschritt je Kunde.
 - **1.3.1**: HU läuft automatisch. Im Fälligkeitsfenster (2 Tage) wird sie an der eigenen Werkstatt gemacht, wenn die Linie oder das Heimatdepot eine hat, sonst spätestens am letzten Tag vor Ort zusammen mit einer Wartung. Eine abgelaufene HU wird sofort gemacht, das Fahrzeug bleibt nicht mehr stehen.
 - **1.3.0**:
   - Faire Bewertung der KI: Ihre Fahrzeuge altern, verschleißen und werden wie deine bewertet. Die KI zahlt Steuer, Wartung und Depotmiete. Sie wird schon ab dem 1,3-fachen deines Werts gebremst statt ab dem 2-fachen.
