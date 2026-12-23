@@ -38,11 +38,12 @@ Version 1.0.0 ersetzt das frühere „Kurs & Fracht“ an derselben Adresse (/fr
 - Eine einzelne HTML-Datei, Vanilla JS, Canvas 2D, keine externen Bibliotheken. Firebase wird nur für den Cloud-Sync nachgeladen.
 - Spielstand im localStorage (`weitblick_save`), versioniert (SAVE_VERSION 2), mit Prüfung beim Laden, Import und Cloud.
 - Cloud-Sync über Firebase (Projekt buehne-6fb88, Sammlung `kursfracht`). Der alte Kurs-&-Fracht-Stand in der Cloud wird beim ersten Abgleich überschrieben.
-- Offline-fähig per Service Worker (`sw.js`, Cache `kursfracht-v26`).
+- Offline-fähig per Service Worker (`sw.js`, Cache `kursfracht-v27`).
 - Debug: `CONFIG.DEBUG = true` zeigt die FPS an und stellt `window.WB` bereit.
 
 ## Änderungsprotokoll
 
+- **1.2.1**: Betriebskarten im Stadtfenster übersichtlicher. Sie zeigen Produktion und Bedarf pro Tag, das Lager, die abgeholten und gelieferten Mengen (du / Konkurrenz, gestern bzw. heute bisher), die noch freie Menge und kompakte Links zu Lieferanten und Abnehmern.
 - **1.2.0**:
   - Linien-Finder (Aufträge → Linien): beste Linien je Fahrzeugtyp und Umkreis, direkt anlegen oder Fahrzeug kaufen und einsetzen.
   - Regel-Prüfer: Warnung, wenn Lade- oder Entladeregeln Gewinn kosten, mit „Regeln zurücksetzen“.

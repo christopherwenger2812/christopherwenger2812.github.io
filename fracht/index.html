@@ -12,6 +12,7 @@
   Eine Datei: HTML, CSS, JS. Aufbau des Scripts: CONFIG → Welt → Zustand → Logik → Darstellung → Eingabe → Speichern → Start.
 
   Änderungsprotokoll
+  v1.2.1 (2026-12-23): Betriebskarten im Stadtfenster übersichtlicher: Produktion/Bedarf pro Tag, Lager, abgeholte und gelieferte Mengen (du / Konkurrenz), freie Menge, kompakte Lieferanten-/Abnehmer-Links.
   v1.2.0 (2026-12-23): Linien-Finder, Regel-Prüfer, Standort-Berater, Kassen-Vorschau vor Käufen, Fahrzeug ersetzen. Code aufgeräumt (ungenutzte Helfer/Konfigwerte entfernt, gemeinsame Helfer).
   v1.1.1 (2026-12-23): Wartungsdauer sichtbar, „Nach Hause“ bricht die Fahrt am nächsten Ort ab, Gebrauchtkauf mit Aufbau-Wahl (Umbau +10 %), Linien-Vorschau beachtet Lade-/Entladeregeln.
   v1.1.0 (2026-12-22): Rückladung vorschlagen, Lieferketten + Lieferanten-Übersicht (Stadt, Fahrzeug, Reiter Waren), faire KI mit allen Waren und Depots, Marktanteil je Linie, Erfolge, Fahrer-Eigenschaften, Tagesbericht, Auftragsserien, Depot-Spezialisierung, Lade-/Entladezeiten. Spielstand v2 (Migration).
@@ -74,6 +75,10 @@ button.card:active{background:#f1ecdf}
 .chip{border:1px solid var(--line);background:var(--card);border-radius:18px;padding:6px 11px;font-size:13px;min-height:34px}
 .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .chip:disabled{opacity:.4}
+.card.biz .bsec{border-top:1px solid var(--line);padding:6px 0 2px;margin-top:6px}
+.card.biz .bh{display:flex;justify-content:space-between;gap:8px;font-weight:600;font-size:14px}
+.card.biz .bh span{font-weight:500;font-size:12.5px;color:var(--muted)}
+.lnk{border:0;background:none;color:var(--accent);padding:2px 0;font:inherit;font-size:12.5px;text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer}
 .sub{display:flex;gap:4px;overflow-x:auto;margin:4px 0 8px;position:sticky;top:0;background:var(--paper);padding:6px 0;z-index:2}
 .sub button{flex:none;border:0;background:#e9e3d4;border-radius:10px;padding:8px 12px;font-size:13.5px;font-weight:600}
 .sub button.on{background:var(--ink);color:#fff}
@@ -145,7 +150,7 @@ svg.chart{width:100%;height:auto;display:block}
    Zeit: alle Raten und Kosten je SPIELSTUNDE. 1 Spieltag = 2 echte Stunden (Faktor 12).
    ========================================================= */
 const CONFIG = {
-  VERSION: '1.2.0', GAME_ID: 'wb1', SAVE_KEY: 'weitblick_save', SAVE_VERSION: 2, DEBUG: false, CLOUD_INTERVAL_SEC: 300,
+  VERSION: '1.2.1', GAME_ID: 'wb1', SAVE_KEY: 'weitblick_save', SAVE_VERSION: 2, DEBUG: false, CLOUD_INTERVAL_SEC: 300,
   TIME_FACTOR: 12, START_HOUR: 6, OFFLINE_MAX_H: 12, ECO_STEP_MS: 60000,
   SHIFTS: [{ name: 'Frühschicht', short: 'Früh', icon: '🌅', from: 6, pay: 1 }, { name: 'Spätschicht', short: 'Spät', icon: '🌇', from: 14, pay: 1.1 }, { name: 'Nachtschicht', short: 'Nacht', icon: '🌙', from: 22, pay: 1.25 }],
   SEASON_DAYS: 7, SEASONS: [{ name: 'Frühling', icon: '🌱' }, { name: 'Sommer', icon: '☀️' }, { name: 'Herbst', icon: '🍂' }, { name: 'Winter', icon: '❄️' }],
@@ -857,7 +862,7 @@ function deliverHere(v, t, sum, allow) {
       if (!b.acc.has(lot.g) || lot.amt <= 0) continue;
       const q = Math.min(lot.amt, inSpace(b, lot.g)); if (q < 0.5) continue;
       const pay = payFor(b, lot.g, q, lot.from) * payF(v), starved = bizMissing(b).includes(lot.g);
-      bizSt(b).stock[lot.g] += q;
+      bizSt(b).stock[lot.g] += q; flowAdd(b, 'i', 'me', lot.g, q);
       if (starved) { addRep(b.i, CONFIG.REP_CHAIN); sum.info.push(`🔗 Lieferkette: ${b.name} hat wieder ${CONFIG.GOODS[lot.g].name}`); } lot.amt -= q; n += q;
       vehBook(v, t, pay, 'freight', `${goodIcon(lot.g)} ${fmtInt(q)} ${unitOf(lot.g)} → ${b.name}`);
       addRep(b.i, CONFIG.REP_LINE); S.stats.units += q; v.st.trips++; sum.deliveries++; sum.net += pay; if (sum.floats.length < 30) sum.floats.push([v.at, pay]);
@@ -876,7 +881,7 @@ function loadGoods(v, goods, t) {
   const gs = goods.filter(g => goodCargo(g) === v.body); if (!gs.length || cap <= 0) return 0;
   for (const g of gs) {
     const share = cap / gs.length;
-    for (const b of bizAt(v.at)) { if (!makes(b, g)) continue; const q = takeStock(b, g, share - 0); if (q <= 0) continue;
+    for (const b of bizAt(v.at)) { if (!makes(b, g)) continue; const q = takeStock(b, g, share - 0); if (q <= 0) continue; flowAdd(b, 'o', 'me', g, q);
       const lot = v.load.find(l => l.g === g && l.from === v.at && !l.order); if (lot) lot.amt += q; else v.load.push({ g, amt: q, from: v.at }); n += q; }
   }
   return n;
@@ -1342,7 +1347,7 @@ function rivalNewRel(r) {
 function ecoRivals(dtH) {
   for (const r of S.rivals) for (const rel of r.rels) {
     const T = rivT(rel.g), fb = BIZ[rel.from], tb = BIZ[rel.to], cap = T.cap[goodCargo(rel.g)] * rel.veh * dtH / (2 * rel.km / (CONFIG.KMH * T.speed) + 1.5);
-    const moved = takeStock(fb, rel.g, Math.min(cap, inSpace(tb, rel.g))); bizSt(tb).stock[rel.g] += moved; rel.movedDay = (rel.movedDay || 0) + moved;
+    const moved = takeStock(fb, rel.g, Math.min(cap, inSpace(tb, rel.g))); bizSt(tb).stock[rel.g] += moved; rel.movedDay = (rel.movedDay || 0) + moved; flowAdd(fb, 'o', 'ki', rel.g, moved); flowAdd(tb, 'i', 'ki', rel.g, moved);
     const rev = moved * rel.km * CONFIG.GOODS[rel.g].rate * demandF(tb, rel.g) * CONFIG.RIVAL_EFF * CONFIG.RIVALS[r.i].drive * (1 + CONFIG.RIVAL_BACKHAUL);
     const cost = (2 * rel.km * T.costKm * (moved / (T.cap[goodCargo(rel.g)])) + (T.fixH + CONFIG.WAGE_H) * dtH * rel.veh);
     r.money += rev - cost; rel.rev += rev; rel.cost += cost;
@@ -1546,6 +1551,24 @@ function lineShare(l, t) {
   const mine = (l.days[gameDay(t)] || {}).units || 0, theirs = lineRivals(l).reduce((a, y) => a + (y.x.movedDay || 0), 0);
   return mine + theirs > 0 ? mine / (mine + theirs) : null;
 }
+
+/* ---------- Warenfluss je Betrieb (heute und gestern, du / Konkurrenz) ---------- */
+/* fl = { d: Tag, o: {Ware: [du, KI]} abgeholt, i: {Ware: [du, KI]} geliefert, y: Vortag } */
+function flowAdd(b, kind, who, g, q) {
+  if (!(q > 0)) return; const st = bizSt(b), day = gameDay(nowT());
+  if (!st.fl || st.fl.d !== day) st.fl = { d: day, o: {}, i: {}, y: st.fl && st.fl.d === day - 1 ? { o: st.fl.o, i: st.fl.i } : null };
+  const m = st.fl[kind]; (m[g] = m[g] || [0, 0])[who === 'ki' ? 1 : 0] += q;
+}
+/* [du, KI] für gestern (sonst heute bisher) und ob es gestern ist */
+function flowOf(b, kind, g) {
+  const f = bizSt(b).fl, day = gameDay(nowT());
+  if (f && f.d === day && f.y) return { v: f.y[kind][g] || [0, 0], y: true };
+  if (f && f.d === day - 1) return { v: f[kind][g] || [0, 0], y: true };
+  return { v: f && f.d === day ? f[kind][g] || [0, 0] : [0, 0], y: false };
+}
+/* Produktion bzw. Verbrauch pro Spieltag */
+const prodDay = b => { const d = CONFIG.BIZ[b.type]; return d.rate * 24 * (bizMissing(b).length ? CONFIG.BIZ_BASE_IN : 1); };
+const needDay = (b, g) => { const d = CONFIG.BIZ[b.type]; return needOf(d, g) * d.rate * 24; };
 /* =========================================================
    4c. PLANUNGSHELFER 1.2: Linien-Finder, Regel-Prüfer,
        Standort-Berater, Kassen-Vorschau, Fahrzeug ersetzen
@@ -2213,16 +2236,31 @@ function finChart(days) {
 }
 
 /* ---------- Kontextfenster: Stadt ---------- */
+/* Kleine Links zu anderen Städten (statt großer Chips) */
+const cityLinks = (list, extra) => list.length ? list.map(x => `<button class="lnk" data-act="city" data-c="${x.b.city}">${cityName(x.b.city)} ${fmtInt(x.km)} km${extra ? ' ' + extra(x) : ''}</button>`).join(' · ') : '<span class="muted">keine in Reichweite</span>';
+const flowTxt = (f, labels) => `${f.y ? 'gestern' : 'heute bisher'}: ${labels[0]} <b>${fmtInt(f.v[0])}</b> · ${labels[1]} <b>${fmtInt(f.v[1])}</b>`;
+/* Betriebskarte: was er herstellt, was er braucht, wie viel du und die Konkurrenz holen/bringen */
+function bizCard(b, c) {
+  const d = CONFIG.BIZ[b.type], st = bizSt(b).stock, miss = bizMissing(b);
+  let h = `<div class="card biz"><div class="row"><b>${d.icon} ${esc(b.name)}</b><span class="small">${'⭐'.repeat(repLevel(b))}</span></div>`;
+  if (d.out) { const g = d.out, u = unitOf(g), full = st[g] >= outCap(b) * 0.98, f = flowOf(b, 'o', g), p = prodDay(b), free = Math.max(0, p - f.v[0] - f.v[1]);
+    h += `<div class="bsec"><div class="bh">📤 ${goodIcon(g)} ${CONFIG.GOODS[g].name}<span>${fmtInt(p)} ${u}/Tag${miss.length ? ` <span class="warn">(Notbetrieb)</span>` : ''}</span></div>
+      <div class="small">Lager ${fmtInt(st[g])}/${fmtInt(outCap(b))} ${u}${full ? ' · <span class="warn">voll</span>' : ''}${bar(st[g] / outCap(b))}</div>
+      <div class="small">🚚 Abgeholt ${flowTxt(f, ['du', 'Konkurrenz'])}${f.y ? ` · <span class="${free > 0 ? 'good' : 'muted'}">frei ca. ${fmtInt(free)}/Tag</span>` : ''}</div>
+      <div class="small muted">Abnehmer: ${cityLinks(consumersOf(g, c, 3), x => CONFIG.DEMAND[x.k].icon)}</div></div>`; }
+  for (const g of b.acc) { const k = demandStage(b, g), u = unitOf(g), f = flowOf(b, 'i', g), lack = miss.includes(g);
+    h += `<div class="bsec"><div class="bh">📥 ${goodIcon(g)} ${CONFIG.GOODS[g].name}<span>${CONFIG.DEMAND[k].icon} ×${fmtNum(CONFIG.DEMAND[k].f)}</span></div>
+      <div class="small">Bedarf ${fmtInt(needDay(b, g))} ${u}/Tag · Lager ${fmtInt(st[g] || 0)} ${u}${lack ? ' · <span class="bad">fehlt</span>' : ''}</div>
+      <div class="small">🚚 Geliefert ${flowTxt(f, ['du', 'Konkurrenz'])}</div>
+      <div class="small muted">Lieferanten: ${cityLinks(suppliersOf(g, c, 3), x => '· ' + fmtInt(x.stock) + ' ' + u)}</div></div>`; }
+  if ((d.in || []).some(g => !b.acc.has(g))) h += `<div class="small muted">bekommt ${(d.in || []).filter(g => !b.acc.has(g)).map(g => CONFIG.GOODS[g].name).join(', ')} aus der eigenen Stadt</div>`;
+  if (miss.length) h += `<div class="small bad">⚠️ Notbetrieb (${Math.round(CONFIG.BIZ_BASE_IN * 100)} %): ${miss.map(g => CONFIG.GOODS[g].name).join(', ')} fehlt – wer liefert, bekommt Extra-Ruf 🔗</div>`;
+  return h + `</div>`;
+}
 function viewCity(c) {
   const C = CITIES[c], t = nowT();
   let h = `<div class="row"><h2>${esc(C.name)}</h2><button class="btn sec sm" data-act="ctxClose">✕</button></div><div class="small muted">${WORLD.regions[C.region].name}${PORTS.has(c) ? ' · ⚓ ' + PORTS.get(c).join(', ') : ''}${AIRPORTS.has(c) ? ' · ✈️ Flughafen' : ''}${weatherAt(c).length ? ' · ' + weatherAt(c).map(w => CONFIG.WEATHER[w.type].icon + ' ' + CONFIG.WEATHER[w.type].name).join(', ') : ''}</div>`;
-  for (const b of bizAt(c)) { const d = CONFIG.BIZ[b.type], st = bizSt(b).stock, miss = bizMissing(b);
-    h += `<div class="card"><div class="row"><b>${d.icon} ${esc(b.name)}</b><span class="small">${'⭐'.repeat(repLevel(b))}</span></div>`;
-    if (d.out) h += `<div class="small">stellt her: ${goodLine(d.out, st[d.out])} ${bar(st[d.out] / outCap(b))}</div><div class="small muted">↳ Abnehmer: <span class="chips" style="display:inline-flex">${consumersOf(d.out, c, 3).map(x => supLine(x, CONFIG.DEMAND[x.k].icon)).join('')}</span></div>`;
-    for (const g of b.acc) { const k = demandStage(b, g); h += `<div class="small">braucht ${goodIcon(g)} ${CONFIG.GOODS[g].name}: ${CONFIG.DEMAND[k].icon} ${CONFIG.DEMAND[k].name} (×${fmtNum(CONFIG.DEMAND[k].f)})</div><div class="small muted">↳ Lieferanten: <span class="chips" style="display:inline-flex">${suppliersOf(g, c, 3).map(x => supLine(x, stockTxt(g, x.stock))).join('') || 'keine'}</span></div>`; }
-    if ((d.in || []).some(g => !b.acc.has(g))) h += `<div class="small muted">bekommt ${(d.in || []).filter(g => !b.acc.has(g)).map(g => CONFIG.GOODS[g].name).join(', ')} aus der eigenen Stadt</div>`;
-    if (miss.length) h += `<div class="small bad">⚠️ Produktion gebremst: ${miss.map(g => CONFIG.GOODS[g].name).join(', ')} fehlt – wer liefert, bekommt Extra-Ruf 🔗</div>`;
-    h += `</div>`; }
+  for (const b of bizAt(c)) h += bizCard(b, c);
   const vs = S.vehicles.filter(v => v.at === c && (!v.step || v.step.k !== 'drive')); if (vs.length) { h += `<h3>Deine Fahrzeuge hier</h3>`; for (const v of vs) h += vehRow(v, t); }
   if (!depotAt(c)) h += viewSite(c);
   const d = depotAt(c); h += `<h3>Bauen</h3><div class="chips">`;
