@@ -38,11 +38,17 @@ Version 1.0.0 ersetzt das frühere „Kurs & Fracht“ an derselben Adresse (/fr
 - Eine einzelne HTML-Datei, Vanilla JS, Canvas 2D, keine externen Bibliotheken. Firebase wird nur für den Cloud-Sync nachgeladen.
 - Spielstand im localStorage (`weitblick_save`), versioniert (SAVE_VERSION 2), mit Prüfung beim Laden, Import und Cloud.
 - Cloud-Sync über Firebase (Projekt buehne-6fb88, Sammlung `kursfracht`). Der alte Kurs-&-Fracht-Stand in der Cloud wird beim ersten Abgleich überschrieben.
-- Offline-fähig per Service Worker (`sw.js`, Cache `kursfracht-v30`).
+- Offline-fähig per Service Worker (`sw.js`, Cache `kursfracht-v32`).
 - Debug: `CONFIG.DEBUG = true` zeigt die FPS an und stellt `window.WB` bereit.
 
 ## Änderungsprotokoll
 
+- **1.5.0**:
+  - Löhne werden jetzt dem Fahrzeug und seiner Linie zugerechnet. Die Gewinne in Fuhrpark, Linien und Finanzen passen damit zusammen (Unterschied nur noch Depotmiete und Personal ohne Fahrzeug).
+  - Filter (nur für die Sitzung): Linien (Ampel, Ware, Fahrzeugtyp, Suche), Fahrzeuge (Status, Typ, Aufbau, Depot, unter 50 %), Börse (Aufbau, passendes freies Fahrzeug, Mindestgewinn, Umkreis), Personal (Schicht, Stufe, Eigenschaft, ohne Fahrzeug, Suche), Ruf (Sterne, Suche).
+  - Detailfenster neu: Stadt (Kennzahlen, eigenes Depot, einklappbare Betriebe), Fahrzeug (Kennzahlen, Status mit Fortschritt, Wartung übersichtlich), Linie (Kennzahlen, Gewinn-Diagramm, Stopps mit Warennamen und Nachfrage, nur Waren, die die Linie mitbringt), Kauf (Vergleichstabelle), Gebraucht (Ersparnis, Verschleiß).
+  - Fixes: Abholung/Lieferung im Stadtfenster immer „gestern“ (heute in Klammern), „< 1 Min.“ statt „0 Min.“, Disponent-Fahrt auch beim Laden sichtbar, Plural statt „Fahrzeug(e)“.
+- **1.4.1**: Linienliste aufgeräumt. Sie ist nach Ampel (rot, gelb, grün) und Gewinn sortiert, die Linienfarbe steht als Streifen am Rand, der Hinweis kurz in einer eigenen Zeile. Neu gestartete Linien werden nach dem heutigen Tag bewertet, nicht mehr nach dem angebrochenen Starttag (vorher rot mit „Kosten höher als Erlös“).
 - **1.4.0**: Alle Übersichten im Leitstand-Stil überarbeitet.
   - Dunkle Leitstand-Leiste in Cockpit, Aufträge, Fuhrpark und Firma: Kasse (mit Stand am Steuertag), Gewinn heute/gestern, Kredit mit Zins, Steuer-Schätzung mit Termin.
   - Cockpit: „Jetzt erledigen“ (Entscheidungen und To-dos nach Dringlichkeit, auch Fahrzeuge unter 50 % und bald fällige HU), Gewinn der letzten 7 Tage als Diagramm, Flotten-Ampel, kompakte Tagesziele, Top-3-Linien und Linien mit Hinweis.

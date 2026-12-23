@@ -12,6 +12,9 @@
   Eine Datei: HTML, CSS, JS. Aufbau des Scripts: CONFIG → Welt → Zustand → Logik → Darstellung → Eingabe → Speichern → Start.
 
   Änderungsprotokoll
+  v1.5.0 (2026-12-23): Löhne zählen jetzt im Gewinn je Fahrzeug und Linie. Filter für Linien, Fahrzeuge, Börse, Personal, Ruf. Detailfenster neu (Stadt mit Depot und einklappbaren Betrieben, Fahrzeug, Linie mit Diagramm,
+                       Kauf mit Vergleich, Gebraucht mit Ersparnis). Fixes: einheitlich „gestern“ bei Abholung/Lieferung, „< 1 Min.“, Disponent-Text beim Laden, Entladen-Knöpfe mit Namen, Plural statt „(e)“.
+  v1.4.1 (2026-12-23): Linienliste aufgeräumt: sortiert nach Ampel und Gewinn, Linienfarbe als Streifen, Hinweis kurz in eigener Zeile. Neu gestartete Linien werden nach dem heutigen Tag bewertet statt nach dem angebrochenen Starttag.
   v1.4.0 (2026-12-23): Übersichten im Leitstand-Stil: dunkle Leiste (Kasse, Gewinn, Kredit, Steuer) in allen Bereichen. Cockpit mit Gewinn 7 Tage, Jetzt erledigen, Flotten-Ampel, Tageszielen, Top-Linien.
                        Aufträge: Börse mit Gewinn-Schätzung und Sortierung, Linien-Vergleich. Fuhrpark: Kennzahlen, Gewinn je Fahrzeug, einklappbare Gruppen, Personal-Kennzahlen. Firma: Standort-Karten, Finanzen mit Verlauf/Kosten/Steuer-Vorschau, Ruf mit Fortschritt.
   v1.3.1 (2026-12-23): HU automatisch: im Fälligkeitsfenster an der eigenen Werkstatt (Linie/Heimatdepot), sonst spätestens am letzten Tag vor Ort; abgelaufene HU wird sofort gemacht statt Stillstand.
@@ -143,6 +146,7 @@ svg.chart{width:100%;height:auto;display:block}
 .hb .ht{position:relative;height:16px}.hb .ht i{position:absolute;left:0;top:0;height:10px;border-radius:0 4px 4px 0}
 .hb .ht em{position:absolute;left:0;top:12px;height:3px;border-radius:2px;background:#3d7fb8;opacity:.75}
 .card.ord .oval{display:flex;flex-direction:column;align-items:flex-end;white-space:nowrap}.card.ord .oval i{font-style:normal;font-size:11.5px}
+.lnrow{border-left:4px solid var(--lc);padding-left:8px}.lnrow .n{min-width:72px}.lnrow .s.bad{color:var(--red)}.lnrow .s.warn{color:#9a7a00}.lnrow .s.good{color:var(--green)}
 .ubar .bar{height:4px;margin-top:4px;max-width:180px}
 .kpis.k4{grid-template-columns:repeat(4,1fr)}.kpis.k4 .kpi b{font-size:15px}
 .sbtn{width:100%;border:0;background:none;padding:0;font:inherit;text-align:left;cursor:pointer}
@@ -152,6 +156,16 @@ svg.chart{width:100%;height:auto;display:block}
 .pips{display:inline-flex;gap:2px;margin-left:4px;vertical-align:1px}.pips i{width:7px;height:7px;border-radius:2px;background:#ddd5c2}.pips i.on{background:var(--accent)}
 .card.tax .row{padding:3px 0;font-size:13px}.card.tax .row span{color:var(--muted)}
 .ledg{padding:6px 0;border-bottom:1px solid var(--line)}.ledg:last-child{border-bottom:0}.ledg span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:8px}
+.dhead{border-left:4px solid var(--lc,var(--accent));padding-left:10px;margin:6px 0 8px}.dhead h2{margin:0}.dhead .row{align-items:baseline}
+.ops.det{margin-top:4px}
+.card.vstat{border-left:4px solid var(--sc)}.card.vstat .bar{margin-top:6px}
+.card.stop .chips{margin:2px 0 6px}
+.dem{display:inline-block;font-size:10px;color:#fff;border-radius:6px;padding:1px 5px;margin-left:3px;vertical-align:1px}.dem.sm{width:8px;height:8px;padding:0;border-radius:4px;margin-left:1px}
+.bizhead{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;background:none;padding:0 0 4px;font:inherit;text-align:left}
+.table-note{font-size:11px}.t.cmp td,.t.cmp th{white-space:nowrap;font-size:12.5px}
+.fbar{display:flex;align-items:center;gap:10px;margin:8px 0 4px}.fbar .chip{margin:0}
+.fpanel .inp{margin-bottom:6px}.fpanel .chips{margin:2px 0 6px}
+.slot.hit{outline:2px solid var(--accent)}
 /* Rangliste */
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:1px}.dot.big{width:14px;height:14px;margin:0}
 .num{font-variant-numeric:tabular-nums}
@@ -214,7 +228,7 @@ svg.chart{width:100%;height:auto;display:block}
    Zeit: alle Raten und Kosten je SPIELSTUNDE. 1 Spieltag = 2 echte Stunden (Faktor 12).
    ========================================================= */
 const CONFIG = {
-  VERSION: '1.4.0', GAME_ID: 'wb1', SAVE_KEY: 'weitblick_save', SAVE_VERSION: 3, DEBUG: false, CLOUD_INTERVAL_SEC: 300,
+  VERSION: '1.5.0', GAME_ID: 'wb1', SAVE_KEY: 'weitblick_save', SAVE_VERSION: 3, DEBUG: false, CLOUD_INTERVAL_SEC: 300,
   TIME_FACTOR: 12, START_HOUR: 6, OFFLINE_MAX_H: 12, ECO_STEP_MS: 60000,
   SHIFTS: [{ name: 'Frühschicht', short: 'Früh', icon: '🌅', from: 6, pay: 1 }, { name: 'Spätschicht', short: 'Spät', icon: '🌇', from: 14, pay: 1.1 }, { name: 'Nachtschicht', short: 'Nacht', icon: '🌙', from: 22, pay: 1.25 }],
   SEASON_DAYS: 7, SEASONS: [{ name: 'Frühling', icon: '🌱' }, { name: 'Sommer', icon: '☀️' }, { name: 'Herbst', icon: '🍂' }, { name: 'Winter', icon: '❄️' }],
@@ -593,7 +607,8 @@ const seasonIdx = t => Math.floor(((gameDay(t) - 1) % (CONFIG.SEASON_DAYS * 4)) 
 const season = t => CONFIG.SEASONS[seasonIdx(t)];
 function clockText(t) { const h = hourOf(t), m = Math.floor((h % 1) * 60); return `Tag ${gameDay(t)} · ${pad(Math.floor(h))}:${pad(Math.floor(m / 10) * 10)}`; }
 const ghToMs = h => h * REAL_PER_GH;
-function durText(ms) { const m = Math.max(0, Math.round(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)} Std. ${m % 60} Min.` : `${m} Min.`; }
+const plural = (n, one, many) => `${fmtInt(n)} ${n === 1 ? one : many}`;
+function durText(ms) { const m = Math.max(0, Math.round(ms / 60000)); if (m < 1) return '< 1 Min.'; return m >= 60 ? `${Math.floor(m / 60)} Std. ${m % 60} Min.` : `${m} Min.`; }
 /* Tageslicht 0 (Nacht) … 1 (Tag) */
 function daylight(t) { const h = hourOf(t); if (h >= 7 && h <= 18) return 1; if (h >= 21 || h <= 4) return 0; return h < 7 ? (h - 4) / 3 : (21 - h) / 3; }
 
@@ -896,7 +911,7 @@ function startDrive(v, to, t) {
   if (r.kmAB && T.maut) vehBook(v, t, -r.kmAB * T.maut * (hasTech('mautbox') ? 0.85 : 1), 'maut', 'Maut', false);
   return true;
 }
-function startWork(v, t, units) { v.step = { k: 'work', c: v.at, t0: t, t1: t + ghToMs(workH(v, units)) }; }
+function startWork(v, t, units) { v.step = { k: 'work', c: v.at, t0: t, t1: t + ghToMs(workH(v, units)), job: v.job ? { ...v.job } : null }; }
 function breakdown(v, t) {
   v.step = { k: 'broken', c: v.at, t0: t, t1: t + ghToMs(CONFIG.TOW_WAIT_H) }; v.idleWhy = 'broken';
   addEvent('panne', { vid: v.id });
@@ -1196,19 +1211,27 @@ function linePreview(stops, T, body, mode, rules) {
   return out;
 }
 /* Ampel einer Linie mit Grund */
+/* Vergleichstag einer Linie: gestern, außer die Linie ist erst gestern gestartet (angebrochener Tag) */
+function lineRef(l, d) {
+  const ks = Object.keys(l.days).map(Number), first = ks.length ? Math.min(...ks) : d, y = l.days[d - 1], x = l.days[d];
+  if (y && first < d - 1) return { x: y, net: y.rev - y.cost, u: y.cap ? y.load / y.cap : null, when: 'gestern', start: false };
+  if (x) return { x, net: x.rev - x.cost, u: x.cap ? x.load / x.cap : null, when: 'heute', start: true };
+  return { x: null, net: null, u: null, when: '', start: true };
+}
 function lineAmpel(l, t) {
-  const vs = lineVehs(l), d = gameDay(t), y = l.days[d - 1], x = l.days[d], net = y ? y.rev - y.cost : x ? x.rev - x.cost : 0, u = (y && y.cap) ? y.load / y.cap : (x && x.cap) ? x.load / x.cap : null;
-  if (!vs.length) return { c: 'r', txt: 'Kein Fahrzeug auf der Linie' };
+  const vs = lineVehs(l), d = gameDay(t), R = lineRef(l, d), net = R.net || 0, u = R.u, A = (c, short, txt) => ({ c, short, txt: txt || short });
+  if (!vs.length) return A('r', 'Kein Fahrzeug auf der Linie');
   const gaps = vs.reduce((a, v) => a + [0, 1, 2].filter(s => !staffFor(v, s)).length, 0);
-  if (vs.some(v => v.idleWhy === 'noroute')) return { c: 'r', txt: 'Ein Fahrzeug findet keinen Weg' };
-  if (!y && !x) return { c: 'y', txt: 'Gerade gestartet – noch keine Zahlen' };
-  if (net < 0) { const why = u != null && u < 0.45 ? `viele Leerfahrten (${Math.round(u * 100)} % beladen)` : gaps ? `${gaps} Schicht(en) ohne Personal` : 'Kosten höher als Erlös – kürzere Wege oder volle Abnehmer?';
-    return { c: 'r', txt: `${fmtMoney(net)} ${y ? 'gestern' : 'heute'}: ${why}` }; }
+  if (vs.some(v => v.idleWhy === 'noroute')) return A('r', 'Ein Fahrzeug findet keinen Weg');
+  if (!R.x) return A('y', 'Gerade gestartet', 'Gerade gestartet – noch keine Zahlen');
+  if (net < 0 && !(R.start && R.x.rev === 0)) { const why = u != null && u < 0.45 ? `viele Leerfahrten (${Math.round(u * 100)} % beladen)` : gaps ? `${plural(gaps, 'Schicht', 'Schichten')} ohne Personal` : 'Kosten höher als Erlös';
+    return A('r', why, `${fmtMoney(net)} ${R.when}: ${why}${why === 'Kosten höher als Erlös' ? ' – kürzere Wege oder volle Abnehmer?' : ''}`); }
+  if (R.start) return A('g', 'Neu gestartet', `Neu gestartet: ${fmtMoney(net)} heute bisher`);
   const full = []; l.stops.forEach(c => bizAt(c).forEach(b => b.acc.forEach(g => { if (demandStage(b, g) >= 3 && l.stops.some((s, k) => lineLoadGoods(l, k).includes(g))) full.push(b.name); })));
-  if (full.length) return { c: 'y', txt: `Abnehmer fast voll (${full[0]}) – Preis sinkt` };
-  if (u != null && u < 0.5) return { c: 'y', txt: `Läuft (+${fmtMoney(net)}), aber nur ${Math.round(u * 100)} % beladen` };
-  if (gaps) return { c: 'y', txt: `${gaps} Schicht(en) ohne Personal` };
-  return { c: 'g', txt: `Läuft: +${fmtMoney(net)} ${y ? 'gestern' : 'heute'}` };
+  if (full.length) return A('y', `Abnehmer fast voll (${full[0]})`, `Abnehmer fast voll (${full[0]}) – Preis sinkt`);
+  if (u != null && u < 0.5) return A('y', 'wenig Ladung – Rückladung suchen?', `Läuft (+${fmtMoney(net)}), aber nur ${Math.round(u * 100)} % beladen`);
+  if (gaps) return A('y', `${plural(gaps, 'Schicht', 'Schichten')} ohne Personal`);
+  return A('g', 'läuft', `Läuft: +${fmtMoney(net)} ${R.when}`);
 }
 
 /* ---------- Umschlaglager ---------- */
@@ -1380,7 +1403,7 @@ function genChallenges(day) {
   const T = [
     () => ({ type: 'units', target: Math.round(150 * scale / 10) * 10 + 50, text: n => `Liefere ${fmtInt(n)} Einheiten Ware`, reward: { money: Math.round(2500 * scale / 100) * 100 } }),
     () => ({ type: 'rev', target: Math.round(8000 * scale / 500) * 500, text: n => `Erziele ${fmtMoney(n)} Umsatz`, reward: { fp: Math.round(6 * Math.sqrt(scale)) } }),
-    () => ({ type: 'orders', target: randInt(1, 3), text: n => `${n} Auftrag/Aufträge pünktlich liefern`, reward: { money: Math.round(2000 * scale / 100) * 100 } }),
+    () => ({ type: 'orders', target: randInt(1, 3), text: n => `${plural(n, 'Auftrag', 'Aufträge')} pünktlich liefern`, reward: { money: Math.round(2000 * scale / 100) * 100 } }),
     () => goods.length ? (g => ({ type: 'good', g, target: Math.round(80 * scale / 10) * 10, text: n => `Liefere ${fmtInt(n)} ${unitOf(g)} ${CONFIG.GOODS[g].name}`, reward: { fp: Math.round(5 * Math.sqrt(scale)) } }))(pick(goods)) : null,
     () => ({ type: 'cond', target: 1, text: () => 'Am Tagesende kein Fahrzeug unter 50 % Zustand', reward: { money: Math.round(1500 * scale / 100) * 100 } }),
     () => S.vehicles.some(v => VEH(v).mode !== 'road') ? { type: 'mode', target: 3, text: n => `${n} Lieferungen mit Bahn, Schiff oder Flugzeug`, reward: { fp: 10 } } : null
@@ -1477,7 +1500,10 @@ function ecoStep(t, sum) {
   const dtH = CONFIG.ECO_STEP_MS / REAL_PER_GH, sh = shiftAt(t);
   ecoBiz(dtH); ecoRivals(dtH);
   let fix = 0; for (const v of S.vehicles) fix += VEH(v).fixH * dtH; if (fix) book(t, -fix, 'fix', 'Leasing', false);
-  let wage = 0; for (const s of S.staff) if (s.shift === sh) wage += staffWage(s) * shiftPay(s, sh) * dtH; if (wage) book(t, -wage, 'wage', 'Löhne', false);
+  // Löhne: dem Fahrzeug (und damit der Linie) zurechnen, Personal ohne Fahrzeug der Firma
+  let wage = 0; const perVeh = new Map();
+  for (const s of S.staff) if (s.shift === sh) { const w = staffWage(s) * shiftPay(s, sh) * dtH, v = s.vehId && vehById(s.vehId); if (v) perVeh.set(v, (perVeh.get(v) || 0) + w); else wage += w; }
+  for (const [v, w] of perVeh) vehBook(v, t, -w, 'wage', 'Löhne', false); if (wage) book(t, -wage, 'wage', 'Löhne', false);
   let rent = 0; for (const d of S.depots) rent += CONFIG.DEPOT.rentH[d.lvl - 1] + CONFIG.STORE.rentH[d.store.lvl] + CONFIG.WS_RENT_H[d.ws]; for (const s of S.stations) rent += CONFIG.STATION[s.type].rentH;
   if (rent) book(t, -rent * dtH, 'rent', 'Miete', false);
   boardStep(t, sum); eventStep(t, sum); weatherStep(t, sum); autoDispo(t); checkAchievements(t, sum); techGoalStep(sum);
@@ -1670,12 +1696,13 @@ function flowAdd(b, kind, who, g, q) {
   if (!st.fl || st.fl.d !== day) st.fl = { d: day, o: {}, i: {}, y: st.fl && st.fl.d === day - 1 ? { o: st.fl.o, i: st.fl.i } : null };
   const m = st.fl[kind]; (m[g] = m[g] || [0, 0])[who === 'ki' ? 1 : 0] += q;
 }
-/* [du, KI] für gestern (sonst heute bisher) und ob es gestern ist */
+/* [du, KI] für gestern und für heute bisher */
 function flowOf(b, kind, g) {
-  const f = bizSt(b).fl, day = gameDay(nowT());
-  if (f && f.d === day && f.y) return { v: f.y[kind][g] || [0, 0], y: true };
-  if (f && f.d === day - 1) return { v: f[kind][g] || [0, 0], y: true };
-  return { v: f && f.d === day ? f[kind][g] || [0, 0] : [0, 0], y: false };
+  const f = bizSt(b).fl, day = gameDay(nowT()), z = [0, 0];
+  if (!f) return { v: z, today: z, y: true };
+  if (f.d === day) return { v: (f.y && f.y[kind][g]) || z, today: f[kind][g] || z, y: true };
+  if (f.d === day - 1) return { v: f[kind][g] || z, today: z, y: true };
+  return { v: z, today: z, y: true };
 }
 /* Produktion bzw. Verbrauch pro Spieltag */
 const prodDay = b => { const d = CONFIG.BIZ[b.type]; return d.rate * 24 * (bizMissing(b).length ? CONFIG.BIZ_BASE_IN : 1); };
@@ -2055,13 +2082,13 @@ const back = txt => `<button class="btn sec sm" data-act="back">‹ Zurück</but
 /* ---------- 🏠 Cockpit ---------- */
 function todos() {
   const t = nowT(), out = [];
-  const noStaff = S.vehicles.filter(v => !staffFor(v, shiftAt(t))); if (noStaff.length) out.push({ c: 'r', txt: `${noStaff.length} Fahrzeug(e) ohne Personal in dieser Schicht`, act: 'tab', d: 'fleet', sub: ['fleet', 'staff'] });
-  const idle = S.vehicles.filter(v => vehIdle(v) && VEH(v).mode !== 'air' && staffFor(v, shiftAt(t))); if (idle.length) out.push({ c: 'y', txt: `${idle.length} Fahrzeug(e) frei – nächste Fahrt wählen?`, act: 'veh', d: idle[0].id });
-  const hu = S.vehicles.filter(v => huOver(v, t)); if (hu.length) out.push({ c: 'r', txt: `${hu.length} Fahrzeug(e) mit Fahrverbot: HU überfällig`, act: 'veh', d: hu[0].id });
-  const low = S.vehicles.filter(v => v.cond < 50 && !(v.step && v.step.k === 'maint')).sort((a, b) => a.cond - b.cond); if (low.length) out.push({ c: low[0].cond < 35 ? 'r' : 'y', txt: `${low.length} Fahrzeug(e) unter 50 % Zustand (${esc(low[0].name)}: ${Math.round(low[0].cond)} %)`, act: 'veh', d: low[0].id });
+  const noStaff = S.vehicles.filter(v => !staffFor(v, shiftAt(t))); if (noStaff.length) out.push({ c: 'r', txt: `${plural(noStaff.length, 'Fahrzeug', 'Fahrzeuge')} ohne Personal in dieser Schicht`, act: 'tab', d: 'fleet', sub: ['fleet', 'staff'] });
+  const idle = S.vehicles.filter(v => vehIdle(v) && VEH(v).mode !== 'air' && staffFor(v, shiftAt(t))); if (idle.length) out.push({ c: 'y', txt: `${plural(idle.length, 'Fahrzeug', 'Fahrzeuge')} frei – nächste Fahrt wählen?`, act: 'veh', d: idle[0].id });
+  const hu = S.vehicles.filter(v => huOver(v, t)); if (hu.length) out.push({ c: 'r', txt: `${plural(hu.length, 'Fahrzeug', 'Fahrzeuge')} mit Fahrverbot: HU überfällig`, act: 'veh', d: hu[0].id });
+  const low = S.vehicles.filter(v => v.cond < 50 && !(v.step && v.step.k === 'maint')).sort((a, b) => a.cond - b.cond); if (low.length) out.push({ c: low[0].cond < 35 ? 'r' : 'y', txt: `${plural(low.length, 'Fahrzeug', 'Fahrzeuge')} unter 50 % Zustand (${esc(low[0].name)}: ${Math.round(low[0].cond)} %)`, act: 'veh', d: low[0].id });
   const hs = S.vehicles.filter(v => huDue(v, t) && !huOver(v, t)); if (hs.length) out.push({ c: 'g', txt: `HU bald fällig: ${hs.slice(0, 2).map(v => v.name).join(', ')}${hs.length > 2 ? ' …' : ''} (läuft automatisch)`, act: 'veh', d: hs[0].id });
   const red = S.lines.filter(l => lineAmpel(l, t).c === 'r'); if (red.length) out.push({ c: 'r', txt: `Linie „${red[0].name}“: ${lineAmpel(red[0], t).txt}`, act: 'line', d: red[0].id });
-  const late = S.orders.filter(o => t > o.deadline); if (late.length) out.push({ c: 'r', txt: `${late.length} Auftrag/Aufträge über der Frist`, act: 'tab', d: 'orders', sub: ['orders', 'run'] });
+  const late = S.orders.filter(o => t > o.deadline); if (late.length) out.push({ c: 'r', txt: `${plural(late.length, 'Auftrag', 'Aufträge')} über der Frist`, act: 'tab', d: 'orders', sub: ['orders', 'run'] });
   const rl = S.lines.find(l => ruleCost(l) > CONFIG.RULE_WARN * 3); if (rl) out.push({ c: 'y', txt: `Linie „${rl.name}“: Regeln kosten ca. ${fmtMoney(ruleCost(rl))}/Tag`, act: 'line', d: rl.id });
   const sv = starvedNear(120); if (sv.length) out.push({ c: 'y', txt: `${sv.length} Verarbeiter in deiner Nähe stehen still (z. B. ${sv[0].b.name}: ${CONFIG.GOODS[sv[0].m[0]].name} fehlt)`, act: 'city', d: sv[0].b.city });
   const rs = CONFIG.TECH.filter(x => techReady(x) && S.fp >= x.fp); if (rs.length) out.push({ c: 'g', txt: `Forschung bereit: ${rs.slice(0, 2).map(x => x.name).join(', ')}`, act: 'tab', d: 'firm', sub: ['firm', 'tech'] });
@@ -2088,8 +2115,8 @@ function viewCockpit() {
     for (const c of S.challenges.list) h += `<div class="goalrow ${c.done ? 'done' : ''}"><span>${c.done ? '✅' : '🎯'}</span><div class="g"><div class="small">${esc(c.text)}</div>${c.type !== 'cond' ? bar(c.prog / c.target, c.done ? '#2e8b57' : '') : ''}</div><span class="small muted">${c.reward.money ? fmtK(c.reward.money) : c.reward.fp + ' 🔬'}</span></div>`;
     h += `</div>`; }
   // Linien: beste drei und Sorgenkinder
-  if (S.lines.length) { const ls = S.lines.map(l => ({ l, a: lineAmpel(l, t), n: lineNet(l, d - 1) ?? lineNet(l, d) ?? 0 })), top = ls.filter(x => x.a.c === 'g').sort((a, b) => b.n - a.n).slice(0, 3), bad = ls.filter(x => x.a.c !== 'g').sort((a, b) => 'ry'.indexOf(a.a.c) - 'ry'.indexOf(b.a.c));
-    const row = x => `<button class="lrow" data-act="line" data-id="${x.l.id}">${ampDot(x.a.c)}<div class="g"><div class="t">${esc(x.l.name)}</div><div class="s">${esc(x.a.txt)}</div></div><div class="n"><b class="${x.n < 0 ? 'bad' : ''}">${fmtK(x.n)}</b><div class="s">gestern</div></div></button>`;
+  if (S.lines.length) { const ls = S.lines.map(l => ({ l, a: lineAmpel(l, t), R: lineRef(l, d), n: lineRef(l, d).net ?? 0 })), top = ls.filter(x => x.a.c === 'g').sort((a, b) => b.n - a.n).slice(0, 3), bad = ls.filter(x => x.a.c !== 'g').sort((a, b) => 'ry'.indexOf(a.a.c) - 'ry'.indexOf(b.a.c));
+    const row = x => `<button class="lrow" data-act="line" data-id="${x.l.id}">${ampDot(x.a.c)}<div class="g"><div class="t">${esc(x.l.name)}</div><div class="s">${esc(x.a.short)}</div></div><div class="n"><b class="${x.n < 0 ? 'bad' : ''}">${fmtK(x.n)}</b><div class="s">${x.R.when === 'heute' ? 'heute (neu)' : 'gestern'}</div></div></button>`;
     h += `<div class="sect"><h3>Linien</h3><button class="lnk" data-act="tab" data-t="orders" data-sk="orders" data-ss="lines">alle ${S.lines.length} ›</button></div>`;
     if (top.length) h += `<div class="card list"><div class="small muted">🏆 Top ${top.length}</div>${top.map(row).join('')}</div>`;
     if (bad.length) h += `<div class="card list"><div class="small muted">⚠️ Mit Hinweis (${bad.length})</div>${bad.slice(0, 5).map(row).join('')}</div>`; }
@@ -2106,7 +2133,13 @@ function viewOrders() {
     const key = { net: x => -(x.best ? x.best.net : -1e9), time: x => x.o.expires, km: x => D(x.o.from, x.o.to) }[srt]; list.sort((a, b) => key(a) - key(b));
     h += `<div class="sect"><span class="small muted">Sortieren</span><div class="chips">${[['net', '💶 Gewinn'], ['time', '⏳ läuft ab'], ['km', '📏 Strecke']].map(([k, n]) => `<button class="chip ${srt === k ? 'on' : ''}" data-act="boardSort" data-s="${k}">${n}</button>`).join('')}</div></div>`;
     if (!S.board.length) h += `<div class="card small muted">Gerade keine Aufträge – neue kommen alle paar Minuten.</div>`;
-    for (const { o, best, n } of list) {
+    const F = fState('board'), total = list.length, ref = refCity();
+    const fl = list.filter(x => fMatch(F, 'body', goodCargo(x.o.g)) && (!F.fit || (x.n && !x.best.late)) && (!F.min || (x.best && x.best.net >= +F.min)) && (!F.km || S.depots.some(d => D(d.city, x.o.from) <= +F.km)));
+    if (S.board.length) h += filterBar('board', [{ f: 'body', label: 'Aufbau', opts: [...new Set(S.board.map(o => goodCargo(o.g)))].map(b => [b, CONFIG.CARGO[b].icon + ' ' + CONFIG.CARGO[b].name]) },
+      { f: 'fit', label: 'Fahrzeug', opts: [['1', 'nur mit passendem freien Fahrzeug']] }, { f: 'min', label: 'Mindestgewinn', opts: [['1000', '1.000 €'], ['3000', '3.000 €'], ['6000', '6.000 €']] },
+      { f: 'km', label: 'Abholung im Umkreis eines Depots', opts: [['100', '100 km'], ['200', '200 km'], ['300', '300 km']] }], null, fl.length, total);
+    if (S.board.length && !fl.length) h += `<div class="card small muted">Kein Auftrag passt zum Filter.</div>`;
+    for (const { o, best, n } of fl) {
       const lock = o.minRep > 1 && o.cust >= 0 && repLevel(BIZ[o.cust]) < o.minRep, kind = { gross: '🏗️ Großauftrag', eil: '⚡ Eilware' }[o.kind], sr = o.seriesId && seriesById(o.seriesId);
       const st = lock ? ['r', `🔒 ab Ruf-Stufe ${o.minRep}`] : !n ? ['r', `kein freies Fahrzeug (${o.kind === 'eil' ? 'Koffer/Kühl oder Flugzeug' : CONFIG.CARGO[goodCargo(o.g)].name})`] : best.late ? ['y', `${n} frei passend, aber zu spät`] : ['g', `${n} frei passend · bestes: ${esc(best.v.name)}`];
       h += `<button class="card ord" data-act="order" data-id="${o.id}"><div class="row"><b>${goodIcon(o.g)} ${cityName(o.from)} → ${cityName(o.to)}</b><span class="oval"><b>${fmtMoney(o.pay)}</b>${best ? `<i class="${best.net < 0 ? 'bad' : 'good'}">Gewinn ≈ ${fmtK(best.net)}</i>` : ''}</span></div>
@@ -2125,15 +2158,22 @@ function viewOrders() {
   } else {
     h += `<div class="row"><button class="btn" style="flex:1" data-act="lineNew">＋ Neue Linie</button><button class="btn sec" style="flex:1" data-act="finder">🔎 Linien-Finder</button></div>`;
     if (!S.lines.length) { h += `<p class="small muted">Eine Linie fährt ihre Stopps im Kreis: entladen, was gebraucht wird, laden, was ein späterer Stopp braucht. Vorher siehst du den erwarteten Gewinn.</p>`; return h; }
-    const ls = S.lines.map(l => ({ l, a: lineAmpel(l, t), vs: lineVehs(l), y: lineNet(l, d - 1), y2: lineNet(l, d - 2), u: lineUtil(l, d - 1) ?? lineUtil(l, d), today: lineNet(l, d) }));
-    const tot = ls.reduce((a, x) => a + (x.y || 0), 0), nv = ls.reduce((a, x) => a + x.vs.length, 0);
-    h += `<div class="kpis"><div class="kpi"><span>Linien gestern</span><b class="${tot < 0 ? 'bad' : ''}">${fmtK(tot)}</b></div><div class="kpi"><span>je Fahrzeug</span><b>${nv ? fmtK(tot / nv) : '–'}</b></div><div class="kpi"><span>Ø beladen</span><b>${(() => { const u = ls.filter(x => x.u != null); return u.length ? Math.round(u.reduce((a, x) => a + x.u, 0) / u.length * 100) + ' %' : '–'; })()}</b></div></div>`;
-    h += `<div class="sect"><h3>Vergleich: Gewinn gestern</h3></div><div class="card">${hbars(ls.slice().sort((a, b) => (b.y ?? -1e9) - (a.y ?? -1e9)).map(x => ({ label: esc(x.l.name), v: x.y ?? 0, u: x.u, color: x.l.color, act: `data-act="line" data-id="${x.l.id}"` })))}
-      <div class="legend small"><span><i style="background:#0f6e6a;height:8px"></i>Gewinn (Linienfarbe)</span><span><i style="background:#3d7fb8"></i>beladen in %</span></div></div>`;
-    h += `<div class="sect"><h3>Alle Linien</h3></div><div class="card list">`;
-    for (const x of ls) h += `<button class="lrow" data-act="line" data-id="${x.l.id}">${ampDot(x.a.c)}<div class="g"><div class="t"><span style="color:${x.l.color}">●</span> ${esc(x.l.name)}</div>
-      <div class="s">${x.vs.length} Fz. · ${x.u != null ? Math.round(x.u * 100) + ' % beladen' : 'noch keine Zahlen'}${x.a.c !== 'g' ? ' · ' + esc(x.a.txt) : ''}</div>${x.u != null ? `<div class="ubar">${bar(x.u, x.u < 0.5 ? '#d9b31f' : '#3d7fb8')}</div>` : ''}</div>
-      <div class="n"><b class="${(x.y ?? 0) < 0 ? 'bad' : ''}">${x.y != null ? fmtK(x.y) : '–'}</b><div class="s">${trendTag(x.y, x.y2) || 'gestern'}</div><div class="s">heute ${x.today != null ? fmtK(x.today) : '–'}</div></div></button>`;
+    const ls = S.lines.map(l => { const R = lineRef(l, d); return { l, a: lineAmpel(l, t), vs: lineVehs(l), R, n: R.net, today: lineNet(l, d) }; })
+      .sort((a, b) => 'ryg'.indexOf(a.a.c) - 'ryg'.indexOf(b.a.c) || (b.n ?? -1e9) - (a.n ?? -1e9));
+    const all = ls.length, F = fState('lines'), goodsOf = l => [...new Set(l.stops.flatMap((c, k) => lineLoadGoods(l, k)))];
+    const fl = ls.filter(x => fMatch(F, 'amp', x.a.c) && (F.g == null || goodsOf(x.l).includes(F.g)) && (F.vt == null || x.vs.some(v => v.type === F.vt)) && fQ(F, ...x.l.stops.map(cityName), x.l.name));
+    ls.length = 0; ls.push(...fl);
+    h += filterBar('lines', [{ f: 'amp', label: 'Ampel', opts: [['r', '🔴 Problem'], ['y', '🟡 Hinweis'], ['g', '🟢 läuft']] },
+      { f: 'g', label: 'Ware', opts: [...new Set(S.lines.flatMap(goodsOf))].map(g => [g, goodIcon(g) + ' ' + CONFIG.GOODS[g].name]) },
+      { f: 'vt', label: 'Fahrzeugtyp', opts: [...new Set(S.lines.flatMap(l => lineVehs(l).map(v => v.type)))].map(k => [k, CONFIG.VEHICLES[k].name]) }], 'Stadt oder Linie suchen …', ls.length, all);
+    const tot = ls.reduce((a, x) => a + (x.n || 0), 0), nv = ls.reduce((a, x) => a + x.vs.length, 0), us = ls.filter(x => x.R.u != null), cnt = c => ls.filter(x => x.a.c === c).length;
+    h += `<div class="kpis"><div class="kpi"><span>Gewinn/Tag</span><b class="${tot < 0 ? 'bad' : ''}">${fmtK(tot)}</b></div><div class="kpi"><span>je Fahrzeug</span><b>${nv ? fmtK(tot / nv) : '–'}</b></div><div class="kpi"><span>Ø beladen</span><b>${us.length ? Math.round(us.reduce((a, x) => a + x.R.u, 0) / us.length * 100) + ' %' : '–'}</b></div></div>`;
+    h += `<div class="sect"><h3>Vergleich: Gewinn je Tag</h3></div><div class="card">${hbars(ls.slice().sort((a, b) => (b.n ?? -1e9) - (a.n ?? -1e9)).map(x => ({ label: esc(x.l.name), v: x.n ?? 0, u: x.R.u, color: x.l.color, act: `data-act="line" data-id="${x.l.id}"` })))}
+      <div class="legend small"><span><i style="background:#0f6e6a;height:8px"></i>Gewinn (Linienfarbe)</span><span><i style="background:#3d7fb8"></i>beladen</span></div><div class="small muted">Gewinn von gestern; neu gestartete Linien mit heute bisher.</div></div>`;
+    h += `<div class="sect"><h3>Alle Linien</h3><span class="small muted">${[['r', '🔴'], ['y', '🟡'], ['g', '🟢']].filter(([c]) => cnt(c)).map(([c, i]) => `${i} ${cnt(c)}`).join('  ')}</span></div><div class="card list">`;
+    for (const x of ls) { const R = x.R, sub = [`${x.vs.length} Fz.`, R.u != null ? `${Math.round(R.u * 100)} % beladen` : ''].filter(Boolean).join(' · ');
+      h += `<button class="lrow lnrow" data-act="line" data-id="${x.l.id}" style="--lc:${x.l.color}">${ampDot(x.a.c)}<div class="g"><div class="t">${esc(x.l.name)}</div><div class="s">${sub}</div>${x.a.c !== 'g' || R.start ? `<div class="s ${x.a.c === 'r' ? 'bad' : x.a.c === 'y' ? 'warn' : 'good'}">${esc(x.a.short)}</div>` : ''}</div>
+        <div class="n"><b class="${(x.n ?? 0) < 0 ? 'bad' : ''}">${x.n != null ? fmtK(x.n) : '–'}</b><div class="s">${R.when === 'heute' ? 'heute (neu)' : R.when || ''}</div>${R.when === 'gestern' ? `<div class="s">heute ${x.today != null ? fmtK(x.today) : '–'}</div>` : ''}</div></button>`; }
     h += `</div>`;
   }
   return h;
@@ -2144,7 +2184,7 @@ function viewGoods() {
   let h = `<p class="small muted">Antippen zeigt alle Lieferanten und Abnehmer einer Ware, sortiert nach Entfernung von ${cityName(ref)}.</p>`;
   for (const g of Object.keys(CONFIG.GOODS)) { if (CONFIG.GOODS[g].eil) continue;
     const sup = BIZ.filter(b => makes(b, g)), con = BIZ.filter(b => b.acc.has(g)), stock = sup.reduce((a, b) => a + (bizSt(b).stock[g] || 0), 0), hungry = con.filter(b => demandStage(b, g) <= 1).length, near = suppliersOf(g, ref, 1)[0];
-    h += `<button class="lrow" data-act="goodView" data-g="${g}"><span style="font-size:20px">${goodIcon(g)}</span><div class="g"><div class="t">${CONFIG.GOODS[g].name} <span class="s">${CONFIG.CARGO[goodCargo(g)].icon} ${CONFIG.CARGO[goodCargo(g)].name}</span></div><div class="s">${sup.length} Lieferanten (${stockTxt(g, stock)}) · ${con.length} Abnehmer, ${hungry} mit hoher Nachfrage${near ? ` · nächster ${fmtInt(near.km)} km` : ''}</div></div><span>›</span></button>`; }
+    h += `<button class="lrow" data-act="goodView" data-g="${g}"><span style="font-size:20px">${goodIcon(g)}</span><div class="g"><div class="t">${CONFIG.GOODS[g].name} <span class="s">${CONFIG.CARGO[goodCargo(g)].icon} ${CONFIG.CARGO[goodCargo(g)].name}</span></div><div class="s">${sup.length} Lieferanten · ${con.length} Abnehmer (${hungry} hoch)${near ? ` · nächster ${fmtInt(near.km)} km` : ''}</div><div class="s">${stockTxt(g, stock)} auf Lager</div></div><span>›</span></button>`; }
   return h;
 }
 function viewGood(g) {
@@ -2157,7 +2197,7 @@ function viewGood(g) {
 /* Linien-Finder */
 function viewFinder(v) {
   const bt = buyableTypes(), bases = [...new Set(S.depots.map(x => x.city).concat(v.base != null ? [v.base] : []))];
-  let h = `${back()}<h2>🔎 Linien-Finder</h2><p class="small muted">Sucht die besten Linien mit 2 Stopps, bei denen mindestens ein Stopp im Umkreis liegt. Die Werte gelten bei der heutigen Nachfrage.</p>
+  let h = `${back()}<h2>Linien-Finder</h2><p class="small muted">Sucht die besten Linien mit 2 Stopps, bei denen mindestens ein Stopp im Umkreis liegt. Die Werte gelten bei der heutigen Nachfrage.</p>
     <div class="small">Fahrzeug</div><div class="chips">${bt.map(x => `<button class="chip ${v.vt === x.type + '/' + x.body ? 'on' : ''}" data-act="finderSet" data-k="vt" data-v="${x.type}/${x.body}">${CONFIG.CARGO[x.body].icon} ${x.T.name.replace('-Tonner', ' t')} ${CONFIG.CARGO[x.body].name}</button>`).join('')}</div>
     <div class="small">Rund um</div><div class="chips">${bases.map(c => `<button class="chip ${v.base === c ? 'on' : ''}" data-act="finderSet" data-k="base" data-v="${c}">${depotAt(c) ? '🏭 ' : ''}${cityName(c)}</button>`).join('')}</div>
     <div class="small">Umkreis</div><div class="chips">${CONFIG.FINDER_RADIUS.map(r => `<button class="chip ${v.r === r ? 'on' : ''}" data-act="finderSet" data-k="r" data-v="${r}">${r} km</button>`).join('')}</div>
@@ -2173,7 +2213,7 @@ function viewFinder(v) {
 function viewSite(c) {
   const st = ui.site && ui.site.c === c ? ui.site.rep : null;
   if (!st) return `<button class="btn sec full" data-act="siteEval" data-c="${c}">🏭 Depot hier? Standort bewerten</button>`;
-  let h = `<h3>🏭 Depot in ${cityName(c)}?</h3><div class="small">`;
+  let h = `<h3>Depot in ${cityName(c)}?</h3><div class="small">`;
   h += `• Nächstes eigenes Depot: ${isFinite(st.nearDepot) ? fmtInt(st.nearDepot) + ' km' : '–'}<br>`;
   h += `• Deine Linien hier: ${st.lines.length ? st.lines.map(l => esc(l.name)).join(', ') + ` (${st.vehs} Fz. – mit Werkstatt hier warten sie günstiger)` : 'keine'}<br>`;
   h += `• Hersteller in der Stadt: ${st.producers}<br>`;
@@ -2191,7 +2231,7 @@ function viewOrderPick(view) {
   h += `<div class="small muted">⏱️ Laden und Entladen je ca. ${gameMin(workH(null, o.qty))} (Spielzeit)</div>`;
   if (o.seriesId && seriesById(o.seriesId)) { const sr = seriesById(o.seriesId); h += `<div class="hint">🔁 Serie ${o.seriesNo}/${sr.n} für ${esc(BIZ[sr.cust].name)}: Liefere alle ${sr.n} Aufträge pünktlich, dann gibt es <b>${fmtMoney(sr.bonus)}</b> Bonus. Der nächste erscheint nach der Lieferung in der Börse.</div>`; }
   if (o.kind === 'eil') h += `<div class="hint">⚡ Eilware: per Flugzeug ${cityName(o.apA)} ✈ ${cityName(o.apB)}, Kurier bringt sie zum/vom Flughafen (${fmtMoney((D(o.from, o.apA) + D(o.apB, o.to)) * CONFIG.COURIER_KM)}). Lkw geht auch, ist aber meist zu langsam (zu spät: nur ${Math.round(CONFIG.EIL_LATE_PAY * 100)} %).</div>`;
-  h += `<h3>Fahrzeug(e) wählen</h3>`;
+  h += `<h3>Fahrzeuge wählen</h3>`;
   if (!cands.length) h += `<p class="small bad">Kein passendes freies Fahrzeug.</p>`;
   for (const v of cands) { const eta = orderEta(v, o, t), ok = eta <= t + ghToMs(o.deadlineH), on = pick.includes(v.id);
     h += `<button class="lrow" data-act="pickVeh" data-id="${v.id}"><input type="checkbox" ${on ? 'checked' : ''} tabindex="-1" style="width:22px;height:22px"><div class="g"><div class="t">${esc(v.name)}</div><div class="s">${capOf(v)} ${CONFIG.CARGO[v.body].unit} · in ${cityName(v.at)} · ${staffFor(v, shiftAt(t)) ? '' : '⚠️ ohne Personal · '}Ankunft in ${durText(eta - t)} · Laden/Entladen je ${gameMin(workH(v, Math.min(capOf(v), o.qty)))}</div></div>${tagOf(ok ? 'g' : 'r', ok ? 'pünktlich' : 'zu spät')}</button>`; }
@@ -2217,34 +2257,38 @@ function viewNewLine() {
   return h;
 }
 function viewLine(l) {
-  const t = nowT(), a = lineAmpel(l, t), vs = lineVehs(l), d = gameDay(t);
-  let h = `${back()}<div class="row"><h2 style="color:${l.color}">● <span style="color:var(--ink)">${esc(l.name)}</span></h2></div><div class="card row">${ampDot(a.c)}<span style="flex:1" class="small">${esc(a.txt)}</span></div>`;
-  const days = [d - 2, d - 1, d].map(k => l.days[k]); h += `<table class="t"><tr><th>Tag</th><th class="r">Umsatz</th><th class="r">Kosten</th><th class="r">Gewinn</th><th class="r">beladen</th></tr>${days.map((x, k) => `<tr><td>${d - 2 + k}${k === 2 ? ' (heute)' : ''}</td><td class="r">${x ? fmtK(x.rev) : '–'}</td><td class="r">${x ? fmtK(x.cost) : '–'}</td><td class="r ${x && x.rev - x.cost < 0 ? 'bad' : ''}">${x ? fmtK(x.rev - x.cost) : '–'}</td><td class="r">${x && x.cap ? Math.round(x.load / x.cap * 100) + ' %' : '–'}</td></tr>`).join('')}</table>`;
-  { const { T, body } = lineVehType(l), pv = linePreview(l.stops, T, body, l.route, l.rules);
-    const rc = ruleCost(l); if (rc > CONFIG.RULE_WARN) h += `<div class="hint bad">⚠️ Deine Lade-/Entladeregeln kosten laut Vorschau ca. <b>${fmtMoney(rc)}/Tag</b>.<br><button class="btn sm" style="margin-top:6px" data-act="rulesReset" data-l="${l.id}">Regeln zurücksetzen</button></div>`;
-    h += `<div class="small muted">⏱️ Je Runde ${fmtNum(pv.h, 1)} Std., davon Laden/Entladen ${gameMin(pv.workH)} (${T.name}, Spielzeit)</div>`;
-    const u = pv.util, sg = ui.view.sugg;
-    h += `<h3>🔁 Rückladung & bessere Stopps</h3>`;
-    if (!sg) h += `<div class="small ${u < 0.75 ? 'warn' : 'muted'}">Erwartet ${Math.round(u * 100)} % beladen.${u < 0.75 ? ' Leerfahrten kosten Geld.' : ''}</div><button class="btn sec full" data-act="lineSugg" data-l="${l.id}">Zusätzlichen Stopp suchen</button>`;
-    else if (!sg.list.length) h += `<div class="small muted">Kein Stopp im Umkreis von ${CONFIG.BACKHAUL_KM} km bringt mehr Gewinn.</div>`;
-    else for (const x of sg.list) h += `<button class="lrow" data-act="lineIns" data-l="${l.id}" data-p="${x.p}" data-c="${x.c}"><span>＋</span><div class="g"><div class="t">${cityName(x.c)} nach ${cityName(l.stops[x.p - 1])}</div><div class="s">${x.goods.length ? 'lädt ' + x.goods.map(g => goodIcon(g) + ' ' + CONFIG.GOODS[g].name).join(', ') + ' · ' : ''}${x.takes.length ? 'nimmt ab ' + x.takes.map(g => goodIcon(g) + ' ' + CONFIG.GOODS[g].name).join(', ') + ' · ' : ''}${Math.round(sg.base.util * 100)} → ${Math.round(x.pv.util * 100)} % beladen</div></div><div class="n good">+${fmtK(x.gain)}/Tag</div></button>`;
-    const rv = lineRivals(l), sh = lineShare(l, t);
-    if (rv.length) { h += `<h3>Konkurrenz an deinen Stopps</h3>${sh != null ? `<div class="small">Dein Anteil heute: <b>${Math.round(sh * 100)} %</b>${bar(sh)}</div>` : ''}`;
-      for (const y of rv.slice(0, 5)) h += `<div class="small"><span style="color:${CONFIG.RIVALS[y.r.i].color}">■</span> ${CONFIG.RIVALS[y.r.i].name}: ${goodIcon(y.x.g)} ${cityName(y.a)} → ${cityName(y.b)} · ${y.x.veh} Fz. · heute ${fmtInt(y.x.movedDay || 0)} ${unitOf(y.x.g)}</div>`; }
-  }
-  h += `<h3>Stopps</h3>`;
-  l.stops.forEach((c, i) => { const R = stopRule(l, i), ld = lineLoadGoods({ stops: l.stops, rules: {} }, i), un = [...new Set(bizAt(c).flatMap(b => [...b.acc]))], sd = storeDepot(c);
-    h += `<div class="card"><b>${i + 1}. ${cityName(c)}</b>`;
-    if (ld.length) h += `<div class="small">⬆️ laden: <span class="chips" style="display:inline-flex;margin:2px 0">${ld.map(g => `<button class="chip ${R.noLoad[g] ? '' : 'on'}" data-act="stopRule" data-l="${l.id}" data-i="${i}" data-g="${g}" data-k="noLoad">${goodIcon(g)} ${CONFIG.GOODS[g].name}</button>`).join('')}</span></div>`;
-    if (un.length) h += `<div class="small">⬇️ entladen: <span class="chips" style="display:inline-flex;margin:2px 0">${un.map(g => { const b = bizAt(c).find(x => x.acc.has(g)); return `<button class="chip ${R.noUnload[g] ? '' : 'on'}" data-act="stopRule" data-l="${l.id}" data-i="${i}" data-g="${g}" data-k="noUnload">${goodIcon(g)} ${CONFIG.DEMAND[demandStage(b, g)].icon}</button>`; }).join('')}</span></div>`;
+  const t = nowT(), a = lineAmpel(l, t), vs = lineVehs(l), d = gameDay(t), R = lineRef(l, d), { T, body } = lineVehType(l), pv = linePreview(l.stops, T, body, l.route, l.rules);
+  let h = `${back()}<div class="dhead" style="--lc:${l.color}"><h2>${esc(l.name)}</h2><div class="small muted">${l.stops.map(cityName).join(' → ')} → ${cityName(l.stops[0])}</div></div>`;
+  h += detKpis([[R.when === 'heute' ? 'Gewinn heute (neu)' : 'Gewinn gestern', R.net != null ? fmtK(R.net) : '–', `Vorschau ${fmtK(pv.netDay)}/Tag`, (R.net ?? 0) < 0 ? 'neg' : ''],
+    ['beladen', R.u != null ? Math.round(R.u * 100) + ' %' : '–', `erwartet ${Math.round(pv.util * 100)} %`], ['Fahrzeuge', vs.length, vs.length ? `${fmtK((R.net || 0) / vs.length)} je Fz.` : 'keins'], ['Runde', fmtNum(pv.h, 1) + ' Std.', `Laden ${gameMin(pv.workH)}`]]);
+  h += `<div class="card row">${ampDot(a.c)}<span style="flex:1" class="small">${esc(a.c === 'g' && !R.start ? 'Alles in Ordnung' : a.txt)}</span></div>`;
+  const rows = []; for (let k = Math.max(1, d - 6); k <= d; k++) { const x = l.days[k]; if (x) rows.push({ d: k, r: x.rev, c: x.cost, p: x.rev - x.cost, u: x.cap ? x.load / x.cap : null }); }
+  if (rows.length) h += `<div class="sect"><h3>Gewinn je Tag</h3><span class="small muted">inkl. Löhne</span></div><div class="card">${dayBars('ln', rows, d, x => x.u != null ? ` · ${Math.round(x.u * 100)} % beladen` : '')}</div>`;
+  const rc = ruleCost(l); if (rc > CONFIG.RULE_WARN) h += `<div class="hint bad">⚠️ Deine Lade- und Entladeregeln kosten laut Vorschau ca. <b>${fmtMoney(rc)}/Tag</b>.<br><button class="btn sm" style="margin-top:6px" data-act="rulesReset" data-l="${l.id}">Regeln zurücksetzen</button></div>`;
+  // Rückladung
+  const u = pv.util, sg = ui.view.sugg;
+  h += `<div class="sect"><h3>Rückladung und bessere Stopps</h3></div>`;
+  if (!sg) h += `<div class="card"><div class="small ${u < 0.75 ? 'warn' : 'muted'}">Erwartet ${Math.round(u * 100)} % beladen.${u < 0.75 ? ' Leerfahrten kosten Geld.' : ''}</div><button class="btn sec full" data-act="lineSugg" data-l="${l.id}">Zusätzlichen Stopp suchen</button></div>`;
+  else if (!sg.list.length) h += `<div class="card small muted">Kein Stopp im Umkreis von ${CONFIG.BACKHAUL_KM} km bringt mehr Gewinn.</div>`;
+  else h += `<div class="card list">${sg.list.map(x => `<button class="lrow" data-act="lineIns" data-l="${l.id}" data-p="${x.p}" data-c="${x.c}"><span>＋</span><div class="g"><div class="t">${cityName(x.c)} nach ${cityName(l.stops[x.p - 1])}</div><div class="s">${x.goods.length ? 'lädt ' + x.goods.map(g => goodIcon(g) + ' ' + CONFIG.GOODS[g].name).join(', ') + ' · ' : ''}${x.takes.length ? 'nimmt ab ' + x.takes.map(g => goodIcon(g) + ' ' + CONFIG.GOODS[g].name).join(', ') + ' · ' : ''}${Math.round(sg.base.util * 100)} → ${Math.round(x.pv.util * 100)} % beladen</div></div><div class="n good">+${fmtK(x.gain)}/Tag</div></button>`).join('')}</div>`;
+  // Stopps
+  h += `<div class="sect"><h3>Stopps</h3><span class="small muted">antippen = an/aus</span></div>`;
+  l.stops.forEach((c, i) => { const Rr = stopRule(l, i), ld = lineLoadGoods({ stops: l.stops, rules: {} }, i), carried = new Set(l.stops.flatMap((x, k) => k === i ? [] : lineLoadGoods({ stops: l.stops, rules: {} }, k).concat(Object.keys(stopRule(l, k).store).filter(g => stopRule(l, k).store[g] === 'out')))), un = [...new Set(bizAt(c).flatMap(b => [...b.acc]))].filter(g => carried.has(g)), sd = storeDepot(c);
+    h += `<div class="card stop"><div class="row"><b>${i + 1}. ${cityName(c)}</b><button class="lnk" data-act="city" data-c="${c}">Stadt ›</button></div>`;
+    if (ld.length) h += `<div class="small muted">Laden</div><div class="chips">${ld.map(g => `<button class="chip ${Rr.noLoad[g] ? '' : 'on'}" data-act="stopRule" data-l="${l.id}" data-i="${i}" data-g="${g}" data-k="noLoad">${goodIcon(g)} ${CONFIG.GOODS[g].name}</button>`).join('')}</div>`;
+    if (un.length) h += `<div class="small muted">Entladen (was die Linie mitbringt) · Nachfrage</div><div class="chips">${un.map(g => { const b = bizAt(c).find(x => x.acc.has(g)), D_ = CONFIG.DEMAND[demandStage(b, g)]; return `<button class="chip ${Rr.noUnload[g] ? '' : 'on'}" data-act="stopRule" data-l="${l.id}" data-i="${i}" data-g="${g}" data-k="noUnload">${goodIcon(g)} ${CONFIG.GOODS[g].name} <span class="dem" style="background:${D_.color}">${D_.name}</span></button>`; }).join('')}</div>`;
     if (sd) { const cand = [...new Set(l.stops.flatMap((x, k) => k === i ? [] : lineLoadGoods(l, k)).concat(sd.store.lots.map(x => x.g)))];
-      h += `<div class="small">📦 Lager ${fmtInt(storeUsed(sd))}/${fmtInt(storeCap(sd))}: ${cand.map(g => { const m = R.store[g] || ''; return `<button class="chip ${m ? 'on' : ''}" data-act="storeRule" data-l="${l.id}" data-i="${i}" data-g="${g}">${goodIcon(g)} ${m === 'in' ? 'ein' : m === 'out' ? 'aus' : '–'}</button>`; }).join(' ')}</div>`; }
-    if (!ld.length && !un.length) h += `<div class="small muted">Hier gibt es nichts zu laden oder entladen.</div>`;
+      h += `<div class="small muted">Lager ${fmtInt(storeUsed(sd))}/${fmtInt(storeCap(sd))}: einlagern / auslagern</div><div class="chips">${cand.map(g => { const m = Rr.store[g] || ''; return `<button class="chip ${m ? 'on' : ''}" data-act="storeRule" data-l="${l.id}" data-i="${i}" data-g="${g}">${goodIcon(g)} ${CONFIG.GOODS[g].name}: ${m === 'in' ? 'ein' : m === 'out' ? 'aus' : '–'}</button>`; }).join('')}</div>`; }
+    if (!ld.length && !un.length) h += `<div class="small muted">Hier gibt es nichts zu laden oder zu entladen.</div>`;
     h += `</div>`; });
-  if (hasTech('route')) h += `<h3>Route (Lkw)</h3><div class="chips">${[['auto', 'Automatisch'], ['fast', 'Autobahn'], ['cheap', 'ohne Maut']].map(([k, n]) => `<button class="chip ${(l.route || 'auto') === k ? 'on' : ''}" data-act="lineRoute" data-l="${l.id}" data-m="${k}">${n}</button>`).join('')}</div>`;
-  h += `<h3>Fahrzeuge (${vs.length})</h3>`; for (const v of vs) h += vehRow(v, t);
+  if (hasTech('route')) h += `<div class="sect"><h3>Route (Lkw)</h3></div><div class="chips">${[['auto', 'Automatisch'], ['fast', 'Autobahn'], ['cheap', 'ohne Maut']].map(([k, n]) => `<button class="chip ${(l.route || 'auto') === k ? 'on' : ''}" data-act="lineRoute" data-l="${l.id}" data-m="${k}">${n}</button>`).join('')}</div>`;
+  const rv = lineRivals(l), sh = lineShare(l, t);
+  if (rv.length) { h += `<div class="sect"><h3>Konkurrenz an deinen Stopps</h3>${sh != null ? `<span class="small">dein Anteil heute <b>${Math.round(sh * 100)} %</b></span>` : ''}</div><div class="card list">`;
+    for (const y of rv.slice(0, 5)) h += `<div class="lrow"><span class="dot" style="background:${CONFIG.RIVALS[y.r.i].color}"></span><div class="g"><div class="t small">${CONFIG.RIVALS[y.r.i].name}</div><div class="s">${goodIcon(y.x.g)} ${cityName(y.a)} → ${cityName(y.b)}</div></div><div class="n small">${y.x.veh} Fz.<div class="s">heute ${fmtInt(y.x.movedDay || 0)} ${unitOf(y.x.g)}</div></div></div>`;
+    h += `</div>`; }
+  h += `<div class="sect"><h3>Fahrzeuge (${vs.length})</h3></div>${vs.length ? `<div class="card list">${vs.map(v => vehRow(v, t, null, true)).join('')}</div>` : '<div class="card small muted">Noch kein Fahrzeug auf der Linie.</div>'}`;
   const free = S.vehicles.filter(v => vehIdle(v) && canJoinLine(v, l));
-  if (free.length) { h += `<div class="small muted">Freie Fahrzeuge dazunehmen (Vorschau je Tag):</div>`; for (const v of free.slice(0, 8)) { const p = linePreview(l.stops, VEH(v), v.body, l.route, l.rules); h += `<button class="lrow" data-act="lineAddVeh" data-l="${l.id}" data-v="${v.id}"><span>＋</span><div class="g"><div class="t">${esc(v.name)}</div><div class="s">${CONFIG.CARGO[v.body].name} ${capOf(v)}</div></div><div class="n ${p.netDay < 0 ? 'bad' : 'good'}">${fmtK(p.netDay)}/Tag</div></button>`; } }
+  if (free.length) { h += `<div class="small muted">Freie Fahrzeuge dazunehmen (Vorschau je Tag):</div><div class="card list">`; for (const v of free.slice(0, 8)) { const p = linePreview(l.stops, VEH(v), v.body, l.route, l.rules); h += `<button class="lrow" data-act="lineAddVeh" data-l="${l.id}" data-v="${v.id}"><span>＋</span><div class="g"><div class="t">${esc(v.name)}</div><div class="s">${CONFIG.CARGO[v.body].name} ${capOf(v)}</div></div><div class="n ${p.netDay < 0 ? 'bad' : 'good'}">${fmtK(p.netDay)}/Tag</div></button>`; } h += `</div>`; }
   h += `<div class="row" style="margin-top:12px"><button class="btn sec sm" data-act="lineRename" data-l="${l.id}">Umbenennen</button><button class="btn red sm" data-act="lineDel" data-l="${l.id}">Linie löschen</button></div>`;
   return h;
 }
@@ -2269,15 +2313,15 @@ function vehStatus(v, t, noLine) {
   if (v.idleWhy === 'fog') return 'wartet: Nebel am Flughafen';
   if (s && s.k === 'broken') return '<span class="bad">Panne</span> in ' + cityName(v.at);
   if (s && s.k === 'maint') return `🔧 ${s.hu ? 'Wartung + HU' : 'Wartung'} in ${cityName(v.at)} · fertig in ${durText(s.t1 - t)}`;
-  const why = noLine && v.line ? '' : jobText(v), move = s && s.k === 'drive' ? `→ ${cityName(s.b)} · ${durText(s.t1 - t)}` : s && s.k === 'work' ? `lädt/entlädt in ${cityName(v.at)} · noch ${durText(s.t1 - t)}` : '';
+  const why = noLine && v.line ? '' : jobText(v) || (s && s.k === 'work' && s.job ? jobText({ ...v, job: s.job }) : ''), move = s && s.k === 'drive' ? `→ ${cityName(s.b)} · ${durText(s.t1 - t)}` : s && s.k === 'work' ? `lädt/entlädt in ${cityName(v.at)} · noch ${durText(s.t1 - t)}` : '';
   if (why || move) return [why, move].filter(Boolean).join(' · ') || `in ${cityName(v.at)}`;
   if (vehIdle(v) && v.at !== homeCity(v)) return `⏸️ frei in ${cityName(v.at)}${v.stay ? '' : ' · dann heim'}`;
   return vehFree(v) ? '🅿️ frei im Depot' : `in ${cityName(v.at)}`;
 }
-function vehRow(v, t, sel) {
+function vehRow(v, t, sel, noLine) {
   const d = gameDay(t), x = (v.days || {})[d], y = (v.days || {})[d - 1], l = v.line && lineById(v.line), st = FLEET_ST.find(z => z[0] === vehState(v));
   return `<button class="lrow vrow" data-act="${sel ? 'vselOne' : 'veh'}" data-id="${v.id}">${sel ? `<input type="checkbox" ${sel.includes(v.id) ? 'checked' : ''} tabindex="-1" style="width:22px;height:22px">` : ''}<span class="vic" style="border-color:${st[2]}">${modeIcon(v)}</span>
-    <div class="g"><div class="t">${esc(v.name)} <span class="s">${CONFIG.CARGO[v.body].icon} ${capOf(v)}</span></div><div class="s" style="white-space:normal">${vehStatus(v, t, ui.tab === 'fleet')}</div>
+    <div class="g"><div class="t">${esc(v.name)} <span class="s">${CONFIG.CARGO[v.body].icon} ${capOf(v)}</span></div><div class="s" style="white-space:normal">${vehStatus(v, t, noLine)}</div>
       <div class="crow"><div class="cbar"><span style="width:${Math.round(v.cond)}%;background:${v.cond < maintAtOf(v) + 10 ? '#c0473a' : v.cond < 70 ? '#d9b31f' : '#2e8b57'}"></span></div><span class="s">🔧 ${Math.round(v.cond)} %</span></div></div>
     <div class="n"><b class="${y && y.net < 0 ? 'bad' : ''}">${y ? fmtK(y.net) : '–'}</b><div class="s">gestern</div><div class="s">heute ${x ? fmtK(x.net) : '–'}</div></div></button>`;
 }
@@ -2290,57 +2334,74 @@ function viewFleet() {
     if (vs.length) h += `<div class="card">${fleetAmpel(vs)}</div>`;
     h += `<div class="row"><button class="btn" style="flex:1" data-act="buyView">＋ Kaufen</button><button class="btn sec" style="flex:1" data-act="vselToggle">${ui.vsel ? 'Auswahl beenden' : '☑️ Mehrere'}</button></div>`;
     if (ui.vsel) h += `<div class="card"><b class="small">${ui.vsel.length} ausgewählt</b><div class="chips">${S.lines.map(l => `<button class="chip" data-act="mLine" data-l="${l.id}">● ${esc(l.name)}</button>`).join('')}<button class="chip" data-act="mUnline">von Linie</button><button class="chip" data-act="mGaps">👤 Lücken</button>${CONFIG.MAINT_STEPS.map(p => `<button class="chip" data-act="mMaint" data-p="${p}">🔧 ab ${p} %</button>`).join('')}</div></div>`;
-    if (vs.length > 1) { const open = ui.fleetChart !== false;
+    const F = fState('veh'), fv = vs.filter(v => fMatch(F, 'st', vehState(v)) && fMatch(F, 'type', v.type) && fMatch(F, 'body', v.body) && fMatch(F, 'dep', v.depot) && (!F.low || v.cond < 50));
+    h += filterBar('veh', [{ f: 'st', label: 'Status', opts: FLEET_ST.map(([k, n]) => [k, n]) }, { f: 'type', label: 'Typ', opts: [...new Set(vs.map(v => v.type))].map(k => [k, CONFIG.VEHICLES[k].name]) },
+      { f: 'body', label: 'Aufbau', opts: [...new Set(vs.map(v => v.body))].map(b => [b, CONFIG.CARGO[b].icon + ' ' + CONFIG.CARGO[b].name]) }, { f: 'dep', label: 'Depot', opts: S.depots.length > 1 ? S.depots.map(x => [x.id, cityName(x.city)]) : [] },
+      { f: 'low', label: 'Zustand', opts: [['1', 'unter 50 %']] }], null, fv.length, vs.length);
+    if (!fv.length && vs.length) h += `<div class="card small muted">Kein Fahrzeug passt zum Filter.</div>`;
+    if (fv.length > 1) { const open = ui.fleetChart !== false;
       h += `<button class="sect sbtn" data-act="fleetChart"><h3>Gewinn gestern je Fahrzeug</h3><span class="chev">${open ? '▴' : '▾'}</span></button>`;
-      if (open) h += `<div class="card">${hbars(vs.map(v => ({ v, y: netY(v) })).sort((a, b) => (b.y ?? -1e9) - (a.y ?? -1e9)).map(x => { const l = x.v.line && lineById(x.v.line); return { label: esc(x.v.name), v: x.y ?? 0, color: l ? l.color : '#0f6e6a', act: `data-act="veh" data-id="${x.v.id}"` }; }), { note: 'Farbe = Linie · ohne Linie in Dunkelgrün' })}</div>`; }
-    const groups = new Map(); for (const v of vs) { const l = v.line && lineById(v.line), k = l ? 'l' + l.id : v.job ? 'job' : 'free'; if (!groups.has(k)) groups.set(k, { name: l ? l.name : v.job ? 'Aufträge & Fahrten' : 'Frei / Depot', color: l ? l.color : null, vs: [] }); groups.get(k).vs.push(v); }
+      if (open) h += `<div class="card">${hbars(fv.map(v => ({ v, y: netY(v) })).sort((a, b) => (b.y ?? -1e9) - (a.y ?? -1e9)).map(x => { const l = x.v.line && lineById(x.v.line); return { label: esc(x.v.name), v: x.y ?? 0, color: l ? l.color : '#0f6e6a', act: `data-act="veh" data-id="${x.v.id}"` }; }), { note: 'Farbe = Linie · ohne Linie in Dunkelgrün' })}</div>`; }
+    const groups = new Map(); for (const v of fv) { const l = v.line && lineById(v.line), k = l ? 'l' + l.id : v.job ? 'job' : 'free'; if (!groups.has(k)) groups.set(k, { name: l ? l.name : v.job ? 'Aufträge & Fahrten' : 'Frei / Depot', color: l ? l.color : null, vs: [] }); groups.get(k).vs.push(v); }
     for (const [k, g] of groups) { const shut = (ui.fleetShut || {})[k], sum = g.vs.reduce((a, v) => a + (netY(v) || 0), 0);
       h += `<button class="sect sbtn" data-act="fleetGroup" data-k="${k}"><h3>${g.color ? `<span style="color:${g.color}">●</span> ` : ''}${esc(g.name)}</h3><span class="small muted">${g.vs.length} Fz. · gestern ${fmtK(sum)} <span class="chev">${shut ? '▾' : '▴'}</span></span></button>`;
-      if (!shut) h += `<div class="card list">${g.vs.map(v => vehRow(v, t, ui.vsel)).join('')}</div>`; }
+      if (!shut) h += `<div class="card list">${g.vs.map(v => vehRow(v, t, ui.vsel, k[0] === 'l')).join('')}</div>`; }
   } else if (s === 'staff') h += viewStaff();
   else h += viewUsedList();
   return h;
 }
 function viewVeh(v) {
-  const t = nowT(), T = VEH(v), d = gameDay(t), x = (v.days || {})[d], y = (v.days || {})[d - 1], W = CONFIG.WS[wsLevel(v.at)];
-  let h = `${back()}<h2>${modeIcon(v)} ${esc(v.name)}</h2><div class="small">${T.name} · ${CONFIG.CARGO[v.body].name} ${capOf(v)} ${CONFIG.CARGO[v.body].unit} · ${vehStatus(v, t)}</div>
-    <div class="kpis"><div class="kpi"><span>heute</span><b>${x ? fmtK(x.net) : '–'}</b></div><div class="kpi"><span>gestern</span><b>${y ? fmtK(y.net) : '–'}</b></div><div class="kpi"><span>seit Kauf</span><b>${fmtK(v.st.net)}</b></div></div>`;
-  if (v.load.length) h += `<div class="small">Ladung: ${v.load.map(l => goodLine(l.g, l.amt)).join(', ')}</div>`;
-  if (vehIdle(v) && T.mode !== 'air') { const opts = dispoOptions(v); h += `<h3>Nächste lohnende Fahrt</h3>`;
-    if (!opts.length) h += `<p class="small muted">Gerade nichts Lohnendes in der Nähe.</p>`;
-    const seen = new Set(); for (const o of opts) { const k = o.kind === 'order' ? 'o' + o.o.id : o.fb.city + '-' + o.tb.city + o.g; if (seen.has(k)) continue; seen.add(k); h += o.kind === 'order' ? `<button class="lrow" data-act="order" data-id="${o.o.id}"><span>📦</span><div class="g"><div class="t">Auftrag ${cityName(o.o.from)} → ${cityName(o.o.to)}</div><div class="s">${goodLine(o.o.g, o.o.qty)} · ${o.late ? '⚠️ zu spät' : 'pünktlich'}</div></div><div class="n good">${fmtK(o.net)}</div></button>`
-      : `<button class="lrow" data-act="spot" data-v="${v.id}" data-f="${o.fb.i}" data-to="${o.tb.i}" data-g="${o.g}"><span>🚚</span><div class="g"><div class="t">${cityName(o.fb.city)} → ${cityName(o.tb.city)}</div><div class="s" style="white-space:normal">${goodLine(o.g, o.q)} · ${CONFIG.DEMAND[demandStage(o.tb, o.g)].icon} · ${fmtNum(o.h, 1)} Std. · ⏱️ Laden/Entladen je ${gameMin(workH(v, o.q))}</div></div><div class="n good">${fmtK(o.net)}</div></button>`; } }
-  if (T.mode === 'air' && vehIdle(v)) h += `<p class="small muted">Flugzeuge fliegen Eilaufträge aus der Börse (⚡).</p>`;
-  if (T.mode !== 'air') { const gs = Object.keys(CONFIG.GOODS).filter(g => !CONFIG.GOODS[g].eil && goodCargo(g) === v.body), list = gs.flatMap(g => suppliersOf(g, -1, 999).map(x => ({ ...x, g, km: x.b.city === v.at ? 0 : D(v.at, x.b.city) }))).sort((a, b) => a.km - b.km).slice(0, 5);
-    if (list.length) { h += `<h3>Lieferanten in der Nähe (${CONFIG.CARGO[v.body].name})</h3>`;
-      for (const x of list) { const c = consumersOf(x.g, x.b.city, 1)[0]; h += `<button class="lrow" data-act="city" data-c="${x.b.city}"><span>${CONFIG.BIZ[x.b.type].icon}</span><div class="g"><div class="t">${esc(x.b.name)} · ${cityName(x.b.city)}</div><div class="s">${goodIcon(x.g)} ${stockTxt(x.g, x.stock)} auf Lager${c ? ` · nächster Abnehmer ${cityName(c.b.city)} (${fmtInt(c.km)} km ${CONFIG.DEMAND[c.k].icon})` : ''}</div></div><div class="n">${fmtInt(x.km)} km</div></button>`; } } }
-  if (vehIdle(v) && T.mode !== 'air') { const ls = S.lines.filter(l => canJoinLine(v, l)); if (ls.length) h += `<h3>Auf Linie setzen</h3><div class="chips">${ls.map(l => `<button class="chip" data-act="lineAddVeh" data-l="${l.id}" data-v="${v.id}">● ${esc(l.name)}</button>`).join('')}</div>`; }
+  const t = nowT(), T = VEH(v), d = gameDay(t), x = (v.days || {})[d], y = (v.days || {})[d - 1], W = CONFIG.WS[wsLevel(v.at)], l = v.line && lineById(v.line), dp = depotById(v.depot), st = FLEET_ST.find(z => z[0] === vehState(v)), s = v.step;
+  let h = `${back()}<div class="dhead" style="--lc:${l ? l.color : st[2]}"><div class="row"><h2>${modeIcon(v)} ${esc(v.name)}</h2><button class="lnk" data-act="vehRename" data-v="${v.id}">Umbenennen</button></div>
+    <div class="small muted">${T.name} · ${CONFIG.CARGO[v.body].icon} ${CONFIG.CARGO[v.body].name} ${capOf(v)} ${CONFIG.CARGO[v.body].unit}${dp ? ` · Depot ${cityName(dp.city)}` : ''}${l ? ` · <button class="lnk" data-act="line" data-id="${l.id}">Linie ${esc(l.name)}</button>` : ''}</div></div>`;
+  h += detKpis([['heute', x ? fmtK(x.net) : '–', 'inkl. Löhne', x && x.net < 0 ? 'neg' : ''], ['gestern', y ? fmtK(y.net) : '–', '&nbsp;', y && y.net < 0 ? 'neg' : ''], ['seit Kauf', fmtK(v.st.net), `${fmtInt(odoOf(v))} km`], ['Zustand', Math.round(v.cond) + ' %', huOver(v, t) ? 'HU überfällig' : `HU Tag ${v.hu}`, v.cond < maintAtOf(v) + 10 ? 'neg' : '']]);
+  // Status mit Fortschritt
+  h += `<div class="card vstat" style="--sc:${st[2]}"><div class="row"><b>${st[1][0].toUpperCase() + st[1].slice(1)}</b>${s && s.t1 > t ? `<span class="small muted">noch ${durText(s.t1 - t)}</span>` : ''}</div><div class="small">${vehStatus(v, t)}</div>
+    ${s && s.t1 > s.t0 ? bar((t - s.t0) / (s.t1 - s.t0), st[2]) : ''}${v.load.length ? `<div class="small" style="margin-top:4px">📦 Ladung: ${v.load.map(z => goodLine(z.g, z.amt)).join(', ')}</div>` : ''}</div>`;
   h += `<div class="chips">${v.line ? `<button class="chip" data-act="lineRemVeh" data-v="${v.id}">Von Linie nehmen</button>` : ''}${!v.job || v.job.kind !== 'order' ? `<button class="chip" data-act="vehHome" data-v="${v.id}">🏠 Nach Hause</button>` : ''}${vehIdle(v) && roadVeh(v) ? `<button class="chip" data-act="moveMode" data-v="${v.id}">📍 Zu Stadt fahren</button>` : ''}</div>`;
-  h += `<h3>Personal</h3><table class="plan t"><tr>${CONFIG.SHIFTS.map((s, i) => `<th>${s.icon} ${s.short}${i === shiftAt(t) ? ' •' : ''}</th>`).join('')}</tr><tr>${[0, 1, 2].map(i => { const s = staffFor(v, i); return `<td>${s ? `<button class="slot" data-act="staffInfo" data-s="${s.id}">${esc(s.name.split(' ')[0])} ${staffLevel(s).icon}${traitOf(s) ? traitOf(s).icon : ''}</button>` : `<button class="slot gap" data-act="applicants" data-v="${v.id}" data-s="${i}">＋</button>`}</td>`; }).join('')}</tr></table>`;
-  h += `<h3>🔧 Wartung & HU</h3><div class="card"><div class="small">Zustand ${Math.round(v.cond)} %${bar(v.cond / 100, v.cond < maintAtOf(v) + 10 ? '#c0473a' : '')}</div><div class="small">Tacho ${fmtInt(odoOf(v))} km · Verschleiß ×${fmtNum(ageWear(v), 1)} · HU an Tag ${v.hu}${huOver(v, t) ? ' <b class="bad">überfällig</b>' : huDue(v, t) ? ' <b class="warn">bald</b>' : ''}</div>
-    <div class="small muted">Wartung hier: ${W.name} ≈ ${fmtMoney(maintCost(v, v.at))}${huDue(v, t) ? ` + HU ${fmtMoney(huCost(v, v.at))}` : ''} · Dauer ${gameMin((W.min + (huDue(v, t) ? CONFIG.HU_MIN : 0)) / 60)} (${durText(ghToMs((W.min + (huDue(v, t) ? CONFIG.HU_MIN : 0)) / 60))} echt)</div>
-    ${v.step && v.step.k === 'maint' ? `<div class="small"><b>🔧 Fertig in ${durText(v.step.t1 - t)}</b>${bar((t - v.step.t0) / Math.max(1, v.step.t1 - v.step.t0))}</div>` : ''}
+  if (vehIdle(v) && T.mode !== 'air') { const opts = dispoOptions(v); h += `<div class="sect"><h3>Nächste lohnende Fahrt</h3></div>`;
+    if (!opts.length) h += `<div class="card small muted">Gerade nichts Lohnendes in der Nähe.</div>`;
+    else { h += `<div class="card list">`; const seen = new Set(); for (const o of opts) { const k = o.kind === 'order' ? 'o' + o.o.id : o.fb.city + '-' + o.tb.city + o.g; if (seen.has(k)) continue; seen.add(k); h += o.kind === 'order' ? `<button class="lrow" data-act="order" data-id="${o.o.id}"><span>📦</span><div class="g"><div class="t">Auftrag ${cityName(o.o.from)} → ${cityName(o.o.to)}</div><div class="s">${goodLine(o.o.g, o.o.qty)} · ${o.late ? '⚠️ zu spät' : 'pünktlich'}</div></div><div class="n good">${fmtK(o.net)}</div></button>`
+      : `<button class="lrow" data-act="spot" data-v="${v.id}" data-f="${o.fb.i}" data-to="${o.tb.i}" data-g="${o.g}"><span>🚚</span><div class="g"><div class="t">${cityName(o.fb.city)} → ${cityName(o.tb.city)}</div><div class="s" style="white-space:normal">${goodLine(o.g, o.q)} · ${CONFIG.DEMAND[demandStage(o.tb, o.g)].name} · ${fmtNum(o.h, 1)} Std. · Laden/Entladen je ${gameMin(workH(v, o.q))}</div></div><div class="n good">${fmtK(o.net)}</div></button>`; } h += `</div>`; } }
+  if (T.mode === 'air' && vehIdle(v)) h += `<p class="small muted">Flugzeuge fliegen Eilaufträge aus der Börse (⚡).</p>`;
+  if (vehIdle(v) && T.mode !== 'air') { const ls = S.lines.filter(z => canJoinLine(v, z)); if (ls.length) h += `<div class="sect"><h3>Auf Linie setzen</h3></div><div class="chips">${ls.map(z => `<button class="chip" data-act="lineAddVeh" data-l="${z.id}" data-v="${v.id}"><span style="color:${z.color}">●</span> ${esc(z.name)}</button>`).join('')}</div>`; }
+  if (T.mode !== 'air' && !v.line) { const gs = Object.keys(CONFIG.GOODS).filter(g => !CONFIG.GOODS[g].eil && goodCargo(g) === v.body), list = gs.flatMap(g => suppliersOf(g, -1, 999).map(z => ({ ...z, g, km: z.b.city === v.at ? 0 : D(v.at, z.b.city) }))).sort((a, b) => a.km - b.km).slice(0, 5);
+    if (list.length) { h += `<div class="sect"><h3>Lieferanten in der Nähe</h3><span class="small muted">${CONFIG.CARGO[v.body].name}</span></div><div class="card list">`;
+      for (const z of list) { const c = consumersOf(z.g, z.b.city, 1)[0]; h += `<button class="lrow" data-act="city" data-c="${z.b.city}"><span>${CONFIG.BIZ[z.b.type].icon}</span><div class="g"><div class="t">${esc(z.b.name)} · ${cityName(z.b.city)}</div><div class="s">${goodIcon(z.g)} ${stockTxt(z.g, z.stock)} auf Lager${c ? ` · Abnehmer ${cityName(c.b.city)} ${fmtInt(c.km)} km` : ''}</div></div><div class="n">${fmtInt(z.km)} km</div></button>`; } h += `</div>`; } }
+  h += `<div class="sect"><h3>Personal</h3><span class="small muted">jetzt ${CONFIG.SHIFTS[shiftAt(t)].name}</span></div><table class="plan t"><tr>${CONFIG.SHIFTS.map((z, i) => `<th>${z.icon} ${z.short}${i === shiftAt(t) ? ' •' : ''}</th>`).join('')}</tr><tr>${[0, 1, 2].map(i => { const p = staffFor(v, i); return `<td>${p ? `<button class="slot" data-act="staffInfo" data-s="${p.id}">${esc(p.name.split(' ')[0])} ${staffLevel(p).icon}${traitOf(p) ? traitOf(p).icon : ''}</button>` : `<button class="slot gap" data-act="applicants" data-v="${v.id}" data-s="${i}">＋ besetzen</button>`}</td>`; }).join('')}</tr></table>`;
+  const hu = huDue(v, t), mins = W.min + (hu ? CONFIG.HU_MIN : 0);
+  h += `<div class="sect"><h3>Wartung und HU</h3></div><div class="card"><div class="sgrid">
+      <div><span>Zustand</span><b>${Math.round(v.cond)} %</b>${bar(v.cond / 100, v.cond < maintAtOf(v) + 10 ? '#c0473a' : '')}</div><div><span>automatisch warten ab</span><b>${maintAtOf(v)} %</b></div>
+      <div><span>Tacho</span><b>${fmtInt(odoOf(v))} km</b></div><div><span>Verschleiß</span><b>×${fmtNum(ageWear(v), 1)}</b></div>
+      <div><span>HU</span><b class="${huOver(v, t) ? 'bad' : hu ? 'warn' : ''}">Tag ${v.hu}${huOver(v, t) ? ' · überfällig' : hu ? ' · bald (automatisch)' : ` · in ${v.hu - d} T.`}</b></div><div><span>Wartung hier (${W.name})</span><b>≈ ${fmtMoney(maintCost(v, v.at) + (hu ? huCost(v, v.at) : 0))}</b><span>${gameMin(mins / 60)} Spielzeit · ${durText(ghToMs(mins / 60))} echt</span></div></div>
+    ${s && s.k === 'maint' ? `<div class="small"><b>In der Werkstatt, fertig in ${durText(s.t1 - t)}</b>${bar((t - s.t0) / Math.max(1, s.t1 - s.t0))}</div>` : ''}
     <div class="chips"><span class="small muted" style="align-self:center">automatisch ab</span>${CONFIG.MAINT_STEPS.map(p => `<button class="chip ${maintAtOf(v) === p ? 'on' : ''}" data-act="maintAt" data-v="${v.id}" data-p="${p}">${p} %</button>`).join('')}</div>
-    <div class="chips">${v.step && v.step.k === 'maint' ? tagOf('g', 'in der Werkstatt') : v.maintNow ? tagOf('y', 'vorgemerkt') : `<button class="chip" data-act="maintNow" data-v="${v.id}">🔧 Jetzt warten</button>`}${huDue(v, t) ? `<button class="chip on" data-act="huNow" data-v="${v.id}">HU durchführen</button>` : ''}</div></div>`;
-  h += `<div class="row" style="margin-top:10px"><button class="btn sec sm" data-act="vehRename" data-v="${v.id}">Umbenennen</button>${canReplace(v) ? `<button class="btn sec sm" data-act="replaceView" data-v="${v.id}">🔁 Ersetzen</button>` : ''}${vehFree(v) ? `<button class="btn red sm" data-act="vehSell" data-v="${v.id}">Verkaufen (${fmtMoney(sellValue(v))})</button>` : '<span class="small muted">Verkaufen nur frei im Depot</span>'}</div>`;
+    <div class="chips">${s && s.k === 'maint' ? tagOf('g', 'in der Werkstatt') : v.maintNow ? tagOf('y', 'vorgemerkt') : `<button class="chip" data-act="maintNow" data-v="${v.id}">🔧 Jetzt warten</button>`}${hu ? `<button class="chip on" data-act="huNow" data-v="${v.id}">HU jetzt</button>` : ''}</div></div>`;
+  h += `<div class="row" style="margin-top:10px">${canReplace(v) ? `<button class="btn sec sm" data-act="replaceView" data-v="${v.id}">🔁 Ersetzen</button>` : ''}${vehFree(v) ? `<button class="btn red sm" data-act="vehSell" data-v="${v.id}">Verkaufen (${fmtMoney(sellValue(v))})</button>` : `<span class="small muted">Verkaufen geht nur, wenn es frei im Depot steht (Wert ${fmtMoney(sellValue(v))}).</span>`}</div>`;
   return h;
 }
 function viewBuy(view) {
   const d = depotById(view.depot) || S.depots[0]; if (!d) return back('Kein Depot');
-  let h = `${back()}<h2>Fahrzeug kaufen</h2><div class="chips">${S.depots.map(x => `<button class="chip ${x.id === d.id ? 'on' : ''}" data-act="buyDepot" data-d="${x.id}">🏭 ${cityName(x.city)} ${slotsUsed(x)}/${slotsMax(x)}</button>`).join('')}</div>`;
+  const full = slotsUsed(d) >= slotsMax(d);
+  let h = `${back()}<div class="dhead"><h2>Fahrzeug kaufen</h2><div class="small muted">Kommt mit einem Neuling für die aktuelle Schicht (+${fmtMoney(CONFIG.HIRE_COST)}). Bahn, Schiff und Flugzeug kaufst du an deinem Bahnhof, Liegeplatz oder Hangar (Stadt antippen).</div></div>`;
+  h += `<div class="small muted">Ins Depot</div><div class="chips">${S.depots.map(x => `<button class="chip ${x.id === d.id ? 'on' : ''}" data-act="buyDepot" data-d="${x.id}">🏭 ${cityName(x.city)} ${slotsUsed(x)}/${slotsMax(x)}</button>`).join('')}</div>`;
+  if (full) h += `<div class="hint bad">Depot ${cityName(d.city)} ist voll – ausbauen oder anderes Depot wählen.</div>`;
+  h += `<div class="tscroll"><table class="t cmp"><tr><th></th><th class="r">Preis</th><th class="r">Tempo</th><th class="r">€/km</th><th class="r">€/Std.</th></tr>${Object.entries(CONFIG.VEHICLES).filter(([, T]) => T.mode === 'road').map(([k, T]) => `<tr class="${vehUnlocked(k) ? '' : 'muted'}"><td>${T.name}${vehUnlocked(k) ? '' : ' 🔒'}</td><td class="r">${fmtK(vehPrice(T))}</td><td class="r">${Math.round(T.speed * CONFIG.KMH)}</td><td class="r">${fmtNum(T.costKm, 2)}</td><td class="r">${fmtMoney(T.fixH)}</td></tr>`).join('')}</table></div>
+    <div class="small muted">€/km = Diesel + Maut auf der Autobahn · €/Std. = Fixkosten ohne Lohn</div>`;
   for (const [k, T] of Object.entries(CONFIG.VEHICLES)) { if (T.mode !== 'road') continue; const lock = !vehUnlocked(k);
-    h += `<div class="card ${lock ? 'muted' : ''}"><div class="row"><b>${T.name}</b><b>${fmtMoney(vehPrice(T))}</b></div><div class="small">Tempo ${Math.round(T.speed * CONFIG.KMH)} km/h · ${fmtNum(T.costKm - T.maut)} €/km Diesel${T.maut ? ` + ${fmtNum(T.maut)} € Maut` : ''} · ${fmtMoney(T.fixH)}/Std.</div>
-      ${lock ? `<div class="small">${lockText(T.tech)}</div>` : `<div class="chips">${Object.entries(T.cap).map(([b, c]) => `<button class="chip" data-act="buyVeh" data-type="${k}" data-b="${b}" data-d="${d.id}" ${slotsUsed(d) >= slotsMax(d) ? 'disabled' : ''}>${CONFIG.CARGO[b].icon} ${CONFIG.CARGO[b].name} ${c}</button>`).join('')}</div>`}</div>`; }
-  h += `<p class="small muted">Mit einem Neuling für die aktuelle Schicht (+${fmtMoney(CONFIG.HIRE_COST)}). Bahn, Schiff und Flugzeug kaufst du an deinem Bahnhof/Liegeplatz/Hangar (Stadt antippen).</p>`;
+    h += `<div class="card ${lock ? 'muted' : ''}"><div class="row"><b>${T.name}</b><b>${fmtMoney(vehPrice(T))}</b></div>
+      ${lock ? `<div class="small">${lockText(T.tech)}</div>` : `<div class="small muted">Aufbau und Nutzlast wählen = kaufen</div><div class="chips">${Object.entries(T.cap).map(([b, c]) => `<button class="chip" data-act="buyVeh" data-type="${k}" data-b="${b}" data-d="${d.id}" ${full ? 'disabled' : ''}>${CONFIG.CARGO[b].icon} ${CONFIG.CARGO[b].name} ${c} ${CONFIG.CARGO[b].unit}</button>`).join('')}</div>`}</div>`; }
   return h;
 }
 function viewUsedList() {
   let h = `<p class="small muted">Täglich neue Angebote, auch ausgemusterte Fahrzeuge der Konkurrenz. Mehr km: billiger, aber mehr Verschleiß.</p>`;
-  const d = S.depots[0]; if (!S.used.length) h += `<p class="small muted">Gerade keine Angebote.</p>`;
-  for (const o of S.used) { const T = CONFIG.VEHICLES[o.type]; h += `<div class="card"><div class="row"><b>${T.name} · ${CONFIG.CARGO[o.body].icon} ${CONFIG.CARGO[o.body].name}</b><b>${fmtMoney(usedPrice(o))}</b></div><div class="small">${fmtInt(o.odo)} km · Zustand ${o.cond} % · neu ${fmtMoney(vehPrice(T))}${o.src != null ? ` · von ${CONFIG.RIVALS[o.src].name}` : ''}</div>
-    ${(() => { const sel = (ui.ub || {})[o.id] || o.body, extra = rebuildCost(o.type, o.body, sel);
-      return `<div class="small muted" style="margin-top:6px">Aufbau (Umbau +${Math.round(CONFIG.REBUILD_F * 100)} % vom Neupreis):</div><div class="chips">${Object.keys(T.cap).map(b => `<button class="chip ${sel === b ? 'on' : ''}" data-act="usedBody" data-o="${o.id}" data-b="${b}">${CONFIG.CARGO[b].icon} ${CONFIG.CARGO[b].name} ${T.cap[b]}${b === o.body ? '' : ' +' + fmtK(rebuildCost(o.type, o.body, b))}</button>`).join('')}</div>
-      <div class="chips">${S.depots.map(x => `<button class="chip" data-act="buyUsed" data-o="${o.id}" data-d="${x.id}" data-b="${sel}" ${slotsUsed(x) >= slotsMax(x) ? 'disabled' : ''}>Kaufen ${fmtMoney(usedPrice(o) + extra)} → ${cityName(x.city)}</button>`).join('')}</div>`; })()}</div>`; }
+  if (!S.used.length) h += `<div class="card small muted">Gerade keine Angebote. Morgen kommen neue.</div>`;
+  for (const o of S.used) { const T = CONFIG.VEHICLES[o.type], sel = (ui.ub || {})[o.id] || o.body, extra = rebuildCost(o.type, o.body, sel), price = usedPrice(o) + extra, wear = Math.min(CONFIG.AGE_WEAR_MAX, 1 + o.odo / CONFIG.AGE_KM);
+    h += `<div class="card"><div class="row"><b>${T.name} · ${CONFIG.CARGO[o.body].icon} ${CONFIG.CARGO[o.body].name}</b><b>${fmtMoney(price)}</b></div>
+      <div class="sgrid"><div><span>Tacho</span><b>${fmtInt(o.odo)} km</b></div><div><span>Zustand</span><b>${o.cond} %</b>${bar(o.cond / 100)}</div>
+        <div><span>Ersparnis zu neu</span><b class="good">${Math.round((1 - price / vehPrice(T)) * 100)} %</b><span>neu ${fmtMoney(vehPrice(T))}</span></div><div><span>Verschleiß</span><b class="${wear >= 2 ? 'warn' : ''}">×${fmtNum(wear, 1)}</b><span>${o.src != null ? 'von ' + CONFIG.RIVALS[o.src].name : 'Händler'}</span></div></div>
+      <div class="small muted">Aufbau (Umbau +${Math.round(CONFIG.REBUILD_F * 100)} % vom Neupreis)</div><div class="chips">${Object.keys(T.cap).map(b => `<button class="chip ${sel === b ? 'on' : ''}" data-act="usedBody" data-o="${o.id}" data-b="${b}">${CONFIG.CARGO[b].icon} ${CONFIG.CARGO[b].name} ${T.cap[b]}${b === o.body ? '' : ' +' + fmtK(rebuildCost(o.type, o.body, b))}</button>`).join('')}</div>
+      <div class="chips">${S.depots.map(x => `<button class="chip on" data-act="buyUsed" data-o="${o.id}" data-d="${x.id}" data-b="${sel}" ${slotsUsed(x) >= slotsMax(x) ? 'disabled' : ''}>Kaufen → ${cityName(x.city)}</button>`).join('')}</div></div>`; }
   return h;
 }
 function viewStaff() {
@@ -2349,10 +2410,15 @@ function viewStaff() {
   let h = `<div class="kpis"><div class="kpi"><span>offene Schichten</span><b class="${gaps.length ? 'bad' : ''}">${gaps.length}</b></div><div class="kpi"><span>Personal</span><b>${S.staff.length}${free ? ` <small>(${free} frei)</small>` : ''}</b></div><div class="kpi"><span>Löhne/Tag</span><b>${fmtK(wageDay)}</b></div></div>`;
   if (gaps.length) h += `<button class="btn full" data-act="fillGaps">👤 Alle ${gaps.length} Lücken füllen</button>`;
   h += `<p class="small muted">Jetzt ${CONFIG.SHIFTS[cur].icon} ${CONFIG.SHIFTS[cur].name}, Wechsel in <span data-t="${nextShiftStart(t)}"></span>. Ohne Personal fährt kein Fahrzeug. Lohn ab ${fmtMoney(CONFIG.WAGE_H)}/Std. (Bahn ×1,4, Schiff ×1,3, Flugzeug ×3). Eigenschaften: ${Object.values(CONFIG.TRAITS).map(x => x.icon + ' ' + x.name).join(', ')}.</p>`;
+  const F = fState('staff'), sOk = x => x && fMatch(F, 'sh', x.shift) && fMatch(F, 'lv', staffLevelIdx(x)) && fMatch(F, 'tr', x.trait || '') && (!F.free || !x.vehId);
+  const any = Object.keys(F).some(k => F[k] !== undefined && F[k] !== ''), shownS = S.staff.filter(sOk);
+  h += filterBar('staff', [{ f: 'sh', label: 'Schicht', opts: CONFIG.SHIFTS.map((z, i) => [i, z.icon + ' ' + z.name]) }, { f: 'lv', label: 'Stufe', opts: CONFIG.STAFF_LEVELS.map((L, i) => [i, L.icon + ' ' + L.name]) },
+    { f: 'tr', label: 'Eigenschaft', opts: Object.entries(CONFIG.TRAITS).map(([k, X]) => [k, X.icon + ' ' + X.name]) }, { f: 'free', label: 'Fahrzeug', opts: [['1', 'ohne Fahrzeug']] }], 'Name suchen …', any || F.q ? S.staff.filter(x => sOk(x) && fQ(F, x.name)).length : S.staff.length, S.staff.length);
+  const mark = x => (any || F.q) && sOk(x) && fQ(F, x.name) ? ' hit' : '';
   h += `<h3>Schichtplan</h3><table class="t"><tr><th>Fahrzeug</th>${CONFIG.SHIFTS.map((s, i) => `<th>${s.icon}${i === cur ? '•' : ''}</th>`).join('')}</tr>`;
-  for (const v of S.vehicles) h += `<tr><td class="small">${esc(v.name)}</td>${[0, 1, 2].map(i => { const s = staffFor(v, i); return `<td>${s ? `<button class="slot" data-act="staffInfo" data-s="${s.id}">${esc(s.name.split(' ')[0])} ${staffLevel(s).icon}${traitOf(s) ? traitOf(s).icon : ''}</button>` : `<button class="slot gap" data-act="applicants" data-v="${v.id}" data-s="${i}">＋</button>`}</td>`; }).join('')}</tr>`;
+  for (const v of S.vehicles) { if ((any || F.q) && ![0, 1, 2].some(i => { const x = staffFor(v, i); return x && sOk(x) && fQ(F, x.name); })) continue; h += `<tr><td class="small">${esc(v.name)}</td>${[0, 1, 2].map(i => { const s = staffFor(v, i); return `<td>${s ? `<button class="slot${mark(s)}" data-act="staffInfo" data-s="${s.id}">${esc(s.name.split(' ')[0])} ${staffLevel(s).icon}${traitOf(s) ? traitOf(s).icon : ''}</button>` : `<button class="slot gap" data-act="applicants" data-v="${v.id}" data-s="${i}">＋</button>`}</td>`; }).join('')}</tr>`; }
   h += `</table>`;
-  const freeS = S.staff.filter(s => !s.vehId); if (freeS.length) { h += `<h3>Ohne Fahrzeug (${freeS.length})</h3>`; for (const s of freeS) h += `<button class="lrow" data-act="staffInfo" data-s="${s.id}"><span>${CONFIG.SHIFTS[s.shift].icon}</span><div class="g"><div class="t">${esc(s.name)} ${staffLevel(s).icon}</div><div class="s">${staffLevel(s).name} · ${fmtInt(s.xp)} km${traitOf(s) ? ' · ' + traitTag(s) : ''}</div></div><span>›</span></button>`; }
+  const freeS = S.staff.filter(s => !s.vehId && (!(any || F.q) || (sOk(s) && fQ(F, s.name)))); if (freeS.length) { h += `<h3>Ohne Fahrzeug (${freeS.length})</h3>`; for (const s of freeS) h += `<button class="lrow" data-act="staffInfo" data-s="${s.id}"><span>${CONFIG.SHIFTS[s.shift].icon}</span><div class="g"><div class="t">${esc(s.name)} ${staffLevel(s).icon}</div><div class="s">${staffLevel(s).name} · ${fmtInt(s.xp)} km${traitOf(s) ? ' · ' + traitTag(s) : ''}</div></div><span>›</span></button>`; }
   h += `<h3>Bewerber</h3>${applicantCards(null, null)}`;
   return h;
 }
@@ -2396,7 +2462,9 @@ function viewFirm() {
     h += `<div class="kpis"><div class="kpi"><span>Kunden</span><b>${known.length}</b></div><div class="kpi"><span>mit ⭐5</span><b>${cnt[4]}</b></div><div class="kpi"><span>Großkunden ⭐${CONFIG.REP_BIG}+</span><b>${known.filter(x => x.l >= CONFIG.REP_BIG).length}</b></div></div>`;
     if (known.length) h += `<div class="card"><div class="fseg">${cnt.map((n, k) => n ? `<i style="flex:${n};background:${['#d8d0bd', '#c9b98f', '#c9a227', '#9c7d14', '#6b560c'][k]}"></i>` : '').join('')}</div><div class="legend">${cnt.map((n, k) => n ? `<span>${'⭐'.repeat(k + 1)} ${n}</span>` : '').join('')}</div></div>`;
     h += `<p class="small muted">Pünktliche Aufträge +${CONFIG.REP_ON_TIME}, verspätete ${CONFIG.REP_LATE}, Lieferungen auf Linien +${fmtNum(CONFIG.REP_LINE, 1)}. Je Stufe +${Math.round(CONFIG.REP_PRICE * 100)} % auf Aufträge, Großaufträge ab ${CONFIG.REP_BIG}, Lieferverträge ab ${CONFIG.REP_FRAME}.</p>`;
-    if (!known.length) h += `<div class="card small muted">Noch keine Kunden. Liefere Aufträge pünktlich oder versorge Betriebe auf Linien.</div>`;
+    const F = fState('rep'), allN = known.length; { const fk = known.filter(x => fMatch(F, 'l', x.l) && fQ(F, x.b.name, cityName(x.b.city))); known.length = 0; known.push(...fk); }
+    if (allN) h += filterBar('rep', [{ f: 'l', label: 'Sterne', opts: [1, 2, 3, 4, 5].map(k => [k, '⭐'.repeat(k)]) }], 'Kunde oder Stadt suchen …', known.length, allN);
+    if (!known.length) h += `<div class="card small muted">${allN ? 'Kein Kunde passt zum Filter.' : 'Noch keine Kunden.'} ${allN ? '' : ' Liefere Aufträge pünktlich oder versorge Betriebe auf Linien.'}</div>`;
     else { h += `<div class="card list">`; for (const x of known.slice(0, 30)) { const nx = CONFIG.REP_LEVELS[x.l], pv = CONFIG.REP_LEVELS[x.l - 1] || 0, f = nx != null ? (x.r - pv) / (nx - pv) : 1;
       h += `<button class="lrow" data-act="city" data-c="${x.b.city}"><span>${CONFIG.BIZ[x.b.type].icon}</span><div class="g"><div class="t">${esc(x.b.name)}</div><div class="s">${cityName(x.b.city)}${nx != null ? ` · noch ${fmtNum(nx - x.r, 1)} bis Stufe ${x.l + 1}` : ' · höchste Stufe'}</div><div class="ubar">${bar(f, '#c9a227')}</div></div><div class="n">${'⭐'.repeat(x.l)}</div></button>`; }
       h += `</div>`; }
@@ -2579,15 +2647,16 @@ function viewFin() {
 /* ---------- Kontextfenster: Stadt ---------- */
 /* Kleine Links zu anderen Städten (statt großer Chips) */
 const cityLinks = (list, extra) => list.length ? list.map(x => `<button class="lnk" data-act="city" data-c="${x.b.city}">${cityName(x.b.city)} ${fmtInt(x.km)} km${extra ? ' ' + extra(x) : ''}</button>`).join(' · ') : '<span class="muted">keine in Reichweite</span>';
-const flowTxt = (f, labels) => `${f.y ? 'gestern' : 'heute bisher'}: ${labels[0]} <b>${fmtInt(f.v[0])}</b> · ${labels[1]} <b>${fmtInt(f.v[1])}</b>`;
+const flowTxt = (f, labels) => `gestern: ${labels[0]} <b>${fmtInt(f.v[0])}</b> · ${labels[1]} <b>${fmtInt(f.v[1])}</b> <span class="muted">(heute ${fmtInt(f.today[0])} · ${fmtInt(f.today[1])})</span>`;
 /* Betriebskarte: was er herstellt, was er braucht, wie viel du und die Konkurrenz holen/bringen */
-function bizCard(b, c) {
+function bizCard(b, c, open) {
   const d = CONFIG.BIZ[b.type], st = bizSt(b).stock, miss = bizMissing(b);
-  let h = `<div class="card biz"><div class="row"><b>${d.icon} ${esc(b.name)}</b><span class="small">${'⭐'.repeat(repLevel(b))}</span></div>`;
+  let h = `<div class="card biz ${open ? 'open' : ''}"><button class="bizhead" data-act="bizOpen" data-b="${b.i}"><b>${d.icon} ${esc(b.name)}</b><span class="small">${'⭐'.repeat(repLevel(b))} <span class="chev">${open ? '▴' : '▾'}</span></span></button>`;
+  if (!open) return h + `<div class="small">${d.out ? `📤 ${goodIcon(d.out)} ${fmtInt(prodDay(b))} ${unitOf(d.out)}/Tag${miss.length ? ' <span class="warn">(Notbetrieb)</span>' : ''}` : ''}${d.out && b.acc.size ? ' · ' : ''}${b.acc.size ? '📥 ' + [...b.acc].map(g => `${goodIcon(g)}<span class="dem sm" style="background:${CONFIG.DEMAND[demandStage(b, g)].color}"></span>`).join(' ') : ''}${miss.length ? ` · <span class="bad">${miss.map(g => CONFIG.GOODS[g].name).join(', ')} fehlt</span>` : ''}</div></div>`;
   if (d.out) { const g = d.out, u = unitOf(g), full = st[g] >= outCap(b) * 0.98, f = flowOf(b, 'o', g), p = prodDay(b), free = Math.max(0, p - f.v[0] - f.v[1]);
     h += `<div class="bsec"><div class="bh">📤 ${goodIcon(g)} ${CONFIG.GOODS[g].name}<span>${fmtInt(p)} ${u}/Tag${miss.length ? ` <span class="warn">(Notbetrieb)</span>` : ''}</span></div>
       <div class="small">Lager ${fmtInt(st[g])}/${fmtInt(outCap(b))} ${u}${full ? ' · <span class="warn">voll</span>' : ''}${bar(st[g] / outCap(b))}</div>
-      <div class="small">🚚 Abgeholt ${flowTxt(f, ['du', 'Konkurrenz'])}${f.y ? ` · <span class="${free > 0 ? 'good' : 'muted'}">frei ca. ${fmtInt(free)}/Tag</span>` : ''}</div>
+      <div class="small">🚚 Abgeholt ${flowTxt(f, ['du', 'Konkurrenz'])} · <span class="${free > 0 ? 'good' : 'muted'}">frei ca. ${fmtInt(free)}/Tag</span></div>
       <div class="small muted">Abnehmer: ${cityLinks(consumersOf(g, c, 3), x => CONFIG.DEMAND[x.k].icon)}</div></div>`; }
   for (const g of b.acc) { const k = demandStage(b, g), u = unitOf(g), f = flowOf(b, 'i', g), lack = miss.includes(g);
     h += `<div class="bsec"><div class="bh">📥 ${goodIcon(g)} ${CONFIG.GOODS[g].name}<span>${CONFIG.DEMAND[k].icon} ×${fmtNum(CONFIG.DEMAND[k].f)}</span></div>
@@ -2599,17 +2668,24 @@ function bizCard(b, c) {
   return h + `</div>`;
 }
 function viewCity(c) {
-  const C = CITIES[c], t = nowT();
+  const C = CITIES[c], t = nowT(), bs = bizAt(c), d = depotAt(c), sts = S.stations.filter(x => x.city === c), vs = S.vehicles.filter(v => v.at === c && (!v.step || v.step.k !== 'drive')), miss = bs.filter(b => bizMissing(b).length), rd = S.rivals.filter(r => r.depots.includes(c));
   let h = `<div class="row"><h2>${esc(C.name)}</h2><button class="btn sec sm" data-act="ctxClose">✕</button></div><div class="small muted">${WORLD.regions[C.region].name}${PORTS.has(c) ? ' · ⚓ ' + PORTS.get(c).join(', ') : ''}${AIRPORTS.has(c) ? ' · ✈️ Flughafen' : ''}${weatherAt(c).length ? ' · ' + weatherAt(c).map(w => CONFIG.WEATHER[w.type].icon + ' ' + CONFIG.WEATHER[w.type].name).join(', ') : ''}</div>`;
-  for (const b of bizAt(c)) h += bizCard(b, c);
-  const vs = S.vehicles.filter(v => v.at === c && (!v.step || v.step.k !== 'drive')); if (vs.length) { h += `<h3>Deine Fahrzeuge hier</h3>`; for (const v of vs) h += vehRow(v, t); }
-  if (!depotAt(c)) h += viewSite(c);
-  const d = depotAt(c); h += `<h3>Bauen</h3><div class="chips">`;
-  if (!d) h += `<button class="chip" data-act="depotBuild" data-c="${c}" ${hasTech('filiale') ? '' : 'disabled'}>🏭 Depot ${fmtMoney(CONFIG.DEPOT.cost)}</button>`; else h += `<button class="chip" data-act="buyView" data-d="${d.id}">🚚 Fahrzeug kaufen</button>`;
+  h += detKpis([['Betriebe', bs.length, `${bs.filter(b => CONFIG.BIZ[b.type].out).length} stellen her`], ['Engpässe', miss.length, miss.length ? 'Betrieb im Notbetrieb' : 'keine', miss.length ? 'neg' : ''], ['Deine Fz. hier', vs.length, d ? 'Depot hier' : 'kein Depot'], ['Konkurrenz', rd.length ? rd.length + ' Depot' + (rd.length > 1 ? 's' : '') : '–', rd.map(r => shortName(CONFIG.RIVALS[r.i].name)).join(', ') || '&nbsp;']]);
+  if (d) h += `<div class="card site"><div class="row"><b>🏭 Dein Depot</b><button class="lnk" data-act="tab" data-t="firm" data-sk="firm" data-ss="sites">verwalten ›</button></div>
+    <div class="sgrid"><div><span>Stufe</span><b>${d.lvl}</b></div><div><span>Plätze</span><b>${slotsUsed(d)}/${slotsMax(d)}</b>${bar(slotsUsed(d) / slotsMax(d), slotsUsed(d) >= slotsMax(d) ? '#c0473a' : '')}</div>
+      <div><span>Werkstatt</span><b>${d.ws ? 'Stufe ' + d.ws : '–'}</b></div><div><span>Lager</span><b>${d.store.lvl ? `${fmtInt(storeUsed(d))}/${fmtInt(storeCap(d))}` : '–'}</b></div>
+      <div><span>Spezialisierung</span><b>${d.spec ? CONFIG.SPECS[d.spec].icon + ' ' + CONFIG.SPECS[d.spec].name : '–'}</b></div><div><span>Disponent</span><b>${hasTech('disponent') ? (d.dispo ? '🟢 an' : '⚪ aus') : '🔒'}</b></div></div>
+    <button class="btn sm full" data-act="buyView" data-d="${d.id}">🚚 Fahrzeug kaufen</button></div>`;
+  for (const x of sts) h += `<div class="card small">${CONFIG.STATION[x.type].icon} Dein ${CONFIG.STATION[x.type].name} · Miete ${fmtMoney(CONFIG.STATION[x.type].rentH * 24)}/Tag</div>`;
+  if (bs.length) { h += `<div class="sect"><h3>Betriebe</h3><span class="small muted">antippen für Details</span></div>`; for (const b of bs) h += bizCard(b, c, bs.length <= 1 || (ui.bizOpen || {})[b.i]); }
+  if (vs.length) h += `<div class="sect"><h3>Deine Fahrzeuge hier</h3></div><div class="card list">${vs.map(v => vehRow(v, t)).join('')}</div>`;
+  if (!d) h += viewSite(c);
+  let build = '';
+  if (!d) build += `<button class="chip" data-act="depotBuild" data-c="${c}" ${hasTech('filiale') ? '' : 'disabled'}>🏭 Depot ${fmtMoney(CONFIG.DEPOT.cost)}</button>`;
   for (const type of ['bahnhof', 'hafen', 'hangar']) { const st = stationAt(c, type), X = CONFIG.STATION[type];
-    if (st) { const mode = { bahnhof: 'rail', hafen: 'water', hangar: 'air' }[type]; for (const [k, T] of Object.entries(CONFIG.VEHICLES)) if (T.mode === mode && vehUnlocked(k)) for (const b of Object.keys(T.cap)) h += `<button class="chip" data-act="buyBig" data-type="${k}" data-b="${b}" data-c="${c}">${X.icon} ${T.name} ${CONFIG.CARGO[b].icon} ${fmtK(vehPrice(T))}</button>`; }
-    else if (canStation(type, c)) h += `<button class="chip" data-act="station" data-type="${type}" data-c="${c}">${X.icon} ${X.name} ${fmtK(X.cost)}</button>`; }
-  h += `</div>`;
+    if (st) { const mode = { bahnhof: 'rail', hafen: 'water', hangar: 'air' }[type]; for (const [k, T] of Object.entries(CONFIG.VEHICLES)) if (T.mode === mode && vehUnlocked(k)) for (const b of Object.keys(T.cap)) build += `<button class="chip" data-act="buyBig" data-type="${k}" data-b="${b}" data-c="${c}">${X.icon} ${T.name} ${CONFIG.CARGO[b].icon} ${fmtK(vehPrice(T))}</button>`; }
+    else if (canStation(type, c)) build += `<button class="chip" data-act="station" data-type="${type}" data-c="${c}">${X.icon} ${X.name} ${fmtK(X.cost)}</button>`; }
+  if (build) h += `<div class="sect"><h3>Bauen und kaufen</h3></div><div class="chips">${build}</div>`;
   return h;
 }
 function renderCtx() {
@@ -2627,9 +2703,9 @@ function showReport(gapMs, sum, money0) {
   let h = `<h2>📰 Während du weg warst</h2><p class="small muted">${durText(gapMs)} echte Zeit · ${fmtNum(gapMs / REAL_PER_GH, 1)} Spielstunden</p>
     <div class="kpis"><div class="kpi"><span>Lieferungen</span><b>${sum.deliveries}</b></div><div class="kpi"><span>Umsatz</span><b>${fmtK(sum.net)}</b></div><div class="kpi"><span>Kasse</span><b class="${diff < 0 ? 'bad' : 'good'}">${diff >= 0 ? '+' : ''}${fmtK(diff)}</b></div></div><ul class="small" style="padding-left:18px">`;
   for (const l of red) h += li(`🔴 Linie „${esc(l.name)}“: ${esc(lineAmpel(l, t).txt)}`);
-  if (idle) h += li(`⏸️ ${idle} Fahrzeug(e) stehen frei`);
-  if (S.events.length) h += li(`❓ ${S.events.length} Entscheidung(en) offen`);
-  if (sum.late) h += li(`⏰ ${sum.late} Auftrag/Aufträge zu spät`);
+  if (idle) h += li(`⏸️ ${plural(idle, 'Fahrzeug', 'Fahrzeuge')} stehen frei`);
+  if (S.events.length) h += li(`❓ ${plural(S.events.length, 'Entscheidung', 'Entscheidungen')} offen`);
+  if (sum.late) h += li(`⏰ ${plural(sum.late, 'Auftrag', 'Aufträge')} zu spät`);
   for (const m of sum.msgs.filter(m => !m.startsWith('📅')).slice(-6)) h += li(esc(m));
   const days = sum.msgs.filter(m => m.startsWith('📅')); if (days.length) h += li(esc(days[days.length - 1]));
   h += `</ul><button class="btn full" data-act="modalClose">Weiter</button>`;
@@ -2693,6 +2769,10 @@ const opDay = k => { const x = S.fin.days[k]; if (!x) return null; let r = 0, c 
 let chartTips = {};
 function profitBars(id, n) {
   const d = gameDay(nowT()), rows = []; for (let k = Math.max(1, d - n + 1); k <= d; k++) { const x = opDay(k); if (x) rows.push(x); }
+  return dayBars(id, rows, d);
+}
+/* Säulen je Tag: rows {d, p, r, c}; antippen zeigt Werte */
+function dayBars(id, rows, d, extra) {
   if (rows.length < 2) return `<div class="small muted">Das Diagramm füllt sich ab dem zweiten Spieltag.</div>`;
   const W = 340, H = 120, L = 34, B = 16, T = 8, iw = W - L - 4, ih = H - T - B, vals = rows.map(x => x.p), hi = Math.max(0, ...vals), lo = Math.min(0, ...vals), span = (hi - lo) || 1;
   const Y = v => T + ih * (hi - v) / span, bw = iw / rows.length, gap = Math.min(6, bw * 0.25);
@@ -2702,10 +2782,12 @@ function profitBars(id, n) {
     s += `<rect x="${X}" y="${y0}" width="${w}" height="${h}" rx="3" fill="${x.p < 0 ? '#c0473a' : '#0f6e6a'}" opacity="${today ? 0.45 : 1}"/>`;
     s += `<text x="${X + w / 2}" y="${H - 4}" font-size="9" text-anchor="middle" fill="#5d6b73">${today ? 'heute' : x.d}</text>`;
     s += `<rect x="${L + i * bw}" y="0" width="${bw}" height="${H}" fill="transparent" data-act="chartTip" data-c="${id}" data-i="${i}"/>`; });
-  chartTips[id] = rows.map(x => `<b>${x.d === d ? 'Heute' : 'Tag ' + x.d}</b>: Gewinn <b>${fmtMoney(x.p)}</b> · Umsatz ${fmtK(x.r)} · Kosten ${fmtK(x.c)}`);
+  chartTips[id] = rows.map(x => `<b>${x.d === d ? 'Heute' : 'Tag ' + x.d}</b>: Gewinn <b>${fmtMoney(x.p)}</b> · Umsatz ${fmtK(x.r)} · Kosten ${fmtK(x.c)}${extra ? extra(x) : ''}`);
   const past = rows.filter(x => x.d < d), avg = past.length ? past.reduce((a, x) => a + x.p, 0) / past.length : 0;
   return s + `</svg></div><div class="small ctipline" id="tip_${id}">Ø ${fmtK(avg)}/Tag (${past.length} volle Tage) · Säule antippen für Details</div>`;
 }
+/* Dunkle Kennzahlen-Leiste für Detailfenster: [Titel, Wert, Unterzeile, Klasse] */
+const detKpis = cells => `<div class="ops det">${cells.map(([lab, val, sub, cls]) => `<div class="ops-c"><span>${lab}</span><b class="${cls || ''}">${val}</b><i>${sub || '&nbsp;'}</i></div>`).join('')}</div>`;
 /* Waagrechte Balken mit Wert rechts (Rangliste von Linien/Fahrzeugen) */
 function hbars(rows, opt) {
   if (!rows.length) return '';
@@ -2735,6 +2817,21 @@ function orderBest(o) {
     if (!best || (!late && best.late) || (late === best.late && net > best.net)) best = { v, net, late }; }
   return { best, n };
 }
+
+/* ---------- Filter (nur für diese Sitzung, nicht gespeichert) ---------- */
+const fState = k => (ui.f = ui.f || {})[k] || (ui.f[k] = {});
+/* groups: [{ f, label, opts: [[wert, text]] }]; q: Platzhalter für Textsuche */
+function filterBar(k, groups, q, shown, total) {
+  const F = fState(k), n = Object.keys(F).filter(x => F[x] !== undefined && F[x] !== '').length, open = ui.fOpen === k;
+  let h = `<div class="fbar"><button class="chip ${n ? 'on' : ''}" data-act="fToggle" data-k="${k}">🔍 Filter${n ? ` (${n})` : ''} ${open ? '▴' : '▾'}</button><span class="small muted">${shown === total ? `${total} angezeigt` : `${shown} von ${total}`}</span>${n ? `<button class="lnk" data-act="fReset" data-k="${k}">zurücksetzen</button>` : ''}</div>`;
+  if (!open) return h;
+  h += `<div class="card fpanel">${q ? `<input class="inp" placeholder="${q}" value="${esc(F.q || '')}" onchange="fSearch('${k}', this.value)" enterkeyhint="search">` : ''}`;
+  for (const g of groups) { if (!g.opts.length) continue; h += `<div class="small muted">${g.label}</div><div class="chips">${g.opts.map(([v, txt]) => `<button class="chip ${String(F[g.f]) === String(v) ? 'on' : ''}" data-act="fSet" data-k="${k}" data-f="${g.f}" data-v="${v}">${txt}</button>`).join('')}</div>`; }
+  return h + `</div>`;
+}
+function fSearch(k, v) { fState(k).q = v.trim(); renderAll(); }
+const fMatch = (F, f, val) => F[f] === undefined || F[f] === '' || String(F[f]) === String(val);
+const fQ = (F, ...txt) => !F.q || txt.some(x => String(x).toLowerCase().includes(F.q.toLowerCase()));
 /* ---------- Ton (Web Audio, erst nach Interaktion) ---------- */
 let AC = null;
 function ensureAudio() { try { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); else if (AC.state === 'suspended') AC.resume(); } catch (e) { } }
@@ -2864,6 +2961,9 @@ const ACTIONS = {
   railMode() { ui.draft = []; ui.tab = null; setMode('rail', 'Ersten Bahnhof antippen'); },
   research(d) { research(d.id); },
   fleetChart() { ui.fleetChart = ui.fleetChart === false; }, fleetGroup(d) { ui.fleetShut = ui.fleetShut || {}; ui.fleetShut[d.k] = !ui.fleetShut[d.k]; },
+  bizOpen(d) { ui.bizOpen = ui.bizOpen || {}; ui.bizOpen[d.b] = !ui.bizOpen[d.b]; },
+  fToggle(d) { ui.fOpen = ui.fOpen === d.k ? null : d.k; }, fReset(d) { ui.f[d.k] = {}; },
+  fSet(d) { const F = fState(d.k); F[d.f] = String(F[d.f]) === d.v ? undefined : d.v; },
   boardSort(d) { ui.boardSort = d.s; },
   chartTip(d) { const el = $('tip_' + d.c), x = (chartTips[d.c] || [])[+d.i]; if (el && x) el.innerHTML = x; return false; },
   techBr(d) { ui.techBr = d.b; ui.techSel = null; }, techSel(d) { ui.techSel = ui.techSel === d.id ? null : d.id; }, techGoal(d) { setTechGoal(d.id); },
@@ -2881,7 +2981,7 @@ const ACTIONS = {
   replaceView(d) { const v = vehById(+d.v); if (!v) return false; const l = v.line && lineById(v.line), cur = l ? linePreview(l.stops, VEH(v), v.body, l.route, l.rules).netDay : null;
     const rows = buyableTypes().filter(x => !(x.type === v.type && x.body === v.body)).map(x => { const p = l ? linePreview(l.stops, x.T, x.body, l.route, l.rules).netDay : null; return { ...x, p, cost: replaceCost(v, x.type) }; })
       .filter(x => x.body === v.body || (l && x.p > cur)).sort((a, b) => (b.p || 0) - (a.p || 0) || a.cost - b.cost);   // anderer Aufbau nur, wenn er auf der Linie mehr bringt
-    openModal(`<h2>🔁 ${esc(v.name)} ersetzen</h2><p class="small">Das neue Fahrzeug übernimmt ${l ? 'die Linie „' + esc(l.name) + '“, ' : ''}Personal und Wartungsschwelle. ${esc(v.name)} wird für ${fmtMoney(sellValue(v))} verkauft${v.load.length ? ', die Ladung geht verloren' : ''}.${l ? ` Jetzt auf der Linie: ${fmtMoney(cur)}/Tag.` : ''}</p>
+    openModal(`<h2>${esc(v.name)} ersetzen</h2><p class="small">Das neue Fahrzeug übernimmt ${l ? 'die Linie „' + esc(l.name) + '“, ' : ''}Personal und Wartungsschwelle. ${esc(v.name)} wird für ${fmtMoney(sellValue(v))} verkauft${v.load.length ? ', die Ladung geht verloren' : ''}.${l ? ` Jetzt auf der Linie: ${fmtMoney(cur)}/Tag.` : ''}</p>
       ${rows.map(x => `<button class="lrow" data-act="replaceGo" data-v="${v.id}" data-t="${x.type}" data-b="${x.body}"><span>${CONFIG.CARGO[x.body].icon}</span><div class="g"><div class="t">${x.T.name} · ${CONFIG.CARGO[x.body].name} ${x.T.cap[x.body]}</div><div class="s">Neupreis ${fmtMoney(vehPrice(x.T))} · netto ${fmtMoney(x.cost)}</div></div>${l ? `<div class="n ${x.p - cur >= 0 ? 'good' : 'bad'}">${x.p - cur >= 0 ? '+' : ''}${fmtK(x.p - cur)}/Tag</div>` : ''}</button>`).join('')}
       <button class="btn sec full" data-act="modalClose">Abbrechen</button>`); return false; },
   replaceGo(d) { const v = vehById(+d.v), T = CONFIG.VEHICLES[d.t]; if (!v) return false; closeModal();
